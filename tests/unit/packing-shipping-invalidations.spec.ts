@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { QueryClient, type QueryKey } from "@tanstack/react-query";
+import { QueryClient, QueryObserver, type QueryKey } from "@tanstack/react-query";
 import { AxiosError, AxiosHeaders } from "axios";
 import { mayHaveSavedPacking } from "@/src/features/packing/hooks/useCreatePacking";
 import { invalidateAfterPackingCreation } from "@/src/features/packing/utils/invalidateAfterPackingCreation";
@@ -16,7 +16,8 @@ const KEYS = {
   packingsList: ["packings", "list", { limit: 20 }],
   packingsKpis: ["packings", "kpis"],
   packingDetail: ["packing-detail", 7],
-  packingOnboarding: ["packing-onboarding", null],
+  packingCatalog: ["packing-onboarding", null],
+  packingScoped: ["packing-onboarding", 315],
   pickingsList: ["pickings", "list", { limit: 20 }],
   pickingsResumen: ["pickings", "resumen", {}],
   shipmentsList: ["shipments", "list", { limit: 20 }],
@@ -39,21 +40,57 @@ const stale = (qc: QueryClient) =>
     .map(([name]) => name)
     .sort();
 
-test("registrar un embarque relee también surtidos y el catálogo de Nuevo envío", async () => {
-  const qc = seed();
-  await invalidateAfterPackingCreation(qc);
-  expect(stale(qc)).toEqual(
-    [
-      "packingsList",
-      "packingsKpis",
-      "packingOnboarding",
-      "pickingsList",
-      "pickingsResumen",
-      "shippingCatalog",
-      "surtidoPedidos",
-      "pedidoDocumentos",
-    ].sort(),
-  );
+for (const outcome of ["saved", "unconfirmed"] as const) {
+  test(`alta de embarque (${outcome}): invalida también surtidos y el catálogo de Nuevo envío`, async () => {
+    const qc = seed();
+    await invalidateAfterPackingCreation(qc, outcome);
+    expect(stale(qc)).toEqual(
+      [
+        "packingsList",
+        "packingsKpis",
+        "packingCatalog",
+        "packingScoped",
+        "pickingsList",
+        "pickingsResumen",
+        "shippingCatalog",
+        "surtidoPedidos",
+        "pedidoDocumentos",
+      ].sort(),
+    );
+  });
+}
+
+/** El Paso 2 abierto (surtido 315 montado) con el catálogo del Paso 1 en caché, sin montar. */
+const openStep2 = async () => {
+  const qc = new QueryClient();
+  const requests = { catalog: 0, scoped: 0 };
+  await qc.prefetchQuery({
+    queryKey: KEYS.packingCatalog,
+    queryFn: () => ({ n: (requests.catalog += 1) }),
+  });
+  const observer = new QueryObserver(qc, {
+    queryKey: KEYS.packingScoped,
+    queryFn: () => ({ n: (requests.scoped += 1) }),
+  });
+  const close = observer.subscribe(() => {});
+  await expect.poll(() => requests.scoped).toBe(1);
+  return { qc, requests, close };
+};
+
+test("alta exitosa: relee el catálogo del Paso 1 pero no el surtido recién empacado", async () => {
+  const { qc, requests, close } = await openStep2();
+  await invalidateAfterPackingCreation(qc, "saved");
+  expect(requests).toEqual({ catalog: 2, scoped: 1 });
+  close();
+});
+
+test("alta sin confirmar: el Paso 2 no se relee, solo queda viejo", async () => {
+  const { qc, requests, close } = await openStep2();
+  await invalidateAfterPackingCreation(qc, "unconfirmed");
+  expect(requests).toEqual({ catalog: 1, scoped: 1 });
+  expect(qc.getQueryState(KEYS.packingScoped)?.isInvalidated).toBe(true);
+  expect(qc.getQueryState(KEYS.packingCatalog)?.isInvalidated).toBe(true);
+  close();
 });
 
 test("un alta de embarque sin confirmar es la de red o cualquier 5xx, no un 4xx", () => {

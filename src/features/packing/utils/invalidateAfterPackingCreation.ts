@@ -4,24 +4,56 @@ import { invalidatePedidoProgress } from "@/src/features/orders/hooks/invalidate
 import { PICKINGS_KEY } from "@/src/features/picking/constants/pickingsTable";
 import { PACKINGS_KEY } from "../constants/packingsTable";
 
+/** `saved`: el backend confirmó el alta. `unconfirmed`: red o 5xx, pudo guardarla. */
+export type PackingCreationOutcome = "saved" | "unconfirmed";
+
+/**
+ * El onboarding del asistente (lo pendiente por empacar). Todo queda viejo, pero
+ * NUNCA se relee aquí el del surtido elegido, que sigue montado en el Paso 2: si
+ * ya no le queda nada por empacar, el backend responde 400 y el Paso 2 cambia su
+ * contenido por "ya no está disponible".
+ *
+ * - `saved`: se relee el catálogo del Paso 1 aunque no esté montado (`"all"`),
+ *   para que al reabrir el asistente no ofrezca el surtido ya empacado.
+ * - `unconfirmed`: no se relee nada; el Paso 2 conserva el aviso de revisar el
+ *   listado y las cajas capturadas. El catálogo se relee al volver al Paso 1.
+ *
+ * OJO con la llave: es `["packing-onboarding", id]` (con guion); una que no
+ * coincida no lanza ningún error, solo no invalida.
+ */
+const invalidatePackingOnboarding = (queryClient: QueryClient, outcome: PackingCreationOutcome) =>
+  Promise.all([
+    queryClient.invalidateQueries({ queryKey: ["packing-onboarding"], refetchType: "none" }),
+    ...(outcome === "saved"
+      ? [
+          queryClient.invalidateQueries({
+            queryKey: ["packing-onboarding", null],
+            exact: true,
+            refetchType: "all",
+          }),
+        ]
+      : []),
+  ]);
+
 /**
  * Todo lo que cambia al registrar un embarque. Lo usan el alta exitosa y la que
- * quedó SIN CONFIRMAR (red o 5xx): el backend pudo guardarla, así que hay que
- * releer lo mismo.
+ * quedó SIN CONFIRMAR: el backend pudo guardarla, así que invalida lo mismo.
+ * Solo cambia qué se relee del onboarding (`invalidatePackingOnboarding`).
  *
- * - El listado de embarques y sus KPIs, y el onboarding del asistente (lo
- *   pendiente por empacar). OJO con la llave: es `["packing-onboarding", id]`
- *   (con guion); una que no coincida no lanza ningún error, solo no invalida.
+ * - El listado de embarques y sus KPIs, y el onboarding del asistente.
  * - Surtidos: el empaque de cada fila y el indicador "Por empacar".
  * - El catálogo de "Nuevo envío", que ya puede ofrecer el embarque nuevo.
  * - El avance del pedido y Pedidos de Almacén (EC-993).
  *
  * Empacar no mueve inventario: las existencias no se tocan.
  */
-export const invalidateAfterPackingCreation = (queryClient: QueryClient): Promise<void> =>
+export const invalidateAfterPackingCreation = (
+  queryClient: QueryClient,
+  outcome: PackingCreationOutcome,
+): Promise<void> =>
   Promise.all([
     queryClient.invalidateQueries({ queryKey: PACKINGS_KEY }),
-    queryClient.invalidateQueries({ queryKey: ["packing-onboarding"] }),
+    invalidatePackingOnboarding(queryClient, outcome),
     queryClient.invalidateQueries({ queryKey: PICKINGS_KEY }),
     queryClient.invalidateQueries({ queryKey: ["shipping-onboarding"] }),
     queryClient.invalidateQueries({ queryKey: SURTIDO_PEDIDOS_KEY }),

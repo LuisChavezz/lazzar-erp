@@ -288,7 +288,7 @@ export function parsePackingError(error: unknown): ParsedPackingError {
  * Para los errores de dato desactualizado se usa un toast NEUTRO (no de
  * error): no es un fallo del usuario, solo cambió lo pendiente. El resto sí
  * sale como `toast.error`. Al registrarse, y también si quedó sin confirmar,
- * relee lo que cambia con un embarque (`invalidateAfterPackingCreation`).
+ * invalida lo que cambia con un embarque (`invalidateAfterPackingCreation`).
  */
 export const useCreatePacking = (onServerError?: (parsed: ParsedPackingError) => void) => {
   const queryClient = useQueryClient();
@@ -296,15 +296,16 @@ export const useCreatePacking = (onServerError?: (parsed: ParsedPackingError) =>
   return useMutation({
     mutationFn: createPacking,
     onSuccess: () => {
-      void invalidateAfterPackingCreation(queryClient);
+      void invalidateAfterPackingCreation(queryClient, "saved");
       toast.success("Embarque registrado correctamente");
     },
     onError: (error) => {
       const parsed = parsePackingError(error);
       onServerError?.(parsed);
-      // Si el embarque pudo guardarse, se relee lo mismo que tras un alta
-      // exitosa (el mensaje manda a revisar el listado).
-      if (mayHaveSavedPacking(error)) void invalidateAfterPackingCreation(queryClient);
+      // Si el embarque pudo guardarse, se invalida lo mismo que tras un alta
+      // exitosa, pero sin releer el Paso 2: el mensaje manda a revisar el
+      // listado y debe seguir a la vista, con la captura.
+      if (mayHaveSavedPacking(error)) void invalidateAfterPackingCreation(queryClient, "unconfirmed");
 
       if (parsed.staleData) {
         // La recarga apenas empieza: si termina bien o mal lo dice el Paso 2.
