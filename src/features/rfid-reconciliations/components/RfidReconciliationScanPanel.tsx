@@ -14,8 +14,9 @@ import { useIsSuperuser } from "@/src/features/users/hooks/useIsSuperuser";
 import { useSessionCompany } from "@/src/features/workspace/hooks/useSessionCompany";
 import { formatExactQuantityValue } from "@/src/utils/formatCurrency";
 import type { RfidReadQueue } from "../hooks/useRfidReadQueue";
-import type { RfidReadTally, RfidSessionRead } from "../utils/rfidReadQueueCore";
+import type { RfidReadTally, RfidRejectedRead, RfidSessionRead } from "../utils/rfidReadQueueCore";
 import type { RfidReadTone } from "../utils/rfidReadResult";
+import { RfidVirtualTable } from "./RfidVirtualTable";
 
 interface RfidReconciliationScanPanelProps {
   /** Cola de esta apertura del detalle (`useRfidReadQueue`). */
@@ -46,6 +47,11 @@ const TONE: Record<RfidReadTone, { dot: string; text: string }> = {
   warn: { dot: "bg-amber-500", text: "text-amber-600 dark:text-amber-400" },
   error: { dot: "bg-rose-500", text: "text-rose-600 dark:text-rose-400" },
 };
+
+const REJECTED_COLUMNS = [
+  { header: "EPC", className: "w-2/5" },
+  { header: "Motivo", className: "w-3/5" },
+] as const;
 
 /**
  * Lectura de un encuadre PENDIENTE, SOLO con la antena RFID (EC-961). Sin
@@ -201,19 +207,19 @@ export function RfidReconciliationScanPanel({
       <SessionTally tally={tally} />
 
       {rejected.length > 0 && (
-        <div className="border-b border-slate-100 dark:border-white/5">
-          <p className="px-4 pt-2 text-[11px] font-semibold uppercase tracking-wide text-rose-600 dark:text-rose-400">
+        <div className="px-4 py-2 border-b border-slate-100 dark:border-white/5">
+          <p className="pb-1.5 text-[11px] font-semibold uppercase tracking-wide text-rose-600 dark:text-rose-400">
             No registradas ({rejected.length})
           </p>
-          <ul aria-label="Lecturas no registradas" className="max-h-40 overflow-y-auto px-2 py-1.5">
-            {rejected.map((read) => (
-              <li key={read.key || "vacio"} className="flex items-center gap-2.5 rounded-lg px-2 py-1 text-[11.5px]" title={read.message}>
-                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-rose-500" aria-hidden="true" />
-                <span className="shrink-0 font-mono text-slate-700 dark:text-slate-200">{read.code}</span>
-                <span className="min-w-0 flex-1 truncate text-rose-700 dark:text-rose-300">{read.message}</span>
-              </li>
-            ))}
-          </ul>
+          <RfidVirtualTable
+            label="Lecturas no registradas"
+            columns={REJECTED_COLUMNS}
+            rows={rejected}
+            getRowKey={(read) => read.key}
+            renderCells={(read) => <RejectedCells read={read} />}
+            estimatedRowHeight={26}
+            className="max-h-40 text-[11.5px]"
+          />
         </div>
       )}
 
@@ -287,6 +293,15 @@ function SessionTally({ tally }: { tally: RfidReadTally }) {
         </div>
       ))}
     </dl>
+  );
+}
+
+function RejectedCells({ read }: { read: RfidRejectedRead }) {
+  return (
+    <>
+      <td className="px-3 py-1 font-mono break-all text-slate-700 dark:text-slate-200">{read.code}</td>
+      <td className="px-3 py-1 text-rose-700 dark:text-rose-300">{read.message}</td>
+    </>
   );
 }
 

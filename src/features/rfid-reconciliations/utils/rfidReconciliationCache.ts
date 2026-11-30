@@ -1,9 +1,14 @@
-import type { QueryClient } from "@tanstack/react-query";
+import type { InfiniteData, QueryClient } from "@tanstack/react-query";
 import { DOCUMENT_AUDIT_QUERY_KEY } from "@/src/features/document-audit/hooks/useDocumentAuditList";
 import { mergeCachedRecord, patchCachedRowById, pickPresentFields } from "@/src/utils/cachedRows";
 import { serverTableListPrefix } from "@/src/utils/serverTableParams";
 import type { RfidReconciliationRow } from "../interfaces/rfid-reconciliation.interface";
-import { RFID_RECONCILIATIONS_KEY, rfidReconciliationDetailQueryKey } from "../constants/rfidReconciliations";
+import {
+  RFID_RECONCILIATIONS_KEY,
+  rfidReconciliationDetailQueryKey,
+  rfidReconciliationReadsQueryKey,
+} from "../constants/rfidReconciliations";
+import type { RfidReadsBlock } from "./rfidReadBlocks";
 
 /** Campos de estatus que `aceptar/` y `cancelar/` responden y se escriben en caché. */
 export const RFID_RECONCILIATION_STATUS_FIELDS = [
@@ -42,7 +47,8 @@ export const applyRfidReconciliationStatus = async (
 /**
  * Lo que cambia un encuadre: sus listados, detalles y el onboarding
  * (`["rfid-reconciliations"]`) y la bitácora (`aceptar/` y `cancelar/` quedan
- * registrados). No toca inventario ni recepciones. Sin esperarse.
+ * registrados). No toca inventario, recepciones ni las lecturas
+ * (`RFID_RECONCILIATION_READS_KEY`). Sin esperarse.
  */
 export const refreshAfterRfidReconciliationChange = (queryClient: QueryClient) => {
   void queryClient.invalidateQueries({ queryKey: RFID_RECONCILIATIONS_KEY });
@@ -56,6 +62,20 @@ export const refreshAfterRfidReconciliationChange = (queryClient: QueryClient) =
  */
 export const refreshDetailAfterReads = (queryClient: Pick<QueryClient, "invalidateQueries">, id: number) => {
   void queryClient.invalidateQueries({ queryKey: rfidReconciliationDetailQueryKey(id), exact: true });
+};
+
+/**
+ * Relee las lecturas desde el final: solo el bloque más reciente, en una
+ * petición. Invalidar sin más repetiría, uno por uno, todos los bloques
+ * cargados; "Cargar más" sigue desde el nuevo.
+ */
+export const refreshReadsFromEnd = (queryClient: QueryClient, id: number) => {
+  const queryKey = rfidReconciliationReadsQueryKey(id);
+  queryClient.setQueryData<InfiniteData<RfidReadsBlock, number | null>>(
+    queryKey,
+    (data) => data && { pages: data.pages.slice(0, 1), pageParams: data.pageParams.slice(0, 1) },
+  );
+  void queryClient.invalidateQueries({ queryKey, exact: true });
 };
 
 /**

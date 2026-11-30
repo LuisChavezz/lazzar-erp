@@ -4,7 +4,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { sendRfidReadBatch } from "../utils/rfidReadBatch";
-import { refreshListAfterReading } from "../utils/rfidReconciliationCache";
+import { refreshListAfterReading, refreshReadsFromEnd } from "../utils/rfidReconciliationCache";
 import { RfidReadQueueCore, type RfidReadQueueSnapshot } from "../utils/rfidReadQueueCore";
 
 export interface RfidReadQueue extends RfidReadQueueSnapshot {
@@ -35,6 +35,7 @@ export function useRfidReadQueue(reconciliationId: number, open: boolean): RfidR
         send: (epcs) => sendRfidReadBatch(queryClient, reconciliationId, epcs),
         onStop: (message) => toast.error(message, { id: `rfid-read-stop-${reconciliationId}` }),
         refreshList: () => refreshListAfterReading(queryClient),
+        onSettledAfterClose: () => refreshReadsFromEnd(queryClient, reconciliationId),
       }),
   );
   const snapshot = useSyncExternalStore(core.subscribe, core.getSnapshot, core.getSnapshot);

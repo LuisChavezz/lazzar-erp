@@ -5,11 +5,11 @@ import { isNotFoundError } from "@/src/utils/drfWriteErrors";
 import { getRfidReconciliation } from "../services/actions";
 import { rfidReconciliationDetailQueryKey } from "../constants/rfidReconciliations";
 import { detailFreshness, type DetailFreshness } from "../utils/rfidReconciliationCache";
-import type { RfidReconciliation } from "../interfaces/rfid-reconciliation.interface";
+import type { RfidReconciliationDetail } from "../interfaces/rfid-reconciliation.interface";
 
 /**
- * Detalle de UN encuadre (`GET .../{id}/`) con sus lecturas y su resumen, por
- * id: lo abren el listado, el alta y la bitácora. `0` = sin selección.
+ * Detalle de UN encuadre (`GET .../{id}/?sin_lecturas=1`): cabecera y resumen,
+ * sin las lecturas (`useRfidReconciliationReads`), por id. Lo abren el listado, el alta y la bitácora. `0` = sin selección.
  *
  * El 404 (otra empresa o inexistente) es DEFINITIVO: no se reintenta ni
  * conserva lo cargado. El detalle pide `R-WMS-RECEPCIONES` (nucleo-erp#1439),
@@ -20,7 +20,7 @@ import type { RfidReconciliation } from "../interfaces/rfid-reconciliation.inter
  */
 export const useRfidReconciliationDetail = (id: number) => {
   const { data, isLoading, isFetching, isInitialError, isDefinitiveError, error, refetch } =
-    useGuardedQuery<RfidReconciliation>(
+    useGuardedQuery<RfidReconciliationDetail>(
       {
         queryKey: rfidReconciliationDetailQueryKey(id),
         queryFn: () => getRfidReconciliation(id),

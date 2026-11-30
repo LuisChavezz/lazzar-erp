@@ -44,9 +44,9 @@ import {
   rfidReconciliationLabel,
   rfidReconciliationOriginFolio,
 } from "../constants/rfidReconciliations";
-import type { RfidReconciliation } from "../interfaces/rfid-reconciliation.interface";
+import type { RfidReconciliationDetail } from "../interfaces/rfid-reconciliation.interface";
+import { RfidReconciliationReads } from "./RfidReconciliationReads";
 import { RfidReconciliationScanPanel } from "./RfidReconciliationScanPanel";
-import { unassignedReadReason } from "../utils/rfidReadResult";
 import {
   acceptAvailability,
   isCapturing,
@@ -55,9 +55,9 @@ import {
   showsScanPanel,
   type CaptureEvent,
 } from "../utils/rfidReconciliationBalance";
-import { refreshDetailAfterReads } from "../utils/rfidReconciliationCache";
+import { refreshDetailAfterReads, refreshReadsFromEnd } from "../utils/rfidReconciliationCache";
 
-const acceptDescription = (data: RfidReconciliation) =>
+const acceptDescription = (data: RfidReconciliationDetail) =>
   `El ${rfidReconciliationInlineLabel(data)} quedará aceptado y ya no se podrán leer más etiquetas. No mueve inventario ni crea la recepción: esa se registra después en Nueva Recepción.`;
 
 const leaveDescription = (pending: number) =>
@@ -75,7 +75,8 @@ interface RfidReconciliationDetailDialogProps {
 /**
  * Detalle de un encuadre RFID (EC-961), por id: lo abren el listado, el alta
  * (recién creado, para leer etiquetas) y la bitácora (`encuadre_rfid`). Lee
- * `GET .../{id}/`, que trae lecturas y resumen (el listado no).
+ * `GET .../{id}/?sin_lecturas=1` (cabecera y resumen); las lecturas se piden
+ * aparte, por bloques (`RfidReconciliationReads`).
  *
  * Con `C-WMS-RECEPCIONES`: leer con la antena y "Aceptar" mientras está PENDIENTE;
  * "Cancelar" en PENDIENTE y ACEPTADO. Aceptar no crea la recepción: el aviso
@@ -165,6 +166,10 @@ function DetailDialogSession({
     close();
     if (leaveRequest?.href) router.push(leaveRequest.href);
   };
+  const refreshTotals = () => {
+    refreshDetailAfterReads(queryClient, id);
+    refreshReadsFromEnd(queryClient, id);
+  };
   const openCancel = () => {
     // Sin lecturas contra el encuadre que se va a cancelar.
     applyCapture("cancel-opened");
@@ -193,7 +198,7 @@ function DetailDialogSession({
         {actions.canAccept && acceptState?.canRefresh && (
           <Button
             variant="secondary"
-            onClick={() => refreshDetailAfterReads(queryClient, id)}
+            onClick={refreshTotals}
             className="px-3! py-1.5! text-xs!"
           >
             Actualizar totales
@@ -256,6 +261,7 @@ function DetailDialogSession({
           queue={queue}
           reading={reading}
           onReadingChange={handleReadingChange}
+          isPolling={isPolling}
           onPollingChange={setIsPolling}
           onNavigate={handleNavigate}
         />
@@ -314,7 +320,7 @@ function DetailDialogSession({
  * diferencia o lecturas sin asignar (no `completo`, que no descarta lo leído de
  * más ni lo sin asignar).
  */
-function AcceptMismatchNote({ data }: { data: RfidReconciliation }) {
+function AcceptMismatchNote({ data }: { data: RfidReconciliationDetail }) {
   const balance = reconciliationBalance(data.resumen);
   if (balance.cuadra) return null;
   const renglones = balance.renglonesConDiferencia;
@@ -333,11 +339,12 @@ function AcceptMismatchNote({ data }: { data: RfidReconciliation }) {
 }
 
 interface ReconciliationBodyProps {
-  data: RfidReconciliation;
+  data: RfidReconciliationDetail;
   canWrite: boolean;
   queue: RfidReadQueue;
   reading: boolean;
   onReadingChange: (reading: boolean) => void;
+  isPolling: boolean;
   onPollingChange: (polling: boolean) => void;
   onNavigate: (event: MouseEvent<HTMLAnchorElement>, href: string) => void;
 }
@@ -348,6 +355,7 @@ function ReconciliationBody({
   queue,
   reading,
   onReadingChange,
+  isPolling,
   onPollingChange,
   onNavigate,
 }: ReconciliationBodyProps) {
@@ -481,45 +489,13 @@ function ReconciliationBody({
         )}
       </div>
 
-      <div>
-        <SectionTitle>Lecturas ({data.lecturas.length})</SectionTitle>
-        {data.lecturas.length === 0 ? (
-          <EmptyLines>Aún no hay lecturas.</EmptyLines>
-        ) : (
-          <LineItemsTable
-            head={
-              <>
-                <th className="px-3 py-2 font-medium">EPC / código</th>
-                <th className="px-3 py-2 font-medium">Producto</th>
-                <th className="px-3 py-2 font-medium">Renglón</th>
-                <th className="px-3 py-2 font-medium">Fecha</th>
-              </>
-            }
-          >
-            {[...data.lecturas].reverse().map((read) => {
-              const reason = unassignedReadReason(read);
-              return (
-                <tr key={read.id}>
-                  <td className="px-3 py-2 font-mono text-slate-700 dark:text-slate-200">{read.codigo_tag}</td>
-                  <td className="px-3 py-2 text-slate-600 dark:text-slate-300">
-                    {textOrDash(read.producto_variante_nombre || read.producto_nombre)}
-                  </td>
-                  <td className="px-3 py-2">
-                    {reason === null ? (
-                      <span className="text-emerald-600 dark:text-emerald-400">Asignada</span>
-                    ) : (
-                      <span className="text-amber-600 dark:text-amber-400">Sin asignar · {reason}</span>
-                    )}
-                  </td>
-                  <td className="px-3 py-2 tabular-nums text-slate-500 dark:text-slate-400">
-                    {formatShortDateTime(read.created_at)}
-                  </td>
-                </tr>
-              );
-            })}
-          </LineItemsTable>
-        )}
-      </div>
+      <RfidReconciliationReads
+        reconciliationId={data.id}
+        total={safeParseAmount(resumen.total_leido)}
+        created={queue.created}
+        posts={queue.posts}
+        settled={!reading && !isPolling && queue.pending === 0}
+      />
     </div>
   );
 }
@@ -544,7 +520,7 @@ function TotalTile({ label, value, tone }: { label: string; value: number; tone?
  * Recepción no recibe la orden ni el almacén por la URL, así que el aviso los
  * nombra para elegirlos allá.
  */
-function AcceptedNotice({ data }: { data: RfidReconciliation }) {
+function AcceptedNotice({ data }: { data: RfidReconciliationDetail }) {
   const { data: session } = useSession();
   const canOpenReceipts = canAccessRoute(RECEIPTS_PATH, session?.user);
   const folio = rfidReconciliationOriginFolio(data) ?? "la orden";

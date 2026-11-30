@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { AxiosError, AxiosHeaders } from "axios";
-import { QueryClient, QueryObserver } from "@tanstack/react-query";
+import { InfiniteQueryObserver, QueryClient, QueryObserver, type InfiniteData } from "@tanstack/react-query";
 import {
   rfidReconciliationActions,
   rfidReconciliationLabel,
@@ -52,14 +52,28 @@ import {
 } from "@/src/features/rfid-reconciliations/utils/rfidReadQueueCore";
 import { rfidReadBatchMutationKey, sendRfidReadBatch } from "@/src/features/rfid-reconciliations/utils/rfidReadBatch";
 import {
+  applyRfidReconciliationStatus,
   detailFreshness,
+  refreshAfterRfidReconciliationChange,
   refreshDetailAfterReads,
   refreshListAfterReading,
+  refreshReadsFromEnd,
 } from "@/src/features/rfid-reconciliations/utils/rfidReconciliationCache";
-import { rfidReconciliationDetailQueryKey } from "@/src/features/rfid-reconciliations/constants/rfidReconciliations";
+import {
+  rfidReconciliationDetailQueryKey,
+  rfidReconciliationReadsQueryKey,
+} from "@/src/features/rfid-reconciliations/constants/rfidReconciliations";
+import {
+  loadLatestReads,
+  loadReadsBefore,
+  mergeReads,
+  nextReadsEnd,
+  type RfidReadsBlock,
+} from "@/src/features/rfid-reconciliations/utils/rfidReadBlocks";
 import type {
   RfidReadBatchResult,
   RfidReadRejectionMotivo,
+  RfidReconciliationRead,
   RfidReconciliationReadLight,
   RfidRejectedReadResult,
 } from "@/src/features/rfid-reconciliations/interfaces/rfid-reconciliation.interface";
@@ -496,6 +510,7 @@ const makeQueue = (auto?: (epcs: string[], call: number) => Promise<RfidReadBatc
     sent: [] as string[][],
     stops: [] as string[],
     listRefreshes: 0,
+    settledAfterClose: 0,
     publishes: 0,
     maxInFlight: 0,
   };
@@ -520,6 +535,10 @@ const makeQueue = (auto?: (epcs: string[], call: number) => Promise<RfidReadBatc
       // Nunca con un envío en vuelo.
       expect(inFlight).toBe(0);
       calls.listRefreshes += 1;
+    },
+    onSettledAfterClose: () => {
+      expect(inFlight).toBe(0);
+      calls.settledAfterClose += 1;
     },
     schedule: (run, ms) => {
       const timer = { ms, run, cancelled: false };
@@ -557,6 +576,7 @@ test.describe("la cola manda por tandas", () => {
       expect(calls.maxInFlight).toBe(1);
       expect(state()).toMatchObject({ status: "idle", pending: 0, tally: { enviadas: count, rechazadas: 0 } });
       expect(state().created).toHaveLength(count);
+      expect(state().posts).toBe(sizes.length);
       // Un aviso por la entrega y uno por cada tanda que termina.
       expect(calls.publishes).toBe(1 + sizes.length);
     });
@@ -842,7 +862,7 @@ test.describe("cerrar el detalle durante un envío", () => {
     posts[0].resolve(allCreated(codes(200)));
     await flush();
     expect(calls.sent).toHaveLength(1);
-    expect(calls.listRefreshes).toBe(1);
+    expect(calls).toMatchObject({ listRefreshes: 1, settledAfterClose: 1 });
   });
   test("si ese envío falla no se reintenta, pero se relee: pudo haberse guardado", async () => {
     const { core, calls, posts, timers, deliver } = makeQueue();
@@ -851,7 +871,7 @@ test.describe("cerrar el detalle durante un envío", () => {
     posts[0].reject(networkError());
     await flush();
     expect(timers).toEqual([]);
-    expect(calls).toMatchObject({ listRefreshes: 1, stops: [] });
+    expect(calls).toMatchObject({ listRefreshes: 1, settledAfterClose: 1, stops: [] });
     expect(calls.sent).toHaveLength(1);
   });
   test("cerrar entre reintentos cancela el que sigue", async () => {
@@ -862,7 +882,7 @@ test.describe("cerrar el detalle durante un envío", () => {
     core.requestListRefresh();
     core.dispose();
     expect(timers[0].cancelled).toBe(true);
-    expect(calls.listRefreshes).toBe(1);
+    expect(calls).toMatchObject({ listRefreshes: 1, settledAfterClose: 0 });
     core.flush();
     expect(calls.sent).toHaveLength(1);
   });
@@ -981,6 +1001,171 @@ test.describe("totales al día después de cada envío", () => {
     unsubscribe();
     await sendRfidReadBatch(client, 8, ["E1"], () => Promise.resolve(allCreated(["E1"])));
     expect(freshness()).toBe("stale");
+  });
+});
+
+test.describe("lecturas por bloques, de la más reciente a la más vieja", () => {
+  const fullRead = (id: number): RfidReconciliationRead => ({
+    ...createdRead(`E${id}`, {}, id),
+    etiqueta: id,
+    producto: 1,
+    producto_variante: 1,
+    cantidad_leida: "1.0000",
+  });
+
+  /** `GET {id}/lecturas/`: por `id` ascendente y de a lo más 500. Los ids no son consecutivos. */
+  const fakeReads = (count: number) => {
+    const rows = Array.from({ length: count }, (_, i) => fullRead(1000 + i * 3));
+    const requests: { offset: number; limit: number }[] = [];
+    const fetchPage = async ({ offset, limit }: { offset: number; limit: number }) => {
+      requests.push({ offset, limit });
+      expect(limit).toBeGreaterThan(0);
+      expect(offset).toBeGreaterThanOrEqual(0);
+      return {
+        count: rows.length,
+        next: null,
+        previous: null,
+        results: rows.slice(offset, offset + Math.min(limit, 500)),
+      };
+    };
+    /** Se guardan `n` lecturas más; devuelve sus `creadas[]`. */
+    const save = (n: number) => {
+      const last = rows.at(-1)?.id ?? 1000;
+      const added = Array.from({ length: n }, (_, i) => fullRead(last + (i + 1) * 3));
+      rows.push(...added);
+      return added.map((read): RfidReconciliationReadLight => createdRead(read.codigo_tag, {}, read.id));
+    };
+    return { rows, requests, fetchPage, save };
+  };
+  /** "Cargar más" hasta el final. */
+  const loadRest = async (blocks: RfidReadsBlock[], fetchPage: Parameters<typeof loadReadsBefore>[0]) => {
+    for (let end = nextReadsEnd(blocks.at(-1)!); end !== undefined; end = nextReadsEnd(blocks.at(-1)!)) {
+      blocks.push(await loadReadsBefore(fetchPage, end));
+    }
+  };
+  const idsOf = (rows: readonly { id: number }[]) => rows.map((row) => row.id);
+  const newestFirst = (rows: readonly { id: number }[]) => idsOf(rows).reverse();
+
+  test("con el total esperado basta una petición, siempre con limit", async () => {
+    const api = fakeReads(250);
+    const block = await loadLatestReads(api.fetchPage, 250);
+    expect(api.requests).toEqual([{ offset: 150, limit: 100 }]);
+    expect(idsOf(block.rows)).toEqual(idsOf(api.rows.slice(150)));
+    expect(nextReadsEnd(block)).toBe(150);
+  });
+  test("sin lecturas, con menos de un bloque o con uno exacto no hay más que cargar", async () => {
+    for (const count of [0, 1, 99, 100]) {
+      const api = fakeReads(count);
+      const block = await loadLatestReads(api.fetchPage, count);
+      expect(api.requests).toEqual([{ offset: 0, limit: 100 }]);
+      expect(block.rows).toHaveLength(count);
+      expect(nextReadsEnd(block)).toBeUndefined();
+    }
+  });
+  test("si el total esperado es viejo, el count de la primera respuesta queda como ancla", async () => {
+    for (const expected of [0, 100, 249, 251, 900]) {
+      const api = fakeReads(250);
+      const blocks = [await loadLatestReads(api.fetchPage, expected)];
+      expect(api.requests.length).toBeLessThanOrEqual(2);
+      expect(mergeReads(blocks, [])[0].id).toBe(api.rows.at(-1)!.id);
+      await loadRest(blocks, api.fetchPage);
+      expect(idsOf(mergeReads(blocks, []))).toEqual(newestFirst(api.rows));
+    }
+  });
+  test("los bloques son contiguos y el último pide solo lo que falta", async () => {
+    const api = fakeReads(250);
+    const blocks = [await loadLatestReads(api.fetchPage, 250)];
+    await loadRest(blocks, api.fetchPage);
+    expect(api.requests).toEqual([
+      { offset: 150, limit: 100 },
+      { offset: 50, limit: 100 },
+      { offset: 0, limit: 50 },
+    ]);
+    expect(idsOf(mergeReads(blocks, []))).toEqual(newestFirst(api.rows));
+  });
+  test("leer mientras se cargan más no deja huecos ni repite ninguna", async () => {
+    const api = fakeReads(250);
+    const blocks = [await loadLatestReads(api.fetchPage, 250)];
+    const created = api.save(200);
+    blocks.push(await loadReadsBefore(api.fetchPage, nextReadsEnd(blocks[0])!));
+    created.push(...api.save(50));
+    await loadRest(blocks, api.fetchPage);
+    const rows = mergeReads(blocks, created);
+    expect(idsOf(rows)).toEqual(newestFirst(api.rows));
+    expect(new Set(idsOf(rows)).size).toBe(500);
+  });
+  test("una carga que ya trae lo de la tanda no lo repite", async () => {
+    const api = fakeReads(10);
+    const created = api.save(5);
+    const block = await loadLatestReads(api.fetchPage, 10);
+    expect(idsOf(mergeReads([block], created))).toEqual(newestFirst(api.rows));
+  });
+  test("antes de la primera carga se ve lo de la sesión, lo más reciente primero", () => {
+    expect(idsOf(mergeReads([], [createdRead("A", {}, 5), createdRead("B", {}, 9)]))).toEqual([9, 5]);
+  });
+  test("releer desde el final acomoda lo de la sesión, sin saltarse lo de otra", async () => {
+    const api = fakeReads(0);
+    const empty = await loadLatestReads(api.fetchPage, 0);
+    const created = api.save(150);
+    api.save(1); // otra sesión
+    created.push(...api.save(150));
+    expect(mergeReads([empty], created)).toHaveLength(300);
+    // En pausa y sin pendientes: el último bloque manda y lo demás llega con "Cargar más".
+    const blocks = [await loadLatestReads(api.fetchPage, 301)];
+    expect(idsOf(mergeReads(blocks, created))).toEqual(newestFirst(api.rows).slice(0, 100));
+    await loadRest(blocks, api.fetchPage);
+    expect(idsOf(mergeReads(blocks, created))).toEqual(newestFirst(api.rows));
+  });
+  test("releer desde el final pide solo el último bloque, con el ancla nueva", async () => {
+    const api = fakeReads(250);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const queryKey = rfidReconciliationReadsQueryKey(8);
+    const observer = new InfiniteQueryObserver(client, {
+      queryKey,
+      queryFn: ({ pageParam }: { pageParam: number | null }) =>
+        pageParam === null ? loadLatestReads(api.fetchPage, api.rows.length) : loadReadsBefore(api.fetchPage, pageParam),
+      initialPageParam: null as number | null,
+      getNextPageParam: nextReadsEnd,
+    });
+    const unsubscribe = observer.subscribe(() => {});
+    await flush();
+    await observer.fetchNextPage();
+    expect(api.requests).toHaveLength(2);
+    api.save(30);
+    refreshReadsFromEnd(client, 8);
+    await flush();
+    expect(api.requests.slice(2)).toEqual([{ offset: 180, limit: 100 }]);
+    const starts = () =>
+      client.getQueryData<InfiniteData<RfidReadsBlock>>([...queryKey])?.pages.map((block) => block.start);
+    expect(starts()).toEqual([180]);
+    await observer.fetchNextPage();
+    expect(starts()).toEqual([180, 80]);
+    unsubscribe();
+  });
+});
+
+test.describe("una lectura con el mismo id que su encuadre", () => {
+  test("aceptar cambia el estatus del encuadre y no toca ni relee las lecturas", async () => {
+    const client = new QueryClient();
+    const listKey = ["rfid-reconciliations", "list", {}];
+    const readsKey = rfidReconciliationReadsQueryKey(8);
+    const row = { id: 8, estatus: "PENDIENTE" };
+    const read = createdRead("E8", {}, 8);
+    client.setQueryData(listKey, { count: 1, results: [row] });
+    client.setQueryData(rfidReconciliationDetailQueryKey(8), row);
+    // También con la forma de página que sí recorre `patchCachedRowById`.
+    client.setQueryData([...readsKey], { count: 1, results: [read] });
+
+    // `aceptar/` responde solo la cabecera.
+    await applyRfidReconciliationStatus(client, 8, { id: 8, estatus: "ACEPTADO", estatus_label: "Aceptado" });
+    refreshAfterRfidReconciliationChange(client);
+
+    const accepted = { id: 8, estatus: "ACEPTADO", estatus_label: "Aceptado" };
+    expect(client.getQueryData(listKey)).toEqual({ count: 1, results: [accepted] });
+    expect(client.getQueryData(rfidReconciliationDetailQueryKey(8))).toEqual(accepted);
+    expect(client.getQueryData([...readsKey])).toEqual({ count: 1, results: [read] });
+    expect(client.getQueryState([...readsKey])?.isInvalidated).toBe(false);
+    expect(client.getQueryState(listKey)?.isInvalidated).toBe(true);
   });
 });
 

@@ -59,6 +59,8 @@ export interface RfidReadQueueSnapshot {
   rejected: readonly RfidRejectedRead[];
   /** Lo que creó esta sesión, en el orden en que se creó. */
   created: readonly RfidReconciliationReadLight[];
+  /** Cuántos envíos han terminado, bien o mal: cada uno pudo guardar lecturas. */
+  posts: number;
 }
 
 /** Cuántas lecturas de la sesión se muestran. */
@@ -74,6 +76,8 @@ export interface RfidReadQueueDeps {
   onStop: (message: string) => void;
   /** Relee el listado de encuadres. Nunca con un envío en vuelo. */
   refreshList: () => void;
+  /** Terminó un envío que seguía en vuelo al cerrar: hay que releer las lecturas. */
+  onSettledAfterClose: () => void;
   /** `setTimeout` (las pruebas pasan otro). Devuelve cómo cancelarlo. */
   schedule?: (run: () => void, ms: number) => () => void;
 }
@@ -96,6 +100,7 @@ const EMPTY_SNAPSHOT: RfidReadQueueSnapshot = {
   tally: { enviadas: 0, sinAsignar: 0, yaLeidas: 0, rechazadas: 0 },
   rejected: [],
   created: [],
+  posts: 0,
 };
 
 /**
@@ -118,7 +123,7 @@ const EMPTY_SNAPSHOT: RfidReadQueueSnapshot = {
  * - La pantalla recibe UN aviso (`subscribe`) por entrega de la antena y uno
  *   por cada tanda que termina.
  * - Al cerrar (`dispose`) lo que no se ha mandado se descarta y el envío en
- *   vuelo termina: entonces, y no antes, se relee el listado.
+ *   vuelo termina: entonces, y no antes, se releen las lecturas y el listado.
  */
 export class RfidReadQueueCore {
   private waiting: QueuedRead[] = [];
@@ -140,6 +145,7 @@ export class RfidReadQueueCore {
   private yaLeidas = 0;
   private readonly rejected = new Map<string, RfidRejectedRead>();
   private created: RfidReconciliationReadLight[] = [];
+  private posts = 0;
 
   private seq = 0;
   private dirty = false;
@@ -268,10 +274,12 @@ export class RfidReadQueueCore {
       apply = () => this.applyError(batch, error);
     }
     this.posting = false;
+    this.posts += 1;
 
     if (this.disposed) {
       // Cerrado a media tanda: ya no hay pantalla ni se reintenta, pero pudo guardarse.
       this.batch = null;
+      this.deps.onSettledAfterClose();
       this.listRefreshDue = true;
       this.runListRefresh();
       return;
@@ -438,6 +446,7 @@ export class RfidReadQueueCore {
       },
       rejected: [...this.rejected.values()].reverse(),
       created: this.created,
+      posts: this.posts,
     };
     this.listeners.forEach((listener) => listener());
   }

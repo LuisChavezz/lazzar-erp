@@ -7,6 +7,8 @@ import type {
   RfidReadBatchResult,
   RfidReconciliation,
   RfidReconciliationBase,
+  RfidReconciliationDetail,
+  RfidReconciliationReadsPage,
   RfidReconciliationRow,
 } from "../interfaces/rfid-reconciliation.interface";
 
@@ -24,8 +26,28 @@ export const getRfidReconciliationsPage = async (
   return data;
 };
 
-export const getRfidReconciliation = async (id: number): Promise<RfidReconciliation> => {
-  const { data } = await v1_api.get<RfidReconciliation>(`${BASE}${id}/`);
+/** Cabecera y resumen. Las lecturas van aparte, paginadas (`getRfidReconciliationReadsPage`). */
+export const getRfidReconciliation = async (id: number): Promise<RfidReconciliationDetail> => {
+  const { data } = await v1_api.get<RfidReconciliationDetail>(`${BASE}${id}/`, { params: { sin_lecturas: 1 } });
+  return data;
+};
+
+/**
+ * Lecturas por `id` ascendente, desde `offset`. Sin `limit` el endpoint
+ * respondería la lista completa, así que siempre se manda (tope 500).
+ */
+export const getRfidReconciliationReadsPage = async ({
+  id,
+  offset,
+  limit,
+}: {
+  id: number;
+  offset: number;
+  limit: number;
+}): Promise<RfidReconciliationReadsPage> => {
+  const { data } = await v1_api.get<RfidReconciliationReadsPage>(`${BASE}${id}/lecturas/`, {
+    params: { limit, offset },
+  });
   return data;
 };
 
