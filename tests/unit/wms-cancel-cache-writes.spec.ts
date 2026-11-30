@@ -4,7 +4,7 @@ import { packingCancelAction } from "@/src/features/packing/utils/packingCancelA
 import { pickingCancelAction } from "@/src/features/picking/utils/pickingCancelAction";
 import { shipmentCancelAction } from "@/src/features/shipping/utils/shipmentCancelAction";
 import { transferRevertAction } from "@/src/features/stock-transfers/utils/transferRevertAction";
-import { writeShipmentResult } from "@/src/features/shipping/utils/shipmentCacheWrites";
+import { applyShipmentDeliveryResult } from "@/src/features/shipping/hooks/useDeliverShipment";
 import type { Packing, PackingListItem } from "@/src/features/packing/interfaces/packing.interface";
 import type { Picking, PickingListItem } from "@/src/features/picking/interfaces/picking.interface";
 import type { Shipment, ShipmentListItem } from "@/src/features/shipping/interfaces/shipping.interface";
@@ -122,8 +122,7 @@ test("envío entregado: en la fila solo cambia `fecha_entrega`", async () => {
     despacho_detalle: [],
   } as unknown as Shipment;
 
-  // Lo que escribe `useDeliverShipment`.
-  await writeShipmentResult(qc, 55, response, ["fecha_entrega"]);
+  await applyShipmentDeliveryResult(qc, 55, response);
 
   expect(qc.getQueryData(listKey)).toEqual({
     count: 2,

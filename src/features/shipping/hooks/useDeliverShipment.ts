@@ -89,6 +89,23 @@ const despachoRejectionMessage = (error: unknown): string | undefined => {
 export const isDeliverDespachoRejection = (error: unknown): boolean =>
   despachoRejectionMessage(error) !== undefined;
 
+/**
+ * Lo que la respuesta de una entrega escribe en caché ANTES de invalidar
+ * (EC-927): solo `fecha_entrega` en las filas del listado, el detalle completo
+ * (`writeShipmentResult`) y la fila de los documentos del pedido, si están en
+ * caché. Es el equivalente de `shipmentCancelAction.applyResult`.
+ */
+export const applyShipmentDeliveryResult = async (
+  queryClient: QueryClient,
+  shipmentId: number,
+  shipment: Shipment,
+) => {
+  await writeShipmentResult(queryClient, shipmentId, shipment, ["fecha_entrega"]);
+  if (typeof shipment.pedido === "number") {
+    await writeDespachoToPedidoDocumentos(queryClient, shipment.pedido, shipment);
+  }
+};
+
 /** El listado, el detalle de ese envío y la bitácora (`ENTREGAR` queda registrado). */
 export const invalidateAfterShipmentDelivery = (queryClient: QueryClient, shipmentId: number) => {
   void queryClient.invalidateQueries({ queryKey: SHIPMENTS_KEY });
@@ -98,10 +115,8 @@ export const invalidateAfterShipmentDelivery = (queryClient: QueryClient, shipme
 
 /**
  * `POST /wms/despachos/{id}/entregar/` para UN despacho. La respuesta es el
- * `DespachoSerializer`, la forma del detalle: ANTES de invalidar (EC-927) la
- * escribe en el detalle por id —lo que pinta `ShippingDetailDialog`— y solo
- * `fecha_entrega` en las filas del listado (`writeShipmentResult`) y en los
- * documentos del pedido si están en caché, para que ni el detalle ni la hoja
+ * `DespachoSerializer`, la forma del detalle: ANTES de invalidar la escribe en
+ * caché (`applyShipmentDeliveryResult`), para que ni el detalle ni la hoja
  * Documentos sigan ofreciendo "Cancelar" si la relectura falla. Entregar no mueve inventario ni toca packing, picking o pedido.
  *
  * Errores: `404` avisa con un toast y relee (el envío ya no está); `400
@@ -116,9 +131,8 @@ export const useDeliverShipment = (shipmentId: number) => {
     mutationKey: deliverShipmentMutationKey(shipmentId),
     mutationFn: (payload: DeliverShipmentPayload) => deliverShipment({ id: shipmentId, payload }),
     onSuccess: async (shipment: Shipment) => {
-      await writeShipmentResult(queryClient, shipmentId, shipment, ["fecha_entrega"]);
+      await applyShipmentDeliveryResult(queryClient, shipmentId, shipment);
       if (typeof shipment.pedido === "number") {
-        await writeDespachoToPedidoDocumentos(queryClient, shipment.pedido, shipment);
         void queryClient.invalidateQueries({ queryKey: pedidoDocumentosQueryKey(shipment.pedido), exact: true });
       }
       invalidateAfterShipmentDelivery(queryClient, shipmentId);
