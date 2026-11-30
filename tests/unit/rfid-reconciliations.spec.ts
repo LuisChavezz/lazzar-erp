@@ -297,6 +297,13 @@ test.describe("cursor del feed de la antena", () => {
     // Algo anterior al cursor nunca se entrega.
     expect(advanceFeedCursor(60, { scans: scans(59), cursor: 60 })).toEqual({ cursor: 60, fresh: [] });
   });
+  test("sin un cursor válido el sondeo falla: nunca sigue desde 0", async () => {
+    for (const cursor of [undefined, null, "57", -1, 1.5, Number.NaN]) {
+      const fetchPage = async () => ({ scans: scans(900), cursor }) as never;
+      await expect(drainFeedAfterCursor(null, fetchPage)).rejects.toThrow("cursor válido");
+      await expect(drainFeedAfterCursor(57, fetchPage)).rejects.toThrow("cursor válido");
+    }
+  });
   test("una lectura que entra entre fijar el cursor y leer scans no lo mueve y sale en el siguiente sondeo (EC-998)", async () => {
     // El backend fijó 100 y la 101 se guardó antes de que leyera `scans`.
     const rows = [{ id: 100 }, { id: 101 }];

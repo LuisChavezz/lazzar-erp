@@ -208,11 +208,17 @@ export interface RfidFeedPage<T> {
  * leer `scans`, así que una lectura que entra en medio viene con un `id` mayor.
  * Es posterior al inicio: avanzar hasta ella la perdería, y con el cursor tal
  * cual sale en el siguiente sondeo.
+ *
+ * Sin un `cursor` válido (un backend anterior a EC-998) lanza, y el sondeo
+ * falla sin mover nada: seguir desde 0 sumaría todo el historial del lector.
  */
 export const advanceFeedCursor = <T extends { id: number }>(
   cursor: number | null,
   page: RfidFeedPage<T>,
 ): { cursor: number; fresh: T[] } => {
+  if (!Number.isInteger(page.cursor) || page.cursor < 0) {
+    throw new Error("La respuesta de scans/ no trae un cursor válido.");
+  }
   if (cursor === null) return { cursor: page.cursor, fresh: [] };
   return {
     cursor: page.cursor,
