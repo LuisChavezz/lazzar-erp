@@ -16,9 +16,9 @@ import type { WmsCancellationFields } from "@/src/features/wms-cancellations/int
 
 /**
  * Renglón de detalle del despacho, tal cual viaja embebido en
- * `Despacho.despacho_detalle` (`DespachoDetalleReadSerializer`, confirmado
- * contra el backend — el mismo serializer para listado y detalle, ver
- * `Shipment`). `DespachoDetalle` en sí solo tiene `id`/`despacho`/
+ * `Despacho.despacho_detalle` (`DespachoDetalleReadSerializer`). Solo viene en
+ * el detalle por id: la fila del listado (`ShipmentListItem`) no lo trae.
+ * `DespachoDetalle` en sí solo tiene `id`/`despacho`/
  * `packing_detalle` como columnas propias; todo lo demás lo resuelve el
  * serializer atravesando la cadena `packing_detalle → picking_detalle → ...`.
  *
@@ -75,9 +75,8 @@ export interface ShipmentDetalleLine {
 }
 
 /**
- * Renglón de `GET /wms/despachos/` (listado). Sin paginación ni filtros: el
- * backend devuelve el arreglo completo, ordenado `-id` (no hay timestamp
- * propio para ordenar por fecha).
+ * Detalle de un despacho (`GET /wms/despachos/{id}/`, y la respuesta del alta,
+ * de `cancelar/` y de `entregar/`).
  *
  * No existe un folio nativo de `Despacho` — `packing_folio` (heredado) es el
  * único identificador con trazabilidad real, por eso se usa como columna
@@ -129,8 +128,8 @@ export interface Shipment extends WmsCancellationFields {
   chofer?: number | null;
   chofer_nombre?: string | null;
   /**
-   * Cuándo salió y quién lo registró. Opcionales: hoy `Despacho` no tiene
-   * timestamp; la columna "Salió" solo aparece cuando el backend los manda.
+   * Cuándo salió y quién lo registró; `null` en los despachos anteriores a
+   * que el backend los guardara.
    */
   fecha_creacion?: string | null;
   usuario_nombre?: string | null;
@@ -150,6 +149,42 @@ export interface Shipment extends WmsCancellationFields {
   despacho_detalle: ShipmentDetalleLine[];
 }
 
+/**
+ * Fila ligera de `GET /wms/despachos/?vista=lista` (nucleo-erp#1509): sin
+ * renglones, sucursal, entrega completa ni cancelación, y con los totales ya
+ * calculados (los cancelados conservan los suyos).
+ */
+export interface ShipmentListItem
+  extends Pick<
+    Shipment,
+    | "id"
+    | "estado"
+    | "packing_folio"
+    | "fecha_entrega"
+    | "fecha_creacion"
+    | "usuario_nombre"
+    | "pedido"
+    | "pedido_folio"
+    | "cliente_nombre"
+    | "tipo_envio"
+    | "paqueteria_display"
+    | "guia"
+    | "chofer_nombre"
+  > {
+  /** Σ `cantidad_empacada`, como número. */
+  piezas: number;
+  lineas: number;
+  /** Cajas distintas; los renglones sin caja no cuentan. */
+  cajas: number;
+}
+
+/** `GET /wms/despachos/filtros/`: opciones de los filtros de encabezado. */
+export interface ShipmentsFiltros {
+  mes: { value: string; label: string }[];
+  clientes: { id: number; nombre: string }[];
+  transportes: { value: string; label: string }[];
+}
+
 /** Cuerpo de `POST /wms/despachos/{id}/entregar/`: ambos opcionales en el backend. */
 export interface DeliverShipmentPayload {
   /** Quién recibió; se omite si va vacío. */
@@ -163,7 +198,7 @@ export interface DeliverShipmentPayload {
  * es el ÚNICO campo que el serializer acepta por línea: no hay cantidad
  * (despachar es binario por línea), ni caja, ni observaciones.
  *
- * Distinta de `ShipmentDetalleLine` (forma de LECTURA del listado) y de
+ * Distinta de `ShipmentDetalleLine` (forma de LECTURA del detalle) y de
  * `ShipmentOnboardingLine` (forma CANDIDATA del onboarding) — las tres viven
  * bajo la clave `despacho_detalle` en sus respectivos endpoints pero son
  * shapes distintos, por eso se tipan por separado.

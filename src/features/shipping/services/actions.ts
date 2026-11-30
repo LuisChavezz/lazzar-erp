@@ -1,30 +1,47 @@
 import { v1_api } from "@/src/api/v1.api";
+import type { PaginatedListResponse } from "@/src/utils/serverListAdapters";
 import type {
   CreateShipmentPayload,
   DeliverShipmentPayload,
   Shipment,
-  ShipmentEstado,
+  ShipmentListItem,
+  ShipmentsFiltros,
 } from "../interfaces/shipping.interface";
 import type { ShipmentOnboardingData } from "../interfaces/shipping-onboarding.interface";
+import { shipmentsApiParams } from "../utils/shipmentsApiParams";
 
 /**
- * Lista los despachos (`GET /wms/despachos/`), activos y cancelados, o solo los
- * de un `estado`.
- *
- * Sin paginación: el backend devuelve el arreglo
- * completo, ordenado `-id` (`Despacho` no tiene timestamp propio). El
- * `prefetch_related` de este endpoint no está condicionado por acción, así
- * que el listado incluye el arreglo completo de `despacho_detalle` por cada
- * renglón, igual que el detalle — una característica del backend a tener en
- * cuenta, no algo que resolver en el frontend.
+ * Página de la lista ligera de envíos (`GET /wms/despachos/?vista=lista`,
+ * `?limit=&offset=`, nucleo-erp#1509). `vista` y `limit` son independientes: sin
+ * `limit` respondería el arreglo completo. Los filtros llegan validados desde
+ * `useServerTable`; `rango_piezas` se traduce a `piezas_min`/`piezas_max`
+ * (`shipmentsApiParams`).
  */
-export const getShipments = async (estado?: ShipmentEstado | null): Promise<Shipment[]> => {
-  // `?estado=ACTIVO|CANCELADO` filtra en el backend (#1348); sin él, todos.
-  const response = await v1_api.get<Shipment[]>(
-    "/wms/despachos/",
-    estado ? { params: { estado } } : undefined,
-  );
-  return response.data;
+export const getShipmentsPage = async (
+  params: Record<string, string | number>,
+): Promise<PaginatedListResponse<ShipmentListItem>> => {
+  const { data } = await v1_api.get<PaginatedListResponse<ShipmentListItem>>("/wms/despachos/", {
+    params: { ...shipmentsApiParams(params), vista: "lista" },
+  });
+  return data;
+};
+
+/**
+ * Meses, clientes y transportes con envíos (`GET /wms/despachos/filtros/`). Sin
+ * `estado` a propósito: las opciones no cambian con él (`useShipmentsFiltros`).
+ */
+export const getShipmentsFiltros = async (): Promise<ShipmentsFiltros> => {
+  const { data } = await v1_api.get<ShipmentsFiltros>("/wms/despachos/filtros/");
+  return data;
+};
+
+/**
+ * Detalle de UN envío (`GET /wms/despachos/{id}/`): el `DespachoSerializer`
+ * completo, con renglones. Fuera de alcance responde `404`.
+ */
+export const getShipmentDetail = async (id: number): Promise<Shipment> => {
+  const { data } = await v1_api.get<Shipment>(`/wms/despachos/${id}/`);
+  return data;
 };
 
 /**
@@ -67,7 +84,7 @@ export const createShipment = async (data: CreateShipmentPayload): Promise<Shipm
 /**
  * Cancela un despacho (`POST /wms/despachos/{id}/cancelar/`, #1348): sus prendas
  * regresan al almacén con una ENTRADA que espeja su SALIDA y sus líneas vuelven a
- * poder despacharse. Responde el `DespachoSerializer` (la forma del listado) con
+ * poder despacharse. Responde el `DespachoSerializer` (la forma del detalle) con
  * `estado: "CANCELADO"`. Errores: ver `classifyWmsCancelError`.
  */
 export const cancelShipment = async ({ id, motivo }: { id: number; motivo: string }): Promise<Shipment> => {
@@ -80,7 +97,7 @@ export const cancelShipment = async ({ id, motivo }: { id: number; motivo: strin
  * nucleo-erp #1361). Exige `C-WMS-ENVIO`. Llena `fecha_entrega`,
  * `entregado_por` y `recibio`, no cambia `estado` ni mueve inventario, y es
  * definitiva: una sola vez, sin corrección, y desde ahí ya no se cancela.
- * Responde el `DespachoSerializer` (la forma del listado). Errores:
+ * Responde el `DespachoSerializer` (la forma del detalle). Errores:
  * `400 {"fecha_entrega"}` (inválida o futura), `400 {"despacho"}` (cancelado o
  * ya entregado), `403` sin el permiso, `404` de otra empresa o sucursal.
  */
