@@ -15,7 +15,8 @@ interface SectionErrorBoundaryState {
 /**
  * Límite de error de UNA sección: si su render lanza, pinta `fallback` en su
  * lugar y el resto de la página sigue funcionando. Sin él, un error de render
- * sube hasta la raíz (la app no tiene `error.tsx`) y tira la pantalla entera.
+ * de una página de `(Main)` sube hasta `(Main)/error.tsx`, que la reemplaza
+ * entera (el sidebar y el header siguen).
  * Solo atrapa errores de RENDER (y de ciclo de vida); los de una consulta los
  * maneja su hook. React no ofrece límites de error como hook, de ahí la clase.
  */

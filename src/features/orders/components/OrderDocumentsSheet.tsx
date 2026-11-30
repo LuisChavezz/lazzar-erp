@@ -51,6 +51,7 @@ import {
   isCancelledDocEstatus,
 } from "../utils/pedidoDocumentos";
 import { OrderDespachoCancelDialog } from "./OrderDespachoCancelDialog";
+import { OrderDocumentsErrorBoundary } from "./OrderDocumentsErrorBoundary";
 import {
   FACTURA_DOC_TIPO,
   getOrderDocumentRoute,
@@ -729,7 +730,9 @@ export function OrderDocumentsSheet({
       </div>
 
       {data ? (
-        <DocumentosBlocks pedidoId={pedido.id} docs={data} canOpen={canOpen} onOpenDoc={onOpenDoc} />
+        <OrderDocumentsErrorBoundary docs={data} refetch={refetch} isFetching={isFetching}>
+          <DocumentosBlocks pedidoId={pedido.id} docs={data} canOpen={canOpen} onOpenDoc={onOpenDoc} />
+        </OrderDocumentsErrorBoundary>
       ) : isDefinitiveError ? (
         <ErrorState
           title="Documentos no disponibles"
