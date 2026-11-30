@@ -22,10 +22,12 @@ import type { ShipmentOnboardingData } from "../interfaces/shipping-onboarding.i
  * manual (ver `useShippingForm`). Mismo patrón que `usePackingOnboarding` /
  * `usePickingOnboarding`.
  *
- * La llamada SIN `packingId` (el catálogo) es un catálogo normal —tan estable
- * como cualquier otro del proyecto—, así que usa el `staleTime` global: un
- * refetch en cada apertura del diálogo no aportaría frescura útil y solo
- * agregaría una petición.
+ * La llamada SIN `packingId` (el catálogo) cambia con cada embarque que
+ * registra cualquier usuario, y la invalidación tras el alta solo llega a la
+ * pestaña que lo registró. Por eso se relee al abrir "Nuevo envío" si tiene más
+ * de 10 s (`staleTime: 10_000`): la lista sale al instante de la caché y se
+ * actualiza sola, sin repetir la petición en aperturas seguidas. Mismo criterio
+ * que el catálogo de `usePickingOnboarding`.
  *
  * El id se normaliza a `null` cuando no es un entero positivo: con `null` la
  * llave y la petición son EXACTAMENTE las del catálogo, así que montar los
@@ -44,7 +46,7 @@ export const useShippingOnboarding = (packingId?: number | null) => {
     queryFn: () => getShippingOnboarding(normalizedPackingId),
     ...(isPackingScoped
       ? { staleTime: 0, gcTime: 30_000, refetchOnMount: "always" as const }
-      : {}),
+      : { staleTime: 10_000, refetchOnMount: true }),
   });
 
   return {

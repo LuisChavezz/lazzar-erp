@@ -5,8 +5,7 @@ import { looksLikeHtml } from "@/src/utils/drfWriteErrors";
 import { firstDrfMessage } from "@/src/utils/firstDrfMessage";
 import { isRequestTimeoutError, REQUEST_TIMEOUT_MESSAGE } from "@/src/utils/requestTimeout";
 import { createPacking } from "../services/actions";
-import { invalidatePedidoProgress } from "@/src/features/orders/hooks/invalidatePedidoProgress";
-import { SURTIDO_PEDIDOS_KEY } from "@/src/features/order-fulfillment/constants/surtidoPedidosTable";
+import { invalidateAfterPackingCreation } from "../utils/invalidateAfterPackingCreation";
 
 /**
  * Mensajes de "dato desactualizado": el pendiente por empacar cambió entre que
@@ -135,6 +134,15 @@ function unconfirmedSendMessage(error: AxiosError): string | undefined {
   }
   return undefined;
 }
+
+/**
+ * ¿El backend pudo guardar el embarque aunque la petición fallara? Sin respuesta
+ * (red o tiempo) o con cualquier 5xx. Es más amplio que `unconfirmed`, que solo
+ * decide el mensaje: un 5xx con JSON conserva el suyo, pero tampoco confirma
+ * que no se haya guardado.
+ */
+export const mayHaveSavedPacking = (error: unknown): boolean =>
+  error instanceof AxiosError && (!error.response || error.response.status >= 500);
 
 /**
  * Normaliza el error de `POST /wms/packings/`. Maneja las DOS formas del
@@ -279,7 +287,8 @@ export function parsePackingError(error: unknown): ParsedPackingError {
  *
  * Para los errores de dato desactualizado se usa un toast NEUTRO (no de
  * error): no es un fallo del usuario, solo cambió lo pendiente. El resto sí
- * sale como `toast.error`. Invalida `["packings"]` (la lista del módulo).
+ * sale como `toast.error`. Al registrarse, y también si quedó sin confirmar,
+ * relee lo que cambia con un embarque (`invalidateAfterPackingCreation`).
  */
 export const useCreatePacking = (onServerError?: (parsed: ParsedPackingError) => void) => {
   const queryClient = useQueryClient();
@@ -287,24 +296,15 @@ export const useCreatePacking = (onServerError?: (parsed: ParsedPackingError) =>
   return useMutation({
     mutationFn: createPacking,
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["packings"] });
-      // OJO con la llave: `usePackingOnboarding` registra
-      // `["packing-onboarding", pickingId]` (con guion). Una llave que no
-      // coincida —p. ej. `["packingOnboarding"]`— NO lanza ningún error:
-      // `invalidateQueries` simplemente no encuentra nada y resuelve en
-      // silencio, dejando el catálogo del Paso 1 servido de caché hasta 15min
-      // (usa el `staleTime` global a propósito, ver el hook).
-      queryClient.invalidateQueries({ queryKey: ["packing-onboarding"] });
-      void invalidatePedidoProgress(queryClient);
-      // Empacadas de Pedidos de Almacén (Surtidos) y del avance de surtido (EC-993).
-      void queryClient.invalidateQueries({ queryKey: SURTIDO_PEDIDOS_KEY });
+      void invalidateAfterPackingCreation(queryClient);
       toast.success("Embarque registrado correctamente");
     },
     onError: (error) => {
       const parsed = parsePackingError(error);
       onServerError?.(parsed);
-      // El mensaje manda a revisar el listado: que no muestre el de la caché.
-      if (parsed.unconfirmed) void queryClient.invalidateQueries({ queryKey: ["packings"] });
+      // Si el embarque pudo guardarse, se relee lo mismo que tras un alta
+      // exitosa (el mensaje manda a revisar el listado).
+      if (mayHaveSavedPacking(error)) void invalidateAfterPackingCreation(queryClient);
 
       if (parsed.staleData) {
         // La recarga apenas empieza: si termina bien o mal lo dice el Paso 2.
