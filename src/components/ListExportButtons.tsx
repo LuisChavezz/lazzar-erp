@@ -8,16 +8,22 @@ interface ListExportButtonsProps {
   subject: string;
   onExcel: () => void;
   onPdf: () => void;
+  /**
+   * Desactiva los dos botones, p. ej. mientras la tabla aún muestra las filas
+   * de otro filtro. Por defecto, activos.
+   */
+  disabled?: boolean;
 }
 
 /** Botones Excel (verde) y PDF (rojo) del toolbar de un listado. */
-export function ListExportButtons({ subject, onExcel, onPdf }: ListExportButtonsProps) {
+export function ListExportButtons({ subject, onExcel, onPdf, disabled }: ListExportButtonsProps) {
   return (
     <>
       <Button
         variant="success"
         size="icon"
         onClick={onExcel}
+        disabled={disabled}
         title="Exportar a Excel con los filtros aplicados"
         aria-label={`Exportar ${subject} a Excel`}
       >
@@ -27,6 +33,7 @@ export function ListExportButtons({ subject, onExcel, onPdf }: ListExportButtons
         variant="danger"
         size="icon"
         onClick={onPdf}
+        disabled={disabled}
         title="Exportar a PDF con los filtros aplicados"
         aria-label={`Exportar ${subject} a PDF`}
       >

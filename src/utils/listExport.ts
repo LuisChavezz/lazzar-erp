@@ -1,3 +1,4 @@
+import { parseAmountOrNull } from "@/src/utils/formatCurrency";
 import { formatShortCalendarDate, formatShortDate } from "@/src/utils/formatDate";
 import { MEXICO_TIME_ZONE } from "@/src/utils/mexicoTime";
 
@@ -21,6 +22,16 @@ export const buildListCsv = <T>(columns: readonly ListExportColumn<T>[], rows: r
 
 /** Número leído con tolerancia (`null`, `""`, decimales como texto) → 0. */
 export const exportNum = (value: unknown): number => Number(value) || 0;
+
+/**
+ * Importe de una exportación, como número en texto: vacío si falta (`null`,
+ * `""` o no numérico) y "0" solo si de verdad es cero. `exportNum` es para
+ * cantidades, donde un dato ausente sí cuenta como 0.
+ */
+export const exportAmount = (value: string | number | null | undefined): string => {
+  const amount = parseAmountOrNull(value);
+  return amount === null ? "" : String(amount);
+};
 
 /**
  * Fecha de una exportación como "14 jul 2026", en el día de México: un datetime
