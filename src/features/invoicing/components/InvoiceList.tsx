@@ -8,8 +8,7 @@ import { useListExport } from "@/src/hooks/useListExport";
 import { INVOICE_EXPORT_COLUMNS } from "../utils/invoiceExport";
 import { useUrlFilters } from "@/src/hooks/useUrlFilters";
 import { buildDistinctFilterOptions } from "@/src/utils/columnFilterOptions";
-import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
-import { firstDrfFieldMessage } from "@/src/utils/firstDrfFieldMessage";
+import { listErrorMessage } from "@/src/utils/listErrorMessage";
 import { hasPermission } from "@/src/utils/permissions";
 import { urlFiltersMatch } from "@/src/utils/urlFiltersMatch";
 import { Button } from "@/src/components/Button";
@@ -32,6 +31,8 @@ import {
   InvoiceRowActionsProvider,
   useInvoiceListDocumentActions,
 } from "../hooks/useInvoiceListDocumentActions";
+
+const OPTIONS_ERROR = "No se pudieron cargar las opciones. Usa «Actualizar datos».";
 
 /**
  * Listado de facturas. Fechas de emisión, cliente y vendedor filtran en el
@@ -56,9 +57,19 @@ export const InvoiceList = () => {
   // El listado COMPLETO: la misma consulta de los KPIs (y, sin filtros, la de
   // arriba). De él salen las opciones de los filtros, que así no se reducen al
   // filtrar.
-  const { invoices: allInvoices, isLoading: isLoadingOptions } = useInvoices({
-    excludeDeleted: true,
-  });
+  const {
+    invoices: allInvoices,
+    isLoading: isLoadingOptions,
+    isInitialError: isErrorOptions,
+    refetch: refetchAll,
+  } = useInvoices({ excludeDeleted: true });
+  const optionsError = isErrorOptions ? OPTIONS_ERROR : undefined;
+  // "Actualizar datos" y "Reintentar" recuperan también el listado completo si
+  // nunca cargó. Sin filtros es la misma consulta: basta con `refetch`.
+  const refresh = () => {
+    void refetch();
+    if (isErrorOptions && hasActiveFilters) void refetchAll();
+  };
 
   const [isCreateOpen, setIsCreateOpen] = useState(false);
 
@@ -104,6 +115,7 @@ export const InvoiceList = () => {
     },
     columns: INVOICE_EXPORT_COLUMNS,
     title: "Facturas",
+    brand: "ERP LAZZAR · Finanzas",
     fileName: "facturas",
     summary: (rows) => `${rows.length} factura${rows.length === 1 ? "" : "s"}`,
   });
@@ -120,10 +132,10 @@ export const InvoiceList = () => {
       <div className="flex flex-col space-y-3">
         <DocumentListFilters
           dates={{
-            from: filters.fecha_desde,
-            to: filters.fecha_hasta,
-            onFromChange: (value) => setFilter("fecha_desde", value),
-            onToChange: (value) => setFilter("fecha_hasta", value),
+            from: filters.fecha_inicio,
+            to: filters.fecha_fin,
+            onFromChange: (value) => setFilter("fecha_inicio", value),
+            onToChange: (value) => setFilter("fecha_fin", value),
             fromLabel: "Emitidas desde",
           }}
           tercero={{
@@ -133,6 +145,7 @@ export const InvoiceList = () => {
             value: filters.cliente,
             options: buildDistinctFilterOptions(allInvoices, (r) => r.cliente, getClienteLabel),
             isLoading: isLoadingOptions,
+            optionsError,
             fallbackLabel: (id) => `Cliente #${id}`,
             onChange: (id) => setFilter("cliente", id),
           }}
@@ -147,6 +160,7 @@ export const InvoiceList = () => {
               (r) => r.vendedor_nombre,
             ),
             isLoading: isLoadingOptions,
+            optionsError,
             fallbackLabel: (id) => `Vendedor #${id}`,
             onChange: (id) => setFilter("vendedor", id),
           }}
@@ -168,7 +182,7 @@ export const InvoiceList = () => {
             emptyMessage={hasActiveFilters ? "No hay facturas con estos filtros." : undefined}
             searchPlaceholder="Buscar folio, pedido, cliente, vendedor o CFDI..."
             fillHeight
-            onRefetch={refetch}
+            onRefetch={refresh}
             isRefetching={isFetching}
             actionButton={
               <div className="flex items-center gap-2 shrink-0">
@@ -192,12 +206,8 @@ export const InvoiceList = () => {
             isLoading={isLoading}
             isError={isInitialError}
             errorTitle="Error al cargar las facturas"
-            // El motivo de un 400 llega por campo (`{"fecha_fin": "…"}`).
-            errorMessage={
-              firstDrfFieldMessage(error) ??
-              extractErrorMessage(error, "No se pudo cargar la información.")
-            }
-            onErrorRetry={() => void refetch()}
+            errorMessage={listErrorMessage(error, "No se pudo cargar la información.")}
+            onErrorRetry={refresh}
             loadingAriaLabel="Cargando facturas"
           />
         </div>

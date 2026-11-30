@@ -12,9 +12,9 @@ import {
  * a maquila: el endpoint devuelve un arreglo plano, sin paginar ni buscar, así
  * que la búsqueda, el orden y la página son de `DataTable`, en memoria.
  *
- * - `fecha_desde`/`fecha_hasta` filtran por `fecha_emision`, con ambos extremos
- *   incluidos. Son alias de `fecha_inicio`/`fecha_fin`, y el backend usa ESOS
- *   nombres como clave de sus `400` (EC-1016).
+ * - `fecha_inicio`/`fecha_fin` filtran por `fecha_emision`, con ambos extremos
+ *   incluidos. Son los nombres principales (`fecha_desde`/`fecha_hasta` son
+ *   alias) y la clave de sus `400` (EC-1016).
  * - `vendedor` filtra por el `vendedor` de la fila: el de la cotización o, si no
  *   hay, el asignado al cliente. No hay un valor para "sin vendedor" (EC-1016).
  *
@@ -23,12 +23,12 @@ import {
  */
 export const INVOICES_TABLE = defineServerTable({
   filters: {
-    fecha_desde: dateParam,
-    fecha_hasta: dateParam,
+    fecha_inicio: dateParam,
+    fecha_fin: dateParam,
     cliente: positiveIdParam,
     vendedor: positiveIdParam,
   },
-  dateRanges: [{ from: "fecha_desde", to: "fecha_hasta" }],
+  dateRanges: [{ from: "fecha_inicio", to: "fecha_fin" }],
 });
 
 export type InvoiceFilterValues = ServerTableFilterValues<(typeof INVOICES_TABLE)["filters"]>;

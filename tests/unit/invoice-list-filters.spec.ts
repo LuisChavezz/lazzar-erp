@@ -21,9 +21,9 @@ const read = (query: string) => {
 
 test.describe("filtros del listado de facturas en la URL", () => {
   test("lee los cuatro con los nombres del backend", () => {
-    expect(read("fecha_desde=2026-10-01&fecha_hasta=2026-10-31&cliente=5&vendedor=8")).toEqual({
-      fecha_desde: "2026-10-01",
-      fecha_hasta: "2026-10-31",
+    expect(read("fecha_inicio=2026-10-01&fecha_fin=2026-10-31&cliente=5&vendedor=8")).toEqual({
+      fecha_inicio: "2026-10-01",
+      fecha_fin: "2026-10-31",
       cliente: 5,
       vendedor: 8,
     });
@@ -31,20 +31,20 @@ test.describe("filtros del listado de facturas en la URL", () => {
 
   test("cada valor inválido se descarta por separado", () => {
     expect(read("cliente=abc&vendedor=8")).toEqual({ vendedor: 8 });
-    expect(read("fecha_desde=2026-13-45&fecha_hasta=2026-10-31")).toEqual({ fecha_hasta: "2026-10-31" });
-    expect(read("fecha_desde=20261001&cliente=0&vendedor=-1")).toEqual({});
+    expect(read("fecha_inicio=2026-13-45&fecha_fin=2026-10-31")).toEqual({ fecha_fin: "2026-10-31" });
+    expect(read("fecha_inicio=20261001&cliente=0&vendedor=-1")).toEqual({});
   });
 
   test("un rango invertido descarta las dos fechas y nada más", () => {
-    expect(read("fecha_desde=2026-10-31&fecha_hasta=2026-10-01&cliente=5")).toEqual({ cliente: 5 });
+    expect(read("fecha_inicio=2026-10-31&fecha_fin=2026-10-01&cliente=5")).toEqual({ cliente: 5 });
   });
 });
 
 test.describe("urlFiltersMatch", () => {
-  const filters = { cliente: 5, fecha_desde: "2026-10-01" };
+  const filters = { cliente: 5, fecha_inicio: "2026-10-01" };
 
   test("compara los filtros, sin importar el orden ni los parámetros ajenos", () => {
-    expect(urlFiltersMatch(INVOICES_TABLE, filters, "?fecha_desde=2026-10-01&x=1&cliente=5")).toBe(true);
+    expect(urlFiltersMatch(INVOICES_TABLE, filters, "?fecha_inicio=2026-10-01&x=1&cliente=5")).toBe(true);
     expect(urlFiltersMatch(INVOICES_TABLE, {}, "")).toBe(true);
   });
 
@@ -53,8 +53,8 @@ test.describe("urlFiltersMatch", () => {
   });
 
   test("detecta un filtro cambiado, agregado o quitado", () => {
-    expect(urlFiltersMatch(INVOICES_TABLE, filters, "?cliente=6&fecha_desde=2026-10-01")).toBe(false);
-    expect(urlFiltersMatch(INVOICES_TABLE, filters, "?cliente=5&fecha_desde=2026-10-01&vendedor=8")).toBe(false);
+    expect(urlFiltersMatch(INVOICES_TABLE, filters, "?cliente=6&fecha_inicio=2026-10-01")).toBe(false);
+    expect(urlFiltersMatch(INVOICES_TABLE, filters, "?cliente=5&fecha_inicio=2026-10-01&vendedor=8")).toBe(false);
     expect(urlFiltersMatch(INVOICES_TABLE, filters, "?cliente=5")).toBe(false);
   });
 });

@@ -60,13 +60,14 @@ const HARNESS = `
       };
       return h(Filters, {
         dates: options.only && options.only !== "dates" ? undefined : {
-          from: filters.fecha_desde, to: filters.fecha_hasta,
-          onFromChange: set("fecha_desde"), onToChange: set("fecha_hasta")
+          from: filters.fecha_inicio, to: filters.fecha_fin,
+          onFromChange: set("fecha_inicio"), onToChange: set("fecha_fin")
         },
         tercero: options.only && options.only !== "tercero" ? undefined : {
           name: "cliente", label: "Cliente", allLabel: "Todos los clientes", value: filters.cliente,
           options: [{ value: "1", label: "ACME" }, { value: "2", label: "BETA" }],
           isLoading: options.isLoading,
+          optionsError: options.optionsError,
           fallbackLabel: function (id) { return "Cliente #" + id; }, onChange: set("cliente")
         },
         responsable: options.only && options.only !== "responsable" ? undefined : {
@@ -87,6 +88,7 @@ interface MountOptions {
   filters: Filters;
   only?: "dates" | "tercero" | "responsable";
   isLoading?: boolean;
+  optionsError?: string;
 }
 interface HarnessWindow {
   __mount: (options: MountOptions) => void;
@@ -112,7 +114,7 @@ test.describe("DocumentListFilters", () => {
   const leaveField = (page: Page) => page.locator("#fuera").focus();
 
   test("avisa del rango invertido, no lo aplica y el aviso sigue al restaurarse el campo", async ({ page }) => {
-    await mount(page, { filters: { fecha_desde: "2026-10-10" } });
+    await mount(page, { filters: { fecha_inicio: "2026-10-10" } });
     await page.getByLabel("Hasta").fill("2026-10-01");
     await expect(page.getByRole("alert")).toHaveText(MESSAGE);
 
@@ -127,17 +129,27 @@ test.describe("DocumentListFilters", () => {
     expect(await calls(page)).toEqual([]);
   });
 
+  test("vaciar la fecha rechazada quita el aviso, sin escribir", async ({ page }) => {
+    await mount(page, { filters: { fecha_inicio: "2026-10-10" } });
+    await page.getByLabel("Hasta").fill("2026-10-01");
+    await expect(page.getByRole("alert")).toBeVisible();
+    await page.getByLabel("Hasta").fill("");
+    await leaveField(page);
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    expect(await calls(page)).toEqual([]);
+  });
+
   test("el siguiente cambio válido aplica el valor y quita el aviso", async ({ page }) => {
-    await mount(page, { filters: { fecha_hasta: "2026-10-10" } });
+    await mount(page, { filters: { fecha_fin: "2026-10-10" } });
     await page.getByLabel("Desde").fill("2026-10-20");
     await expect(page.getByRole("alert")).toBeVisible();
     await page.getByLabel("Desde").fill("2026-10-05");
     await expect(page.getByRole("alert")).toHaveCount(0);
-    expect(await calls(page)).toEqual([["fecha_desde", "2026-10-05"]]);
+    expect(await calls(page)).toEqual([["fecha_inicio", "2026-10-05"]]);
   });
 
   test("volver al valor aplicado quita el aviso sin escribir", async ({ page }) => {
-    await mount(page, { filters: { fecha_desde: "2026-10-05", fecha_hasta: "2026-10-10" } });
+    await mount(page, { filters: { fecha_inicio: "2026-10-05", fecha_fin: "2026-10-10" } });
     await page.getByLabel("Desde").fill("2026-10-20");
     await expect(page.getByRole("alert")).toBeVisible();
     await page.getByLabel("Desde").fill("2026-10-05");
@@ -150,7 +162,7 @@ test.describe("DocumentListFilters", () => {
       await page.getByLabel("Hasta").fill("2026-01-01");
       await expect(page.getByRole("alert")).toBeVisible();
     };
-    await mount(page, { filters: { fecha_desde: "2026-10-10" } });
+    await mount(page, { filters: { fecha_inicio: "2026-10-10" } });
 
     await showAlert();
     await page.getByLabel("Cliente").selectOption("2");
@@ -158,7 +170,7 @@ test.describe("DocumentListFilters", () => {
 
     await leaveField(page);
     await showAlert();
-    await page.evaluate(() => (window as unknown as HarnessWindow).__setFilters({ fecha_desde: "2026-11-11" }));
+    await page.evaluate(() => (window as unknown as HarnessWindow).__setFilters({ fecha_inicio: "2026-11-11" }));
     await expect(page.getByRole("alert")).toHaveCount(0);
 
     await leaveField(page);
@@ -179,6 +191,25 @@ test.describe("DocumentListFilters", () => {
       ["cliente", 1],
       ["cliente", null],
     ]);
+  });
+
+  test("un error de opciones se ve bajo su campo, que sigue activo y lo describe", async ({ page }) => {
+    await mount(page, { filters: { cliente: 99 }, optionsError: "No se pudieron cargar." });
+    await expect(page.getByRole("alert")).toHaveText("No se pudieron cargar.");
+    await expect(page.getByLabel("Cliente")).toBeEnabled();
+    await expect(page.getByLabel("Cliente")).toHaveAccessibleDescription("No se pudieron cargar.");
+    await expect(page.getByLabel("Vendedor")).toHaveAccessibleDescription("");
+  });
+
+  test("los id no salen del nombre del parámetro, y cada etiqueta enfoca su campo", async ({ page }) => {
+    await mount(page, { filters: {} });
+    const ids = await page.locator("input, select").evaluateAll((fields) => fields.map((field) => field.id));
+    expect(new Set(ids).size).toBe(4);
+    for (const id of ids) expect(id).not.toMatch(/^(cliente|vendedor|fecha_\w+)$/);
+    for (const label of ["Desde", "Hasta", "Cliente", "Vendedor"]) {
+      await page.locator("label", { hasText: label }).click();
+      await expect(page.getByLabel(label)).toBeFocused();
+    }
   });
 
   test("un filtro omitido no se pinta, y uno que carga se desactiva", async ({ page }) => {

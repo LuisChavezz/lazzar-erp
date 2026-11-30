@@ -78,8 +78,8 @@ export const standardListPdfProps = ({
 });
 
 /**
- * Props de la variante `compact` (los listados de WMS, `useListExport`): marca
- * "ERP LAZZAR · WMS", "Exportado" y el conteo (`summary`, por defecto "N
+ * Props de la variante `compact` (`useListExport`): marca (`brand`; por
+ * defecto, la de los listados de WMS: "ERP LAZZAR · WMS"), "Exportado" y el conteo (`summary`, por defecto "N
  * registros") en el encabezado y "Generado con ERP Lazzar" en el pie. Las
  * celdas son el `text` de cada columna, el mismo del Excel.
  */
@@ -88,7 +88,13 @@ export const compactListPdfProps = <T>(
     columns,
     title,
     summary,
-  }: { columns: readonly ListExportColumn<T>[]; title: string; summary?: (rows: T[]) => string },
+    brand = "ERP LAZZAR · WMS",
+  }: {
+    columns: readonly ListExportColumn<T>[];
+    title: string;
+    summary?: (rows: T[]) => string;
+    brand?: string;
+  },
   rows: T[],
   now: Date,
 ): ListPdfDocumentProps => {
@@ -98,7 +104,7 @@ export const compactListPdfProps = <T>(
   );
   return {
     variant: "compact",
-    brand: "ERP LAZZAR · WMS",
+    brand,
     title,
     meta: [
       { label: "Exportado:", value: listPdfExportDate(now) },

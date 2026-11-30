@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import {
   resolveDateRangeChange,
   type AppliedDateRange,
@@ -12,7 +12,7 @@ import { FormSelect } from "./FormSelect";
 
 /** Filtro por una entidad con id (cliente, proveedor, vendedor, usuario…). */
 export interface DocumentListEntityFilter {
-  /** Nombre del campo: el del parámetro del endpoint (`"cliente"`, `"vendedor"`). */
+  /** Clave del filtro (`"cliente"`, `"vendedor"`). No es el `id` del campo. */
   name: string;
   label: string;
   /** Opción que quita el filtro ("Todos los clientes"). */
@@ -26,6 +26,12 @@ export interface DocumentListEntityFilter {
   options: readonly { value: string; label: string }[];
   /** Las opciones aún cargan: el campo se desactiva. */
   isLoading?: boolean;
+  /**
+   * Las opciones no se pudieron cargar: el texto va bajo el campo, para que un
+   * selector sin opciones no aparente que no hay ninguna. El campo sigue activo
+   * (se puede quitar el filtro).
+   */
+  optionsError?: string;
   /** Texto de un id aplicado (p. ej. por la URL) que no está en `options`. */
   fallbackLabel: (id: number) => string;
   onChange: (id: number | undefined) => void;
@@ -35,9 +41,6 @@ export interface DocumentListEntityFilter {
 export interface DocumentListDateFilter extends AppliedDateRange {
   onFromChange: (value: string | undefined) => void;
   onToChange: (value: string | undefined) => void;
-  /** Nombres de los campos: los de los parámetros del endpoint. */
-  fromName?: string;
-  toName?: string;
   fromLabel?: string;
   toLabel?: string;
 }
@@ -64,9 +67,12 @@ const INVERTED_RANGE_MESSAGE =
  * o `useServerTable`) y sus opciones, y omite los que no tiene.
  *
  * Un rango invertido no se aplica. `DateParamInput` devuelve el campo a su
- * valor al salir, así que el aviso se queda hasta el siguiente cambio válido
- * (de cualquier filtro de la barra, o del rango aplicado desde fuera) o hasta
- * limpiar.
+ * valor al salir, así que el aviso se queda hasta que se vacía la fecha
+ * rechazada, hasta el siguiente cambio válido (de cualquier filtro de la barra,
+ * o del rango aplicado desde fuera) o hasta limpiar.
+ *
+ * Los `id` de los campos salen de `useId`, nunca del nombre del parámetro: en la
+ * misma página puede haber otro control que se llame igual.
  */
 export function DocumentListFilters({
   dates,
@@ -75,14 +81,16 @@ export function DocumentListFilters({
   hasActiveFilters,
   onClear,
 }: DocumentListFiltersProps) {
-  const [isRangeInverted, setIsRangeInverted] = useState(false);
+  const fieldIdPrefix = useId();
+  // Extremo cuya fecha se rechazó; `null` = sin aviso.
+  const [rejectedSide, setRejectedSide] = useState<keyof AppliedDateRange | null>(null);
   // El rango aplicado cambió (también desde fuera: atrás/adelante, un enlace):
   // el aviso era de otro rango. Ajuste en RENDER, no en un efecto.
   const appliedRange = `${dates?.from ?? ""}|${dates?.to ?? ""}`;
   const [syncedRange, setSyncedRange] = useState(appliedRange);
   if (appliedRange !== syncedRange) {
     setSyncedRange(appliedRange);
-    setIsRangeInverted(false);
+    setRejectedSide(null);
   }
 
   const handleDateCommit = (
@@ -92,29 +100,43 @@ export function DocumentListFilters({
   ) => {
     const change = resolveDateRangeChange(filter, side, value);
     if (change === "ignored") return;
-    setIsRangeInverted(change === "inverted");
+    setRejectedSide(change === "inverted" ? side : null);
     if (change !== "applied") return;
     const onChange = side === "from" ? filter.onFromChange : filter.onToChange;
     onChange(value || undefined);
   };
 
+  // Vaciar la fecha rechazada deja un rango válido. Se mira al TECLEAR: al salir
+  // del campo, `DateParamInput` confirma "" también sin que el usuario lo tocara.
+  const handleDateInput = (side: keyof AppliedDateRange, value: string) => {
+    if (value === "" && side === rejectedSide) setRejectedSide(null);
+  };
+
   return (
-    <div className="flex flex-wrap items-end gap-3">
+    <div className="flex flex-wrap items-start gap-3">
       {dates && (
         <>
-          <div className="w-full sm:w-44">
+          <div
+            className="w-full sm:w-44"
+            onChange={(event) =>
+              handleDateInput("from", (event.target as HTMLInputElement).value)
+            }
+          >
             <DateParamInput
               label={dates.fromLabel ?? "Desde"}
-              name={dates.fromName ?? "fecha_desde"}
+              name={`${fieldIdPrefix}-desde`}
               value={dates.from ?? ""}
               max={dates.to}
               onCommit={(value) => handleDateCommit(dates, "from", value)}
             />
           </div>
-          <div className="w-full sm:w-44">
+          <div
+            className="w-full sm:w-44"
+            onChange={(event) => handleDateInput("to", (event.target as HTMLInputElement).value)}
+          >
             <DateParamInput
               label={dates.toLabel ?? "Hasta"}
-              name={dates.toName ?? "fecha_hasta"}
+              name={`${fieldIdPrefix}-hasta`}
               value={dates.to ?? ""}
               min={dates.from}
               onCommit={(value) => handleDateCommit(dates, "to", value)}
@@ -129,7 +151,7 @@ export function DocumentListFilters({
               <EntitySelect
                 filter={filter}
                 onChange={(id) => {
-                  setIsRangeInverted(false);
+                  setRejectedSide(null);
                   filter.onChange(id);
                 }}
               />
@@ -137,17 +159,21 @@ export function DocumentListFilters({
           ),
       )}
       {hasActiveFilters && (
-        <Button
-          variant="secondary"
-          onClick={() => {
-            setIsRangeInverted(false);
-            onClear();
-          }}
-        >
-          Limpiar filtros
-        </Button>
+        // Los campos se alinean arriba (un error crece hacia abajo): el botón
+        // baja lo que ocupan sus etiquetas.
+        <div className="sm:pt-7">
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setRejectedSide(null);
+              onClear();
+            }}
+          >
+            Limpiar filtros
+          </Button>
+        </div>
       )}
-      {isRangeInverted && (
+      {rejectedSide && (
         <p
           role="alert"
           className="ml-1 basis-full text-xs font-medium text-red-600 dark:text-red-400"
@@ -160,12 +186,14 @@ export function DocumentListFilters({
 }
 
 function EntitySelect({
-  filter: { name, label, allLabel, value, options, isLoading, fallbackLabel },
+  filter: { label, allLabel, value, options, isLoading, optionsError, fallbackLabel },
   onChange,
 }: {
   filter: DocumentListEntityFilter;
   onChange: (id: number | undefined) => void;
 }) {
+  const id = useId();
+  const errorId = `${id}-error`;
   const selected = value === undefined ? "" : String(value);
   // Un id de la URL que las opciones no traen se conserva como opción, para
   // que el select no aparente "Todos".
@@ -175,13 +203,25 @@ function EntitySelect({
       : [];
 
   return (
-    <FormSelect
-      label={label}
-      name={name}
-      value={selected}
-      disabled={isLoading}
-      onChange={(event) => onChange(parsePositiveId(event.target.value) ?? undefined)}
-      options={[{ value: "", label: allLabel }, ...missingOption, ...options]}
-    />
+    <>
+      <FormSelect
+        id={id}
+        label={label}
+        value={selected}
+        disabled={isLoading}
+        aria-describedby={optionsError ? errorId : undefined}
+        onChange={(event) => onChange(parsePositiveId(event.target.value) ?? undefined)}
+        options={[{ value: "", label: allLabel }, ...missingOption, ...options]}
+      />
+      {optionsError && (
+        <p
+          id={errorId}
+          role="alert"
+          className="ml-1 mt-1 text-xs font-medium text-red-600 dark:text-red-400"
+        >
+          {optionsError}
+        </p>
+      )}
+    </>
   );
 }
