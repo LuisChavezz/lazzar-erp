@@ -41,7 +41,7 @@ export function useShippingForm({ onSuccess }: UseShippingFormParams) {
   // mínima). Con `selectedPackingId` en `null` la llave y la petición son las
   // del catálogo a secas, que el selector ya tiene en caché — no se dispara
   // una petición extra (ver `useShippingOnboarding`).
-  const { data, isLoading, isError, error, refetch, isFetching } =
+  const { data, isLoading, isInitialError, isUnavailable, error, refetch, isFetching } =
     useShippingOnboarding(selectedPackingId);
 
   const packing = data?.packing ?? null;
@@ -230,7 +230,8 @@ export function useShippingForm({ onSuccess }: UseShippingFormParams) {
     embarque,
     selectedCount,
     isLoading,
-    isError,
+    isInitialError,
+    isUnavailable,
     error,
     refetch,
     isFetching,

@@ -44,7 +44,8 @@ export function ShippingCreateForm({ onSuccess }: ShippingCreateFormProps) {
     embarque,
     selectedCount,
     isLoading,
-    isError,
+    isInitialError,
+    isUnavailable,
     error,
     refetch,
     isFetching,
@@ -136,7 +137,7 @@ export function ShippingCreateForm({ onSuccess }: ShippingCreateFormProps) {
 
           {isLoading ? (
             <Loader className="py-10" title="Cargando líneas" message="Consultando qué líneas de este embarque se pueden enviar..." />
-          ) : isError ? (
+          ) : isInitialError || isUnavailable ? (
             <div className="rounded-2xl border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20 p-6 space-y-3 text-center">
               <p className="text-sm font-semibold text-red-600 dark:text-red-400">No se pudieron cargar las líneas del embarque</p>
               <p className="text-xs text-red-500 dark:text-red-300">{shippingOnboardingErrorMessage(error)}</p>

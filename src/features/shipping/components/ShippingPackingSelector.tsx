@@ -25,16 +25,17 @@ const PACKING_CATALOG_LIMIT = 50;
  * así que se navega con un buscador en memoria (`SearchableSelectList`) en vez
  * de un `FormSelect` plano — mismo patrón que `PackingWizardStep1`.
  *
- * Usa el onboarding SIN alcance (solo el catálogo), que sí se cachea con el
- * `staleTime` global del proyecto; la llamada con alcance al packing elegido
- * —la que casi no se cachea— vive en `useShippingForm`.
+ * Usa el onboarding SIN alcance (solo el catálogo), que se relee al abrir
+ * "Nuevo envío" si tiene más de 10 s; si esa relectura falla, se conserva la
+ * lista cargada. La llamada con alcance al packing elegido, que nunca se da por
+ * fresca, vive en `useShippingForm`.
  */
 export function ShippingPackingSelector({
   selectedPackingId,
   onSelect,
   disabled = false,
 }: ShippingPackingSelectorProps) {
-  const { data, isLoading, isError } = useShippingOnboarding();
+  const { data, isLoading, isInitialError } = useShippingOnboarding();
   const packings = data?.packings ?? [];
 
   if (isLoading) {
@@ -47,7 +48,7 @@ export function ShippingPackingSelector({
     );
   }
 
-  if (isError) {
+  if (isInitialError) {
     return (
       <div className="rounded-xl border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20 p-6 text-center">
         <p className="text-sm font-semibold text-red-600 dark:text-red-400">
