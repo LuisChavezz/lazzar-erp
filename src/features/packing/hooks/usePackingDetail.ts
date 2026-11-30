@@ -1,5 +1,6 @@
 import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
 import { isNotFoundError } from "@/src/utils/drfWriteErrors";
+import { packingDetailQueryKey } from "../constants/packingQueryKeys";
 import { getPackingDetail } from "../services/actions";
 import type { Packing } from "../interfaces/packing.interface";
 
@@ -13,14 +14,13 @@ import type { Packing } from "../interfaces/packing.interface";
  * p. ej. tras cancelarlo (EC-945)— no se cambia por un error. El 404 (no existe
  * o fuera de alcance) es definitivo: no se reintenta ni conserva datos.
  *
- * No lo usa la vista de listado —que arma el diálogo con la fila en caché—, sino
- * consumidores que solo tienen el id, como la hoja "Documentos" del detalle de
- * pedido y la bitácora.
+ * Lo usan el listado de Embarque, la hoja "Documentos" del detalle de pedido y
+ * la bitácora.
  */
 export const usePackingDetail = (id: number | null) => {
   const { data, isLoading, isInitialError, isDefinitiveError, error } = useGuardedQuery<Packing>(
     {
-      queryKey: ["packing-detail", id],
+      queryKey: packingDetailQueryKey(id),
       queryFn: () => getPackingDetail(id as number),
       enabled: id !== null && id > 0,
     },

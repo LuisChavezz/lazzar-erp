@@ -1,7 +1,6 @@
 "use client";
 
-import { ChevronRightIcon, PackingIcon, PedidosIcon, RouteIcon } from "@/src/components/Icons";
-import { MainDialog } from "@/src/components/MainDialog";
+import { ChevronRightIcon, PedidosIcon, RouteIcon } from "@/src/components/Icons";
 import { StatusBadge } from "@/src/components/StatusBadge";
 import {
   EmptyLines,
@@ -90,46 +89,9 @@ const LineasTable = ({ items }: { items: PackingDetalleLine[] }) => {
   );
 };
 
-interface PackingDetailDialogProps {
-  /** El packing ya cargado por el listado — sin fetch propio (listado y
-   *  detalle comparten el mismo `PackingSerializer` en el backend). */
-  packing: Packing;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}
-
-export function PackingDetailDialog({ packing, open, onOpenChange }: PackingDetailDialogProps) {
-  return (
-    <MainDialog
-      open={open}
-      onOpenChange={onOpenChange}
-      maxWidth="820px"
-      showCloseButton={true}
-      // "Descargar PDF" junto al título (EC-858) y, con `WMS-CANCELAR`,
-      // "Cancelar" (EC-945); el encabezado de `MainDialog` ya reserva la X.
-      headerAction={<PackingHeaderActions packing={packing} />}
-      title={
-        <div className="flex items-center gap-2.5">
-          <PackingIcon className="w-5 h-5 text-sky-500 shrink-0" />
-          <div>
-            <p className="text-base font-semibold leading-tight text-slate-800 dark:text-slate-100">
-              Detalle de Embarque
-            </p>
-            <p className="text-xs text-slate-500 dark:text-slate-400 font-mono font-normal mt-0.5">
-              {packing.folio}
-            </p>
-          </div>
-        </div>
-      }
-    >
-      <PackingDetailContent packing={packing} />
-    </MainDialog>
-  );
-}
-
 /**
  * Acciones del encabezado del detalle de un embarque: "Cancelar" (EC-945) y
- * "Descargar PDF" (EC-858). La comparten el diálogo del listado y el de por id.
+ * "Descargar PDF" (EC-858).
  */
 export function PackingHeaderActions({ packing }: { packing: Packing }) {
   return (
@@ -144,9 +106,8 @@ export function PackingHeaderActions({ packing }: { packing: Packing }) {
 }
 
 /**
- * Cuerpo del detalle de packing, extraído para que el diálogo original y el
- * envoltorio por id (`PackingDetailByIdDialog`) compartan un ÚNICO `MainDialog`
- * y solo intercambien el contenido (loader → cuerpo), sin remontar el modal.
+ * Cuerpo del detalle de un embarque. Lo monta `PackingDetailByIdDialog` dentro
+ * de su único `MainDialog` (loader → cuerpo), sin remontar el modal.
  */
 export function PackingDetailContent({ packing }: { packing: Packing }) {
   return (

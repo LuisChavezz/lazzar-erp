@@ -16,20 +16,17 @@ interface PackingDetailByIdDialogProps {
 }
 
 /**
- * Envoltorio self-fetching de `PackingDetailDialog`. El diálogo original recibe
- * el `Packing` ya cargado (no lo trae él), no acepta `null` y no tiene estados
- * de carga/error. Este wrapper cierra esas brechas SIN tocar su API pública,
- * para exponer la firma por id (`{ orderId, open, onOpenChange }`) que exige el
- * registro `CLICKABLE_DOC_TIPOS` del detalle de pedido:
+ * Detalle de un embarque a partir de su id. Lo abren el listado de Embarque, la
+ * hoja "Documentos" del pedido (registro `CLICKABLE_DOC_TIPOS`, que exige la
+ * firma `{ orderId, open, onOpenChange }`) y la bitácora:
  *  1. trae el `Packing` por id (`usePackingDetail`);
  *  2. renderiza un ÚNICO `MainDialog` que solo intercambia su contenido
  *     (loader → error → `PackingDetailContent`): al mantener el mismo shell
  *     montado, la transición carga→dato NO remonta el modal (sin parpadeo de
- *     cierre/apertura ni reset de foco). Mismo chrome que `PackingDetailDialog`
- *     (PackingIcon, `maxWidth="820px"`, "Detalle de Packing").
+ *     cierre/apertura ni reset de foco).
  *
  * A diferencia del wrapper de picking, aquí NO hay enriquecimiento: el contenido
- * consume el `Packing` crudo. No depende de la query del listado (`usePackings`).
+ * consume el `Packing` crudo. No depende de la query del listado.
  */
 export function PackingDetailByIdDialog({
   orderId,

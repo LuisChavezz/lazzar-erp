@@ -2,32 +2,24 @@
 
 import { ClipboardListIcon, BoxIcon, WeightIcon } from "@/src/components/Icons";
 import KpiGrid, { type KpiItem } from "@/src/components/KpiGrid";
-import { formatExactQuantityValue } from "@/src/utils/formatCurrency";
-import { computePackingKpis } from "../utils/packing.utils";
-import type { Packing } from "../interfaces/packing.interface";
+import type { PackingsKpis } from "../interfaces/packing.interface";
+import { packingKpiTexts } from "../utils/packing.utils";
 
 /**
- * KPIs del listado de Packing, derivados por completo de `Packing[]` ya
- * cargado por `usePackings()` — sin fetch propio. Se gatea
- * `!isLoading && !showError` en el llamador (`PackingView`), mismo patrón que
- * `PickingStats`: sin ese gate, `items` arrancaría en `[]` y las tarjetas
- * mostrarían ceros que se leerían como datos reales durante la carga inicial.
+ * KPIs de embarques desde `GET /wms/packings/kpis/`: cuentan todos los
+ * embarques visibles sin los cancelados, no solo la página ni la búsqueda.
+ * `kpis` `undefined` = cargando o sin respuesta: se muestran guiones.
  *
- * `numero_cajas`/`peso_total`/`volumen_total` son captura libre del operador
- * (no derivan de ningún registro real de caja — `PackingCaja` no tiene API):
- * las tarjetas de logística suman EXACTAMENTE lo capturado, sin implicar más
- * precisión o verificación de la que el dato realmente tiene. Por eso los
- * títulos son neutros ("Peso Total", no algo como "Peso Verificado") y no
- * llevan `trendLabel` de status positivo/negativo — no hay un "bien"/"mal"
- * que juzgar sobre una suma de captura libre.
+ * Cajas y peso son captura libre del operador: los títulos son neutros ("Peso
+ * Total", no "Peso Verificado") y no llevan un estado positivo o negativo.
  */
-export function PackingStats({ items }: { items: Packing[] }) {
-  const kpis = computePackingKpis(items);
+export function PackingStats({ kpis }: { kpis: PackingsKpis | undefined }) {
+  const texts = packingKpiTexts(kpis);
 
   const cards: KpiItem[] = [
     {
       label: "Total de Líneas Empacadas",
-      value: String(kpis.totalLineasEmpacadas),
+      value: texts.lineas,
       icon: ClipboardListIcon,
       iconBgClass: "bg-emerald-50 dark:bg-emerald-500/10",
       iconClass: "text-emerald-500",
@@ -36,7 +28,7 @@ export function PackingStats({ items }: { items: Packing[] }) {
     },
     {
       label: "Total de Cajas",
-      value: String(kpis.totalCajas),
+      value: texts.cajas,
       icon: BoxIcon,
       iconBgClass: "bg-amber-50 dark:bg-amber-500/10",
       iconClass: "text-amber-500",
@@ -44,7 +36,7 @@ export function PackingStats({ items }: { items: Packing[] }) {
     },
     {
       label: "Peso Total",
-      value: `${formatExactQuantityValue(kpis.pesoTotal)} kg`,
+      value: texts.peso,
       icon: WeightIcon,
       iconBgClass: "bg-amber-50 dark:bg-amber-500/10",
       iconClass: "text-amber-500",
