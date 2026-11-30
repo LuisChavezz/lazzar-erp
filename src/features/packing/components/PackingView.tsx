@@ -61,7 +61,12 @@ export function PackingView() {
     <div className="flex flex-col space-y-6">
       {/* `shrink-0`: solo la tabla de abajo llena el espacio disponible. */}
       <div className="shrink-0">
-        <PackingStats kpis={kpis.data} />
+        <PackingStats
+          kpis={kpis.data}
+          isInitialError={kpis.isInitialError}
+          isRetrying={kpis.isFetching}
+          onRetry={() => void kpis.refetch()}
+        />
       </div>
 
       {/* Alto FIJO: en una laptop la tabla no se encoge por los KPIs; la página
