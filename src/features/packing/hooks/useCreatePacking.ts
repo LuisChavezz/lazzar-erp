@@ -1,7 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { AxiosError } from "axios";
+import { looksLikeHtml } from "@/src/utils/drfWriteErrors";
 import { firstDrfMessage } from "@/src/utils/firstDrfMessage";
+import { isRequestTimeoutError, REQUEST_TIMEOUT_MESSAGE } from "@/src/utils/requestTimeout";
 import { createPacking } from "../services/actions";
 import { invalidatePedidoProgress } from "@/src/features/orders/hooks/invalidatePedidoProgress";
 import { SURTIDO_PEDIDOS_KEY } from "@/src/features/order-fulfillment/constants/surtidoPedidosTable";
@@ -13,8 +15,13 @@ import { SURTIDO_PEDIDOS_KEY } from "@/src/features/order-fulfillment/constants/
  * criterio que picking (`STALE_DATA_RE` en `useCreatePicking`) — las frases
  * exactas del backend difieren ("...por empacar."/"...excede lo pendiente.")
  * pero calzan con el mismo patrón.
+ *
+ * "las cajas suman X y lo pendiente de empacar es Y" también cuenta: el
+ * asistente ya no envía prendas incompletas, así que solo llega si el
+ * pendiente cambió (p. ej. subió al cancelarse otro embarque).
  */
-const STALE_DATA_RE = /ya no tiene cantidad pendiente|excede lo pendiente/i;
+const STALE_DATA_RE =
+  /ya no tiene cantidad pendiente|excede lo pendiente|lo pendiente de empacar es/i;
 
 /**
  * Campos del encabezado que el backend puede señalar por separado en un `400`
@@ -108,6 +115,25 @@ export interface ParsedPackingError {
   formError?: string;
   messages: string[];
   staleData: boolean;
+  /** No se sabe si el backend guardó el embarque (red, tiempo o servidor). */
+  unconfirmed: boolean;
+}
+
+const CHECK_LIST_FIRST =
+  "Antes de reintentar, revisa el listado: el embarque pudo quedar registrado.";
+
+/**
+ * Mensaje de un envío del que no se sabe si se guardó, o `undefined` si el
+ * backend sí respondió algo legible. Un 5xx con JSON conserva su mensaje.
+ */
+function unconfirmedSendMessage(error: AxiosError): string | undefined {
+  if (isRequestTimeoutError(error)) return `${REQUEST_TIMEOUT_MESSAGE} ${CHECK_LIST_FIRST}`;
+  if (!error.response) return `Se perdió la conexión con el servidor. ${CHECK_LIST_FIRST}`;
+  const { status, data } = error.response;
+  if (status >= 500 && (!data || typeof data !== "object")) {
+    return `El servidor no pudo confirmar el registro. ${CHECK_LIST_FIRST}`;
+  }
+  return undefined;
 }
 
 /**
@@ -124,6 +150,7 @@ export function parsePackingError(error: unknown): ParsedPackingError {
   const result: ParsedPackingError = {
     messages: [],
     staleData: false,
+    unconfirmed: false,
   };
 
   const finalize = (): ParsedPackingError => {
@@ -136,10 +163,17 @@ export function parsePackingError(error: unknown): ParsedPackingError {
     return finalize();
   }
 
+  const unconfirmed = unconfirmedSendMessage(error);
+  if (unconfirmed) {
+    result.formError = unconfirmed;
+    result.unconfirmed = true;
+    return finalize();
+  }
+
   const data = error.response?.data;
 
-  // Respuesta en texto plano (ej. 500 con string).
-  if (typeof data === "string" && data.trim().length > 0) {
+  // Respuesta en texto plano. Una página HTML no es un mensaje.
+  if (typeof data === "string" && data.trim().length > 0 && !looksLikeHtml(data)) {
     result.formError = data;
     result.messages.push(data);
     return finalize();
@@ -161,7 +195,7 @@ export function parsePackingError(error: unknown): ParsedPackingError {
   }
 
   if (!data || typeof data !== "object") {
-    result.formError = error.message || "Error al registrar el embarque.";
+    result.formError = "Error al registrar el embarque.";
     return finalize();
   }
 
@@ -269,9 +303,12 @@ export const useCreatePacking = (onServerError?: (parsed: ParsedPackingError) =>
     onError: (error) => {
       const parsed = parsePackingError(error);
       onServerError?.(parsed);
+      // El mensaje manda a revisar el listado: que no muestre el de la caché.
+      if (parsed.unconfirmed) void queryClient.invalidateQueries({ queryKey: ["packings"] });
 
       if (parsed.staleData) {
-        toast("Las cantidades pendientes cambiaron; se actualizaron los datos. Revisa y reintenta.", {
+        // La recarga apenas empieza: si termina bien o mal lo dice el Paso 2.
+        toast("Las cantidades pendientes cambiaron. Revisa las cajas antes de volver a registrar.", {
           icon: "🔄",
         });
         return;

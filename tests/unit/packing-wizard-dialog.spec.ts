@@ -1,0 +1,290 @@
+import { expect, test, type Page, type Route } from "@playwright/test";
+import { bundleForBrowser } from "./support/browserBundle";
+
+/**
+ * Asistente de Empaque: salir sin perder la captura, deshacer y recargar los
+ * pendientes. Monta el `PackingForm` REAL en Chromium, con su cliente HTTP y
+ * TanStack Query; solo se simula la red, así que nada llega a un backend. Sin
+ * CSS: se prueba el comportamiento y el foco, no el aspecto. Corre con
+ * `npm run test:unit`, sin dev server ni login.
+ */
+
+// HTTPS: cada caja usa `crypto.randomUUID`, que solo existe en un origen seguro.
+const ORIGIN = "https://harness.test";
+const API = `${ORIGIN}/api`;
+
+const HARNESS = `
+  var React = window.__modules[0];
+  var createRoot = window.__modules[1].createRoot;
+  var query = window.__modules[2];
+  var PackingForm = window.__modules[3].PackingForm;
+  var client = new query.QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: 900000, refetchOnWindowFocus: false } },
+  });
+  createRoot(document.getElementById("root")).render(
+    React.createElement(query.QueryClientProvider, { client: client }, React.createElement(PackingForm))
+  );
+`;
+
+let script: string | undefined;
+
+interface FakeResponse {
+  status: number;
+  body: unknown;
+}
+
+const ok = (body: unknown): FakeResponse => ({ status: 200, body });
+const serverError: FakeResponse = { status: 500, body: { detail: "simulado" } };
+const unavailable: FakeResponse = {
+  status: 400,
+  body: { picking: "Picking no encontrado o sin acceso." },
+};
+/** El backend rechaza el envío porque cambió lo pendiente de la prenda 11. */
+const staleRejection: FakeResponse = {
+  status: 400,
+  body: { cajas: ["picking_detalle 11: las cajas suman 10.0000 y lo pendiente de empacar es 12.0000."] },
+};
+
+const picking = (id: number) => ({
+  id,
+  folio: `PICK-${id}`,
+  pedido: id,
+  pedido_folio: `P-${id}`,
+  cliente_nombre: "Cliente",
+  almacen_nombre: "APARTADOS",
+});
+
+const catalog = (...ids: number[]) =>
+  ok({ pickings: ids.map(picking), picking: null, packing_detalle: [] });
+
+/** Pendientes de PICK-1: la prenda 11 (Playera) y la 12 (Gorra). */
+const pending = (playera: number, gorra: number) =>
+  ok({
+    pickings: [],
+    picking: picking(1),
+    packing_detalle: [
+      { picking_detalle: 11, producto_nombre: "Playera", pendiente: playera },
+      { picking_detalle: 12, producto_nombre: "Gorra", pendiente: gorra },
+    ].map(({ pendiente, ...line }) => ({
+      ...line,
+      producto_variante_nombre: null,
+      color_nombre: null,
+      talla_nombre: null,
+      cantidad_asignada: "10",
+      cantidad_pendiente_empacar: String(pendiente),
+    })),
+  });
+
+const openWizard = async (page: Page) => {
+  const backend = {
+    catalog: catalog(1, 2),
+    detail: pending(10, 4),
+    create: async (): Promise<FakeResponse> => ok({ id: 1 }),
+  };
+  script ??= bundleForBrowser(
+    [
+      "react",
+      "react-dom/client",
+      "@tanstack/react-query",
+      "@/src/features/packing/components/PackingForm",
+    ],
+    {
+      aliases: { axios: "node_modules/axios/dist/browser/axios.cjs" },
+      env: { NEXT_PUBLIC_API_URL: API },
+    },
+  );
+  const html = `<!doctype html><html><head><meta charset="utf-8"></head><body><div id="root"></div><script>${script.replaceAll("</script", "<\\/script")}</script><script>${HARNESS}</script></body></html>`;
+  await page.route(`${ORIGIN}/**`, async (route: Route) => {
+    const url = new URL(route.request().url());
+    const reply = ({ status, body }: FakeResponse) =>
+      route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    if (url.pathname.endsWith("/wms/packings/onboarding/")) {
+      return reply(url.searchParams.has("picking") ? backend.detail : backend.catalog);
+    }
+    if (url.pathname.endsWith("/wms/packings/")) return reply(await backend.create());
+    return route.fulfill({ status: 200, contentType: "text/html", body: html });
+  });
+  // Un error de la página se ve tal cual, no como un elemento que no aparece.
+  page.on("pageerror", (error) => console.error("Error en la página:", error.message));
+  await page.goto(ORIGIN);
+  await page.getByRole("button", { name: "Nuevo embarque" }).click();
+  return backend;
+};
+
+const openStep2 = async (page: Page) => {
+  const backend = await openWizard(page);
+  await page.getByText("PICK-1", { exact: true }).click();
+  await page.getByRole("button", { name: "Continuar a empacar" }).click();
+  await expect(cell(page, "Playera", 1)).toHaveValue("10");
+  return backend;
+};
+
+const wizard = (page: Page) => page.getByRole("dialog", { name: /Nuevo Embarque/ });
+const confirmation = (page: Page) => page.getByRole("dialog", { name: "¿Descartar la captura?" });
+const cell = (page: Page, garment: string, box: number) =>
+  page.getByRole("textbox", { name: `Piezas de ${garment} en la caja ${box}` });
+const weight = (page: Page, box: number) =>
+  page.getByRole("textbox", { name: `Peso de la caja ${box}` });
+const submit = (page: Page) => page.getByRole("button", { name: "Registrar embarque" });
+const undo = (page: Page) => page.getByRole("button", { name: "Deshacer" });
+
+/** Dos cajas: la Playera en la 1 y la Gorra en la 2, ambas con peso. */
+const splitInTwoBoxes = async (page: Page) => {
+  await page.getByRole("button", { name: "Agregar caja" }).click();
+  await cell(page, "Gorra", 2).fill("4");
+  await weight(page, 1).fill("5");
+  await weight(page, 2).fill("1");
+};
+
+test.describe("salir del asistente", () => {
+  test("sin cambios del usuario se cierra sin preguntar", async ({ page }) => {
+    await openStep2(page);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+
+  test("«Seguir empacando» conserva la captura y devuelve el foco a la celda", async ({ page }) => {
+    await openStep2(page);
+    await cell(page, "Playera", 1).fill("6");
+    await page.keyboard.press("Escape");
+    await confirmation(page).getByRole("button", { name: "Seguir empacando" }).click();
+    await expect(confirmation(page)).toHaveCount(0);
+    await expect(cell(page, "Playera", 1)).toHaveValue("6");
+    await expect(cell(page, "Playera", 1)).toBeFocused();
+  });
+
+  test("«Descartar» al regresar enfoca el primer control del Paso 1", async ({ page }) => {
+    await openStep2(page);
+    await weight(page, 1).fill("5");
+    await page.getByRole("button", { name: "Regresar" }).click();
+    await confirmation(page).getByRole("button", { name: "Descartar" }).click();
+    await expect(page.getByPlaceholder(/^Buscar surtido/)).toBeFocused();
+  });
+
+  test("«Descartar» al cerrar devuelve el foco al botón que abrió el asistente", async ({ page }) => {
+    await openStep2(page);
+    await weight(page, 1).fill("5");
+    await page.keyboard.press("Escape");
+    await confirmation(page).getByRole("button", { name: "Descartar" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Nuevo embarque" })).toBeFocused();
+  });
+
+  test("Escape en cuanto empieza el envío no cierra ni pregunta", async ({ page }) => {
+    const backend = await openStep2(page);
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    backend.create = async () => {
+      await held;
+      return { status: 400, body: { picking: "Error de prueba" } };
+    };
+    await weight(page, 1).fill("5");
+    // Escape en la misma tarea en que React pinta "Registrando...", antes de
+    // los efectos pasivos. Con `useEffect` en el Paso 2, el diálogo todavía no
+    // sabría del envío y abriría la confirmación.
+    await page.evaluate(() => {
+      const observer = new MutationObserver(() => {
+        if (!document.body.textContent?.includes("Registrando...")) return;
+        observer.disconnect();
+        document.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+        );
+        document.body.dataset.escapeSent = "true";
+      });
+      observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+    });
+    await submit(page).click();
+    await expect(page.locator("body")).toHaveAttribute("data-escape-sent", "true");
+    await expect(page.getByRole("button", { name: "Registrando..." })).toBeVisible();
+    await expect(confirmation(page)).toHaveCount(0);
+    release();
+    await expect(page.getByRole("alert")).toContainText("Error de prueba");
+    await expect(weight(page, 1)).toHaveValue("5");
+  });
+});
+
+test.describe("cajas", () => {
+  test("Deshacer recupera las cajas hasta el siguiente cambio", async ({ page }) => {
+    await openStep2(page);
+    await splitInTwoBoxes(page);
+    await page.getByRole("button", { name: "Quitar caja 2" }).click();
+    await undo(page).click();
+    await expect(cell(page, "Gorra", 2)).toHaveValue("4");
+    await expect(weight(page, 2)).toHaveValue("1");
+
+    await page.getByRole("button", { name: "Vaciar cajas" }).click();
+    await expect(undo(page)).toBeVisible();
+    await weight(page, 1).fill("7");
+    await expect(undo(page)).toHaveCount(0);
+  });
+
+  test("Deshacer desaparece si la recarga trae otros pendientes", async ({ page }) => {
+    const backend = await openStep2(page);
+    await splitInTwoBoxes(page);
+    await page.getByRole("button", { name: "Quitar caja 2" }).click();
+    await expect(undo(page)).toBeVisible();
+    backend.create = async () => staleRejection;
+    backend.detail = pending(12, 0);
+    await submit(page).click();
+    await expect(page.getByText(/Ya están actualizadas/)).toBeVisible();
+    await expect(undo(page)).toHaveCount(0);
+  });
+
+  test("una caja que solo lleva una prenda ya no pendiente queda vacía y bloquea", async ({ page }) => {
+    const backend = await openStep2(page);
+    await splitInTwoBoxes(page);
+    backend.create = async () => staleRejection;
+    backend.detail = pending(10, 0);
+    await submit(page).click();
+    await expect(page.getByText(/Ya están actualizadas/)).toBeVisible();
+    await expect(page.getByText("Caja 2 vacía")).toBeVisible();
+    await expect(submit(page)).toBeDisabled();
+  });
+
+  test("el consejo de una prenda incompleta siempre permite registrar", async ({ page }) => {
+    await openStep2(page);
+    await splitInTwoBoxes(page);
+    await cell(page, "Gorra", 2).fill("3");
+    await expect(
+      page.getByText("Gorra: falta 1. Complétala, o déjala en 0 en todas las cajas y quita la caja 2."),
+    ).toBeVisible();
+    await cell(page, "Playera", 1).fill("");
+    await expect(page.getByText("Gorra: falta 1. Complétala para registrar.")).toBeVisible();
+  });
+});
+
+test.describe("recargar los pendientes", () => {
+  test("si falla conserva la captura, bloquea y se desbloquea sola al reconectar", async ({ page }) => {
+    const backend = await openStep2(page);
+    await weight(page, 1).fill("5");
+    backend.create = async () => staleRejection;
+    backend.detail = serverError;
+    await submit(page).click();
+    await expect(page.getByText(/no se pudieron actualizar\. Tu captura sigue aquí/)).toBeVisible();
+    await expect(weight(page, 1)).toHaveValue("5");
+    await expect(submit(page)).toBeDisabled();
+
+    // Sin tocar "Reintentar": TanStack Query relee al volver la conexión.
+    backend.detail = pending(12, 4);
+    await page.evaluate(() => {
+      window.dispatchEvent(new Event("offline"));
+      window.dispatchEvent(new Event("online"));
+    });
+    await expect(page.getByText(/Ya están actualizadas/)).toBeVisible();
+    await cell(page, "Playera", 1).fill("12");
+    await expect(submit(page)).toBeEnabled();
+  });
+
+  test("el surtido rechazado sale del Paso 1 aunque falle la relectura del catálogo", async ({ page }) => {
+    const backend = await openStep2(page);
+    await weight(page, 1).fill("5");
+    backend.create = async () => staleRejection;
+    backend.detail = unavailable;
+    backend.catalog = serverError;
+    await submit(page).click();
+    await page.getByRole("button", { name: "Elegir otro surtido" }).click();
+    await expect(wizard(page).getByText("PICK-2", { exact: true })).toBeVisible();
+    await expect(wizard(page).getByText("PICK-1", { exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Continuar a empacar" })).toBeDisabled();
+  });
+});

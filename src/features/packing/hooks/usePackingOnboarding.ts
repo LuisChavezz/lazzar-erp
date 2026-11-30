@@ -1,4 +1,6 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
+import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
+import { isPickingUnavailableError } from "../utils/packingUnavailable";
 import { getPackingOnboarding } from "../services/actions";
 import type { PackingOnboardingData } from "../interfaces/packing-onboarding.interface";
 
@@ -25,25 +27,64 @@ import type { PackingOnboardingData } from "../interfaces/packing-onboarding.int
  * el `staleTime` global (15min): forzar un refetch cada vez que se monta el
  * Paso 1 (al abrir el diálogo o al "Regresar" desde el Paso 2) no tiene
  * ningún beneficio de frescura y solo agrega una petición.
+ *
+ * Una recarga fallida conserva los datos (y con ellos la captura del Paso 2).
+ * La excepción es el 400 de `picking`: el surtido elegido ya no se puede
+ * empacar, así que se expone en `isUnavailable`, se quita enseguida del
+ * catálogo en caché (que todavía lo ofrece) y el catálogo se vuelve a pedir.
  */
 export const usePackingOnboarding = (pickingId?: number | null) => {
   const normalizedPickingId = pickingId && pickingId > 0 ? pickingId : null;
   const isPickingScoped = normalizedPickingId !== null;
 
-  const query = useQuery<PackingOnboardingData>({
-    queryKey: ["packing-onboarding", normalizedPickingId],
-    queryFn: () => getPackingOnboarding(normalizedPickingId),
-    ...(isPickingScoped
-      ? { staleTime: 0, gcTime: 30_000, refetchOnMount: "always" as const }
-      : {}),
-  });
+  const queryClient = useQueryClient();
+
+  const query = useGuardedQuery<PackingOnboardingData>(
+    {
+      queryKey: ["packing-onboarding", normalizedPickingId],
+      queryFn: async () => {
+        try {
+          return await getPackingOnboarding(normalizedPickingId);
+        } catch (error) {
+          if (isPickingScoped && isPickingUnavailableError(error)) {
+            // Antes de releer: si la relectura tarda o falla, el Paso 1 tampoco
+            // debe ofrecer el surtido que el backend acaba de rechazar.
+            queryClient.setQueryData<PackingOnboardingData>(
+              ["packing-onboarding", null],
+              (catalog) =>
+                catalog && {
+                  ...catalog,
+                  pickings: catalog.pickings.filter(({ id }) => id !== normalizedPickingId),
+                },
+            );
+            void queryClient.invalidateQueries({
+              queryKey: ["packing-onboarding", null],
+              exact: true,
+              // El Paso 1 no está montado: sin "all" mostraría la lista vieja.
+              refetchType: "all",
+            });
+          }
+          throw error;
+        }
+      },
+      ...(isPickingScoped
+        ? { staleTime: 0, gcTime: 30_000, refetchOnMount: "always" as const }
+        : {}),
+    },
+    {
+      toastId: isPickingScoped
+        ? "packing-onboarding-picking-refetch-error"
+        : "packing-onboarding-refetch-error",
+      isDefinitiveError: isPickingScoped ? isPickingUnavailableError : undefined,
+    },
+  );
 
   return {
     data: query.data,
+    dataUpdatedAt: query.dataUpdatedAt,
     isLoading: query.isLoading,
-    isError: query.isError,
-    error: query.error,
+    isInitialError: query.isInitialError,
+    isUnavailable: query.isDefinitiveError,
     refetch: query.refetch,
-    isFetching: query.isFetching,
   };
 };

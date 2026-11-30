@@ -10,14 +10,18 @@ import {
   type PackingHeaderValues,
 } from "../schemas/packing.schema";
 import type { CreatePackingCaja, CreatePackingPayload } from "../interfaces/packing.interface";
-import type { PackingOnboardingLine } from "../interfaces/packing-onboarding.interface";
+import { packingLineEtiqueta } from "../utils/packingLineLabel";
+import { isReloadBlocking, resolveReloadState, type PackingReload } from "../utils/packingReload";
 import {
+  boxesOnlyWith,
   boxesStatus,
   buildCajasPayload,
   boxPieces,
   fillRemaining,
+  incompleteLineAdvice,
   lineTotals,
   newPackingBox,
+  remainingFor,
   totalPeso,
   type PackingBox,
   type PackingBoxLine,
@@ -63,7 +67,7 @@ function buildPackingPayload(
 
 export function usePackingStep2Form({ pickingId, onSuccess }: UsePackingStep2FormParams) {
   // ─── Onboarding del picking elegido (pendiente por línea, caché mínima) ────
-  const { data, isLoading, isError, error, refetch, isFetching } =
+  const { data, dataUpdatedAt, isLoading, isInitialError, isUnavailable, refetch } =
     usePackingOnboarding(pickingId);
 
   const rows = useMemo(() => data?.packing_detalle ?? [], [data]);
@@ -91,17 +95,22 @@ export function usePackingStep2Form({ pickingId, onSuccess }: UsePackingStep2For
   // ─── Cajas del embarque: qué lleva cada una y cuánto pesa ──────────────────
   const [boxes, setBoxesState] = useState<PackingBox[]>(() => [newPackingBox()]);
   const [serverBanner, setServerBanner] = useState<string | null>(null);
-  const [staleNotice, setStaleNotice] = useState<string | null>(null);
+  const [reload, setReload] = useState<PackingReload | null>(null);
+  const reloadState = resolveReloadState(reload, dataUpdatedAt);
+  // Solo lo marcan los cambios del usuario: el autollenado usa `setBoxesState`.
+  const [wasEdited, setWasEdited] = useState(false);
   const submitInFlight = useRef(false);
 
   // Editar el encabezado quita el banner: un error ya corregido no se queda.
   const setHeader = (update: SetStateAction<PackingHeaderValues>) => {
     setHeaderState(update);
+    setWasEdited(true);
     if (serverBanner) setServerBanner(null);
   };
 
   const setBoxes = (update: SetStateAction<PackingBox[]>) => {
     setBoxesState(update);
+    setWasEdited(true);
     if (serverBanner) setServerBanner(null);
   };
 
@@ -128,6 +137,31 @@ export function usePackingStep2Form({ pickingId, onSuccess }: UsePackingStep2For
   const totals = useMemo(() => lineTotals(boxes, boxLines), [boxes, boxLines]);
   const pesoTotal = totalPeso(boxes);
   const selectedCount = Object.keys(totals).length;
+  const incompletas = rows
+    .filter((row) => status.incompletas.includes(String(row.picking_detalle)))
+    .map((row) => ({
+      etiqueta: packingLineEtiqueta(row),
+      falta: remainingFor(boxes, {
+        key: String(row.picking_detalle),
+        pendiente: Number.parseFloat(row.cantidad_pendiente_empacar) || 0,
+      }),
+      consejo: incompleteLineAdvice(
+        selectedCount === 1,
+        boxesOnlyWith(boxes, boxLines, String(row.picking_detalle)),
+      ),
+    }));
+
+  // ─── Recarga de pendientes ──────────────────────────────────────────────────
+  // El backend ya dijo que los datos son viejos: no se puede volver a registrar
+  // hasta leer los nuevos. Las cajas capturadas no se tocan.
+  const reloadPending = async () => {
+    const since = Date.now();
+    setReload({ since, failed: false });
+    const result = await refetch();
+    // Si salió bien, `resolveReloadState` lo sabe por `dataUpdatedAt`.
+    if (result.isSuccess && result.dataUpdatedAt >= since) return;
+    setReload((current) => (current?.since === since ? { since, failed: true } : current));
+  };
 
   // ─── Reparto del error del backend ──────────────────────────────────────────
   const handleServerError = (parsed: ParsedPackingError) => {
@@ -135,13 +169,10 @@ export function usePackingStep2Form({ pickingId, onSuccess }: UsePackingStep2For
       // Dato desactualizado: NO es un error terminal. Se recargan los
       // pendientes y se avisa de forma informativa.
       setServerBanner(null);
-      setStaleNotice(
-        "Las cantidades pendientes por empacar cambiaron (otro embarque las modificó). Se actualizaron los datos: revisa y vuelve a registrar.",
-      );
-      void refetch();
+      void reloadPending();
       return;
     }
-    setStaleNotice(null);
+    setReload(null);
     setServerBanner(parsed.formError ?? parsed.messages[0] ?? "Error al registrar el embarque.");
   };
 
@@ -149,6 +180,7 @@ export function usePackingStep2Form({ pickingId, onSuccess }: UsePackingStep2For
 
   // ─── Construcción de líneas + envío ─────────────────────────────────────────
   const handleSubmit = async () => {
+    if (isReloadBlocking(reloadState)) return;
     setServerBanner(null);
 
     // El encabezado se valida en el ENVÍO (no vive en TanStack Form como el
@@ -157,6 +189,10 @@ export function usePackingStep2Form({ pickingId, onSuccess }: UsePackingStep2For
     // tipo y el rechazo llegaría del backend como un 400.
     if (status.excedidas.length > 0) {
       setServerBanner("Hay prendas con más piezas en cajas de las que faltan por empacar. Corrige las marcadas en rojo.");
+      return;
+    }
+    if (status.incompletas.length > 0) {
+      setServerBanner("Hay prendas incompletas. Corrige las marcadas antes de registrar.");
       return;
     }
     if (status.cajasVacias.length > 0) {
@@ -203,10 +239,9 @@ export function usePackingStep2Form({ pickingId, onSuccess }: UsePackingStep2For
     zeroPendingCause,
     picking,
     isLoading,
-    isError,
-    error,
+    isInitialError,
+    isUnavailable,
     refetch,
-    isFetching,
     header,
     setHeader,
     boxes,
@@ -215,16 +250,15 @@ export function usePackingStep2Form({ pickingId, onSuccess }: UsePackingStep2For
     status,
     pesoTotal,
     selectedCount,
+    incompletas,
     serverBanner,
     dismissBanner: () => setServerBanner(null),
-    staleNotice,
-    dismissStaleNotice: () => setStaleNotice(null),
+    reloadState,
+    reloadPending,
+    dismissReloadNotice: () => setReload(null),
     isPending,
+    // Sin nada que se pueda registrar, tampoco hay captura que proteger.
+    isDirty: wasEdited && !isUnavailable && pendingRowsCount > 0,
     handleSubmit,
   };
-}
-
-/** Nombre del producto/variante de una línea candidata, para mostrar en la tabla. */
-export function packingLineProductoNombre(row: PackingOnboardingLine): string {
-  return row.producto_variante_nombre ?? row.producto_nombre ?? "—";
 }

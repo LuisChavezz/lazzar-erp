@@ -40,9 +40,61 @@ export const allocatedFor = (boxes: readonly PackingBox[], key: string) =>
 export const remainingFor = (boxes: readonly PackingBox[], line: PackingBoxLine) =>
   round4(line.pendiente - allocatedFor(boxes, line.key));
 
-/** Piezas dentro de una caja. */
+/** Todo lo capturado en una caja, aunque la prenda ya no esté pendiente. */
 export const boxPieces = (box: PackingBox) =>
   round4(Object.values(box.contenido).reduce((acc, v) => acc + num(v), 0));
+
+/**
+ * Piezas de una caja que sí se enviarían. Tras una recarga, la caja puede
+ * conservar una prenda que ya no está pendiente: sale de la tabla y del envío,
+ * así que tampoco cuenta.
+ */
+export const pendingBoxPieces = (box: PackingBox, lines: readonly PackingBoxLine[]) =>
+  round4(lines.reduce((acc, l) => acc + boxQty(box, l.key), 0));
+
+/** Cajas (número 1-based) que quedarían vacías sin la prenda `key`. */
+export const boxesOnlyWith = (
+  boxes: readonly PackingBox[],
+  lines: readonly PackingBoxLine[],
+  key: string,
+) =>
+  boxes.flatMap((b, i) =>
+    boxQty(b, key) > 0 && round4(pendingBoxPieces(b, lines) - boxQty(b, key)) === 0 ? [i + 1] : [],
+  );
+
+/**
+ * Qué hacer con una prenda incompleta. Dejarla en 0 no sirve si es la única
+ * del embarque, y si deja cajas vacías también hay que quitarlas.
+ */
+export const incompleteLineAdvice = (isOnlyLine: boolean, emptiedBoxes: readonly number[]) => {
+  if (isOnlyLine) return "Complétala para registrar.";
+  if (emptiedBoxes.length === 0) return "Complétala o déjala en 0 en todas las cajas.";
+  const cajas =
+    emptiedBoxes.length === 1 ? `la caja ${emptiedBoxes[0]}` : `las cajas ${emptiedBoxes.join(", ")}`;
+  return `Complétala, o déjala en 0 en todas las cajas y quita ${cajas}.`;
+};
+
+/** Última acción que borró captura, con lo necesario para deshacerla. */
+export interface PackingBoxesUndo {
+  texto: string;
+  antes: PackingBox[];
+  activaAntes: number;
+  /** Las cajas tal como las dejó la acción. */
+  despues: readonly PackingBox[];
+  /** Los pendientes que había al hacerla. */
+  lineas: readonly PackingBoxLine[];
+}
+
+/**
+ * Solo se puede deshacer si nada cambió desde la acción. Otro cambio en las
+ * cajas crea un arreglo nuevo (deshacer lo sobrescribiría) y una recarga con
+ * otros pendientes crea otras líneas (deshacer traería cantidades viejas).
+ */
+export const canUndoBoxes = (
+  undo: PackingBoxesUndo,
+  boxes: readonly PackingBox[],
+  lines: readonly PackingBoxLine[],
+) => undo.despues === boxes && undo.lineas === lines;
 
 /** Peso total del embarque, a 3 decimales; null si ninguna caja trae peso. */
 export function totalPeso(boxes: readonly PackingBox[]): number | null {
@@ -104,6 +156,13 @@ export interface PackingBoxesStatus {
   pendientes: number;
   /** Líneas con más piezas en cajas que su pendiente. */
   excedidas: string[];
+  /**
+   * Líneas con piezas en cajas, pero menos que su pendiente: el backend exige
+   * completa cada prenda que se envía.
+   */
+  incompletas: string[];
+  /** Líneas sin piezas en ninguna caja: sí pueden quedar para otro embarque. */
+  omitidas: string[];
   /** Cajas (número 1-based) sin ninguna pieza. */
   cajasVacias: number[];
   /** Cajas (número 1-based) sin peso: el backend lo exige por caja. */
@@ -118,7 +177,11 @@ export function boxesStatus(
     acomodadas: round4(lines.reduce((acc, l) => acc + Math.min(allocatedFor(boxes, l.key), l.pendiente), 0)),
     pendientes: round4(lines.reduce((acc, l) => acc + Math.max(0, l.pendiente), 0)),
     excedidas: lines.filter((l) => remainingFor(boxes, l) < 0).map((l) => l.key),
-    cajasVacias: boxes.flatMap((b, i) => (boxPieces(b) > 0 ? [] : [i + 1])),
+    incompletas: lines
+      .filter((l) => allocatedFor(boxes, l.key) > 0 && remainingFor(boxes, l) > 0)
+      .map((l) => l.key),
+    omitidas: lines.filter((l) => allocatedFor(boxes, l.key) === 0).map((l) => l.key),
+    cajasVacias: boxes.flatMap((b, i) => (pendingBoxPieces(b, lines) > 0 ? [] : [i + 1])),
     cajasSinPeso: boxes.flatMap((b, i) => (num(b.peso) > 0 ? [] : [i + 1])),
   };
 }
