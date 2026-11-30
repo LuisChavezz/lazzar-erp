@@ -3,18 +3,28 @@
  * EC-916 y EC-920): cada documento que nació del pedido, en un bloque por tipo.
  *
  * Contrato:
- * - Siempre llegan TODAS las llaves. Una lista vacía es "sin registros".
+ * - Siempre llegan las 15 llaves. Una lista vacía es "sin registros": hay
+ *   permiso, pero ninguna fila visible. `null` es "sin permiso de lectura": el
+ *   bloque no se muestra. Nunca se normaliza con `?? []`.
+ * - Hoy solo cinco pueden llegar en `null` (nucleo-erp #1304 y #1322), nunca
+ *   para admin ni superusuario:
+ *   - `ordenes_produccion` y `salidas_maquila`: sin `R-PRODUCCION-OP`.
+ *   - `cotizaciones`: sin ningún código de `CODIGOS_COTIZACIONES` ni de
+ *     `CODIGOS_PEDIDO_NEUTRO` (backend). Los segundos son los de la regla
+ *     `/orders`, así que solo pasa si la sesión conserva permisos ya retirados.
+ *   - `facturas`: sin `R-CONTABILIDAD` ni `R-CONTABILIDAD-FACTURACION`; y
+ *     `cobros`: sin `R-CONTABILIDAD` ni `R-CONTABILIDAD-CXC`. En ambas, solo si
+ *     además su departamento no ve importes (`puede_ver_contabilidad`).
+ * - Las 15 se tipan anulables a propósito (EC-1001): si el backend protege
+ *   otra sección, la hoja la oculta en vez de fallar.
  * - Listas sin paginar, ordenadas por `id`.
- * - Todo es de la empresa del pedido. Para quien no es admin ni superusuario,
- *   se acotan además a sus sucursales (nucleo-erp #1304): salidas a maquila,
- *   pickings, despachos, movimientos de inventario, facturas, cobros, OB/OR/OCM
- *   y packings. `pre_ordenes`, `envios`, `cotizaciones`, `ordenes_compra` y
- *   `ordenes_produccion` solo se acotan por empresa.
- * - `salidas_maquila`, `facturas` y `cobros` son `null` cuando el usuario no
- *   tiene el permiso de lectura de su módulo (nucleo-erp #1304):
- *   `R-PRODUCCION-OP`; `R-CONTABILIDAD` o `R-CONTABILIDAD-FACTURACION`;
- *   `R-CONTABILIDAD` o `R-CONTABILIDAD-CXC`. Su bloque no se muestra (no es
- *   "sin registros"). Las demás llaves siempre son listas.
+ * - Todo es de la empresa del pedido. Para quien no es admin ni superusuario:
+ *   - por sucursal: `ordenes_produccion`, OB/OR/OCM, `salidas_maquila`,
+ *     `pickings`, `packings`, `despachos` (la de su packing),
+ *     `movimientos_inventario`, `facturas` y `cobros` (uno con alguna línea de
+ *     una factura de otra sucursal no sale);
+ *   - por vendedor: `cotizaciones`, solo las suyas;
+ *   - solo por empresa: `pre_ordenes`, `envios` y `ordenes_compra`.
  * - Fechas: un `DateField` llega como "YYYY-MM-DD" y un `DateTimeField` como
  *   ISO con hora; los dos pasan por `formatShortCalendarDate`.
  * - Decimales como NÚMERO JSON (`106185.24`), no como string: el endpoint arma
@@ -140,21 +150,21 @@ export interface PedidoDocumentoCobro {
   moneda_codigo: string | null;
 }
 
+/** Toda sección puede ser `null` (sin permiso); cuáles llegan así hoy, en el contrato de arriba. */
 export interface PedidoDocumentos {
-  cotizaciones: PedidoDocumentoFila[];
-  ordenes_compra: PedidoDocumentoFila[];
-  pre_ordenes: PedidoDocumentoPreOrden[];
-  ordenes_produccion: PedidoDocumentoFila[];
-  ordenes_bordado: PedidoDocumentoFila[];
-  ordenes_reflejante: PedidoDocumentoFila[];
-  ordenes_corte_manga: PedidoDocumentoFila[];
-  /** `null` sin `R-PRODUCCION-OP` (nucleo-erp #1304): el bloque no se muestra. */
+  cotizaciones: PedidoDocumentoFila[] | null;
+  ordenes_compra: PedidoDocumentoFila[] | null;
+  pre_ordenes: PedidoDocumentoPreOrden[] | null;
+  ordenes_produccion: PedidoDocumentoFila[] | null;
+  ordenes_bordado: PedidoDocumentoFila[] | null;
+  ordenes_reflejante: PedidoDocumentoFila[] | null;
+  ordenes_corte_manga: PedidoDocumentoFila[] | null;
   salidas_maquila: PedidoDocumentoSalidaMaquila[] | null;
-  pickings: PedidoDocumentoPicking[];
-  packings: PedidoDocumentoFila[];
-  despachos: PedidoDocumentoDespacho[];
-  envios: PedidoDocumentoEnvio[];
-  movimientos_inventario: PedidoDocumentoMovimiento[];
+  pickings: PedidoDocumentoPicking[] | null;
+  packings: PedidoDocumentoFila[] | null;
+  despachos: PedidoDocumentoDespacho[] | null;
+  envios: PedidoDocumentoEnvio[] | null;
+  movimientos_inventario: PedidoDocumentoMovimiento[] | null;
   facturas: PedidoDocumentoFactura[] | null;
   cobros: PedidoDocumentoCobro[] | null;
 }

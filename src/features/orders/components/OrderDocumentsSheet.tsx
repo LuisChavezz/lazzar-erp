@@ -44,12 +44,14 @@ import type {
 import {
   cobroRowKey,
   countCancelledDocs,
+  documentosSubtitle,
   filaBlockCancelledCount,
   filaEstatus,
   filaFolio,
   isCancelledDocEstatus,
 } from "../utils/pedidoDocumentos";
 import { OrderDespachoCancelDialog } from "./OrderDespachoCancelDialog";
+import { OrderDocumentsErrorBoundary } from "./OrderDocumentsErrorBoundary";
 import {
   FACTURA_DOC_TIPO,
   getOrderDocumentRoute,
@@ -156,6 +158,7 @@ function DocBlock({
  * Bloque con la forma común `{ id, folio, estatus, estatus_label, fecha }` (EC-920).
  * `countCancelledApart`: el conteo dice solo los vigentes y los cancelados aparte
  * (solo Embarques, EC-945; los demás bloques cuentan todas sus filas).
+ * `filas` en `null` (sin permiso de lectura) no pinta nada.
  */
 function FilaBlock({
   title,
@@ -167,11 +170,12 @@ function FilaBlock({
 }: {
   title: string;
   tipo: string;
-  filas: PedidoDocumentoFila[];
+  filas: PedidoDocumentoFila[] | null;
   canOpen: CanOpenDoc;
   onOpenDoc: (doc: OpenOrderDocument) => void;
   countCancelledApart?: boolean;
 }) {
+  if (filas == null) return null;
   return (
     <DocBlock
       title={title}
@@ -233,7 +237,48 @@ export function DocumentosBlocks({
 }) {
   // La factura abre su página (registro `ORDER_DOCUMENT_ROUTES`), no un diálogo.
   const facturaRoute = getOrderDocumentRoute(FACTURA_DOC_TIPO);
-  const { salidas_maquila: salidasMaquila, facturas, cobros } = docs;
+  // Una sección en `null` (sin su permiso de lectura) no existe: ni su bloque ni
+  // su mención en el subtítulo. Nunca `?? []`, que la mostraría "Sin registros".
+  const {
+    pre_ordenes: preOrdenes,
+    salidas_maquila: salidasMaquila,
+    pickings,
+    despachos,
+    envios,
+    movimientos_inventario: movimientos,
+    facturas,
+    cobros,
+  } = docs;
+  const hasOrdenesTrabajo = [
+    docs.ordenes_produccion,
+    docs.ordenes_bordado,
+    docs.ordenes_reflejante,
+    docs.ordenes_corte_manga,
+  ].some((filas) => filas != null);
+  // `null` = ningún bloque visible: la sección tampoco se pinta.
+  const ventasSubtitle = documentosSubtitle([
+    docs.cotizaciones != null && "cotización de origen",
+    docs.ordenes_compra != null && "órdenes de compra del pedido",
+  ]);
+  const produccionSubtitle = documentosSubtitle([
+    preOrdenes != null && "pre-órdenes",
+    hasOrdenesTrabajo && "órdenes de trabajo",
+    salidasMaquila != null && "salidas a maquila",
+  ]);
+  const almacenSubtitle = documentosSubtitle([
+    pickings != null && "surtidos",
+    docs.packings != null && "embarques",
+    despachos != null && "despachos",
+    envios != null && "envíos",
+    movimientos != null && "movimientos de inventario",
+  ]);
+  const facturacionSubtitle = documentosSubtitle([
+    facturas != null && "facturas del pedido",
+    cobros != null && (facturas != null ? "cobros aplicados a ellas" : "cobros aplicados a las facturas del pedido"),
+  ]);
+  const hasNoSections = [ventasSubtitle, produccionSubtitle, almacenSubtitle, facturacionSubtitle].every(
+    (subtitle) => subtitle === null,
+  );
   // `total` llega `null` a quien no tiene `R-PRODUCCION-COSTOS`: entonces la
   // columna no existe (no es un total en cero).
   const showSmTotal = salidasMaquila?.some((sm) => sm.total !== null) ?? false;
@@ -245,309 +290,322 @@ export function DocumentosBlocks({
 
   return (
     <>
-      <SheetSection
-        icon={<FolioIcon className="w-5 h-5" />}
-        title="Ventas y compras"
-        subtitle="Cotización de origen y órdenes de compra del pedido."
-      >
-        <div className="space-y-6">
-          <FilaBlock title="Cotización" tipo="cotizacion" filas={docs.cotizaciones} canOpen={canOpen} onOpenDoc={onOpenDoc} />
-          <FilaBlock title="Órdenes de compra" tipo="orden_compra" filas={docs.ordenes_compra} canOpen={canOpen} onOpenDoc={onOpenDoc} />
-        </div>
-      </SheetSection>
+      {/* Hoy no pasa (10 secciones nunca llegan en `null`), pero sin esto la
+          hoja quedaría en blanco y sin explicación. */}
+      {hasNoSections && <EmptyLines>No tienes acceso a los documentos de este pedido.</EmptyLines>}
 
-      <SheetSection
-        icon={<OrdenesIcon className="w-5 h-5" />}
-        title="Producción"
-        subtitle={
-          salidasMaquila != null
-            ? "Pre-órdenes, órdenes de trabajo y salidas a maquila."
-            : "Pre-órdenes y órdenes de trabajo."
-        }
-      >
-        <div className="space-y-6">
-          <DocBlock
-            title="Pre-órdenes"
-            count={docs.pre_ordenes.length}
-            head={
-              <>
-                <th className={TH}>Pre-orden</th>
-                <th className={TH}>Origen</th>
-                <th className={TH}>OP</th>
-                <th className={TH}>Fecha</th>
-                <th className={TH}>Estatus</th>
-              </>
-            }
-          >
-            {docs.pre_ordenes.map((pre) => (
-              <tr key={pre.id} className={ROW}>
-                <td className="px-3 py-2">
-                  <PreOrdenLink preOrden={{ id: pre.id, origen: pre.origen, referencia: "" }} />
-                </td>
-                <td className={TD}>
-                  {Object.hasOwn(PRE_ORDEN_ORIGEN_LABEL, pre.origen)
-                    ? PRE_ORDEN_ORIGEN_LABEL[pre.origen]
-                    : textOrDash(pre.origen)}
-                </td>
-                <td className="px-3 py-2">
-                  {pre.op_id !== null ? (
-                    <DocFolioButton
-                      tipo="orden_produccion"
-                      id={pre.op_id}
-                      label={pre.op_folio || `#${pre.op_id}`}
-                      canOpen={canOpen}
-                      onOpenDoc={onOpenDoc}
-                    />
-                  ) : (
-                    "—"
-                  )}
-                </td>
-                <td className={TD_DATE}>{formatShortDate(pre.created_at)}</td>
-                <td className="px-3 py-2">
-                  <StatusBadge status={pre.estatus} config={PRE_ORDER_STATUS_CFG} />
-                </td>
-              </tr>
-            ))}
-          </DocBlock>
-          <FilaBlock title="Órdenes de producción" tipo="orden_produccion" filas={docs.ordenes_produccion} canOpen={canOpen} onOpenDoc={onOpenDoc} />
-          <FilaBlock title="Órdenes de bordado" tipo="orden_bordado" filas={docs.ordenes_bordado} canOpen={canOpen} onOpenDoc={onOpenDoc} />
-          <FilaBlock title="Órdenes de reflejante" tipo="orden_reflejante" filas={docs.ordenes_reflejante} canOpen={canOpen} onOpenDoc={onOpenDoc} />
-          <FilaBlock title="Órdenes de corte de manga" tipo="orden_corte_manga" filas={docs.ordenes_corte_manga} canOpen={canOpen} onOpenDoc={onOpenDoc} />
-          {/* `null` = sin `R-PRODUCCION-OP` (#1304): el bloque no existe. */}
-          {salidasMaquila != null && (
-            <DocBlock
-              title="Salidas a maquila"
-              count={salidasMaquila.length}
-              head={
-                <>
-                  <th className={TH}>Folio</th>
-                  <th className={TH}>Origen</th>
-                  <th className={TH}>Centro de confección</th>
-                  <th className={TH}>Envío</th>
-                  <th className={TH}>Recepción</th>
-                  <th className={TH_RIGHT}>Piezas</th>
-                  {showSmTotal && (
-                    <th className={TH_RIGHT} title="Total del documento SM, que puede cubrir más de un pedido">
-                      Total del documento SM
-                    </th>
-                  )}
-                  <th className={TH}>Estatus</th>
-                </>
-              }
-            >
-              {salidasMaquila.map((sm) => (
-                <tr key={sm.id} className={ROW}>
-                  <td className="px-3 py-2">
-                    <DocFolioButton
-                      tipo={SALIDA_MAQUILA_DOC_TIPO}
-                      id={sm.id}
-                      label={sm.folio || `#${sm.id}`}
-                      canOpen={canOpen}
-                      onOpenDoc={onOpenDoc}
-                    />
-                  </td>
-                  <td className={`${TD} font-mono`}>
-                    {textOrDash([sm.op_folio, sm.ob_folio, sm.or_folio].filter(Boolean).join(" · "))}
-                  </td>
-                  <td className={TD}>{textOrDash(sm.centro_confeccion_nombre)}</td>
-                  <td className={TD_DATE}>{formatShortCalendarDate(sm.fecha_envio)}</td>
-                  <td className={TD_DATE}>{formatShortDate(sm.fecha_recepcion)}</td>
-                  <td className={`${TD} text-right tabular-nums`}>{formatQuantityValue(sm.total_piezas)}</td>
-                  {showSmTotal && (
-                    <td className={TD_AMOUNT}>{sm.total === null ? "—" : formatAmountNoCurrency(sm.total)}</td>
-                  )}
-                  <td className="px-3 py-2">
-                    <StatusBadge status={sm.estatus} config={SALIDA_MAQUILA_STATUS_CONFIG} />
-                  </td>
-                </tr>
-              ))}
-            </DocBlock>
-          )}
-        </div>
-      </SheetSection>
+      {ventasSubtitle !== null && (
+        <SheetSection
+          icon={<FolioIcon className="w-5 h-5" />}
+          title="Ventas y compras"
+          subtitle={ventasSubtitle}
+        >
+          <div className="space-y-6">
+            <FilaBlock title="Cotización" tipo="cotizacion" filas={docs.cotizaciones} canOpen={canOpen} onOpenDoc={onOpenDoc} />
+            <FilaBlock title="Órdenes de compra" tipo="orden_compra" filas={docs.ordenes_compra} canOpen={canOpen} onOpenDoc={onOpenDoc} />
+          </div>
+        </SheetSection>
+      )}
 
-      <SheetSection
-        icon={<WarehouseIcon className="w-5 h-5" />}
-        title="Almacén y envíos"
-        subtitle="Surtidos, embarques, despachos, envíos y movimientos de inventario."
-      >
-        <div className="space-y-6">
-          <DocBlock
-            title="Surtidos"
-            count={docs.pickings.length}
-            cancelledCount={countCancelledDocs(docs.pickings, (picking) => picking.estado)}
-            head={
-              <>
-                <th className={TH}>Folio</th>
-                <th className={TH}>Almacén actual</th>
-                <th className={TH}>Estatus</th>
-              </>
-            }
-          >
-            {docs.pickings.map((picking) => (
-              <tr key={picking.id} className={ROW}>
-                <td className="px-3 py-2">
-                  <DocFolioButton
-                    tipo={PICKING_DOC_TIPO}
-                    id={picking.id}
-                    label={picking.folio || `#${picking.id}`}
-                    canOpen={canOpen}
-                    onOpenDoc={onOpenDoc}
-                  />
-                </td>
-                <td className={TD}>{textOrDash(picking.almacen_actual)}</td>
-                <td className="px-3 py-2">
-                  {picking.estado ? <DocEstatusBadge estatus={picking.estado} /> : "—"}
-                </td>
-              </tr>
-            ))}
-          </DocBlock>
-          <FilaBlock
-            title="Embarques"
-            tipo={PACKING_DOC_TIPO}
-            filas={docs.packings}
-            canOpen={canOpen}
-            onOpenDoc={onOpenDoc}
-            countCancelledApart
-          />
-          <DocBlock
-            title="Despachos"
-            count={docs.despachos.length}
-            cancelledCount={countCancelledDocs(docs.despachos, (despacho) => despacho.estado)}
-            head={
-              <>
-                <th className={TH}>Despacho</th>
-                <th className={TH}>Embarque</th>
-                <th className={TH}>Guía</th>
-                <th className={TH}>Envío</th>
-                <th className={TH}>Estado</th>
-                {canCancelDespachos && (
-                  <th className={`${TH} text-center`}>
-                    <span className="sr-only">Acciones</span>
-                  </th>
-                )}
-              </>
-            }
-          >
-            {docs.despachos.map((despacho) => (
-              <tr key={despacho.id} className={ROW}>
-                <td className={`px-3 py-2 ${DOC_TEXT_CLASS}`}>#{despacho.id}</td>
-                <td className="px-3 py-2">
-                  <DocFolioButton
-                    tipo={PACKING_DOC_TIPO}
-                    id={despacho.packing_id}
-                    label={despacho.packing_folio || `#${despacho.packing_id}`}
-                    canOpen={canOpen}
-                    onOpenDoc={onOpenDoc}
-                  />
-                </td>
-                <td className={`${TD} font-mono`}>{textOrDash(despacho.guia)}</td>
-                <td className={`${TD} font-mono`}>
-                  {despacho.envio_id === null ? "—" : `#${despacho.envio_id}`}
-                </td>
-                {/* `estado` (#1348), o "Entregado" si tiene `fecha_entrega` (#1432,
-                    como en WMS); el motivo de un cancelado, al pasar el cursor. */}
-                <td className="px-3 py-2">
-                  {despacho.estado ? (
-                    <span title={despacho.motivo_cancelacion?.trim() || undefined}>
-                      <DocEstatusBadge estatus={shipmentDisplayStatus({ ...despacho, estado: despacho.estado })} />
-                    </span>
-                  ) : (
-                    "—"
-                  )}
-                </td>
-                {canCancelDespachos && (
-                  <td className="px-3 py-2 text-center">
-                    {/* Uno entregado (#1432) ya no se cancela: es una devolución. */}
-                    {!isCancelledDocEstatus(despacho.estado) && !isShipmentDelivered(despacho) && (
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        onClick={() => setDespachoToCancel(despacho)}
-                        aria-label={`Cancelar el envío del embarque ${despacho.packing_folio || `#${despacho.packing_id}`}`}
-                        className="px-2.5! py-1! text-xs! text-rose-600! dark:text-rose-400!"
-                      >
-                        <BanIcon className="w-3.5 h-3.5" aria-hidden="true" />
-                        Cancelar
-                      </Button>
+      {produccionSubtitle !== null && (
+        <SheetSection
+          icon={<OrdenesIcon className="w-5 h-5" />}
+          title="Producción"
+          subtitle={produccionSubtitle}
+        >
+          <div className="space-y-6">
+            {preOrdenes != null && (
+              <DocBlock
+                title="Pre-órdenes"
+                count={preOrdenes.length}
+                head={
+                  <>
+                    <th className={TH}>Pre-orden</th>
+                    <th className={TH}>Origen</th>
+                    <th className={TH}>OP</th>
+                    <th className={TH}>Fecha</th>
+                    <th className={TH}>Estatus</th>
+                  </>
+                }
+              >
+                {preOrdenes.map((pre) => (
+                  <tr key={pre.id} className={ROW}>
+                    <td className="px-3 py-2">
+                      <PreOrdenLink preOrden={{ id: pre.id, origen: pre.origen, referencia: "" }} />
+                    </td>
+                    <td className={TD}>
+                      {Object.hasOwn(PRE_ORDEN_ORIGEN_LABEL, pre.origen)
+                        ? PRE_ORDEN_ORIGEN_LABEL[pre.origen]
+                        : textOrDash(pre.origen)}
+                    </td>
+                    <td className="px-3 py-2">
+                      {pre.op_id !== null ? (
+                        <DocFolioButton
+                          tipo="orden_produccion"
+                          id={pre.op_id}
+                          label={pre.op_folio || `#${pre.op_id}`}
+                          canOpen={canOpen}
+                          onOpenDoc={onOpenDoc}
+                        />
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                    <td className={TD_DATE}>{formatShortDate(pre.created_at)}</td>
+                    <td className="px-3 py-2">
+                      <StatusBadge status={pre.estatus} config={PRE_ORDER_STATUS_CFG} />
+                    </td>
+                  </tr>
+                ))}
+              </DocBlock>
+            )}
+            <FilaBlock title="Órdenes de producción" tipo="orden_produccion" filas={docs.ordenes_produccion} canOpen={canOpen} onOpenDoc={onOpenDoc} />
+            <FilaBlock title="Órdenes de bordado" tipo="orden_bordado" filas={docs.ordenes_bordado} canOpen={canOpen} onOpenDoc={onOpenDoc} />
+            <FilaBlock title="Órdenes de reflejante" tipo="orden_reflejante" filas={docs.ordenes_reflejante} canOpen={canOpen} onOpenDoc={onOpenDoc} />
+            <FilaBlock title="Órdenes de corte de manga" tipo="orden_corte_manga" filas={docs.ordenes_corte_manga} canOpen={canOpen} onOpenDoc={onOpenDoc} />
+            {salidasMaquila != null && (
+              <DocBlock
+                title="Salidas a maquila"
+                count={salidasMaquila.length}
+                head={
+                  <>
+                    <th className={TH}>Folio</th>
+                    <th className={TH}>Origen</th>
+                    <th className={TH}>Centro de confección</th>
+                    <th className={TH}>Envío</th>
+                    <th className={TH}>Recepción</th>
+                    <th className={TH_RIGHT}>Piezas</th>
+                    {showSmTotal && (
+                      <th className={TH_RIGHT} title="Total del documento SM, que puede cubrir más de un pedido">
+                        Total del documento SM
+                      </th>
                     )}
-                  </td>
-                )}
-              </tr>
-            ))}
-          </DocBlock>
-          <DocBlock
-            title="Envíos"
-            count={docs.envios.length}
-            head={
-              <>
-                <th className={TH}>Envío</th>
-                <th className={TH}>Transportista</th>
-              </>
-            }
-          >
-            {docs.envios.map((envio) => (
-              <tr key={envio.id} className={ROW}>
-                <td className={`px-3 py-2 ${DOC_TEXT_CLASS}`}>#{envio.id}</td>
-                {/* El backend solo manda el id del transportista, sin su nombre. */}
-                <td className={`${TD} font-mono`}>#{envio.transportista_id}</td>
-              </tr>
-            ))}
-          </DocBlock>
-          <DocBlock
-            title="Movimientos de inventario"
-            count={docs.movimientos_inventario.length}
-            head={
-              <>
-                <th className={TH}>Movimiento</th>
-                <th className={TH}>Tipo</th>
-                <th className={TH}>Fecha</th>
-                <th className={TH}>Transferencia</th>
-                <th className={TH}>Origen → destino</th>
-                <th className={TH}>Observaciones</th>
-              </>
-            }
-          >
-            {docs.movimientos_inventario.map((mov) => (
-              <tr key={mov.id} className={ROW}>
-                <td className="px-3 py-2">
-                  {/* El detalle se abre por el id del MOVIMIENTO: la respuesta
-                      solo trae el folio de la TR, no su id. */}
-                  <DocFolioButton
-                    tipo={MOVIMIENTO_INVENTARIO_DOC_TIPO}
-                    id={mov.id}
-                    label={`#${mov.id}`}
-                    canOpen={canOpen}
-                    onOpenDoc={onOpenDoc}
-                  />
-                </td>
-                <td className={TD}>{movimientoTipoLabel(mov.tipo_movimiento)}</td>
-                <td className={TD_DATE}>{formatShortDate(mov.fecha_movimiento)}</td>
-                <td className={`${TD} font-mono`}>{textOrDash(mov.transferencia_folio)}</td>
-                <td className={TD}>
-                  {mov.origen || mov.destino ? `${textOrDash(mov.origen)} → ${textOrDash(mov.destino)}` : "—"}
-                </td>
-                <td className={TD}>
-                  <span className="block max-w-xs truncate" title={mov.observaciones ?? undefined}>
-                    {textOrDash(mov.observaciones)}
-                  </span>
-                </td>
-              </tr>
-            ))}
-          </DocBlock>
-        </div>
-      </SheetSection>
+                    <th className={TH}>Estatus</th>
+                  </>
+                }
+              >
+                {salidasMaquila.map((sm) => (
+                  <tr key={sm.id} className={ROW}>
+                    <td className="px-3 py-2">
+                      <DocFolioButton
+                        tipo={SALIDA_MAQUILA_DOC_TIPO}
+                        id={sm.id}
+                        label={sm.folio || `#${sm.id}`}
+                        canOpen={canOpen}
+                        onOpenDoc={onOpenDoc}
+                      />
+                    </td>
+                    <td className={`${TD} font-mono`}>
+                      {textOrDash([sm.op_folio, sm.ob_folio, sm.or_folio].filter(Boolean).join(" · "))}
+                    </td>
+                    <td className={TD}>{textOrDash(sm.centro_confeccion_nombre)}</td>
+                    <td className={TD_DATE}>{formatShortCalendarDate(sm.fecha_envio)}</td>
+                    <td className={TD_DATE}>{formatShortDate(sm.fecha_recepcion)}</td>
+                    <td className={`${TD} text-right tabular-nums`}>{formatQuantityValue(sm.total_piezas)}</td>
+                    {showSmTotal && (
+                      <td className={TD_AMOUNT}>{sm.total === null ? "—" : formatAmountNoCurrency(sm.total)}</td>
+                    )}
+                    <td className="px-3 py-2">
+                      <StatusBadge status={sm.estatus} config={SALIDA_MAQUILA_STATUS_CONFIG} />
+                    </td>
+                  </tr>
+                ))}
+              </DocBlock>
+            )}
+          </div>
+        </SheetSection>
+      )}
 
-      {/* `null` = sin el permiso de lectura de su sección (#1304): el bloque no
-          existe (no es "Sin registros"); sin los dos, tampoco la sección. */}
-      {(facturas !== null || cobros !== null) && (
+      {almacenSubtitle !== null && (
+        <SheetSection
+          icon={<WarehouseIcon className="w-5 h-5" />}
+          title="Almacén y envíos"
+          subtitle={almacenSubtitle}
+        >
+          <div className="space-y-6">
+            {pickings != null && (
+              <DocBlock
+                title="Surtidos"
+                count={pickings.length}
+                cancelledCount={countCancelledDocs(pickings, (picking) => picking.estado)}
+                head={
+                  <>
+                    <th className={TH}>Folio</th>
+                    <th className={TH}>Almacén actual</th>
+                    <th className={TH}>Estatus</th>
+                  </>
+                }
+              >
+                {pickings.map((picking) => (
+                  <tr key={picking.id} className={ROW}>
+                    <td className="px-3 py-2">
+                      <DocFolioButton
+                        tipo={PICKING_DOC_TIPO}
+                        id={picking.id}
+                        label={picking.folio || `#${picking.id}`}
+                        canOpen={canOpen}
+                        onOpenDoc={onOpenDoc}
+                      />
+                    </td>
+                    <td className={TD}>{textOrDash(picking.almacen_actual)}</td>
+                    <td className="px-3 py-2">
+                      {picking.estado ? <DocEstatusBadge estatus={picking.estado} /> : "—"}
+                    </td>
+                  </tr>
+                ))}
+              </DocBlock>
+            )}
+            <FilaBlock
+              title="Embarques"
+              tipo={PACKING_DOC_TIPO}
+              filas={docs.packings}
+              canOpen={canOpen}
+              onOpenDoc={onOpenDoc}
+              countCancelledApart
+            />
+            {despachos != null && (
+              <DocBlock
+                title="Despachos"
+                count={despachos.length}
+                cancelledCount={countCancelledDocs(despachos, (despacho) => despacho.estado)}
+                head={
+                  <>
+                    <th className={TH}>Despacho</th>
+                    <th className={TH}>Embarque</th>
+                    <th className={TH}>Guía</th>
+                    <th className={TH}>Envío</th>
+                    <th className={TH}>Estado</th>
+                    {canCancelDespachos && (
+                      <th className={`${TH} text-center`}>
+                        <span className="sr-only">Acciones</span>
+                      </th>
+                    )}
+                  </>
+                }
+              >
+                {despachos.map((despacho) => (
+                  <tr key={despacho.id} className={ROW}>
+                    <td className={`px-3 py-2 ${DOC_TEXT_CLASS}`}>#{despacho.id}</td>
+                    <td className="px-3 py-2">
+                      <DocFolioButton
+                        tipo={PACKING_DOC_TIPO}
+                        id={despacho.packing_id}
+                        label={despacho.packing_folio || `#${despacho.packing_id}`}
+                        canOpen={canOpen}
+                        onOpenDoc={onOpenDoc}
+                      />
+                    </td>
+                    <td className={`${TD} font-mono`}>{textOrDash(despacho.guia)}</td>
+                    <td className={`${TD} font-mono`}>
+                      {despacho.envio_id === null ? "—" : `#${despacho.envio_id}`}
+                    </td>
+                    {/* `estado` (#1348), o "Entregado" si tiene `fecha_entrega` (#1432,
+                        como en WMS); el motivo de un cancelado, al pasar el cursor. */}
+                    <td className="px-3 py-2">
+                      {despacho.estado ? (
+                        <span title={despacho.motivo_cancelacion?.trim() || undefined}>
+                          <DocEstatusBadge estatus={shipmentDisplayStatus({ ...despacho, estado: despacho.estado })} />
+                        </span>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                    {canCancelDespachos && (
+                      <td className="px-3 py-2 text-center">
+                        {/* Uno entregado (#1432) ya no se cancela: es una devolución. */}
+                        {!isCancelledDocEstatus(despacho.estado) && !isShipmentDelivered(despacho) && (
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            onClick={() => setDespachoToCancel(despacho)}
+                            aria-label={`Cancelar el envío del embarque ${despacho.packing_folio || `#${despacho.packing_id}`}`}
+                            className="px-2.5! py-1! text-xs! text-rose-600! dark:text-rose-400!"
+                          >
+                            <BanIcon className="w-3.5 h-3.5" aria-hidden="true" />
+                            Cancelar
+                          </Button>
+                        )}
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </DocBlock>
+            )}
+            {envios != null && (
+              <DocBlock
+                title="Envíos"
+                count={envios.length}
+                head={
+                  <>
+                    <th className={TH}>Envío</th>
+                    <th className={TH}>Transportista</th>
+                  </>
+                }
+              >
+                {envios.map((envio) => (
+                  <tr key={envio.id} className={ROW}>
+                    <td className={`px-3 py-2 ${DOC_TEXT_CLASS}`}>#{envio.id}</td>
+                    {/* El backend solo manda el id del transportista, sin su nombre. */}
+                    <td className={`${TD} font-mono`}>#{envio.transportista_id}</td>
+                  </tr>
+                ))}
+              </DocBlock>
+            )}
+            {movimientos != null && (
+              <DocBlock
+                title="Movimientos de inventario"
+                count={movimientos.length}
+                head={
+                  <>
+                    <th className={TH}>Movimiento</th>
+                    <th className={TH}>Tipo</th>
+                    <th className={TH}>Fecha</th>
+                    <th className={TH}>Transferencia</th>
+                    <th className={TH}>Origen → destino</th>
+                    <th className={TH}>Observaciones</th>
+                  </>
+                }
+              >
+                {movimientos.map((mov) => (
+                  <tr key={mov.id} className={ROW}>
+                    <td className="px-3 py-2">
+                      {/* El detalle se abre por el id del MOVIMIENTO: la respuesta
+                          solo trae el folio de la TR, no su id. */}
+                      <DocFolioButton
+                        tipo={MOVIMIENTO_INVENTARIO_DOC_TIPO}
+                        id={mov.id}
+                        label={`#${mov.id}`}
+                        canOpen={canOpen}
+                        onOpenDoc={onOpenDoc}
+                      />
+                    </td>
+                    <td className={TD}>{movimientoTipoLabel(mov.tipo_movimiento)}</td>
+                    <td className={TD_DATE}>{formatShortDate(mov.fecha_movimiento)}</td>
+                    <td className={`${TD} font-mono`}>{textOrDash(mov.transferencia_folio)}</td>
+                    <td className={TD}>
+                      {mov.origen || mov.destino ? `${textOrDash(mov.origen)} → ${textOrDash(mov.destino)}` : "—"}
+                    </td>
+                    <td className={TD}>
+                      <span className="block max-w-xs truncate" title={mov.observaciones ?? undefined}>
+                        {textOrDash(mov.observaciones)}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </DocBlock>
+            )}
+          </div>
+        </SheetSection>
+      )}
+
+      {facturacionSubtitle !== null && (
         <SheetSection
           icon={<FacturacionIcon className="w-5 h-5" />}
           title="Facturación y cobranza"
-          subtitle="Facturas del pedido y cobros aplicados a ellas."
+          subtitle={facturacionSubtitle}
         >
           <div className="space-y-6">
-            {facturas !== null && (
+            {facturas != null && (
               <DocBlock
                 title="Facturas"
                 count={facturas.length}
@@ -588,7 +646,7 @@ export function DocumentosBlocks({
                 ))}
               </DocBlock>
             )}
-            {cobros !== null && (
+            {cobros != null && (
               <DocBlock
                 title="Cobros"
                 count={cobros.length}
@@ -640,13 +698,14 @@ export function DocumentosBlocks({
  * `pedido.documentos`). La consulta la monta la página y solo se enciende con
  * esta hoja activa (`usePedidoDocumentos`).
  *
- * Un bloque por tipo; una lista vacía es "Sin registros". `salidas_maquila`,
- * `facturas` y `cobros` en `null` (sin el permiso de su módulo, nucleo-erp
- * #1304) ocultan su bloque; sin facturas ni cobros, también su sección. Los documentos
- * con diálogo lo abren por el registro de la página (`onOpenDoc`), con la regla
- * de su sección (`canOpenOrderDocument`); la factura enlaza a su página con
- * `AccessibleLink`; los que no tienen detalle por id (despacho, envío, cobro)
- * quedan como texto.
+ * Un bloque por tipo; una lista vacía es "Sin registros". Cualquier bloque en
+ * `null` (sin su permiso de lectura; hoy pueden ser cinco, ver
+ * `pedido-documentos.interface`) se oculta, y con todos sus bloques ocultos,
+ * también su sección (sin ninguna sección, la hoja dice que no hay acceso).
+ * Los documentos con diálogo lo abren por el registro de
+ * la página (`onOpenDoc`), con la regla de su sección (`canOpenOrderDocument`);
+ * la factura enlaza a su página con `AccessibleLink`; los que no tienen detalle
+ * por id (despacho, envío, cobro) quedan como texto.
  */
 export function OrderDocumentsSheet({
   pedido,
@@ -663,7 +722,8 @@ export function OrderDocumentsSheet({
   // regla de cada sección.
   const canOpen: CanOpenDoc = (tipo, id) =>
     !isPending && hasOrderDocumentDialog(tipo) && canOpenOrderDocument(tipo, id, user);
-  const { data, isInitialError, isDefinitiveError, isFetching, error, refetch } = documentos;
+  const { data, dataUpdatedAt, errorUpdatedAt, isInitialError, isDefinitiveError, isFetching, error, refetch } =
+    documentos;
 
   return (
     <div className="space-y-6">
@@ -679,7 +739,15 @@ export function OrderDocumentsSheet({
       </div>
 
       {data ? (
-        <DocumentosBlocks pedidoId={pedido.id} docs={data} canOpen={canOpen} onOpenDoc={onOpenDoc} />
+        <OrderDocumentsErrorBoundary
+          docs={data}
+          dataUpdatedAt={dataUpdatedAt}
+          errorUpdatedAt={errorUpdatedAt}
+          refetch={refetch}
+          isFetching={isFetching}
+        >
+          <DocumentosBlocks pedidoId={pedido.id} docs={data} canOpen={canOpen} onOpenDoc={onOpenDoc} />
+        </OrderDocumentsErrorBoundary>
       ) : isDefinitiveError ? (
         <ErrorState
           title="Documentos no disponibles"

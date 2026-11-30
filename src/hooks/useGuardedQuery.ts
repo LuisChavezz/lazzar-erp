@@ -116,6 +116,9 @@ const NO_DEFINITIVE_ERROR = 0;
  * - `dataUpdatedAt` se pasa tal cual de `useQuery` (momento de la última
  *   respuesta exitosa, 0 si no hay): sirve para saber si los datos son
  *   posteriores a algo, sin exponer el `isError` crudo.
+ * - `errorUpdatedAt` también se pasa tal cual (0 si no ha fallado): identifica
+ *   CADA fallo, aunque la consulta ya estuviera en error. No dice si algo se
+ *   muestra: para eso están `isInitialError` e `isDefinitiveError`.
  * - `isDefinitiveError` solo puede ser `true` si se pasó la opción del mismo
  *   nombre (ver `GuardedQueryNotice`); mientras lo es, `data` es `undefined`,
  *   `hasLoaded` e `isInitialError` son `false` y no hay toast.
@@ -220,6 +223,7 @@ export const useGuardedQuery = <
   return {
     data: guardedData,
     dataUpdatedAt,
+    errorUpdatedAt,
     hasLoaded,
     isLoading,
     isFetching,
