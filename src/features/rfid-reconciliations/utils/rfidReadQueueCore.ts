@@ -1,10 +1,11 @@
-import type { RfidReconciliationRead } from "../interfaces/rfid-reconciliation.interface";
+import type { RfidReadBatchResult, RfidReconciliationReadLight } from "../interfaces/rfid-reconciliation.interface";
 import {
-  classifyReadError,
-  isEpcAlreadyRead,
+  classifyBatchError,
+  epcSendError,
+  matchBatchResult,
   normalizeEpc,
-  readErrorFeedback,
-  readSuccessFeedback,
+  readCreatedFeedback,
+  RFID_READ_BATCH_LIMIT,
   type RfidReadFeedback,
 } from "./rfidReadResult";
 
@@ -14,163 +15,430 @@ export interface RfidSessionRead extends RfidReadFeedback {
   code: string;
 }
 
-/**
- * Resultado final de una lectura de la sesión:
- * - `enviada`: el backend la guardó (`201`); `sinAsignar` si no sumó a un renglón.
- * - `ya-leida`: el encuadre ya la tenía y no se mandó.
- * - `rechazada`: el backend no la guardó (repetida en el backend, ya leída en
- *   otro encuadre de la misma orden, error) o no se mandó porque la cola se detuvo.
- */
-export type RfidReadOutcome =
-  | { kind: "enviada"; sinAsignar: boolean }
-  | { kind: "ya-leida" }
-  | { kind: "rechazada"; code: string; message: string };
+/** Una lectura que no quedó registrada, con su mensaje. Una por EPC. */
+export interface RfidRejectedRead {
+  /** EPC normalizado. */
+  key: string;
+  code: string;
+  message: string;
+}
 
 /** Totales de la sesión por resultado (no se recortan como la lista de 50). */
 export interface RfidReadTally {
+  /** Solo altas confirmadas por el backend. */
   enviadas: number;
+  /** De las enviadas, las que no sumaron a ningún renglón. */
   sinAsignar: number;
+  /** Ya registradas según el backend, o ya leídas en esta sesión. */
   yaLeidas: number;
+  /** Las de `rejected`: una por EPC. */
   rechazadas: number;
 }
 
-export const EMPTY_READ_TALLY: RfidReadTally = { enviadas: 0, sinAsignar: 0, yaLeidas: 0, rechazadas: 0 };
+/**
+ * - `idle`: nada por enviar.
+ * - `sending`: una tanda en vuelo.
+ * - `retrying`: la tanda falló por red, timeout o 5xx y se repite sola.
+ * - `failed`: se agotaron los reintentos. La cola se conserva hasta que el
+ *   usuario la reintente o la descarte.
+ * - `stopped`: el encuadre ya no acepta lecturas; no se reanuda.
+ */
+export type RfidReadQueueStatus = "idle" | "sending" | "retrying" | "failed" | "stopped";
 
-/** Suma un resultado a los totales de la sesión. Puro. */
-export const tallyRead = (tally: RfidReadTally, outcome: RfidReadOutcome): RfidReadTally => {
-  switch (outcome.kind) {
-    case "enviada":
-      return { ...tally, enviadas: tally.enviadas + 1, sinAsignar: tally.sinAsignar + (outcome.sinAsignar ? 1 : 0) };
-    case "ya-leida":
-      return { ...tally, yaLeidas: tally.yaLeidas + 1 };
-    case "rechazada":
-      return { ...tally, rechazadas: tally.rechazadas + 1 };
-  }
-};
+/** Lo que pinta la pantalla. Es un objeto nuevo en cada cambio y no se modifica. */
+export interface RfidReadQueueSnapshot {
+  status: RfidReadQueueStatus;
+  /** Lecturas sin resultado: las que esperan más la tanda en curso. */
+  pending: number;
+  /** Por qué falló la tanda (`retrying`, `failed`) o se detuvo la cola (`stopped`). */
+  error: string | null;
+  /** Las últimas `SESSION_READS_LIMIT` lecturas de la sesión. */
+  reads: readonly RfidSessionRead[];
+  tally: RfidReadTally;
+  /** Todas las que no quedaron registradas, la más reciente primero. */
+  rejected: readonly RfidRejectedRead[];
+  /** Lo que creó esta sesión, en el orden en que se creó. */
+  created: readonly RfidReconciliationReadLight[];
+}
+
+/** Cuántas lecturas de la sesión se muestran. */
+export const SESSION_READS_LIMIT = 50;
+
+/** Espera antes de cada reintento de la misma tanda (red, timeout o 5xx). */
+export const RFID_READ_RETRY_DELAYS_MS: readonly number[] = [1_000, 3_000, 9_000];
 
 export interface RfidReadQueueDeps {
-  /** El `POST .../lecturas/` con `{epc}`. */
-  send: (epc: string) => Promise<RfidReconciliationRead>;
-  /** Una lectura nueva de la sesión (enviando o "Ya leído"). */
-  onAdd: (read: RfidSessionRead) => void;
-  /** El resultado de una lectura ya agregada. */
-  onUpdate: (key: number, feedback: RfidReadFeedback) => void;
-  /** Lecturas por enviar, incluida la que está en vuelo. */
-  onPending: (pending: number) => void;
+  /** El `POST .../lecturas/` con `{epcs}`. Refresca el detalle al terminar, bien o mal. */
+  send: (epcs: string[]) => Promise<RfidReadBatchResult>;
   /** La cola se detuvo (`400 estatus`, `404`, `403`): mensaje del backend. */
   onStop: (message: string) => void;
-  /** Terminó una tanda que cambió el encuadre (lecturas nuevas o repetidas en el backend). */
-  onDrained: () => void;
-  /** El resultado final de cada lectura (para los totales y la lista de rechazadas). */
-  onOutcome: (outcome: RfidReadOutcome) => void;
+  /** Relee el listado de encuadres. Nunca con un envío en vuelo. */
+  refreshList: () => void;
+  /** `setTimeout` (las pruebas pasan otro). Devuelve cómo cancelarlo. */
+  schedule?: (run: () => void, ms: number) => () => void;
 }
+
+interface QueuedRead {
+  key: number;
+  code: string;
+}
+
+const scheduleTimeout = (run: () => void, ms: number) => {
+  const timer = setTimeout(run, ms);
+  return () => clearTimeout(timer);
+};
+
+const EMPTY_SNAPSHOT: RfidReadQueueSnapshot = {
+  status: "idle",
+  pending: 0,
+  error: null,
+  reads: [],
+  tally: { enviadas: 0, sinAsignar: 0, yaLeidas: 0, rechazadas: 0 },
+  rejected: [],
+  created: [],
+};
 
 /**
  * Cola de lecturas de un encuadre, sin React (la envuelve `useRfidReadQueue`):
- * manda los EPC UNO A LA VEZ, en el orden en que llegaron.
+ * manda los EPC por TANDAS de hasta 200, en el orden en que llegaron y con una
+ * sola tanda en vuelo (EC-999). En paralelo se formarían por el mismo candado
+ * del backend.
  *
- * - Un EPC que el encuadre ya tiene (`known`: su forma canónica o la que mandó
- *   el lector) o que ya se mandó en esta sesión se avisa como "Ya leído" sin
- *   petición. Otra forma de la misma pieza sí se manda: el `400 {"epc"}` del
- *   backend la reconoce y tampoco es un error.
- * - `400 {"estatus"}` (se aceptó o canceló en otro lado), `404` o `403`
- *   DETIENEN la cola: lo pendiente se descarta y, hasta que se cree otra cola
- *   (el panel se vuelve a montar), todo `enqueue` se ignora, así la antena no
- *   sigue mandando lecturas que el backend rechazaría.
- * - Al terminar una tanda que cambió algo avisa con `onDrained`.
+ * - `enqueue` solo acumula. `flush`, al terminar cada entrega de la antena
+ *   (`onBatchEnd`), manda: si `enqueue` enviara, la primera tanda llevaría una
+ *   pieza. Lo que llega durante un envío espera a la siguiente tanda.
+ * - Los repetidos los decide el backend. Aquí solo se omite lo que esta sesión
+ *   ya mandó o tiene por mandar.
+ * - Los errores de una tanda, en `classifyBatchError`. Con red, timeout o 5xx se
+ *   repite LA MISMA tanda (1, 3 y 9 s); si sigue fallando, la cola se conserva
+ *   (`failed`) hasta `retry` o `discard`.
+ * - Lo que no quedó registrado sale de lo ya mandado, así que se puede volver a
+ *   leer tras Pausar → Iniciar (p. ej. si se cancela el otro encuadre que tenía
+ *   la pieza). Si entonces se registra, sale de `rejected`.
+ * - La pantalla recibe UN aviso (`subscribe`) por entrega de la antena y uno
+ *   por cada tanda que termina.
+ * - Al cerrar (`dispose`) lo que no se ha mandado se descarta y el envío en
+ *   vuelo termina: entonces, y no antes, se relee el listado.
  */
 export class RfidReadQueueCore {
-  private known: ReadonlySet<string> = new Set();
-  private queue: { key: number; code: string }[] = [];
+  private waiting: QueuedRead[] = [];
+  /** Tanda en curso: en vuelo, esperando su reintento o fallida. */
+  private batch: QueuedRead[] | null = null;
+  private posting = false;
+  /** La tanda en curso ya falló por red, timeout o 5xx: pudo haberse guardado. */
+  private uncertain = false;
+  /** Reintentos automáticos que ya usó la tanda en curso. */
+  private autoRetries = 0;
+  private cancelRetry: (() => void) | null = null;
+  private status: RfidReadQueueStatus = "idle";
+  private error: string | null = null;
+
   private readonly sent = new Set<string>();
-  private running = false;
-  private disposed = false;
-  private stopped = false;
+  private reads: RfidSessionRead[] = [];
+  private enviadas = 0;
+  private sinAsignar = 0;
+  private yaLeidas = 0;
+  private readonly rejected = new Map<string, RfidRejectedRead>();
+  private created: RfidReconciliationReadLight[] = [];
+
   private seq = 0;
+  private dirty = false;
+  private disposed = false;
+  private listRefreshDue = false;
+  private snapshot = EMPTY_SNAPSHOT;
+  private readonly listeners = new Set<() => void>();
 
   constructor(private readonly deps: RfidReadQueueDeps) {}
 
-  /** Los EPC que el encuadre ya tiene (`knownReadEpcs` del detalle). */
-  setKnown(known: ReadonlySet<string>): void {
-    this.known = known;
-  }
+  // ── Para `useSyncExternalStore` ──
 
-  get isStopped(): boolean {
-    return this.stopped;
-  }
+  readonly subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  };
 
-  /** Encola el EPC de una etiqueta, tal como lo entregó la antena. Ignorado si la cola se detuvo. */
-  enqueue(rawEpc: string): void {
-    if (this.stopped || this.disposed || !normalizeEpc(rawEpc)) return;
+  readonly getSnapshot = (): RfidReadQueueSnapshot => this.snapshot;
+
+  // ── Entrada ──
+
+  /** Acumula el EPC de una etiqueta, tal como lo entregó la antena. No envía (ver `flush`). */
+  readonly enqueue = (code: string): void => {
+    if (this.status === "stopped" || this.disposed) return;
     this.seq += 1;
-    const key = this.seq;
-    if (isEpcAlreadyRead(rawEpc, this.known, this.sent)) {
-      this.deps.onAdd({ key, code: rawEpc, tone: "warn", title: "Ya leído", detail: "Esta etiqueta ya está en el encuadre" });
-      this.deps.onOutcome({ kind: "ya-leida" });
+    this.dirty = true;
+    const read: QueuedRead = { key: this.seq, code };
+    const invalid = epcSendError(code);
+    if (invalid !== null) {
+      this.reject(read, invalid);
+      this.addRead({ ...read, tone: "error", title: "No registrada", detail: invalid });
       return;
     }
-    this.deps.onAdd({ key, code: rawEpc, tone: "pending", title: "Enviando…" });
-    this.sent.add(normalizeEpc(rawEpc));
-    this.queue.push({ key, code: rawEpc });
-    this.deps.onPending(this.queue.length + (this.running ? 1 : 0));
-    void this.drain();
-  }
+    const epc = normalizeEpc(code);
+    if (this.sent.has(epc)) {
+      this.yaLeidas += 1;
+      this.addRead({ ...read, tone: "warn", title: "Ya leída", detail: "Ya se leyó en esta sesión" });
+      return;
+    }
+    this.sent.add(epc);
+    this.waiting.push(read);
+    this.addRead({ ...read, tone: "pending", title: "Por enviar…" });
+  };
 
-  /** El panel se montó (otra vez, en el doble montaje de StrictMode). */
+  /** Terminó una entrega de la antena: manda lo acumulado si no hay otra tanda en curso. */
+  readonly flush = (): void => {
+    if (this.disposed) return;
+    this.sendNext();
+    if (this.dirty) this.publish();
+  };
+
+  /** "Reintentar": la misma tanda otra vez, con sus tres reintentos. */
+  readonly retry = (): void => {
+    if (this.status !== "failed" || this.batch === null || this.disposed) return;
+    this.autoRetries = 0;
+    this.status = "sending";
+    this.error = null;
+    void this.post(this.batch);
+    this.publish();
+  };
+
+  /** "Descartar" (ya confirmado): nada de lo que quedó por enviar se vuelve a mandar. */
+  readonly discard = (): void => {
+    if (this.status !== "failed" || this.disposed) return;
+    this.rejectPending("Descartada.");
+    this.status = "idle";
+    this.error = null;
+    this.publish();
+    this.runListRefresh();
+  };
+
+  /** Relee el listado: ya, o cuando termine lo que está por enviarse. */
+  readonly requestListRefresh = (): void => {
+    this.listRefreshDue = true;
+    this.runListRefresh();
+  };
+
+  // ── Ciclo de vida ──
+
+  /** El detalle se abrió (otra vez, en el doble montaje de StrictMode). */
   activate(): void {
     this.disposed = false;
   }
 
-  /** El panel se desmontó: no se manda nada más. */
+  /** El detalle se cerró: lo que no se ha mandado se descarta. El envío en vuelo termina. */
   dispose(): void {
     this.disposed = true;
-    this.queue = [];
+    this.cancelRetry?.();
+    this.cancelRetry = null;
+    this.waiting = [];
+    if (!this.posting) this.batch = null;
+    this.runListRefresh();
   }
 
-  private async drain(): Promise<void> {
-    if (this.running) return;
-    this.running = true;
-    let changed = false;
+  // ── Envío ──
+
+  private get pending(): number {
+    return this.waiting.length + (this.batch?.length ?? 0);
+  }
+
+  /** Toma la siguiente tanda si no hay una en curso. No publica: lo hace quien llama. */
+  private sendNext(): void {
+    if (this.batch !== null || this.disposed || this.status === "stopped" || this.waiting.length === 0) return;
+    this.startBatch(this.waiting.splice(0, RFID_READ_BATCH_LIMIT));
+  }
+
+  private startBatch(batch: QueuedRead[]): void {
+    this.batch = batch;
+    this.uncertain = false;
+    this.autoRetries = 0;
+    this.status = "sending";
+    this.error = null;
+    void this.post(batch);
+  }
+
+  private async post(batch: QueuedRead[]): Promise<void> {
+    this.posting = true;
+    let apply: () => void;
     try {
-      while (this.queue.length > 0 && !this.disposed && !this.stopped) {
-        const next = this.queue.shift()!;
-        this.deps.onPending(this.queue.length + 1);
-        try {
-          const read = await this.deps.send(next.code);
-          // La forma canónica que guardó el backend también cuenta como enviada.
-          const canonical = normalizeEpc(read.codigo_tag);
-          if (canonical) this.sent.add(canonical);
-          changed = true;
-          const feedback = readSuccessFeedback(read);
-          this.deps.onUpdate(next.key, feedback);
-          this.deps.onOutcome({ kind: "enviada", sinAsignar: feedback.tone !== "ok" });
-        } catch (error) {
-          const { kind, message } = classifyReadError(error);
-          this.deps.onUpdate(next.key, readErrorFeedback(kind, message));
-          // El backend no la guardó: va a la lista de rechazadas con su mensaje
-          // (repetida, ya leída en otro encuadre de la misma orden, error).
-          this.deps.onOutcome({ kind: "rechazada", code: next.code, message });
-          // Lo que no quedó guardado se puede volver a leer.
-          if (kind !== "duplicate") this.sent.delete(normalizeEpc(next.code));
-          // El backend ya lo tenía y el detalle no: otra sesión leyó. Se relee.
-          if (kind === "duplicate") changed = true;
-          if (kind === "not-pending" || kind === "not-found" || kind === "forbidden") {
-            this.stopped = true;
-            for (const dropped of this.queue) {
-              this.sent.delete(normalizeEpc(dropped.code));
-              this.deps.onUpdate(dropped.key, { tone: "error", title: "No se envió", detail: message });
-              this.deps.onOutcome({ kind: "rechazada", code: dropped.code, message: `No se envió: ${message}` });
-            }
-            this.queue = [];
-            this.deps.onStop(message);
-            changed = true; // relee para dejar de ofrecer la lectura
-          }
-        }
-      }
-    } finally {
-      this.running = false;
-      this.deps.onPending(0);
-      if (changed && !this.disposed) this.deps.onDrained();
+      const result = await this.deps.send(batch.map((read) => read.code));
+      const items = matchBatchResult(batch.map((read) => read.code), result);
+      apply = () => this.applyResult(batch, items);
+    } catch (error) {
+      apply = () => this.applyError(batch, error);
     }
+    this.posting = false;
+
+    if (this.disposed) {
+      // Cerrado a media tanda: ya no hay pantalla ni se reintenta, pero pudo guardarse.
+      this.batch = null;
+      this.listRefreshDue = true;
+      this.runListRefresh();
+      return;
+    }
+    apply();
+    this.publish();
+    this.runListRefresh();
+  }
+
+  private applyResult(batch: readonly QueuedRead[], items: ReturnType<typeof matchBatchResult>): void {
+    const feedback = new Map<number, RfidReadFeedback>();
+    const created: RfidReconciliationReadLight[] = [];
+    batch.forEach((read, index) => {
+      const item = items[index];
+      switch (item.kind) {
+        case "creada": {
+          // La forma canónica que guardó el backend también cuenta como mandada.
+          const canonical = normalizeEpc(item.read.codigo_tag);
+          this.sent.add(canonical);
+          this.rejected.delete(canonical);
+          this.rejected.delete(normalizeEpc(read.code));
+          created.push(item.read);
+          const shown = readCreatedFeedback(item.read);
+          this.enviadas += 1;
+          if (shown.tone !== "ok") this.sinAsignar += 1;
+          feedback.set(read.key, shown);
+          return;
+        }
+        case "ya-registrada":
+          this.rejected.delete(normalizeEpc(read.code));
+          this.yaLeidas += 1;
+          feedback.set(read.key, { tone: "warn", title: "Ya registrada", detail: item.message });
+          return;
+        case "rechazada":
+          this.reject(read, item.message);
+          feedback.set(read.key, { tone: "error", title: "No registrada", detail: item.message });
+      }
+    });
+    this.updateReads(feedback);
+    if (created.length > 0) this.created = [...this.created, ...created];
+    this.finishBatch();
+  }
+
+  private applyError(batch: QueuedRead[], error: unknown): void {
+    const classified = classifyBatchError(error, batch.length);
+    switch (classified.kind) {
+      case "stop":
+        this.rejectPending(classified.message);
+        this.status = "stopped";
+        this.error = classified.message;
+        this.listRefreshDue = true;
+        this.deps.onStop(classified.message);
+        return;
+      case "invalid-items": {
+        const rest: QueuedRead[] = [];
+        const feedback = new Map<number, RfidReadFeedback>();
+        batch.forEach((read, index) => {
+          const message = classified.items.get(index);
+          if (message === undefined) {
+            rest.push(read);
+            return;
+          }
+          this.reject(read, message);
+          feedback.set(read.key, { tone: "error", title: "No registrada", detail: message });
+        });
+        this.updateReads(feedback);
+        // Cada vuelta quita al menos una pieza: no se cicla.
+        if (rest.length > 0) this.startBatch(rest);
+        else this.finishBatch();
+        return;
+      }
+      case "retry": {
+        this.uncertain = true;
+        this.error = classified.message;
+        const delay = RFID_READ_RETRY_DELAYS_MS[this.autoRetries];
+        if (delay === undefined) {
+          this.status = "failed";
+          return;
+        }
+        this.autoRetries += 1;
+        this.status = "retrying";
+        this.cancelRetry = (this.deps.schedule ?? scheduleTimeout)(() => {
+          this.cancelRetry = null;
+          void this.post(batch);
+        }, delay);
+        return;
+      }
+      case "rejected": {
+        const feedback = new Map<number, RfidReadFeedback>();
+        for (const read of batch) {
+          this.reject(read, classified.message);
+          feedback.set(read.key, { tone: "error", title: "No registrada", detail: classified.message });
+        }
+        this.updateReads(feedback);
+        this.finishBatch();
+      }
+    }
+  }
+
+  private finishBatch(): void {
+    this.batch = null;
+    this.status = "idle";
+    this.error = null;
+    this.sendNext();
+  }
+
+  /**
+   * Nada de lo pendiente se manda. La tanda en curso que ya falló por red pudo
+   * haberse guardado: de esa no se afirma que no se envió.
+   */
+  private rejectPending(reason: string): void {
+    const feedback = new Map<number, RfidReadFeedback>();
+    const drop = (read: QueuedRead, title: string) => {
+      this.reject(read, `${title}: ${reason}`);
+      feedback.set(read.key, { tone: "error", title, detail: reason });
+    };
+    for (const read of this.batch ?? []) drop(read, this.uncertain ? "Sin confirmar" : "No se envió");
+    for (const read of this.waiting) drop(read, "No se envió");
+    this.batch = null;
+    this.waiting = [];
+    this.updateReads(feedback);
+  }
+
+  // ── Estado de la sesión ──
+
+  private reject(read: QueuedRead, message: string): void {
+    const key = normalizeEpc(read.code);
+    // Se puede volver a leer.
+    this.sent.delete(key);
+    // Al final: es la más reciente, y cada EPC sale una sola vez.
+    this.rejected.delete(key);
+    this.rejected.set(key, { key, code: read.code.trim() || "(vacío)", message });
+  }
+
+  private addRead(read: RfidSessionRead): void {
+    this.reads = [read, ...this.reads].slice(0, SESSION_READS_LIMIT);
+  }
+
+  private updateReads(feedback: ReadonlyMap<number, RfidReadFeedback>): void {
+    this.reads = this.reads.map((read) => {
+      const next = feedback.get(read.key);
+      return next ? { key: read.key, code: read.code, ...next } : read;
+    });
+  }
+
+  private runListRefresh(): void {
+    if (!this.listRefreshDue || this.posting || (!this.disposed && this.pending > 0)) return;
+    this.listRefreshDue = false;
+    this.deps.refreshList();
+  }
+
+  private publish(): void {
+    this.dirty = false;
+    this.snapshot = {
+      status: this.status,
+      pending: this.pending,
+      error: this.error,
+      reads: this.reads,
+      tally: {
+        enviadas: this.enviadas,
+        sinAsignar: this.sinAsignar,
+        yaLeidas: this.yaLeidas,
+        rechazadas: this.rejected.size,
+      },
+      rejected: [...this.rejected.values()].reverse(),
+      created: this.created,
+    };
+    this.listeners.forEach((listener) => listener());
   }
 }

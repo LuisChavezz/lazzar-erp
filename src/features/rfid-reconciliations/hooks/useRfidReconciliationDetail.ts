@@ -1,7 +1,10 @@
+import { useSyncExternalStore } from "react";
+import { notifyManager, useQueryClient } from "@tanstack/react-query";
 import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
 import { isNotFoundError } from "@/src/utils/drfWriteErrors";
 import { getRfidReconciliation } from "../services/actions";
 import { rfidReconciliationDetailQueryKey } from "../constants/rfidReconciliations";
+import { detailFreshness, type DetailFreshness } from "../utils/rfidReconciliationCache";
 import type { RfidReconciliation } from "../interfaces/rfid-reconciliation.interface";
 
 /**
@@ -30,4 +33,15 @@ export const useRfidReconciliationDetail = (id: number) => {
       },
     );
   return { data, isLoading, isFetching, isInitialError, isNotFound: isDefinitiveError, error, refetch };
+};
+
+/** `detailFreshness` en vivo: `useQuery` no expone si su consulta está invalidada. */
+export const useRfidReconciliationFreshness = (id: number): DetailFreshness => {
+  const queryClient = useQueryClient();
+  const getFreshness = () => detailFreshness(queryClient, id);
+  return useSyncExternalStore(
+    (onChange) => queryClient.getQueryCache().subscribe(notifyManager.batchCalls(onChange)),
+    getFreshness,
+    getFreshness,
+  );
 };

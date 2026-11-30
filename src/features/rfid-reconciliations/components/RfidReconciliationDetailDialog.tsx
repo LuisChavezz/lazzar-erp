@@ -1,10 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type MouseEvent } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useDialogSession } from "@/src/hooks/useDialogSession";
+import { useMutationLock } from "@/src/hooks/useMutationLock";
 import { MainDialog } from "@/src/components/MainDialog";
 import { Button } from "@/src/components/Button";
 import { ConfirmDialog } from "@/src/components/ConfirmDialog";
@@ -27,8 +29,10 @@ import { formatExactQuantityValue, safeParseAmount } from "@/src/utils/formatCur
 import { formatShortDateTime } from "@/src/utils/formatDate";
 import { hasPermission } from "@/src/utils/permissions";
 import { canAccessRoute } from "@/src/utils/routeAccess";
-import { useRfidReconciliationDetail } from "../hooks/useRfidReconciliationDetail";
+import { useRfidReconciliationDetail, useRfidReconciliationFreshness } from "../hooks/useRfidReconciliationDetail";
 import { useAcceptRfidReconciliation } from "../hooks/useAcceptRfidReconciliation";
+import { useRfidReadQueue, type RfidReadQueue } from "../hooks/useRfidReadQueue";
+import { rfidReadBatchMutationKey } from "../utils/rfidReadBatch";
 import { rfidReconciliationCancelDialogContent } from "../utils/rfidReconciliationCancelAction";
 import {
   RECEIPTS_PATH,
@@ -42,12 +46,24 @@ import {
 } from "../constants/rfidReconciliations";
 import type { RfidReconciliation } from "../interfaces/rfid-reconciliation.interface";
 import { RfidReconciliationScanPanel } from "./RfidReconciliationScanPanel";
-import { knownReadEpcs, unassignedReadReason } from "../utils/rfidReadResult";
-import { acceptAvailability, nextCaptureState, reconciliationBalance, type CaptureEvent } from "../utils/rfidReconciliationBalance";
-import { refreshListAfterReading } from "../utils/rfidReconciliationCache";
+import { unassignedReadReason } from "../utils/rfidReadResult";
+import {
+  acceptAvailability,
+  isCapturing,
+  nextCaptureState,
+  reconciliationBalance,
+  showsScanPanel,
+  type CaptureEvent,
+} from "../utils/rfidReconciliationBalance";
+import { refreshDetailAfterReads } from "../utils/rfidReconciliationCache";
 
 const acceptDescription = (data: RfidReconciliation) =>
   `El ${rfidReconciliationInlineLabel(data)} quedará aceptado y ya no se podrán leer más etiquetas. No mueve inventario ni crea la recepción: esa se registra después en Nueva Recepción.`;
+
+const leaveDescription = (pending: number) =>
+  pending === 0
+    ? "Ya se enviaron todas las lecturas. Puedes cerrar."
+    : `${pending === 1 ? "Queda 1 lectura" : `Quedan ${pending} lecturas`} sin confirmar. Si cierras, lo que no se ha enviado se descarta; lo que ya se está enviando puede quedar registrado.`;
 
 interface RfidReconciliationDetailDialogProps {
   /** Id del encuadre; `null` mantiene la consulta apagada. */
@@ -66,41 +82,88 @@ interface RfidReconciliationDetailDialogProps {
  * de aceptado lleva a Nueva Recepción, donde se elige la misma orden y el
  * almacén (esa pantalla no recibe valores iniciales todavía).
  *
- * "Aceptar" espera a que la lectura con la antena esté en pausa y no quede nada
- * por enviar (`acceptAvailability`): la confirmación muestra los totales finales
- * y ninguna lectura llega después de aceptar. Pausar la lectura o cerrar el
- * detalle relee el listado una vez.
+ * Las lecturas van por tandas (`useRfidReadQueue`, EC-999) y cada una refresca
+ * el detalle. "Aceptar" espera a que la lectura con la antena esté en pausa, no
+ * quede nada por enviar y los totales sean los de después del último envío
+ * (`acceptAvailability`); la confirmación los muestra en vivo. Pausar la lectura
+ * o cerrar el detalle relee el listado una vez, sin envíos en vuelo. Cerrarlo
+ * (o salir por el folio de la orden) con lecturas por enviar pide confirmación.
+ *
+ * Cada apertura monta un contenido nuevo: la cola y la lectura son de esa
+ * apertura.
  */
 export function RfidReconciliationDetailDialog({
   reconciliationId,
   open,
   onOpenChange,
 }: RfidReconciliationDetailDialogProps) {
-  const id = reconciliationId ?? 0;
+  const session = useDialogSession(open, reconciliationId);
+  return (
+    <DetailDialogSession key={session.id} id={session.snapshot ?? 0} open={open} onOpenChange={onOpenChange} />
+  );
+}
+
+/** A dónde se va al salir: `null` = solo se cierra el detalle. */
+interface LeaveRequest {
+  href: string | null;
+}
+
+function DetailDialogSession({
+  id,
+  open,
+  onOpenChange,
+}: {
+  id: number;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const router = useRouter();
   const { data, isLoading, isInitialError, isNotFound, error } = useRfidReconciliationDetail(id);
+  const freshness = useRfidReconciliationFreshness(id);
   const { data: session } = useSession();
   const canWrite = hasPermission(RFID_RECONCILIATION_WRITE_PERMISSION, session?.user);
   const [isCancelOpen, setIsCancelOpen] = useState(false);
   const [isAcceptOpen, setIsAcceptOpen] = useState(false);
-  const [reading, setReading] = useState(false);
-  const [pendingReads, setPendingReads] = useState(0);
+  const [captureOn, setCaptureOn] = useState(false);
+  const [isPolling, setIsPolling] = useState(false);
+  const [leaveRequest, setLeaveRequest] = useState<LeaveRequest | null>(null);
+  const queue = useRfidReadQueue(id, open);
+  const reading = isCapturing(captureOn, queue.status);
+  // También un envío de antes de cerrar y reabrir este encuadre.
+  const isSending = useMutationLock(rfidReadBatchMutationKey(id)).isRunning;
   const accept = useAcceptRfidReconciliation(id);
   const queryClient = useQueryClient();
-  // Lo que nombran los diálogos, tal como estaba al abrirlos.
-  const acceptSession = useDialogSession(isAcceptOpen, data);
+  // Lo que nombra "Cancelar", tal como estaba al abrirlo.
   const cancelSession = useDialogSession(isCancelOpen, data);
 
-  // Encender, pausar, cola detenida, abrir "Cancelar" o cerrar el detalle
-  // (`nextCaptureState`): todo menos encender apaga la lectura.
+  // Encender, pausar, abrir "Cancelar" o cerrar el detalle (`nextCaptureState`):
+  // todo menos encender apaga la lectura. La cola relee el listado cuando ya no
+  // hay nada en vuelo.
   const applyCapture = (event: CaptureEvent) => {
     const next = nextCaptureState(reading, event);
-    setReading(next.reading);
-    if (next.refreshList) refreshListAfterReading(queryClient);
+    setCaptureOn(next.reading);
+    if (next.refreshList) queue.requestListRefresh();
   };
   const handleReadingChange = (next: boolean) => applyCapture(next ? "start" : "pause");
+  const close = () => {
+    applyCapture("dialog-closed");
+    onOpenChange(false);
+  };
   const handleOpenChange = (next: boolean) => {
-    if (!next) applyCapture("dialog-closed");
-    onOpenChange(next);
+    if (next) onOpenChange(true);
+    else if (queue.pending > 0) setLeaveRequest({ href: null });
+    else close();
+  };
+  // Salir por un enlace también cierra el detalle (no si abre otra pestaña).
+  const handleNavigate = (event: MouseEvent<HTMLAnchorElement>, href: string) => {
+    const opensElsewhere = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
+    if (queue.pending === 0 || opensElsewhere) return;
+    event.preventDefault();
+    setLeaveRequest({ href });
+  };
+  const confirmLeave = () => {
+    close();
+    if (leaveRequest?.href) router.push(leaveRequest.href);
   };
   const openCancel = () => {
     // Sin lecturas contra el encuadre que se va a cancelar.
@@ -109,7 +172,16 @@ export function RfidReconciliationDetailDialog({
   };
 
   const actions = data ? rfidReconciliationActions(data.estatus) : null;
-  const acceptState = data ? acceptAvailability({ estatus: data.estatus, reading, pendingReads }) : null;
+  const acceptState = data
+    ? acceptAvailability({
+        estatus: data.estatus,
+        reading,
+        pending: queue.pending,
+        queueStatus: queue.status,
+        busy: isPolling || isSending,
+        freshness,
+      })
+    : null;
   const headerAction =
     data && actions && !isNotFound && canWrite && (actions.canAccept || actions.canCancel) ? (
       <div className="flex flex-wrap items-center justify-end gap-2">
@@ -117,6 +189,15 @@ export function RfidReconciliationDetailDialog({
           <span role="status" className="text-[11px] text-slate-500 dark:text-slate-400">
             {acceptState.reason}
           </span>
+        )}
+        {actions.canAccept && acceptState?.canRefresh && (
+          <Button
+            variant="secondary"
+            onClick={() => refreshDetailAfterReads(queryClient, id)}
+            className="px-3! py-1.5! text-xs!"
+          >
+            Actualizar totales
+          </Button>
         )}
         {actions.canAccept && (
           <Button
@@ -171,31 +252,39 @@ export function RfidReconciliationDetailDialog({
       {!isLoading && data && !isNotFound && (
         <ReconciliationBody
           data={data}
-          canScan={canWrite && (actions?.canScan ?? false)}
+          canWrite={canWrite}
+          queue={queue}
           reading={reading}
           onReadingChange={handleReadingChange}
-          onPendingChange={setPendingReads}
-          onQueueStopped={() => applyCapture("queue-stopped")}
+          onPollingChange={setIsPolling}
+          onNavigate={handleNavigate}
         />
       )}
 
       {/* Los diálogos se montan con el permiso, aparte de sus botones, para que
           cierren con su animación cuando el botón desaparece. */}
-      {canWrite && acceptSession.snapshot && (
+      {canWrite && data && (
+        // Con los datos vigentes, no con los de cuando se abrió: si cambian, la
+        // confirmación los muestra, y si dejan de estar al día no deja aceptar.
         <ConfirmDialog
-            key={acceptSession.id}
-            open={isAcceptOpen}
-            onOpenChange={setIsAcceptOpen}
-            title="Aceptar encuadre"
-            description={acceptDescription(acceptSession.snapshot)}
-            confirmText={accept.isPending ? "Aceptando…" : "Aceptar encuadre"}
-            confirmColor="blue"
-            closeOnConfirm={false}
-            busy={accept.isPending}
-            onConfirm={() => accept.mutate(undefined, { onSettled: () => setIsAcceptOpen(false) })}
-          >
-            <AcceptMismatchNote data={acceptSession.snapshot} />
-          </ConfirmDialog>
+          open={isAcceptOpen}
+          onOpenChange={setIsAcceptOpen}
+          title="Aceptar encuadre"
+          description={acceptDescription(data)}
+          confirmText={accept.isPending ? "Aceptando…" : "Aceptar encuadre"}
+          confirmColor="blue"
+          closeOnConfirm={false}
+          busy={accept.isPending}
+          confirmDisabled={!acceptState?.allowed}
+          onConfirm={() => accept.mutate(undefined, { onSettled: () => setIsAcceptOpen(false) })}
+        >
+          <AcceptMismatchNote data={data} />
+          {acceptState?.reason && (
+            <p role="status" className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+              {acceptState.reason}
+            </p>
+          )}
+        </ConfirmDialog>
       )}
       {canWrite && cancelSession.snapshot && (
         <CancelReasonDialog
@@ -205,6 +294,17 @@ export function RfidReconciliationDetailDialog({
           onOpenChange={setIsCancelOpen}
         />
       )}
+      <ConfirmDialog
+        open={leaveRequest !== null}
+        onOpenChange={(next) => {
+          if (!next) setLeaveRequest(null);
+        }}
+        title="Hay lecturas por enviar"
+        description={leaveDescription(queue.pending)}
+        confirmText="Cerrar de todos modos"
+        cancelText="Seguir aquí"
+        onConfirm={confirmLeave}
+      />
     </MainDialog>
   );
 }
@@ -234,20 +334,22 @@ function AcceptMismatchNote({ data }: { data: RfidReconciliation }) {
 
 interface ReconciliationBodyProps {
   data: RfidReconciliation;
-  canScan: boolean;
+  canWrite: boolean;
+  queue: RfidReadQueue;
   reading: boolean;
   onReadingChange: (reading: boolean) => void;
-  onPendingChange: (pending: number) => void;
-  onQueueStopped: () => void;
+  onPollingChange: (polling: boolean) => void;
+  onNavigate: (event: MouseEvent<HTMLAnchorElement>, href: string) => void;
 }
 
 function ReconciliationBody({
   data,
-  canScan,
+  canWrite,
+  queue,
   reading,
   onReadingChange,
-  onPendingChange,
-  onQueueStopped,
+  onPollingChange,
+  onNavigate,
 }: ReconciliationBodyProps) {
   const { data: session } = useSession();
   const originFolio = rfidReconciliationOriginFolio(data);
@@ -258,7 +360,7 @@ function ReconciliationBody({
         ? productionOrderDetailPath(data.op)
         : null;
   const canOpenOrigin = originHref !== null && canAccessRoute(originHref.split("?")[0], session?.user);
-  const knownEpcs = knownReadEpcs(data.lecturas);
+  const canScan = rfidReconciliationActions(data.estatus).canScan;
   const resumen = data.resumen;
   // Desde los renglones: lo sin asignar no cuenta como leído (va aparte).
   const balance = reconciliationBalance(resumen);
@@ -282,7 +384,12 @@ function ReconciliationBody({
         </InfoField>
         <InfoField label={RFID_RECONCILIATION_TIPO_ORIGEN_LABELS[data.tipo_origen] ?? "Origen"}>
           {originHref && originFolio && canOpenOrigin ? (
-            <Link href={originHref} title="Ver orden" className="font-mono text-sky-600 dark:text-sky-400 hover:underline">
+            <Link
+              href={originHref}
+              onClick={(event) => onNavigate(event, originHref)}
+              title="Ver orden"
+              className="font-mono text-sky-600 dark:text-sky-400 hover:underline"
+            >
               {originFolio}
             </Link>
           ) : (
@@ -317,16 +424,15 @@ function ReconciliationBody({
         <TotalTile label="Diferencia" value={balance.diferencia} tone={balance.cuadra ? "ok" : "warn"} />
       </div>
 
-      {canScan && (
+      {canWrite && showsScanPanel(canScan, queue) && (
         <RfidReconciliationScanPanel
-          reconciliationId={data.id}
-          knownEpcs={knownEpcs}
+          queue={queue}
+          canScan={canScan}
           leidoAsignado={balance.leido}
           esperado={balance.esperado}
           reading={reading}
           onReadingChange={onReadingChange}
-          onPendingChange={onPendingChange}
-          onQueueStopped={onQueueStopped}
+          onPollingChange={onPollingChange}
           documento={rfidReconciliationLabel(data)}
         />
       )}

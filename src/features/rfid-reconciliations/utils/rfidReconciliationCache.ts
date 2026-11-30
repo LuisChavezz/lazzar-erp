@@ -49,9 +49,34 @@ export const refreshAfterRfidReconciliationChange = (queryClient: QueryClient) =
   void queryClient.invalidateQueries({ queryKey: DOCUMENT_AUDIT_QUERY_KEY });
 };
 
-/** Tras una tanda de lecturas: solo el detalle (resumen y lecturas), no el listado. */
+/**
+ * Después de cada tanda: solo el detalle, no el listado. Una relectura anterior
+ * que siga en vuelo se cancela, así que el detalle deja de estar invalidado
+ * solo con datos pedidos después de la tanda (`detailFreshness`).
+ */
 export const refreshDetailAfterReads = (queryClient: Pick<QueryClient, "invalidateQueries">, id: number) => {
   void queryClient.invalidateQueries({ queryKey: rfidReconciliationDetailQueryKey(id), exact: true });
+};
+
+/**
+ * ¿Los totales en pantalla son los de después del último envío?
+ * - `current`: sí.
+ * - `refreshing`: no, y se están releyendo.
+ * - `stale`: no: la relectura falló (o no hay red). Hay que volver a pedirla.
+ *
+ * Sale de `isInvalidated`: cada envío invalida el detalle al terminar y solo
+ * una relectura correcta lo limpia. También vale si el detalle se cerró y se
+ * volvió a abrir.
+ */
+export type DetailFreshness = "current" | "refreshing" | "stale";
+
+export const detailFreshness = (
+  queryClient: Pick<QueryClient, "getQueryState">,
+  id: number,
+): DetailFreshness => {
+  const state = queryClient.getQueryState(rfidReconciliationDetailQueryKey(id));
+  if (state?.data !== undefined && !state.isInvalidated) return "current";
+  return state?.fetchStatus === "fetching" ? "refreshing" : "stale";
 };
 
 /**

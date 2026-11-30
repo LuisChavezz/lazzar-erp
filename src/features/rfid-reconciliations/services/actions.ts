@@ -1,12 +1,12 @@
 import { v1_api } from "@/src/api/v1.api";
 import type { PaginatedListResponse } from "@/src/utils/serverListAdapters";
-import { readPayload } from "../utils/rfidReadResult";
+import { readBatchPayload } from "../utils/rfidReadResult";
 import type { ReceiptOnboardingData } from "@/src/features/receipts/interfaces/receipt-onboarding.interface";
 import type {
   CreateRfidReconciliationPayload,
+  RfidReadBatchResult,
   RfidReconciliation,
   RfidReconciliationBase,
-  RfidReconciliationRead,
   RfidReconciliationRow,
 } from "../interfaces/rfid-reconciliation.interface";
 
@@ -44,19 +44,20 @@ export const createRfidReconciliation = async (
 };
 
 /**
- * Una lectura por EPC (EC-982): `201` con la lectura nueva. `400 {"epc"}` si la
- * pieza ya se leyó en este encuadre (cualquier forma equivalente del EPC o la
- * misma etiqueta, también con dos envíos simultáneos) y `400 {"estatus"}` si el
- * encuadre ya no está PENDIENTE.
+ * Una tanda de 1 a 200 EPC (EC-998): `200` con lo creado y lo rechazado por
+ * pieza. Un `400` rechaza la tanda completa y no guarda nada (`epcs` si algún
+ * EPC no es válido, `estatus` si el encuadre ya no está PENDIENTE). Repetir una
+ * tanda cuya respuesta se perdió es seguro: lo ya guardado vuelve como
+ * `repetido_en_encuadre`.
  */
-export const addRfidReconciliationRead = async ({
+export const addRfidReconciliationReads = async ({
   id,
-  epc,
+  epcs,
 }: {
   id: number;
-  epc: string;
-}): Promise<RfidReconciliationRead> => {
-  const { data } = await v1_api.post<RfidReconciliationRead>(`${BASE}${id}/lecturas/`, readPayload(epc));
+  epcs: readonly string[];
+}): Promise<RfidReadBatchResult> => {
+  const { data } = await v1_api.post<RfidReadBatchResult>(`${BASE}${id}/lecturas/`, readBatchPayload(epcs));
   return data;
 };
 
