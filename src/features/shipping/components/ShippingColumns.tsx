@@ -11,7 +11,7 @@ import { formatShortDate } from "@/src/utils/formatDate";
 import { MEXICO_TIME_ZONE } from "@/src/utils/mexicoTime";
 import { StatusBadge } from "@/src/components/StatusBadge";
 import type { ShipmentListItem, ShipmentsFiltros } from "../interfaces/shipping.interface";
-import { SHIPMENT_PIEZAS_RANGES } from "../constants/shipmentsTable";
+import { SHIPMENT_PIEZAS_RANGES, acceptedTransporteOptions } from "../constants/shipmentsTable";
 import { SHIPMENT_STATUS_CONFIG } from "../constants/shipmentStatus";
 import { useShipmentsFiltros } from "../hooks/useShipmentsTable";
 import { isShipmentCancelled } from "../utils/shipmentCancelAction";
@@ -55,7 +55,7 @@ const CATALOGO_OPTIONS = {
   // Por id: dos clientes con el mismo nombre son dos opciones.
   clientes: (filtros: ShipmentsFiltros) =>
     filtros.clientes.map((cliente) => ({ value: String(cliente.id), label: cliente.nombre })),
-  transportes: (filtros: ShipmentsFiltros) => filtros.transportes,
+  transportes: (filtros: ShipmentsFiltros) => acceptedTransporteOptions(filtros.transportes),
 } satisfies Record<keyof ShipmentsFiltros, (filtros: ShipmentsFiltros) => { value: string; label: string }[]>;
 
 function CatalogoHeader({

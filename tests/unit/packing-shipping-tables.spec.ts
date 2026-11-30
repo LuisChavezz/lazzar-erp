@@ -2,7 +2,11 @@ import { expect, test } from "@playwright/test";
 import { packingsTable } from "@/src/features/packing/constants/packingsTable";
 import { getPackingColumns } from "@/src/features/packing/components/PackingColumns";
 import { getShipmentColumns, shipmentTransporteLabel } from "@/src/features/shipping/components/ShippingColumns";
-import { SHIPMENT_PIEZAS_RANGES, shipmentsTable } from "@/src/features/shipping/constants/shipmentsTable";
+import {
+  SHIPMENT_PIEZAS_RANGES,
+  acceptedTransporteOptions,
+  shipmentsTable,
+} from "@/src/features/shipping/constants/shipmentsTable";
 import { shipmentsApiParams } from "@/src/features/shipping/utils/shipmentsApiParams";
 import { limitOffsetAdapter } from "@/src/utils/serverListAdapters";
 import {
@@ -69,6 +73,28 @@ test("Envíos: los filtros van con los nombres del endpoint y lo inválido no se
   expect(
     shipmentParams("estado=BORRADO&mes=0000-01&cliente=Ana&transporte=BARCO&con_guia=1&rango_piezas=0-9&entregado=true"),
   ).toEqual({});
+});
+
+test("Envíos: `transporte` acepta varios códigos; uno desconocido invalida el filtro", () => {
+  expect(shipmentParams("transporte=DHL,UPS")).toEqual({ transporte: "DHL,UPS" });
+  // Mismo filtro en otro orden o repetido: un solo valor (y una sola llave).
+  expect(shipmentParams("transporte=UPS,DHL,UPS")).toEqual({ transporte: "DHL,UPS" });
+  expect(shipmentParams("transporte=DHL,REDPACK")).toEqual({});
+});
+
+test("Envíos: solo se ofrecen los transportes que el filtro acepta", () => {
+  const options = [
+    { value: "DHL", label: "DHL" },
+    { value: "REDPACK", label: "Redpack" },
+    { value: "SIN_DATO", label: "Sin dato" },
+  ];
+  expect(acceptedTransporteOptions(options).map((option) => option.value)).toEqual(["DHL", "SIN_DATO"]);
+});
+
+test("Envíos: `estado` se lee sin distinguir mayúsculas ni espacios y se envía normalizado", () => {
+  expect(shipmentParams("estado=cancelado")).toEqual({ estado: "CANCELADO" });
+  expect(shipmentParams("estado=%20Activo%20")).toEqual({ estado: "ACTIVO" });
+  expect(shipmentParams("estado=borrado")).toEqual({});
 });
 
 test("Envíos: `rango_piezas` se traduce y nunca llega al backend", () => {

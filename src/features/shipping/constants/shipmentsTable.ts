@@ -1,9 +1,11 @@
 import {
   booleanParam,
+  csvEnumParam,
   defineServerTable,
   enumParam,
   monthParam,
   positiveIdParam,
+  type ServerTableParam,
 } from "@/src/utils/serverTableParams";
 import type { ShipmentEstado } from "../interfaces/shipping.interface";
 import { SHIPMENT_PAQUETERIAS } from "../schemas/shipping.schema";
@@ -11,10 +13,19 @@ import { SHIPMENT_PAQUETERIAS } from "../schemas/shipping.schema";
 /** `?estado=` del endpoint. Un entregado sigue `ACTIVO`. */
 export const SHIPMENT_ESTADO_VALUES = ["ACTIVO", "CANCELADO"] as const satisfies readonly ShipmentEstado[];
 
+const exactEstadoParam = enumParam(SHIPMENT_ESTADO_VALUES);
+
+/** `?estado=` sin distinguir mayúsculas ni espacios, como en los enlaces guardados (`?estado=cancelado`). */
+const estadoParam: ServerTableParam<ShipmentEstado> = {
+  parse: (raw) => exactEstadoParam.parse(raw.trim().toUpperCase()),
+  serialize: exactEstadoParam.serialize,
+};
+
 /**
- * Códigos de `?transporte=` (nucleo-erp#1509): local, cada paquetería, con guía
- * y sin paquetería (`PAQUETERIA`), o sin dato. Otro código daría 400. Las
- * opciones que se ofrecen salen de `filtros/`.
+ * Códigos de `?transporte=` (nucleo-erp#1509), uno o varios separados por coma:
+ * local, cada paquetería, con guía y sin paquetería (`PAQUETERIA`), o sin dato.
+ * Otro código daría 400. Las opciones que se ofrecen salen de `filtros/`, solo
+ * las que están en esta lista (`acceptedTransporteOptions`).
  */
 export const SHIPMENT_TRANSPORTE_VALUES = [
   "LOCAL",
@@ -22,6 +33,15 @@ export const SHIPMENT_TRANSPORTE_VALUES = [
   "PAQUETERIA",
   "SIN_DATO",
 ] as const;
+
+const transporteParam = csvEnumParam(SHIPMENT_TRANSPORTE_VALUES);
+
+/**
+ * Opciones de transporte que el filtro acepta. Una paquetería nueva del backend
+ * no se ofrece hasta agregarla a la lista: elegirla no haría nada.
+ */
+export const acceptedTransporteOptions = <T extends { value: string }>(options: readonly T[]): T[] =>
+  options.filter((option) => transporteParam.parse(option.value) !== null);
 
 /**
  * Rangos de piezas sin huecos entre sí: `piezas_min` es inclusivo y
@@ -47,10 +67,10 @@ export const SHIPMENT_PIEZAS_RANGES = [
  */
 export const shipmentsTable = defineServerTable({
   filters: {
-    estado: enumParam(SHIPMENT_ESTADO_VALUES),
+    estado: estadoParam,
     mes: monthParam,
     cliente: positiveIdParam,
-    transporte: enumParam(SHIPMENT_TRANSPORTE_VALUES),
+    transporte: transporteParam,
     con_guia: booleanParam,
     rango_piezas: enumParam(SHIPMENT_PIEZAS_RANGES.map((range) => range.value)),
   },
