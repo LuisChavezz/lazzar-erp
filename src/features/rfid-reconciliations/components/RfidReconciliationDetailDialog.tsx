@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type MouseEvent } from "react";
+import { useEffect, useState, type MouseEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
@@ -88,7 +88,8 @@ interface RfidReconciliationDetailDialogProps {
  * quede nada por enviar y los totales sean los de después del último envío
  * (`acceptAvailability`); la confirmación los muestra en vivo. Pausar la lectura
  * o cerrar el detalle relee el listado una vez, sin envíos en vuelo. Cerrarlo
- * (o salir por el folio de la orden) con lecturas por enviar pide confirmación.
+ * (o salir por uno de sus enlaces) con lecturas por enviar pide confirmación;
+ * recargar o cerrar la pestaña, la del navegador.
  *
  * Cada apertura monta un contenido nuevo: la cola y la lectura son de esa
  * apertura.
@@ -166,6 +167,21 @@ function DetailDialogSession({
     close();
     if (leaveRequest?.href) router.push(leaveRequest.href);
   };
+  // Recargar o cerrar la pestaña perdería lo que falta por enviar, que vive solo
+  // en memoria. El botón "atrás" no dispara `beforeunload`, y el App Router no
+  // ofrece cómo confirmarlo. Solo con el detalle abierto: al cerrarlo ya se
+  // confirmó descartarlas y la cola conserva su última cuenta.
+  const hasPendingReads = open && queue.pending > 0;
+  useEffect(() => {
+    if (!hasPendingReads) return;
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      // Navegadores que aún exigen `returnValue` para mostrar el aviso.
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [hasPendingReads]);
   const refreshTotals = () => {
     refreshDetailAfterReads(queryClient, id);
     void refreshReadsFromEnd(queryClient, id);
@@ -384,7 +400,7 @@ function ReconciliationBody({
         />
       )}
 
-      {data.estatus === "ACEPTADO" && <AcceptedNotice data={data} />}
+      {data.estatus === "ACEPTADO" && <AcceptedNotice data={data} onNavigate={onNavigate} />}
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-3 px-4 py-3 rounded-xl bg-slate-50 dark:bg-white/5 text-xs">
         <InfoField label="Estatus">
@@ -520,7 +536,7 @@ function TotalTile({ label, value, tone }: { label: string; value: number; tone?
  * Recepción no recibe la orden ni el almacén por la URL, así que el aviso los
  * nombra para elegirlos allá.
  */
-function AcceptedNotice({ data }: { data: RfidReconciliationDetail }) {
+function AcceptedNotice({ data, onNavigate }: Pick<ReconciliationBodyProps, "data" | "onNavigate">) {
   const { data: session } = useSession();
   const canOpenReceipts = canAccessRoute(RECEIPTS_PATH, session?.user);
   const folio = rfidReconciliationOriginFolio(data) ?? "la orden";
@@ -550,6 +566,7 @@ function AcceptedNotice({ data }: { data: RfidReconciliationDetail }) {
       {canOpenReceipts && (
         <Link
           href={RECEIPTS_PATH}
+          onClick={(event) => onNavigate(event, RECEIPTS_PATH)}
           className="inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-700 dark:text-emerald-300 hover:underline"
         >
           Ir a Recepciones
