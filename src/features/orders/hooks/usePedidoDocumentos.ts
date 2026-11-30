@@ -8,6 +8,12 @@ import { getPedidoDocumentos } from "../services/actions";
 export const PEDIDO_DOCUMENTOS_QUERY_ROOT = "pedido-documentos";
 
 /**
+ * Toast de un refetch fallido. El límite de error de la hoja
+ * (`OrderDocumentsErrorBoundary`) lo da por avisado mientras oculta los datos.
+ */
+export const PEDIDO_DOCUMENTOS_TOAST_ID = "pedido-documentos-refetch-error";
+
+/**
  * Llave con namespace propio, como la de la trazabilidad: la invalidan por id
  * las mutaciones que cambian documentos del pedido (alta y cancelación de su
  * factura) y por raíz las de otros módulos (`invalidatePedidoProgress`).
@@ -36,23 +42,32 @@ export const usePedidoDocumentos = (
   { enabled = true }: { enabled?: boolean } = {},
 ) => {
   const isEnabled = enabled && id > 0;
-  const { data, isLoading, isFetching, isInitialError, isDefinitiveError, error, refetch } =
-    useGuardedQuery(
-      {
-        queryKey: pedidoDocumentosQueryKey(id),
-        // Arrow a propósito: con `getPedidoDocumentos` pelado React Query le
-        // inyectaría su `QueryFunctionContext` como `id`.
-        queryFn: () => getPedidoDocumentos(id),
-        enabled: isEnabled,
-        refetchOnMount: "always",
-        retry: retryUnlessClientError,
-      },
-      {
-        toastId: "pedido-documentos-refetch-error",
-        errorMessage: "No se pudieron actualizar los documentos. Mostrando datos anteriores.",
-        isDefinitiveError: isNotFoundOrForbiddenError,
-      },
-    );
+  const {
+    data,
+    dataUpdatedAt,
+    errorUpdatedAt,
+    isLoading,
+    isFetching,
+    isInitialError,
+    isDefinitiveError,
+    error,
+    refetch,
+  } = useGuardedQuery(
+    {
+      queryKey: pedidoDocumentosQueryKey(id),
+      // Arrow a propósito: con `getPedidoDocumentos` pelado React Query le
+      // inyectaría su `QueryFunctionContext` como `id`.
+      queryFn: () => getPedidoDocumentos(id),
+      enabled: isEnabled,
+      refetchOnMount: "always",
+      retry: retryUnlessClientError,
+    },
+    {
+      toastId: PEDIDO_DOCUMENTOS_TOAST_ID,
+      errorMessage: "No se pudieron actualizar los documentos. Mostrando datos anteriores.",
+      isDefinitiveError: isNotFoundOrForbiddenError,
+    },
+  );
 
   const wasEnabledRef = useRef(isEnabled);
   useEffect(() => {
@@ -61,7 +76,17 @@ export const usePedidoDocumentos = (
     if (isEnabled && !wasEnabled) void refetch({ cancelRefetch: false });
   }, [isEnabled, refetch]);
 
-  return { data, isLoading, isFetching, isInitialError, isDefinitiveError, error, refetch };
+  return {
+    data,
+    dataUpdatedAt,
+    errorUpdatedAt,
+    isLoading,
+    isFetching,
+    isInitialError,
+    isDefinitiveError,
+    error,
+    refetch,
+  };
 };
 
 /** Lo que la página entrega a la hoja "Documentos" (dueña única de la consulta). */

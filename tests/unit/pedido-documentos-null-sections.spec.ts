@@ -199,6 +199,27 @@ for (const { title, keys } of SECTIONS) {
   });
 }
 
+const NO_ACCESS = "No tienes acceso a los documentos de este pedido.";
+
+for (const [name, data] of [
+  ["las 15 en null", without(...KEYS)],
+  ["una respuesta sin llaves", {} as PedidoDocumentos],
+] as const) {
+  test(`con ${name} la hoja dice que no hay acceso, no queda en blanco`, () => {
+    const html = render(data);
+    expect(html).toContain(NO_ACCESS);
+    expect(html).not.toContain("Sin registros");
+    expect(sectionTitles(html)).toEqual([]);
+  });
+}
+
+test("con una sola sección visible, aunque esté vacía, no sale el aviso de acceso", () => {
+  const html = render(without(...KEYS.filter((key) => key !== "envios")));
+  expect(html).not.toContain(NO_ACCESS);
+  expect(blockTitles(html)).toEqual(["Envíos"]);
+  expect(html).toContain("Sin registros");
+});
+
 test("los subtítulos completos nombran todos sus bloques", () => {
   const html = render(docs());
   expect(SECTIONS.map(({ title }) => sectionSubtitle(html, title))).toEqual([

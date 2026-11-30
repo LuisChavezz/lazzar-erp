@@ -6,9 +6,10 @@ import ts from "typescript";
 /**
  * Empaqueta componentes REALES de `src/` para montarlos en Chromium, sin
  * bundler ni dev server. Mismo cargador CommonJS mínimo que
- * `main-dialog-close-button.spec.ts`, con dos opciones más: `aliases` (para
- * elegir el build de navegador de un paquete que Node resuelve al suyo) y `env`
- * (lo que el código lee de `process.env`).
+ * `main-dialog-close-button.spec.ts`, con tres opciones más: `aliases` (para
+ * elegir el build de navegador de un paquete que Node resuelve al suyo), `env`
+ * (lo que el código lee de `process.env`) y `stubs` (para cambiar un módulo por
+ * otro código y no empaquetar lo que ese módulo importa).
  */
 
 const root = process.cwd();
@@ -19,6 +20,8 @@ interface BrowserBundleOptions {
   /** Nombre del paquete → archivo, relativo a la raíz del repo. */
   aliases?: Record<string, string>;
   env?: Record<string, string>;
+  /** Módulo (ruta con `@/` o paquete) → código CommonJS que lo reemplaza. */
+  stubs?: Record<string, string>;
 }
 
 const resolveSource = (base: string) => {
@@ -45,7 +48,7 @@ const readModule = (file: string) => {
 /** Script que deja los módulos de `entries`, en orden, en `window.__modules`. */
 export const bundleForBrowser = (
   entries: string[],
-  { aliases = {}, env = {} }: BrowserBundleOptions = {},
+  { aliases = {}, env = {}, stubs = {} }: BrowserBundleOptions = {},
 ): string => {
   const resolveSpec = (spec: string, fromFile: string) => {
     if (aliases[spec]) return path.join(root, aliases[spec]);
@@ -56,6 +59,9 @@ export const bundleForBrowser = (
     return projectRequire.resolve(spec, { paths: [path.dirname(fromFile)] });
   };
 
+  const stubByFile = new Map(
+    Object.entries(stubs).map(([spec, code]) => [resolveSpec(spec, path.join(root, "package.json")), code]),
+  );
   const modules = new Map<string, { code: string; deps: Record<string, string> }>();
   const queue: string[] = [];
   const enqueue = (file: string) => {
@@ -69,7 +75,7 @@ export const bundleForBrowser = (
 
   while (queue.length > 0) {
     const file = queue.shift()!;
-    const code = readModule(file);
+    const code = stubByFile.get(file) ?? readModule(file);
     const deps: Record<string, string> = {};
     for (const match of code.matchAll(/require\(\s*["']([^"']+)["']\s*\)/g)) {
       // Un `require` opcional que no está instalado no se empaqueta: si de

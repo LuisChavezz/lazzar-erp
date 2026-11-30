@@ -276,6 +276,9 @@ export function DocumentosBlocks({
     facturas != null && "facturas del pedido",
     cobros != null && (facturas != null ? "cobros aplicados a ellas" : "cobros aplicados a las facturas del pedido"),
   ]);
+  const hasNoSections = [ventasSubtitle, produccionSubtitle, almacenSubtitle, facturacionSubtitle].every(
+    (subtitle) => subtitle === null,
+  );
   // `total` llega `null` a quien no tiene `R-PRODUCCION-COSTOS`: entonces la
   // columna no existe (no es un total en cero).
   const showSmTotal = salidasMaquila?.some((sm) => sm.total !== null) ?? false;
@@ -287,6 +290,10 @@ export function DocumentosBlocks({
 
   return (
     <>
+      {/* Hoy no pasa (10 secciones nunca llegan en `null`), pero sin esto la
+          hoja quedaría en blanco y sin explicación. */}
+      {hasNoSections && <EmptyLines>No tienes acceso a los documentos de este pedido.</EmptyLines>}
+
       {ventasSubtitle !== null && (
         <SheetSection
           icon={<FolioIcon className="w-5 h-5" />}
@@ -694,7 +701,8 @@ export function DocumentosBlocks({
  * Un bloque por tipo; una lista vacía es "Sin registros". Cualquier bloque en
  * `null` (sin su permiso de lectura; hoy pueden ser cinco, ver
  * `pedido-documentos.interface`) se oculta, y con todos sus bloques ocultos,
- * también su sección. Los documentos con diálogo lo abren por el registro de
+ * también su sección (sin ninguna sección, la hoja dice que no hay acceso).
+ * Los documentos con diálogo lo abren por el registro de
  * la página (`onOpenDoc`), con la regla de su sección (`canOpenOrderDocument`);
  * la factura enlaza a su página con `AccessibleLink`; los que no tienen detalle
  * por id (despacho, envío, cobro) quedan como texto.
@@ -714,7 +722,8 @@ export function OrderDocumentsSheet({
   // regla de cada sección.
   const canOpen: CanOpenDoc = (tipo, id) =>
     !isPending && hasOrderDocumentDialog(tipo) && canOpenOrderDocument(tipo, id, user);
-  const { data, isInitialError, isDefinitiveError, isFetching, error, refetch } = documentos;
+  const { data, dataUpdatedAt, errorUpdatedAt, isInitialError, isDefinitiveError, isFetching, error, refetch } =
+    documentos;
 
   return (
     <div className="space-y-6">
@@ -730,7 +739,13 @@ export function OrderDocumentsSheet({
       </div>
 
       {data ? (
-        <OrderDocumentsErrorBoundary docs={data} refetch={refetch} isFetching={isFetching}>
+        <OrderDocumentsErrorBoundary
+          docs={data}
+          dataUpdatedAt={dataUpdatedAt}
+          errorUpdatedAt={errorUpdatedAt}
+          refetch={refetch}
+          isFetching={isFetching}
+        >
           <DocumentosBlocks pedidoId={pedido.id} docs={data} canOpen={canOpen} onOpenDoc={onOpenDoc} />
         </OrderDocumentsErrorBoundary>
       ) : isDefinitiveError ? (
