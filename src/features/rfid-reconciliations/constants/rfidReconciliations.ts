@@ -13,8 +13,8 @@ export const RECEIPTS_PATH = "/wms/receipts";
 
 /**
  * Crear, leer etiquetas, aceptar y cancelar exigen `C-WMS-RECEPCIONES` en el backend
- * (`403` sin él). Los `GET` solo piden sesión (nucleo-erp#1439); la regla de la
- * ruta es `R-WMS-RECEPCIONES`, como Recepciones.
+ * (`403` sin él). Los `GET` exigen `R-WMS-RECEPCIONES` (nucleo-erp#1439), que
+ * también es la regla de la ruta, como Recepciones.
  */
 export const RFID_RECONCILIATION_WRITE_PERMISSION = "C-WMS-RECEPCIONES";
 
@@ -23,6 +23,16 @@ export const RFID_RECONCILIATIONS_KEY = ["rfid-reconciliations"] as const;
 
 export const rfidReconciliationDetailQueryKey = (id: number) =>
   [...RFID_RECONCILIATIONS_KEY, "detail", id] as const;
+
+/**
+ * Lecturas de los encuadres: FUERA de `RFID_RECONCILIATIONS_KEY`. Aceptar o
+ * cancelar escribe el estatus en las filas de ese prefijo buscándolas por `id`
+ * (`patchCachedRowById`): una lectura con el mismo `id` que el encuadre lo
+ * recibiría. Además, esas acciones no cambian las lecturas.
+ */
+export const RFID_RECONCILIATION_READS_KEY = ["rfid-reconciliation-reads"] as const;
+
+export const rfidReconciliationReadsQueryKey = (id: number) => [...RFID_RECONCILIATION_READS_KEY, id] as const;
 
 export const RFID_RECONCILIATION_ONBOARDING_KEY = [...RFID_RECONCILIATIONS_KEY, "onboarding"] as const;
 

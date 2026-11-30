@@ -14,7 +14,11 @@ import { RfidReconciliationDetailDialog } from "./RfidReconciliationDetailDialog
 import { RfidReconciliationCreateDialog } from "./RfidReconciliationCreateDialog";
 import { RfidReconciliationRowActionsProvider } from "../hooks/rfidReconciliationRowActionsContext";
 import { useRfidReconciliationsTable } from "../hooks/useRfidReconciliationsTable";
-import { RFID_RECONCILIATION_WRITE_PERMISSION, RFID_RECONCILIATIONS_KEY } from "../constants/rfidReconciliations";
+import {
+  RFID_RECONCILIATION_READS_KEY,
+  RFID_RECONCILIATION_WRITE_PERMISSION,
+  RFID_RECONCILIATIONS_KEY,
+} from "../constants/rfidReconciliations";
 import { rfidReconciliationCancelDialogContent } from "../utils/rfidReconciliationCancelAction";
 import type { RfidReconciliationRow } from "../interfaces/rfid-reconciliation.interface";
 
@@ -53,7 +57,13 @@ export function RfidReconciliationList() {
       <DataTable
         columns={rfidReconciliationColumns}
         {...table.tableProps}
-        onRefetch={() => queryClient.invalidateQueries({ queryKey: RFID_RECONCILIATIONS_KEY })}
+        onRefetch={() =>
+          Promise.all([
+            queryClient.invalidateQueries({ queryKey: RFID_RECONCILIATIONS_KEY }),
+            // Las lecturas tienen su propia llave.
+            queryClient.invalidateQueries({ queryKey: RFID_RECONCILIATION_READS_KEY }),
+          ])
+        }
         getRowId={(row) => String(row.id)}
         searchPlaceholder="Buscar por OC, OP, proveedor, remisión o factura..."
         fillHeight

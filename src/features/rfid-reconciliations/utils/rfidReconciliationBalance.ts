@@ -1,4 +1,6 @@
 import { safeParseAmount } from "@/src/utils/formatCurrency";
+import type { DetailFreshness } from "./rfidReconciliationCache";
+import type { RfidReadQueueStatus } from "./rfidReadQueueCore";
 import type {
   RfidReconciliationEstatus,
   RfidReconciliationSummary,
@@ -6,10 +8,11 @@ import type {
 } from "../interfaces/rfid-reconciliation.interface";
 
 /**
- * Cuadre del encuadre a partir de sus RENGLONES. `total_leido` y `completo` del
- * backend cuentan también las lecturas sin asignar (EPC no registrado, otro
- * producto), así que con ellos un encuadre de piezas ajenas parecía cuadrar.
- * Aquí lo leído es solo lo que sumó a un renglón y lo sin asignar va aparte.
+ * Cuadre del encuadre a partir de sus RENGLONES. `total_leido` cuenta también
+ * las lecturas sin asignar (EPC no registrado, otro producto), y `completo`,
+ * que ya es por renglón (nucleo-erp#1464), no descarta lo leído de más ni lo
+ * sin asignar. Aquí lo leído es solo lo que sumó a un renglón, lo sin asignar
+ * va aparte y lo de más tampoco cuadra.
  *
  * - `diferencia`: Σ esperado − Σ leído por renglón.
  * - `cuadra`: ningún renglón con diferencia y nada sin asignar (dos renglones
@@ -48,34 +51,49 @@ export const rowBalance = (row: Pick<RfidReconciliationTotals, "total_esperado" 
 };
 
 /**
- * ¿Se puede aceptar ya? Solo un encuadre PENDIENTE, con la lectura en pausa y
- * sin lecturas por enviar: así la confirmación muestra los totales finales y
- * ninguna lectura llega después de aceptar (el backend la rechazaría).
+ * ¿Se puede aceptar ya? Solo un encuadre PENDIENTE, con la lectura en pausa, sin
+ * nada por enviar y con los totales de esta apertura y de después del último
+ * envío: así la confirmación muestra los totales finales y ninguna lectura llega después de
+ * aceptar (el backend la rechazaría).
+ *
+ * - Una cola `failed` bloquea hasta reintentarla o descartarla.
+ * - `busy`: un sondeo de la antena en vuelo (puede traer lecturas aunque ya se
+ *   haya pausado) o un envío en vuelo, también de antes de reabrir el detalle.
+ * - `canRefresh`: la relectura falló; se ofrece "Actualizar totales".
  */
 export const acceptAvailability = ({
   estatus,
   reading,
-  pendingReads,
+  pending,
+  queueStatus,
+  busy,
+  freshness,
 }: {
   estatus: RfidReconciliationEstatus;
   reading: boolean;
-  pendingReads: number;
-}): { allowed: boolean; reason: string | null } => {
-  if (estatus !== "PENDIENTE") return { allowed: false, reason: null };
-  if (reading) return { allowed: false, reason: "Pausa la lectura para aceptar." };
-  if (pendingReads > 0) return { allowed: false, reason: "Espera a que terminen de enviarse las lecturas." };
-  return { allowed: true, reason: null };
+  pending: number;
+  queueStatus: RfidReadQueueStatus;
+  busy: boolean;
+  freshness: DetailFreshness;
+}): { allowed: boolean; reason: string | null; canRefresh: boolean } => {
+  const blocked = (reason: string | null, canRefresh = false) => ({ allowed: false, reason, canRefresh });
+  if (estatus !== "PENDIENTE") return blocked(null);
+  if (queueStatus === "failed") return blocked("Reintenta o descarta las lecturas por enviar.");
+  if (reading) return blocked("Pausa la lectura para aceptar.");
+  if (pending > 0 || busy) return blocked("Espera a que terminen de enviarse las lecturas.");
+  if (freshness === "refreshing") return blocked("Actualizando totales…");
+  if (freshness === "stale") return blocked("No se pudieron actualizar los totales.", true);
+  return { allowed: true, reason: null, canRefresh: false };
 };
 
 /** Lo que cambia la lectura con la antena en el detalle. */
-export type CaptureEvent = "start" | "pause" | "queue-stopped" | "cancel-opened" | "dialog-closed";
+export type CaptureEvent = "start" | "pause" | "cancel-opened" | "dialog-closed";
 
 /**
- * Estado de la lectura tras un evento. Todo menos `start` la apaga: pausar, la
- * cola detenida (si no, "Aceptar" pediría pausar sin botón de pausa), abrir
- * "Cancelar" (ninguna lectura contra un encuadre que se cancela) y cerrar el
- * detalle. El listado se relee una vez cuando la lectura se apaga, y siempre al
- * cerrar el detalle.
+ * Estado de la lectura tras un evento. Todo menos `start` la apaga: pausar,
+ * abrir "Cancelar" (ninguna lectura contra un encuadre que se cancela) y cerrar
+ * el detalle. El listado se relee una vez cuando la lectura se apaga, y siempre
+ * al cerrar el detalle. Una cola detenida también la apaga (`isCapturing`).
  */
 export const nextCaptureState = (
   reading: boolean,
@@ -84,3 +102,21 @@ export const nextCaptureState = (
   if (event === "start") return { reading: true, refreshList: false };
   return { reading: false, refreshList: reading || event === "dialog-closed" };
 };
+
+/**
+ * ¿Se está leyendo? Con la cola detenida ya no, aunque nadie haya pausado: si
+ * no, "Aceptar" pediría pausar sin botón de pausa.
+ */
+export const isCapturing = (reading: boolean, queueStatus: RfidReadQueueStatus): boolean =>
+  reading && queueStatus !== "stopped";
+
+/**
+ * ¿Se muestra el panel de lectura? Mientras el encuadre acepte lecturas y, si
+ * dejó de aceptarlas a media captura (se aceptó o canceló en otro lado),
+ * mientras quede algo por resolver o por ver: sin esto el panel desaparecería
+ * con las lecturas pendientes y la lista de las que no se enviaron.
+ */
+export const showsScanPanel = (
+  canScan: boolean,
+  queue: { pending: number; status: RfidReadQueueStatus },
+): boolean => canScan || queue.pending > 0 || queue.status === "stopped";

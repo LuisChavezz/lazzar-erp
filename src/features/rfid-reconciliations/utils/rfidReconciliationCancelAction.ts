@@ -1,7 +1,7 @@
 import type { CancelDialogContent } from "@/src/features/document-cancellation/components/CancelReasonDialog";
 import { classifyCancelError } from "@/src/features/document-cancellation/utils/cancelErrors";
 import { cancelRfidReconciliation } from "../services/actions";
-import type { RfidReconciliation, RfidReconciliationBase } from "../interfaces/rfid-reconciliation.interface";
+import type { RfidReconciliationBase } from "../interfaces/rfid-reconciliation.interface";
 import { rfidReconciliationInlineLabel, rfidReconciliationLabel } from "../constants/rfidReconciliations";
 import {
   applyRfidReconciliationStatus,
@@ -25,7 +25,7 @@ type CancelTarget = Pick<RfidReconciliationBase, "id" | "tipo_origen" | "orden_c
  */
 export const rfidReconciliationCancelDialogContent = (
   target: CancelTarget,
-): CancelDialogContent<RfidReconciliation> => ({
+): CancelDialogContent<RfidReconciliationBase> => ({
   action: {
     mutationKey: cancelRfidReconciliationMutationKey(target.id),
     run: (motivo) => cancelRfidReconciliation({ id: target.id, motivo }),

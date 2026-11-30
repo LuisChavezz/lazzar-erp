@@ -1,8 +1,13 @@
 import { AxiosError } from "axios";
 import { drfFieldMessage, firstDrfFieldMessage } from "@/src/utils/firstDrfFieldMessage";
+import { firstDrfMessage } from "@/src/utils/firstDrfMessage";
 import { forbiddenDetailMessage, isForbiddenError, isNotFoundError } from "@/src/utils/drfWriteErrors";
 import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
-import type { RfidReconciliationRead } from "../interfaces/rfid-reconciliation.interface";
+import type {
+  RfidReadBatchPayload,
+  RfidReadBatchResult,
+  RfidReconciliationReadLight,
+} from "../interfaces/rfid-reconciliation.interface";
 
 /** Cómo se pinta una lectura en la lista de lecturas de la sesión. */
 export type RfidReadTone = "pending" | "ok" | "warn" | "error";
@@ -20,7 +25,7 @@ export const RFID_READ_MOTIVO_LABELS: Record<string, string> = {
 };
 
 type ReadForReason = Pick<
-  RfidReconciliationRead,
+  RfidReconciliationReadLight,
   "orden_compra_detalle" | "orden_produccion_detalle" | "producto_nombre" | "producto_variante_nombre" | "metadata"
 >;
 
@@ -40,72 +45,137 @@ export const unassignedReadReason = (read: ReadForReason): string | null => {
   return "No es de esta orden";
 };
 
+/** Cuántos EPC acepta el backend por tanda. */
+export const RFID_READ_BATCH_LIMIT = 200;
+
+/** Largo máximo de un EPC: uno más largo rechazaría la tanda completa. */
+export const RFID_EPC_MAX_LENGTH = 120;
+
+/** Cuerpo de una tanda: los EPC tal como los entregó la antena (EC-982). */
+export const readBatchPayload = (epcs: readonly string[]): RfidReadBatchPayload => ({ epcs: [...epcs] });
+
 /**
- * Qué significa una lectura aceptada (`201`). El backend la guarda aunque no
- * encuentre la etiqueta o el producto no esté en la orden: cuenta en "Leído" y
- * en "Sin asignar", pero en ningún renglón.
+ * Por qué un EPC no se puede mandar, o `null` si sí. Uno vacío o demasiado
+ * largo haría que el backend rechazara la tanda completa, así que se aparta
+ * antes de mandarla. El largo se mide sobre el texto tal cual, como el backend.
  */
-export const readSuccessFeedback = (read: ReadForReason): RfidReadFeedback => {
-  const nombre = read.producto_variante_nombre?.trim() || read.producto_nombre?.trim() || undefined;
-  const reason = unassignedReadReason(read);
-  if (reason === null) return { tone: "ok", title: "Sumada", detail: nombre };
-  return { tone: "warn", title: reason, detail: nombre ? `${nombre} · queda sin asignar` : "Queda sin asignar" };
+export const epcSendError = (epc: string): string | null => {
+  if (!normalizeEpc(epc)) return "EPC vacío.";
+  if (epc.length > RFID_EPC_MAX_LENGTH) return `El EPC tiene más de ${RFID_EPC_MAX_LENGTH} caracteres.`;
+  return null;
 };
 
 /**
- * Qué hacer con un error de `lecturas/`:
- * - `duplicate`: `400 {"epc"}` (o `{"codigo_tag"}` en el envío obsoleto) con
- *   un TEXTO: la pieza ya está en el encuadre, en cualquier forma equivalente
- *   del EPC o por la misma etiqueta (también con dos envíos simultáneos), o ya
- *   está en OTRO encuadre pendiente o aceptado de la misma OC/OP (#1453). La
- *   lectura no cuenta y el aviso lleva el mensaje del backend; la cola sigue. El mismo campo con una LISTA es un error
- *   del serializer (EPC vacío, demasiado largo): `other`.
- * - `not-pending`: `400 {"estatus"}`, el encuadre se aceptó o canceló en otro
- *   lado. Se detiene la cola y se relee el detalle.
- * - `not-found` (`404`): el encuadre ya no está a la vista. Igual que el anterior.
- * - `forbidden` (`403`, sin `C-WMS-RECEPCIONES`): se detiene la cola.
- * - `other`: red, 5xx u otro `400`; solo esa lectura falla.
+ * Cómo se pinta una lectura creada. El backend la guarda aunque no encuentre la
+ * etiqueta o el producto no esté en la orden: queda "Sin asignar", con su
+ * motivo, y no suma a ningún renglón.
  */
-export type RfidReadErrorKind = "duplicate" | "not-pending" | "not-found" | "forbidden" | "other";
+export const readCreatedFeedback = (read: ReadForReason): RfidReadFeedback => {
+  const nombre = read.producto_variante_nombre?.trim() || read.producto_nombre?.trim() || undefined;
+  const reason = unassignedReadReason(read);
+  if (reason === null) return { tone: "ok", title: "Enviada", detail: nombre };
+  return { tone: "warn", title: "Enviada · Sin asignar", detail: nombre ? `${reason} · ${nombre}` : reason };
+};
 
-export const classifyReadError = (error: unknown): { kind: RfidReadErrorKind; message: string } => {
-  if (isNotFoundError(error)) {
-    return { kind: "not-found", message: "El encuadre ya no está disponible." };
+const asArray = <T>(value: readonly T[] | undefined): readonly T[] => (Array.isArray(value) ? value : []);
+
+/** Qué pasó con cada pieza de una tanda que el backend procesó (`200`). */
+export type RfidReadItemResult =
+  | { kind: "creada"; read: RfidReconciliationReadLight }
+  /** Ya contaba en este encuadre, o viene dos veces en la tanda (en cualquier forma de su EPC). */
+  | { kind: "ya-registrada"; message: string }
+  | { kind: "rechazada"; message: string };
+
+/**
+ * Resultado de cada EPC de la tanda, en el orden en que se mandó.
+ *
+ * - `creadas[]` se empareja por `metadata.epc_leido` (lo que mandó el lector,
+ *   normalizado), no por `codigo_tag`: ese es el EPC canónico de la etiqueta y
+ *   puede ser otro (sin el relleno a 128 bits).
+ * - `rechazadas[]` trae el EPC tal como se mandó.
+ * - Una pieza que no viene en ninguna de las dos (también si la respuesta no
+ *   trae esa forma), o con un motivo desconocido, no se da por registrada.
+ */
+export const matchBatchResult = (
+  epcs: readonly string[],
+  result: RfidReadBatchResult,
+): RfidReadItemResult[] => {
+  const created = new Map<string, RfidReconciliationReadLight>();
+  for (const read of asArray(result?.creadas)) {
+    const leido = typeof read.metadata?.epc_leido === "string" ? normalizeEpc(read.metadata.epc_leido) : "";
+    created.set(leido || normalizeEpc(read.codigo_tag), read);
   }
+  const rejected = new Map(asArray(result?.rechazadas).map((item) => [item.epc, item]));
+  return epcs.map((epc) => {
+    const rejection = rejected.get(epc);
+    if (rejection) {
+      return rejection.motivo === "repetido_en_tanda" || rejection.motivo === "repetido_en_encuadre"
+        ? { kind: "ya-registrada", message: rejection.mensaje }
+        : { kind: "rechazada", message: rejection.mensaje };
+    }
+    const read = created.get(normalizeEpc(epc));
+    if (read) return { kind: "creada", read };
+    return { kind: "rechazada", message: "El servidor no confirmó esta lectura." };
+  });
+};
+
+/**
+ * Qué hacer cuando la tanda completa falla (no se guardó nada, o no se sabe):
+ * - `stop`: `400 {"estatus"}` (se aceptó o canceló en otro lado), `404` o
+ *   `403`. La cola se detiene.
+ * - `invalid-items`: `400 {"epcs": {"<índice>": [...]}}`. Se apartan esas
+ *   piezas y se manda el resto.
+ * - `retry`: red, timeout o 5xx. Pudo haberse guardado: se repite LA MISMA
+ *   tanda, y lo que ya entró vuelve como `repetido_en_encuadre`.
+ * - `rejected`: cualquier otro error. Repetirlo daría lo mismo.
+ *
+ * El `401` lo resuelve `v1_api` (renueva la sesión o la cierra).
+ */
+export type RfidReadBatchError =
+  | { kind: "stop"; message: string }
+  | { kind: "invalid-items"; items: ReadonlyMap<number, string> }
+  | { kind: "retry"; message: string }
+  | { kind: "rejected"; message: string };
+
+/** Los índices señalados por `400 {"epcs": {"1": [...]}}` que existen en la tanda. */
+const invalidBatchItems = (data: unknown, size: number): Map<number, string> => {
+  const items = new Map<number, string>();
+  const epcs = data && typeof data === "object" ? (data as Record<string, unknown>).epcs : undefined;
+  if (!epcs || typeof epcs !== "object" || Array.isArray(epcs)) return items;
+  for (const [key, value] of Object.entries(epcs)) {
+    const index = Number(key);
+    if (Number.isInteger(index) && index >= 0 && index < size) {
+      items.set(index, firstDrfMessage(value) ?? "EPC no válido.");
+    }
+  }
+  return items;
+};
+
+export const classifyBatchError = (error: unknown, batchSize: number): RfidReadBatchError => {
+  if (isNotFoundError(error)) return { kind: "stop", message: "El encuadre ya no está disponible." };
   if (isForbiddenError(error)) {
     return {
-      kind: "forbidden",
+      kind: "stop",
       message: forbiddenDetailMessage(error) ?? "No tienes permiso para leer etiquetas en encuadres.",
     };
   }
-  const status = error instanceof AxiosError ? error.response?.status : undefined;
-  if (status === 400) {
-    const estatus = drfFieldMessage(error, "estatus");
-    if (estatus) return { kind: "not-pending", message: estatus };
-    // La vista responde el repetido como texto plano; el serializer, en lista.
-    const data = (error as AxiosError<Record<string, unknown>>).response?.data;
-    for (const field of ["epc", "codigo_tag"] as const) {
-      const value = data && typeof data === "object" ? data[field] : undefined;
-      if (typeof value === "string" && value.trim()) return { kind: "duplicate", message: value };
+  if (error instanceof AxiosError) {
+    const status = error.response?.status;
+    if (status === undefined || status >= 500) {
+      return { kind: "retry", message: extractErrorMessage(error, "El servidor no respondió.") };
+    }
+    if (status === 400) {
+      const estatus = drfFieldMessage(error, "estatus");
+      if (estatus) return { kind: "stop", message: estatus };
+      const items = invalidBatchItems(error.response?.data, batchSize);
+      if (items.size > 0) return { kind: "invalid-items", items };
     }
   }
   return {
-    kind: "other",
-    message: (status === 400 ? firstDrfFieldMessage(error) : undefined) ??
-      extractErrorMessage(error, "No se pudo registrar la lectura."),
+    kind: "rejected",
+    message: firstDrfFieldMessage(error) ?? extractErrorMessage(error, "No se pudieron registrar las lecturas."),
   };
 };
-
-/**
- * El aviso de un error de lectura en la lista de la sesión. Un repetido lleva
- * el mensaje del backend tal cual: dice si la pieza ya está en ESTE encuadre o
- * en OTRO vigente de la misma orden (#1453, "Esta pieza ya se leyó en el
- * encuadre N de la misma orden."), y en ambos casos no cuenta aquí.
- */
-export const readErrorFeedback = (kind: RfidReadErrorKind, message: string): RfidReadFeedback =>
-  kind === "duplicate"
-    ? { tone: "warn", title: "Ya leído", detail: message }
-    : { tone: "error", title: "No se registró", detail: message };
 
 /**
  * EPC como lo guarda y compara el backend (`normalizar_epc`): hex en
@@ -114,35 +184,3 @@ export const readErrorFeedback = (kind: RfidReadErrorKind, message: string): Rfi
  */
 export const normalizeEpc = (raw: string | null | undefined): string =>
   (raw ?? "").trim().replace(/[\s:-]/g, "").toUpperCase();
-
-/**
- * EPC que el encuadre ya tiene, para no volver a mandarlos: el `codigo_tag` de
- * cada lectura (el EPC canónico de la etiqueta) y `metadata.epc_leido` (la
- * forma en que lo mandó el lector). Una forma distinta de la misma pieza (con
- * o sin relleno) no está aquí: va al backend y vuelve como repetida.
- */
-export const knownReadEpcs = (
-  lecturas: readonly Pick<RfidReconciliationRead, "codigo_tag" | "metadata">[],
-): Set<string> => {
-  const known = new Set<string>();
-  for (const read of lecturas) {
-    const tag = normalizeEpc(read.codigo_tag);
-    if (tag) known.add(tag);
-    const leido = typeof read.metadata?.epc_leido === "string" ? normalizeEpc(read.metadata.epc_leido) : "";
-    if (leido) known.add(leido);
-  }
-  return known;
-};
-
-/** ¿Este EPC ya está en el encuadre o ya se mandó en esta sesión? */
-export const isEpcAlreadyRead = (
-  epc: string,
-  known: ReadonlySet<string>,
-  sent: ReadonlySet<string>,
-): boolean => {
-  const key = normalizeEpc(epc);
-  return key !== "" && (known.has(key) || sent.has(key));
-};
-
-/** Cuerpo de `POST .../lecturas/`: el EPC tal como lo entregó la antena (EC-982). */
-export const readPayload = (epc: string): { epc: string } => ({ epc });

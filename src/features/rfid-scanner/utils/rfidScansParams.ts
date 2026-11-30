@@ -16,16 +16,13 @@ export interface RfidScansParams {
 export const RFID_FEED_CURSOR_LIMIT = 200;
 
 /**
- * `limite` del arranque del cursor (EC-997): esa respuesta solo da el `id`
- * más alto y no entrega nada, así que basta la más reciente. Va sin
- * `solo_match` ni `unicos` (solo con `lector`): el cursor tiene que partir del
- * `id` más alto de TODAS las lecturas del lector, no del más alto de las que
- * ya cruzan con una etiqueta; si no, una lectura vieja que se liga después
+ * `limite` del arranque del cursor (EC-997): de esa respuesta solo se usa su
+ * `cursor` (EC-998) y no se entrega nada, así que se pide lo mínimo. Va sin
+ * `solo_match` ni `unicos` (solo con `lector`). El backend calcula `cursor`
+ * sobre TODAS las lecturas del lector, no solo las que ya cruzan con una
+ * etiqueta: si no, una lectura vieja que se liga después
  * (`ligar_lecturas_previas`, etiqueta impresa tras leerla) quedaría por
- * encima del cursor y entraría como pieza nueva. Sin cursor el
- * backend ordena por `-created_at, -id`; dos `scans/receive/` simultáneos
- * podrían dejar arriba una fila de `id` menor, y entonces entraría alguna
- * lectura de milisegundos antes de empezar (aceptado).
+ * encima del cursor y entraría como pieza nueva.
  */
 export const RFID_FEED_BOOTSTRAP_LIMIT = 1;
 
@@ -193,23 +190,39 @@ export const nextCursorFeedSession = (
   return { enabled, lector, session: restart ? prev.session + 1 : prev.session };
 };
 
+/** Lo que una captura usa de cada respuesta de `scans/` (`RfidScansResponse`). */
+export interface RfidFeedPage<T> {
+  scans: readonly T[];
+  cursor: number;
+}
+
 /**
- * Un paso del cursor de una captura (EC-982). La primera respuesta (`cursor`
- * `null`) solo fija el punto de partida: el `id` más alto que ya existe (0 sin
- * lecturas) y no entrega nada, así que lo leído antes de empezar nunca se
- * manda. Las siguientes entregan las lecturas posteriores al cursor, en orden
- * de `id` ascendente (el orden en que se leyeron), y lo avanzan al `id` más
- * alto visto (`max(id)`, no el primero ni el último de la respuesta).
+ * Un paso del cursor de una captura (EC-982). El cursor siguiente es SIEMPRE el
+ * `cursor` de la respuesta (EC-998), tal cual. La primera respuesta (`cursor`
+ * `null`) solo fija el punto de partida y no entrega nada, así que lo leído
+ * antes de empezar nunca se manda. Las siguientes entregan las lecturas
+ * posteriores al cursor, en orden de `id` ascendente (el orden en que se
+ * leyeron).
+ *
+ * Nunca `max(cursor, ids)`: el backend fija el cursor de arranque ANTES de
+ * leer `scans`, así que una lectura que entra en medio viene con un `id` mayor.
+ * Es posterior al inicio: avanzar hasta ella la perdería, y con el cursor tal
+ * cual sale en el siguiente sondeo.
+ *
+ * Sin un `cursor` válido (un backend anterior a EC-998) lanza, y el sondeo
+ * falla sin mover nada: seguir desde 0 sumaría todo el historial del lector.
  */
 export const advanceFeedCursor = <T extends { id: number }>(
   cursor: number | null,
-  scans: readonly T[],
+  page: RfidFeedPage<T>,
 ): { cursor: number; fresh: T[] } => {
-  const highest = scans.reduce((max, scan) => (scan.id > max ? scan.id : max), cursor ?? 0);
-  if (cursor === null) return { cursor: highest, fresh: [] };
+  if (!Number.isInteger(page.cursor) || page.cursor < 0) {
+    throw new Error("La respuesta de scans/ no trae un cursor válido.");
+  }
+  if (cursor === null) return { cursor: page.cursor, fresh: [] };
   return {
-    cursor: highest,
-    fresh: scans.filter((scan) => scan.id > cursor).sort((a, b) => a.id - b.id),
+    cursor: page.cursor,
+    fresh: page.scans.filter((scan) => scan.id > cursor).sort((a, b) => a.id - b.id),
   };
 };
 
@@ -233,26 +246,26 @@ export const RFID_FEED_MAX_PAGES_PER_POLL = 25;
  */
 export const drainFeedAfterCursor = async <T extends { id: number }>(
   cursor: number | null,
-  fetchPage: (cursor: number | null) => Promise<readonly T[]>,
+  fetchPage: (cursor: number | null) => Promise<RfidFeedPage<T>>,
   { limit = RFID_FEED_CURSOR_LIMIT, maxPages = RFID_FEED_MAX_PAGES_PER_POLL } = {},
 ): Promise<{ cursor: number; fresh: T[]; pages: number }> => {
   let current = cursor;
   const fresh: T[] = [];
   let pages = 0;
   while (pages < maxPages) {
-    let scans: readonly T[];
+    let page: RfidFeedPage<T>;
     try {
-      scans = await fetchPage(current);
+      page = await fetchPage(current);
     } catch (error) {
       if (pages === 0) throw error;
       break;
     }
     pages += 1;
     const isStart = current === null;
-    const next = advanceFeedCursor(current, scans);
+    const next = advanceFeedCursor(current, page);
     fresh.push(...next.fresh);
     current = next.cursor;
-    if (isStart || scans.length < limit) break;
+    if (isStart || page.scans.length < limit) break;
   }
   return { cursor: current ?? 0, fresh, pages };
 };

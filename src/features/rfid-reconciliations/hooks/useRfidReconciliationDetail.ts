@@ -1,25 +1,34 @@
+import { useState, useSyncExternalStore } from "react";
+import { notifyManager, useQueryClient } from "@tanstack/react-query";
 import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
 import { isNotFoundError } from "@/src/utils/drfWriteErrors";
 import { getRfidReconciliation } from "../services/actions";
 import { rfidReconciliationDetailQueryKey } from "../constants/rfidReconciliations";
-import type { RfidReconciliation } from "../interfaces/rfid-reconciliation.interface";
+import { detailFreshness, type DetailFreshness } from "../utils/rfidReconciliationCache";
+import type { RfidReconciliationDetail } from "../interfaces/rfid-reconciliation.interface";
 
 /**
- * Detalle de UN encuadre (`GET .../{id}/`) con sus lecturas y su resumen, por
- * id: lo abren el listado, el alta y la bitácora. `0` = sin selección.
+ * Detalle de UN encuadre (`GET .../{id}/?sin_lecturas=1`): cabecera y resumen,
+ * sin las lecturas (`useRfidReconciliationReads`), por id. Lo abren el listado, el alta y la bitácora. `0` = sin selección.
  *
  * El 404 (otra empresa o inexistente) es DEFINITIVO: no se reintenta ni
- * conserva lo cargado. Un 403 no ocurre: el detalle solo pide sesión. La llave
- * cuelga de `["rfid-reconciliations"]`, así que todo lo que invalida ese
+ * conserva lo cargado. El detalle pide `R-WMS-RECEPCIONES` (nucleo-erp#1439),
+ * igual que la ruta y que abrirlo desde la bitácora, así que un 403 solo llega
+ * si el permiso cambia con la sesión abierta: es un error como cualquier otro,
+ * que no borra lo ya cargado. La llave cuelga de `["rfid-reconciliations"]`, así que todo lo que invalida ese
  * prefijo también la relee.
+ *
+ * Cada apertura la relee aunque esté en caché: otro equipo pudo leer el mismo
+ * encuadre, y "Aceptar" espera esa respuesta (`useRfidReconciliationFreshness`).
  */
 export const useRfidReconciliationDetail = (id: number) => {
   const { data, isLoading, isFetching, isInitialError, isDefinitiveError, error, refetch } =
-    useGuardedQuery<RfidReconciliation>(
+    useGuardedQuery<RfidReconciliationDetail>(
       {
         queryKey: rfidReconciliationDetailQueryKey(id),
         queryFn: () => getRfidReconciliation(id),
         enabled: id > 0,
+        refetchOnMount: "always",
       },
       {
         toastId: "rfid-reconciliation-detail-refetch-error",
@@ -28,4 +37,22 @@ export const useRfidReconciliationDetail = (id: number) => {
       },
     );
   return { data, isLoading, isFetching, isInitialError, isNotFound: isDefinitiveError, error, refetch };
+};
+
+/**
+ * `detailFreshness` en vivo: `useQuery` no expone si su consulta está
+ * invalidada. Cuenta como apertura el montaje de quien lo usa (el detalle monta
+ * un contenido nuevo cada vez que se abre).
+ */
+export const useRfidReconciliationFreshness = (id: number): DetailFreshness => {
+  const queryClient = useQueryClient();
+  const [updatesAtOpen] = useState(
+    () => queryClient.getQueryState(rfidReconciliationDetailQueryKey(id))?.dataUpdateCount ?? 0,
+  );
+  const getFreshness = () => detailFreshness(queryClient, id, updatesAtOpen);
+  return useSyncExternalStore(
+    (onChange) => queryClient.getQueryCache().subscribe(notifyManager.batchCalls(onChange)),
+    getFreshness,
+    getFreshness,
+  );
 };

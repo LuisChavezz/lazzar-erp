@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useState } from "react";
+import { Button } from "@/src/components/Button";
+import { ConfirmDialog } from "@/src/components/ConfirmDialog";
 import { useRfidEpcFeed } from "@/src/features/rfid-scanner/hooks/useRfidEpcFeed";
 import {
   useLectorEnUso,
@@ -11,13 +13,16 @@ import { rfidLectorListo } from "@/src/features/rfid-scanner/utils/rfidLectorLis
 import { useIsSuperuser } from "@/src/features/users/hooks/useIsSuperuser";
 import { useSessionCompany } from "@/src/features/workspace/hooks/useSessionCompany";
 import { formatExactQuantityValue } from "@/src/utils/formatCurrency";
-import { useRfidReadQueue, type RfidReadTally, type RfidSessionRead } from "../hooks/useRfidReadQueue";
+import type { RfidReadQueue } from "../hooks/useRfidReadQueue";
+import type { RfidReadTally, RfidRejectedRead, RfidSessionRead } from "../utils/rfidReadQueueCore";
 import type { RfidReadTone } from "../utils/rfidReadResult";
+import { RfidVirtualTable } from "./RfidVirtualTable";
 
 interface RfidReconciliationScanPanelProps {
-  reconciliationId: number;
-  /** EPC normalizados que el encuadre ya tiene (`knownReadEpcs` del detalle). */
-  knownEpcs: ReadonlySet<string>;
+  /** Cola de esta apertura del detalle (`useRfidReadQueue`). */
+  queue: RfidReadQueue;
+  /** Si el encuadre sigue aceptando lecturas. Sin esto el panel solo muestra lo que quedó. */
+  canScan: boolean;
   /** Lo leído que sumó a un renglón (sin las lecturas sin asignar) y lo esperado. */
   leidoAsignado: number;
   esperado: number;
@@ -25,13 +30,10 @@ interface RfidReconciliationScanPanelProps {
   reading: boolean;
   onReadingChange: (reading: boolean) => void;
   /**
-   * Lecturas por enviar (incluida la que está en vuelo) más un sondeo de la
-   * antena aún en vuelo, que puede traer lecturas aunque ya se haya pausado;
-   * 0 al desmontarse.
+   * Un sondeo de la antena en vuelo: puede traer lecturas aunque ya se haya
+   * pausado. `false` al desmontarse.
    */
-  onPendingChange: (pending: number) => void;
-  /** La cola se detuvo (`400 estatus`, `404`, `403`): el detalle apaga la lectura. */
-  onQueueStopped: () => void;
+  onPollingChange: (polling: boolean) => void;
   /** Cómo se nombra el encuadre en el aviso "en uso" del lector. */
   documento: string;
 }
@@ -46,6 +48,11 @@ const TONE: Record<RfidReadTone, { dot: string; text: string }> = {
   error: { dot: "bg-rose-500", text: "text-rose-600 dark:text-rose-400" },
 };
 
+const REJECTED_COLUMNS = [
+  { header: "EPC", className: "w-2/5" },
+  { header: "Motivo", className: "w-3/5" },
+] as const;
+
 /**
  * Lectura de un encuadre PENDIENTE, SOLO con la antena RFID (EC-961). Sin
  * lector de mano ni captura manual: el código de barras de la etiqueta es el
@@ -54,31 +61,35 @@ const TONE: Record<RfidReadTone, { dot: string; text: string }> = {
  *
  * La antena (`useRfidEpcFeed` con `cursor`: solo lo leído DESPUÉS de iniciar,
  * una vez por EPC) entrega cada etiqueta y su EPC va tal cual a la cola
- * (`useRfidReadQueue`, `{epc}`, EC-982): el backend la resuelve por la etiqueta
- * impresa y la asigna al renglón. La cola envía una a la vez y pinta el
- * resultado de cada una en la lista de la sesión. Arranque explícito, como en
- * recepciones: la antena solo se sondea mientras se lee.
+ * (`useRfidReadQueue`, `{epcs}`, EC-999): el backend la resuelve por la
+ * etiqueta impresa y la asigna al renglón. La cola junta cada entrega de la
+ * antena (`onBatchEnd`) y la manda por tandas; el resultado de cada lectura sale
+ * en la lista de la sesión. Arranque explícito, como en recepciones: la antena
+ * solo se sondea mientras se lee.
  *
- * La lectura y lo pendiente los conoce el detalle (`reading`, `onPendingChange`):
- * "Aceptar" espera a que la lectura esté en pausa y la cola vacía. Si la cola
- * se detiene (el encuadre ya no está pendiente) la antena deja de sondearse.
+ * La cola y la lectura (`reading`) viven en el detalle, porque "Aceptar" y
+ * cerrar dependen de ellas. Si la red o el servidor fallan y se agotan los
+ * reintentos, aquí se reintenta o se descarta lo pendiente. Si la cola se
+ * detiene (el encuadre ya no está pendiente) la antena deja de sondearse y el
+ * panel se queda con lo que no se envió.
  *
  * Lector: como Recepción y Surtido (#566), se elige con qué lector se lee
  * (`?lector=`, recordado por pantalla) y mientras se lee se avisa "en uso". Con
  * varios lectores no se lee hasta elegir uno: leer de todos mezclaría cajones.
  */
 export function RfidReconciliationScanPanel({
-  reconciliationId,
-  knownEpcs,
+  queue,
+  canScan,
   leidoAsignado,
   esperado,
   reading,
   onReadingChange,
-  onPendingChange,
-  onQueueStopped,
+  onPollingChange,
   documento,
 }: RfidReconciliationScanPanelProps) {
-  const { reads, pending, stopped, tally, rejected, enqueue } = useRfidReadQueue({ reconciliationId, knownEpcs });
+  const { reads, pending, status, error, tally, rejected } = queue;
+  const closed = !canScan || status === "stopped";
+  const [isDiscardOpen, setIsDiscardOpen] = useState(false);
   const hasNoCompany = useSessionCompany().status === "none";
   const isSuperuser = useIsSuperuser();
   const { lectores, lectorId, seleccionar, catalogoResuelto, catalogoFallido } = useRfidLectorSeleccionado(PANTALLA);
@@ -87,29 +98,20 @@ export function RfidReconciliationScanPanel({
   const active =
     reading &&
     !hasNoCompany &&
-    !stopped &&
+    !closed &&
     rfidLectorListo({ catalogoResuelto, lectores: lectores.length, lectorId });
-  const { count, isError, isPolling } = useRfidEpcFeed(active, (scan) => enqueue(scan.epc), lectorId, {
+  const { count, isError, isPolling } = useRfidEpcFeed(active, (scan) => queue.enqueue(scan.epc), lectorId, {
     cursor: true,
+    onBatchEnd: queue.flush,
   });
   useLectorEnUso(lectorId, active, PANTALLA, documento);
-  // Un sondeo en vuelo cuenta como pendiente: sus lecturas llegan aunque ya se pausó.
-  const busy = pending + (isPolling ? 1 : 0);
 
+  // Va DESPUÉS de `useRfidEpcFeed`: sus efectos ya entregaron a la cola lo que
+  // trajo el sondeo cuando aquí se avisa que terminó.
   useEffect(() => {
-    onPendingChange(busy);
-    return () => onPendingChange(0);
-  }, [busy, onPendingChange]);
-
-  // Cola detenida: el detalle apaga la lectura (si no, "Aceptar" pediría pausar
-  // sin botón de pausa). Una vez por montaje: la cola no se reanuda.
-  const onQueueStoppedRef = useRef(onQueueStopped);
-  useEffect(() => {
-    onQueueStoppedRef.current = onQueueStopped;
-  });
-  useEffect(() => {
-    if (stopped) onQueueStoppedRef.current();
-  }, [stopped]);
+    onPollingChange(isPolling);
+    return () => onPollingChange(false);
+  }, [isPolling, onPollingChange]);
 
   return (
     <section aria-label="Lectura RFID" className="rounded-xl border border-slate-200 dark:border-white/10 overflow-hidden">
@@ -123,7 +125,7 @@ export function RfidReconciliationScanPanel({
           </p>
         </div>
         {!hasNoCompany && <RfidLectorSelect lectores={lectores} value={lectorId} onChange={seleccionar} />}
-        {reading && !stopped ? (
+        {reading && !closed ? (
           <button
             type="button"
             onClick={() => onReadingChange(false)}
@@ -134,7 +136,7 @@ export function RfidReconciliationScanPanel({
         ) : (
           <button
             type="button"
-            disabled={hasNoCompany || stopped || faltaLector}
+            disabled={hasNoCompany || closed || faltaLector}
             onClick={() => onReadingChange(true)}
             className="inline-flex min-h-9 items-center gap-2 rounded-xl bg-sky-600 px-4 text-xs font-semibold text-white shadow-sm transition hover:bg-sky-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/50 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
           >
@@ -155,9 +157,12 @@ export function RfidReconciliationScanPanel({
             ? isSuperuser
               ? "Sin empresa activa: elígela desde “Sin empresa activa”, en el encabezado, para leer con la antena."
               : "Tu usuario no tiene una empresa asignada: no se puede leer con la antena."
+            : closed
+              // Detenida con el encuadre aún pendiente (p. ej. un 403): su motivo.
+              ? canScan ? error : "El encuadre ya no acepta lecturas."
             : faltaLector
               ? <span className="text-amber-600 dark:text-amber-400">Selecciona con qué lector leer.</span>
-              : !reading || stopped
+              : !reading
               ? "Coloca las prendas frente a la antena e inicia la lectura."
               : isError || catalogoFallido
                 ? <span className="text-rose-600 dark:text-rose-400">Sin respuesta del lector RFID.</span>
@@ -173,22 +178,49 @@ export function RfidReconciliationScanPanel({
         </p>
       )}
 
+      {status === "retrying" && (
+        <p
+          role="status"
+          className="px-4 py-2 text-[11.5px] text-amber-700 dark:text-amber-300 border-b border-slate-100 dark:border-white/5"
+        >
+          {error} Se vuelve a intentar en unos segundos.
+        </p>
+      )}
+      {status === "failed" && (
+        <FailedQueueNotice
+          pending={pending}
+          error={error}
+          onRetry={queue.retry}
+          onDiscard={() => setIsDiscardOpen(true)}
+        />
+      )}
+      {/* Aparte del aviso, que desaparece al descartar: así cierra con su animación. */}
+      <ConfirmDialog
+        open={isDiscardOpen && status === "failed"}
+        onOpenChange={setIsDiscardOpen}
+        title="Descartar lecturas por enviar"
+        description="No se volverá a intentar con las lecturas por enviar. Las del último envío pudieron quedar registradas: revisa los totales antes de aceptar. Las demás hay que volver a leerlas."
+        confirmText="Descartar"
+        cancelText="Volver"
+        onConfirm={queue.discard}
+      />
+
       <SessionTally tally={tally} />
 
       {rejected.length > 0 && (
-        <div className="border-b border-slate-100 dark:border-white/5">
-          <p className="px-4 pt-2 text-[11px] font-semibold uppercase tracking-wide text-rose-600 dark:text-rose-400">
+        <div className="px-4 py-2 border-b border-slate-100 dark:border-white/5">
+          <p className="pb-1.5 text-[11px] font-semibold uppercase tracking-wide text-rose-600 dark:text-rose-400">
             No registradas ({rejected.length})
           </p>
-          <ul aria-label="Lecturas no registradas" className="max-h-40 overflow-y-auto px-2 py-1.5">
-            {rejected.map((read) => (
-              <li key={read.key} className="flex items-center gap-2.5 rounded-lg px-2 py-1 text-[11.5px]" title={read.message}>
-                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-rose-500" aria-hidden="true" />
-                <span className="shrink-0 font-mono text-slate-700 dark:text-slate-200">{read.code}</span>
-                <span className="min-w-0 flex-1 truncate text-rose-700 dark:text-rose-300">{read.message}</span>
-              </li>
-            ))}
-          </ul>
+          <RfidVirtualTable
+            label="Lecturas no registradas"
+            columns={REJECTED_COLUMNS}
+            rows={rejected}
+            getRowKey={(read) => read.key}
+            renderCells={(read) => <RejectedCells read={read} />}
+            estimatedRowHeight={26}
+            className="max-h-40 text-[11.5px]"
+          />
         </div>
       )}
 
@@ -202,6 +234,41 @@ export function RfidReconciliationScanPanel({
         </ul>
       )}
     </section>
+  );
+}
+
+/**
+ * Se agotaron los reintentos: lo pendiente se conserva hasta reintentarlo o
+ * descartarlo (con confirmación). Mientras tanto no se puede aceptar.
+ */
+function FailedQueueNotice({
+  pending,
+  error,
+  onRetry,
+  onDiscard,
+}: {
+  pending: number;
+  error: string | null;
+  onRetry: () => void;
+  onDiscard: () => void;
+}) {
+  return (
+    <div
+      role="alert"
+      className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 bg-rose-50 dark:bg-rose-500/10 border-b border-rose-100 dark:border-rose-500/20"
+    >
+      <p className="min-w-0 flex-1 basis-60 text-xs text-rose-700 dark:text-rose-300">
+        <b>{pending === 1 ? "1 lectura" : `${pending} lecturas`} por enviar.</b> {error}
+      </p>
+      <div className="flex gap-2">
+        <Button variant="secondary" onClick={onDiscard} className="px-3! py-1.5! text-xs!">
+          Descartar
+        </Button>
+        <Button variant="primary" onClick={onRetry} className="px-3! py-1.5! text-xs!">
+          Reintentar
+        </Button>
+      </div>
+    </div>
   );
 }
 
@@ -227,6 +294,15 @@ function SessionTally({ tally }: { tally: RfidReadTally }) {
         </div>
       ))}
     </dl>
+  );
+}
+
+function RejectedCells({ read }: { read: RfidRejectedRead }) {
+  return (
+    <>
+      <td className="px-3 py-1 font-mono break-all text-slate-700 dark:text-slate-200">{read.code}</td>
+      <td className="px-3 py-1 text-rose-700 dark:text-rose-300">{read.message}</td>
+    </>
   );
 }
 
