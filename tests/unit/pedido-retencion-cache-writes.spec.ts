@@ -5,7 +5,7 @@ import { orderDespachoCancelDialogContent } from "@/src/features/orders/utils/or
 import type { PedidoListItem } from "@/src/features/orders/interfaces/order.interface";
 import type { PedidoRetencionResponse } from "@/src/features/orders/interfaces/pedido-retencion.interface";
 import type { PedidoDocumentos } from "@/src/features/orders/interfaces/pedido-documentos.interface";
-import type { Shipment } from "@/src/features/shipping/interfaces/shipping.interface";
+import type { Shipment, ShipmentListItem } from "@/src/features/shipping/interfaces/shipping.interface";
 
 /**
  * EC-946: lo que `retener/`/`liberar/` y "Cancelar envío" desde Documentos
@@ -105,7 +105,7 @@ test("una respuesta de otro pedido no escribe nada", async () => {
   expect(qc.getQueryData(["pedido-detail", 7])).toBe(detail);
 });
 
-test("cancelar envío desde Documentos: reemplaza la fila del listado de envíos y escribe la del pedido", async () => {
+test("cancelar envío desde Documentos: escribe la fila del listado, el detalle del envío y la fila del pedido", async () => {
   const qc = new QueryClient();
   const docs = {
     despachos: [
@@ -114,17 +114,32 @@ test("cancelar envío desde Documentos: reemplaza la fila del listado de envíos
     ],
   } as unknown as PedidoDocumentos;
   qc.setQueryData(["pedido-documentos", 2129], docs);
-  const shipmentRow = { id: 54, estado: "ACTIVO", packing_folio: "PACK-9", despacho_detalle: [] } as unknown as Shipment;
+  const shipmentRow = {
+    id: 54,
+    estado: "ACTIVO",
+    packing_folio: "PACK-9",
+    piezas: 50,
+    lineas: 3,
+    cajas: 2,
+  } as ShipmentListItem;
   qc.setQueryData(["shipments", "list", {}], { count: 1, results: [shipmentRow] });
 
   const response = {
-    ...shipmentRow,
+    id: 54,
     estado: "CANCELADO",
+    packing_folio: "PACK-9",
     motivo_cancelacion: "GUÍA EQUIVOCADA",
+    despacho_detalle: [{ id: 1 }],
   } as unknown as Shipment;
   await orderDespachoCancelDialogContent(2129, { id: 54, packing_folio: "PACK-9" }).action.applyResult(qc, response);
 
-  expect(qc.getQueryData<{ results: Shipment[] }>(["shipments", "list", {}])!.results[0]).toEqual(response);
+  // La fila ligera conserva sus totales, que la respuesta no trae.
+  expect(qc.getQueryData(["shipments", "list", {}])).toEqual({
+    count: 1,
+    results: [{ ...shipmentRow, estado: "CANCELADO" }],
+  });
+  // El detalle queda escrito aunque nadie lo hubiera abierto.
+  expect(qc.getQueryData(["shipment-detail", 54])).toEqual(response);
   const after = qc.getQueryData<PedidoDocumentos>(["pedido-documentos", 2129])!;
   expect(after.despachos![0]).toMatchObject({ id: 54, estado: "CANCELADO", motivo_cancelacion: "GUÍA EQUIVOCADA" });
   expect(after.despachos![1]).toBe(docs.despachos![1]);

@@ -16,7 +16,7 @@ export interface WmsCancelDialogContent<TResult> {
   motivoPlaceholder: string;
   /**
    * Tras el éxito, con la respuesta: para un detalle que muestra una fila que
-   * puede salir de su listado (p. ej. el envío bajo `?estado=ACTIVO`).
+   * puede salir de su listado (p. ej. la reversa de calidad).
    */
   onSuccess?: (result: TResult) => void;
 }

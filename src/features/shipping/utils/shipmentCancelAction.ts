@@ -1,8 +1,8 @@
 import type { WmsCancelDialogContent } from "@/src/features/wms-cancellations/components/WmsCancelDialog";
-import { replaceCachedRow } from "@/src/utils/cachedRows";
 import type { WmsCancelAction } from "@/src/features/wms-cancellations/hooks/useWmsCancelMutation";
 import { cancelShipment } from "../services/actions";
 import type { Shipment } from "../interfaces/shipping.interface";
+import { writeShipmentResult } from "./shipmentCacheWrites";
 
 /** ¿El despacho está cancelado? (`estado`, #1348). */
 export const isShipmentCancelled = (shipment: Pick<Shipment, "estado">): boolean =>
@@ -12,21 +12,14 @@ export const isShipmentCancelled = (shipment: Pick<Shipment, "estado">): boolean
 export const cancelShipmentMutationKey = (shipmentId: number) => ["cancelar-despacho", shipmentId] as const;
 
 /**
- * Cancelar un despacho (EC-945). La respuesta es el `DespachoSerializer`, la
- * misma forma que la fila del listado: reemplaza la fila en cada variante en
- * caché de `["shipments", …]`, que es también lo que muestra
- * `ShippingDetailDialog` (no hace fetch propio).
+ * Cancelar un despacho (EC-945). De cada fila del listado solo escribe
+ * `estado`; la respuesta completa va al detalle por id, que es lo que muestra
+ * `ShippingDetailDialog` (`writeShipmentResult`).
  */
 export const shipmentCancelAction = (shipmentId: number): WmsCancelAction<Shipment> => ({
   mutationKey: cancelShipmentMutationKey(shipmentId),
   run: (motivo) => cancelShipment({ id: shipmentId, motivo }),
-  applyResult: (queryClient, shipment) =>
-    replaceCachedRow<Shipment>(queryClient, ["shipments"], shipment, [
-      "id",
-      "estado",
-      "packing_folio",
-      "despacho_detalle",
-    ]),
+  applyResult: (queryClient, shipment) => writeShipmentResult(queryClient, shipmentId, shipment, ["estado"]),
   successMessage: () => "Envío cancelado: sus piezas regresaron al almacén",
   fallbackErrorMessage: "Error al cancelar el envío",
 });
