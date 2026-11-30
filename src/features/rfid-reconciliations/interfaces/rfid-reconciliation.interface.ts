@@ -1,12 +1,17 @@
+import type { PaginatedListResponse } from "@/src/utils/serverListAdapters";
+
 // ── Encuadre RFID de recepción ────────────────────────────────────────────────
 // `/compras/recepcion-rfid-encuadres/` (nucleo-erp#1353 y #1442, EC-961): conteo
 // de etiquetas leídas contra una OC u OP ANTES de la recepción formal. Aceptarlo
 // solo valida el conteo: no crea `Recepcion` ni mueve inventario.
 //
-// Formas de `RecepcionRFIDEncuadreSerializer` (detalle, alta, aceptar y
-// cancelar) y `RecepcionRFIDEncuadreListSerializer` (fila del listado: la misma
-// sin `lecturas[]` ni `resumen`, con sus totales planos). Los decimales viajan
-// como texto.
+// Una forma por respuesta (EC-998, nucleo-erp#1485), todas sobre la cabecera:
+// - `aceptar/` y `cancelar/`: solo la cabecera;
+// - `GET {id}/?sin_lecturas=1`: cabecera y `resumen`;
+// - el alta y `GET {id}/`: además `lecturas[]`;
+// - el listado: cabecera y sus totales planos.
+// Los decimales viajan como texto. Los `GET` piden `R-WMS-RECEPCIONES` y las
+// escrituras `C-WMS-RECEPCIONES`.
 
 /** `RecepcionRFIDEncuadre.Estatus`: se crea PENDIENTE; ACEPTADO y CANCELADO no vuelven. */
 export type RfidReconciliationEstatus = "PENDIENTE" | "ACEPTADO" | "CANCELADO";
@@ -57,6 +62,46 @@ export interface RfidReconciliationRead {
   created_at: string;
 }
 
+/**
+ * Lectura creada en una tanda (`creadas[]`, EC-998): la misma sin `etiqueta`,
+ * `producto`, `producto_variante` ni `cantidad_leida`. Es lo que se pinta de
+ * cada lectura.
+ */
+export type RfidReconciliationReadLight = Omit<
+  RfidReconciliationRead,
+  "etiqueta" | "producto" | "producto_variante" | "cantidad_leida"
+>;
+
+/** Cuerpo de una tanda de `POST {id}/lecturas/` (1 a 200 EPC). */
+export interface RfidReadBatchPayload {
+  epcs: string[];
+}
+
+/** Por qué una pieza de la tanda no se guardó (`rechazadas[].motivo`). */
+export type RfidReadRejectionMotivo = "repetido_en_tanda" | "repetido_en_encuadre" | "en_otro_encuadre";
+
+/** Pieza de la tanda que no se guardó; el resto de la tanda sí. */
+export interface RfidRejectedReadResult {
+  /** El EPC tal como se mandó. */
+  epc: string;
+  motivo: RfidReadRejectionMotivo;
+  mensaje: string;
+  /** Solo con `en_otro_encuadre`: el encuadre vigente que ya la tiene. */
+  encuadre?: number;
+}
+
+/** `200` de una tanda. `rechazadas` viene en el orden en que se mandó. */
+export interface RfidReadBatchResult {
+  creadas: RfidReconciliationReadLight[];
+  rechazadas: RfidRejectedReadResult[];
+}
+
+/**
+ * Página de `GET {id}/lecturas/?limit=&offset=`, siempre por `id` ascendente
+ * (`ordering` y `search` no se aplican) y de a lo más 500 lecturas.
+ */
+export type RfidReconciliationReadsPage = PaginatedListResponse<RfidReconciliationRead>;
+
 /** Renglón de la OC/OP con lo esperado (ordenado − ya recibido) contra lo leído. */
 export interface RfidReconciliationSummaryLine {
   detalle_id: number;
@@ -80,7 +125,11 @@ export interface RfidReconciliationTotals {
   total_leido: string;
   /** Lecturas que no cayeron en ningún renglón de la orden. */
   total_sin_asignar: string;
-  /** esperado > 0 y leído ≥ esperado. Solo informativo: aceptar no lo exige. */
+  /**
+   * Por renglón (nucleo-erp#1464): hay algo esperado y cada renglón llegó a lo
+   * suyo; lo sin asignar o de más en otro renglón no tapa lo que falta. No
+   * descarta lo leído de más. Solo informativo: aceptar no lo exige.
+   */
   completo: boolean;
 }
 
@@ -88,7 +137,7 @@ export interface RfidReconciliationSummary extends RfidReconciliationTotals {
   detalle: RfidReconciliationSummaryLine[];
 }
 
-/** Campos comunes del listado y del detalle. */
+/** Cabecera del encuadre, común a todas las respuestas; es la de `aceptar/` y `cancelar/`. */
 export interface RfidReconciliationBase {
   id: number;
   tipo_origen: RfidReconciliationTipoOrigen;
@@ -109,8 +158,9 @@ export interface RfidReconciliationBase {
   proveedor_nombre: string | null;
   almacen: number;
   almacen_nombre: string | null;
-  /** Solo el id de quien lo creó: el backend no manda su nombre (nucleo-erp#1440). */
   usuario: number;
+  /** Quién lo creó (nucleo-erp#1440). */
+  usuario_nombre: string | null;
   serie_codigo: string;
   /** Cuándo se creó el encuadre (el backend la fija al dar de alta). */
   fecha_recepcion: string | null;
@@ -135,10 +185,14 @@ export interface RfidReconciliationBase {
 /** Fila de `GET .../` (EC-981). */
 export type RfidReconciliationRow = RfidReconciliationBase & RfidReconciliationTotals;
 
-/** `GET .../{id}/`, y la respuesta de alta, `aceptar/` y `cancelar/`. */
-export interface RfidReconciliation extends RfidReconciliationBase {
-  lecturas: RfidReconciliationRead[];
+/** `GET .../{id}/?sin_lecturas=1`: cabecera y resumen, sin las lecturas. */
+export interface RfidReconciliationDetail extends RfidReconciliationBase {
   resumen: RfidReconciliationSummary;
+}
+
+/** `GET .../{id}/` y la respuesta del alta: también las lecturas. */
+export interface RfidReconciliation extends RfidReconciliationDetail {
+  lecturas: RfidReconciliationRead[];
 }
 
 /** Cuerpo de `POST .../`: `orden_compra` u `op`, nunca los dos. */

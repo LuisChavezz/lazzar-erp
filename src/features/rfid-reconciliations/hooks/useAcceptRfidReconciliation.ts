@@ -4,7 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { drfActionErrorMessage, isDrfActionRejection, isNotFoundError } from "@/src/utils/drfWriteErrors";
 import { acceptRfidReconciliation } from "../services/actions";
-import type { RfidReconciliation } from "../interfaces/rfid-reconciliation.interface";
+import type { RfidReconciliationBase } from "../interfaces/rfid-reconciliation.interface";
 import {
   applyRfidReconciliationStatus,
   refreshAfterRfidReconciliationChange,
@@ -20,16 +20,15 @@ export const acceptRfidReconciliationMutationKey = (id: number) => ["aceptar-enc
  * muestran el mensaje del backend y releen el encuadre para que la acción
  * deje de ofrecerse.
  */
-export const useAcceptRfidReconciliation = (id: number, onAccepted?: (result: RfidReconciliation) => void) => {
+export const useAcceptRfidReconciliation = (id: number) => {
   const queryClient = useQueryClient();
-  return useMutation<RfidReconciliation, unknown, void>({
+  return useMutation<RfidReconciliationBase, unknown, void>({
     mutationKey: acceptRfidReconciliationMutationKey(id),
     mutationFn: () => acceptRfidReconciliation(id),
     onSuccess: async (result) => {
       await applyRfidReconciliationStatus(queryClient, id, result);
       refreshAfterRfidReconciliationChange(queryClient);
       toast.success("Encuadre aceptado");
-      onAccepted?.(result);
     },
     onError: (error) => {
       toast.error(

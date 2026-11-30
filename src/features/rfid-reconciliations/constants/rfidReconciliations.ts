@@ -13,8 +13,8 @@ export const RECEIPTS_PATH = "/wms/receipts";
 
 /**
  * Crear, leer etiquetas, aceptar y cancelar exigen `C-WMS-RECEPCIONES` en el backend
- * (`403` sin él). Los `GET` solo piden sesión (nucleo-erp#1439); la regla de la
- * ruta es `R-WMS-RECEPCIONES`, como Recepciones.
+ * (`403` sin él). Los `GET` exigen `R-WMS-RECEPCIONES` (nucleo-erp#1439), que
+ * también es la regla de la ruta, como Recepciones.
  */
 export const RFID_RECONCILIATION_WRITE_PERMISSION = "C-WMS-RECEPCIONES";
 

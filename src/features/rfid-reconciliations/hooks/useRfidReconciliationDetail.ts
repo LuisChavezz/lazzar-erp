@@ -9,8 +9,10 @@ import type { RfidReconciliation } from "../interfaces/rfid-reconciliation.inter
  * id: lo abren el listado, el alta y la bitácora. `0` = sin selección.
  *
  * El 404 (otra empresa o inexistente) es DEFINITIVO: no se reintenta ni
- * conserva lo cargado. Un 403 no ocurre: el detalle solo pide sesión. La llave
- * cuelga de `["rfid-reconciliations"]`, así que todo lo que invalida ese
+ * conserva lo cargado. El detalle pide `R-WMS-RECEPCIONES` (nucleo-erp#1439),
+ * igual que la ruta y que abrirlo desde la bitácora, así que un 403 solo llega
+ * si el permiso cambia con la sesión abierta: es un error como cualquier otro,
+ * que no borra lo ya cargado. La llave cuelga de `["rfid-reconciliations"]`, así que todo lo que invalida ese
  * prefijo también la relee.
  */
 export const useRfidReconciliationDetail = (id: number) => {

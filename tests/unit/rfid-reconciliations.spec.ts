@@ -368,7 +368,7 @@ test.describe("cuadre por renglón", () => {
   });
 
   test("lecturas de otro producto: diferencia distinta de 0 y no cuadra", () => {
-    // El backend: total_leido 2 y completo true, aunque nada sumó a un renglón.
+    // El backend: total_leido 2, aunque nada sumó a un renglón.
     const balance = reconciliationBalance({ detalle: [line("2.0000", "0.0000")], total_sin_asignar: "2.0000" });
     expect(balance).toMatchObject({ esperado: 2, leido: 0, sinAsignar: 2, diferencia: 2, cuadra: false });
   });

@@ -137,7 +137,7 @@ export const routePermissions: Array<{
   { prefix: "/wms/rfid-readers", permission: "R-WMS-SCANNER" },
   // Encuadres RFID de recepción (EC-961): la regla de Recepciones. El backend
   // exige `C-WMS-RECEPCIONES` para crear, escanear, aceptar y cancelar (en la
-  // vista); sus lecturas solo piden sesión (nucleo-erp#1439).
+  // vista) y este mismo código para leer (nucleo-erp#1439).
   { prefix: "/wms/rfid-reconciliations", permission: "R-WMS-RECEPCIONES" },
   { prefix: "/wms", permission: "R-WMS" },
 

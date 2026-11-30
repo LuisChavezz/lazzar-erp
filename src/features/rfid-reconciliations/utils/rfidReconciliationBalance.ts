@@ -6,10 +6,11 @@ import type {
 } from "../interfaces/rfid-reconciliation.interface";
 
 /**
- * Cuadre del encuadre a partir de sus RENGLONES. `total_leido` y `completo` del
- * backend cuentan también las lecturas sin asignar (EPC no registrado, otro
- * producto), así que con ellos un encuadre de piezas ajenas parecía cuadrar.
- * Aquí lo leído es solo lo que sumó a un renglón y lo sin asignar va aparte.
+ * Cuadre del encuadre a partir de sus RENGLONES. `total_leido` cuenta también
+ * las lecturas sin asignar (EPC no registrado, otro producto), y `completo`,
+ * que ya es por renglón (nucleo-erp#1464), no descarta lo leído de más ni lo
+ * sin asignar. Aquí lo leído es solo lo que sumó a un renglón, lo sin asignar
+ * va aparte y lo de más tampoco cuadra.
  *
  * - `diferencia`: Σ esperado − Σ leído por renglón.
  * - `cuadra`: ningún renglón con diferencia y nada sin asignar (dos renglones

@@ -5,6 +5,7 @@ import type { ReceiptOnboardingData } from "@/src/features/receipts/interfaces/r
 import type {
   CreateRfidReconciliationPayload,
   RfidReconciliation,
+  RfidReconciliationBase,
   RfidReconciliationRead,
   RfidReconciliationRow,
 } from "../interfaces/rfid-reconciliation.interface";
@@ -59,20 +60,26 @@ export const addRfidReconciliationRead = async ({
   return data;
 };
 
-/** Pasa a ACEPTADO (sin body). `400 {"estatus"}` si ya no está PENDIENTE. */
-export const acceptRfidReconciliation = async (id: number): Promise<RfidReconciliation> => {
-  const { data } = await v1_api.post<RfidReconciliation>(`${BASE}${id}/aceptar/`);
+/**
+ * Pasa a ACEPTADO (sin body). Responde solo la cabecera (EC-998). `400
+ * {"estatus"}` si ya no está PENDIENTE.
+ */
+export const acceptRfidReconciliation = async (id: number): Promise<RfidReconciliationBase> => {
+  const { data } = await v1_api.post<RfidReconciliationBase>(`${BASE}${id}/aceptar/`);
   return data;
 };
 
-/** Cancela con motivo (máx. 500). `400 {"estatus"}` si ya está cancelado. */
+/**
+ * Cancela con motivo (máx. 500). Responde solo la cabecera (EC-998). `400
+ * {"estatus"}` si ya está cancelado.
+ */
 export const cancelRfidReconciliation = async ({
   id,
   motivo,
 }: {
   id: number;
   motivo: string;
-}): Promise<RfidReconciliation> => {
-  const { data } = await v1_api.post<RfidReconciliation>(`${BASE}${id}/cancelar/`, { motivo });
+}): Promise<RfidReconciliationBase> => {
+  const { data } = await v1_api.post<RfidReconciliationBase>(`${BASE}${id}/cancelar/`, { motivo });
   return data;
 };

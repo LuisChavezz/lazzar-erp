@@ -211,8 +211,8 @@ export function RfidReconciliationDetailDialog({
 
 /**
  * Aviso de la confirmación cuando el encuadre no cuadra: algún renglón con
- * diferencia o lecturas sin asignar (no `completo`, que cuenta también las
- * lecturas sin asignar).
+ * diferencia o lecturas sin asignar (no `completo`, que no descarta lo leído de
+ * más ni lo sin asignar).
  */
 function AcceptMismatchNote({ data }: { data: RfidReconciliation }) {
   const balance = reconciliationBalance(data.resumen);

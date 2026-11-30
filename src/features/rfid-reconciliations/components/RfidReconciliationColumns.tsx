@@ -71,9 +71,9 @@ const TIPO_ORIGEN_OPTIONS = [
 ];
 
 /**
- * Leído ASIGNADO / esperado (`rowBalance`): `total_leido` y `completo` del
- * backend cuentan también las lecturas sin asignar, que van aparte. Verde solo
- * si cuadra sin nada sin asignar.
+ * Leído ASIGNADO / esperado (`rowBalance`): `total_leido` cuenta también las
+ * lecturas sin asignar, que van aparte. Verde solo si cuadra sin nada sin
+ * asignar (`completo` no descarta lo leído de más).
  */
 function ProgressCell({ row }: { row: RfidReconciliationRow }) {
   const balance = rowBalance(row);
