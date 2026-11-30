@@ -75,16 +75,16 @@ export function InvoiceOnboardingStep2({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <p className="text-sm text-slate-600 dark:text-slate-300">
-          Pedido <span className="font-mono font-semibold">{pedidoLabel}</span>
-        </p>
-        <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-          Pedidas {data.total_piezas_pedidas} pzas · En facturas (incluye Borrador) {data.total_piezas_facturadas} pzas ·{" "}
-          <span className="font-semibold text-slate-700 dark:text-slate-200">
-            Pendientes {data.total_piezas_pendientes} pzas
-          </span>
-        </p>
+      <div className="grid grid-cols-[1.3fr_1fr_1fr_1fr] gap-2">
+        <div className="rounded-xl bg-slate-50 dark:bg-white/5 px-3 py-2">
+          <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Pedido</p>
+          <p className="font-mono text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">
+            {pedidoLabel}
+          </p>
+        </div>
+        <PiezasStat label="Pedidas" value={data.total_piezas_pedidas} />
+        <PiezasStat label="Ya facturadas" value={data.total_piezas_facturadas} hint="Incluye Borrador" />
+        <PiezasStat label="Por facturar" value={data.total_piezas_pendientes} accent />
       </div>
 
       {!step.hasPending && (
@@ -113,20 +113,20 @@ export function InvoiceOnboardingStep2({
 
       {step.hasPending && (
         <div className="rounded-xl border border-slate-200 dark:border-white/10 px-4 py-3">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+          <div className="flex items-baseline justify-between gap-2">
+            <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
               Importes estimados
             </p>
-            <p className="text-[11px] text-slate-400">
+            <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
               {step.estimate.piezas} pzas · IVA {data.porcentaje_impuesto}%
             </p>
           </div>
-          <dl className="mt-2 grid grid-cols-3 gap-2 text-sm tabular-nums">
+          <dl className="mt-2 grid grid-cols-3 items-end gap-2 tabular-nums">
             <EstimateField label="Subtotal" value={formatCentavos(step.estimate.subtotalCentavos, monedaCodigo)} />
             <EstimateField label="IVA" value={formatCentavos(step.estimate.impuestoCentavos, monedaCodigo)} />
             <EstimateField label="Total" value={formatCentavos(step.estimate.totalCentavos, monedaCodigo)} strong />
           </dl>
-          <p className="mt-2 text-[11px] text-slate-400">
+          <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">
             Estimación con el precio sin IVA de cada talla; los importes definitivos los calcula
             el sistema al crear la factura.
           </p>
@@ -162,11 +162,47 @@ export function InvoiceOnboardingStep2({
   );
 }
 
+function PiezasStat({
+  label,
+  value,
+  hint,
+  accent = false,
+}: {
+  label: string;
+  value: number;
+  hint?: string;
+  accent?: boolean;
+}) {
+  return (
+    <div
+      className={`rounded-xl px-3 py-2 ${
+        accent ? "bg-sky-50 dark:bg-sky-500/10" : "bg-slate-50 dark:bg-white/5"
+      }`}
+      title={hint}
+    >
+      <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">{label}</p>
+      <p
+        className={`text-lg font-semibold leading-tight tabular-nums ${
+          accent ? "text-sky-700 dark:text-sky-300" : "text-slate-800 dark:text-slate-100"
+        }`}
+      >
+        {value} <span className="text-xs font-normal text-slate-500 dark:text-slate-400">pzas</span>
+      </p>
+    </div>
+  );
+}
+
 function EstimateField({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
   return (
-    <div>
-      <dt className="text-[11px] text-slate-400">{label}</dt>
-      <dd className={strong ? "font-bold text-slate-900 dark:text-white" : "text-slate-700 dark:text-slate-200"}>
+    <div className={strong ? "text-right" : undefined}>
+      <dt className="text-[11px] text-slate-500 dark:text-slate-400">{label}</dt>
+      <dd
+        className={
+          strong
+            ? "text-xl font-bold text-slate-900 dark:text-white"
+            : "text-sm text-slate-700 dark:text-slate-200"
+        }
+      >
         {value}
       </dd>
     </div>

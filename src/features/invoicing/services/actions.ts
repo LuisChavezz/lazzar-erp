@@ -19,8 +19,16 @@ import { invoiceOnboardingResponseSchema } from "../schemas/invoice-onboarding.s
 import type { InvoiceDesglose } from "../interfaces/invoice-desglose.interface";
 import { invoiceDesgloseResponseSchema } from "../schemas/invoice-desglose.schema";
 
-export const getInvoices = async (): Promise<InvoiceListRow[]> => {
-  const response = await v1_api.get<InvoiceListRow[]>("/finanzas/facturas/");
+/** Filtros que el backend aplica al listado (fechas de emisión "AAAA-MM-DD"). */
+export interface InvoiceListParams {
+  fecha_desde?: string;
+  fecha_hasta?: string;
+  /** Id del cliente. */
+  cliente?: number;
+}
+
+export const getInvoices = async (params: InvoiceListParams = {}): Promise<InvoiceListRow[]> => {
+  const response = await v1_api.get<InvoiceListRow[]>("/finanzas/facturas/", { params });
   return response.data;
 };
 
