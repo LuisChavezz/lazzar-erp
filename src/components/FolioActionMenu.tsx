@@ -47,6 +47,12 @@ interface NameModeProps {
    * pinta como siempre.
    */
   derivedNameHint?: string;
+  /**
+   * Pinta el nombre en azul (sky) para señalar que es clicable. No aplica a un
+   * nombre sin acciones (queda como texto plano), y el color de un nombre
+   * derivado (`derivedNameHint`) le gana.
+   */
+  accent?: boolean;
 }
 
 /**
@@ -96,6 +102,7 @@ function NameActionMenu({
   subtitle,
   status,
   derivedNameHint,
+  accent = false,
 }: NameModeProps) {
   const menuItems: ActionMenuItem[] = detail
     ? [{ label: "Ver detalle", icon: ViewIcon, ...detail }, ...items]
@@ -119,7 +126,7 @@ function NameActionMenu({
         <RowMenuTrigger
           label={name}
           items={menuItems}
-          className="group inline-flex items-center gap-1 min-w-0 font-medium text-slate-700 dark:text-slate-200 hover:text-sky-600 dark:hover:text-sky-400 hover:underline transition-colors cursor-pointer text-left"
+          className={`group inline-flex items-center gap-1 min-w-0 font-medium ${accent ? "text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300" : "text-slate-700 dark:text-slate-200 hover:text-sky-600 dark:hover:text-sky-400"} hover:underline transition-colors cursor-pointer text-left`}
           chevronExtraClassName=" shrink-0"
           // Sin ninguna acción visible (un catálogo sin "Ver detalle" ante un
           // usuario de solo lectura) el menú no se pinta: el nombre queda

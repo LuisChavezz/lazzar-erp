@@ -125,6 +125,17 @@ export const safeParseAmount = (value: string | null | undefined): number => {
 };
 
 /**
+ * Como `safeParseAmount`, pero sin convertir un importe ausente en cero:
+ * `null` si el valor es nulo, vacío o no numérico. Para donde "sin importe" y
+ * "cero" no son lo mismo (una columna, una exportación).
+ */
+export const parseAmountOrNull = (value: string | number | null | undefined): number | null => {
+  if (value === null || value === undefined || String(value).trim() === "") return null;
+  const parsed = Number(value);
+  return Number.isNaN(parsed) ? null : parsed;
+};
+
+/**
  * Combina `safeParseAmount` + `formatCurrency` para los campos financieros
  * del backend, que llegan como string (o, en algunos renglones, number). Misma
  * regla de moneda: `monedaCodigo` obligatorio, `null` = sin símbolo.

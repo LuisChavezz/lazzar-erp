@@ -33,12 +33,12 @@ const isOverdue = (invoice: InvoiceListRow, today: Date) => {
 
 export const InvoiceStats = () => {
   // Sin las eliminadas: no cuentan en ningún indicador.
-  const { invoices, hasLoaded, isLoading, isError } = useInvoices({ excludeDeleted: true });
+  const { invoices, isLoading, isInitialError } = useInvoices({ excludeDeleted: true });
 
   // Solo ocultamos por completo los KPIs cuando la consulta nunca cargó con
   // éxito; un error de refetch transitorio no debe borrar las tarjetas ya
   // cargadas, aunque el conjunto cargado estuviera vacío.
-  if (isError && !hasLoaded) return null;
+  if (isInitialError) return null;
 
   const today = new Date();
   today.setHours(0, 0, 0, 0);

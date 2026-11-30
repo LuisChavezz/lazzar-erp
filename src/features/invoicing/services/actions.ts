@@ -21,10 +21,12 @@ import { invoiceDesgloseResponseSchema } from "../schemas/invoice-desglose.schem
 
 /** Filtros que el backend aplica al listado (fechas de emisión "AAAA-MM-DD"). */
 export interface InvoiceListParams {
-  fecha_desde?: string;
-  fecha_hasta?: string;
+  fecha_inicio?: string;
+  fecha_fin?: string;
   /** Id del cliente. */
   cliente?: number;
+  /** Id del vendedor: el mismo que trae la fila en `vendedor` (EC-1016). */
+  vendedor?: number;
 }
 
 export const getInvoices = async (params: InvoiceListParams = {}): Promise<InvoiceListRow[]> => {

@@ -1,5 +1,6 @@
-import { useQuery } from "@tanstack/react-query";
-import { useHasLoadedQuery } from "@/src/hooks/useHasLoadedQuery";
+import { keepPreviousData } from "@tanstack/react-query";
+import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
+import { retryUnlessClientError } from "@/src/utils/retryUnlessClientError";
 import { getInvoices, type InvoiceListParams } from "../services/actions";
 import type { InvoiceListRow } from "../interfaces/invoice.interface";
 
@@ -11,11 +12,7 @@ interface UseInvoicesOptions {
    * usan el listado de facturas y sus KPIs.
    */
   excludeDeleted?: boolean;
-  /**
-   * Filtros de servidor. Sin ellos la consulta es `["invoices"]` (los KPIs);
-   * con ellos, `["invoices", "list", params]`. Ambas caen bajo el prefijo
-   * `["invoices"]` que invalidan las mutaciones.
-   */
+  /** Filtros de servidor, ya validados (`INVOICES_TABLE`). */
   params?: InvoiceListParams;
 }
 
@@ -23,30 +20,46 @@ interface UseInvoicesOptions {
 const withoutDeletedInvoices = (rows: InvoiceListRow[]): InvoiceListRow[] =>
   rows.filter((row) => row.activo !== false);
 
-export const useInvoices = ({ excludeDeleted, params }: UseInvoicesOptions = {}) => {
-  const { data, isLoading, isError, errorUpdatedAt, error, refetch, isFetching } = useQuery<
-    InvoiceListRow[]
-  >({
-    queryKey: params ? ["invoices", "list", params] : ["invoices"],
-    queryFn: () => getInvoices(params),
-    placeholderData: params ? (previous) => previous : undefined,
-    ...(excludeDeleted ? { select: withoutDeletedInvoices } : {}),
-  });
-
-  const { hasLoaded } = useHasLoadedQuery({
+/**
+ * Listado de facturas. Llave `["invoices", "list", filtros]`, también sin
+ * filtros (`{}`): así la lista sin filtrar, los KPIs y las opciones de los
+ * filtros comparten UNA petición. Las mutaciones invalidan el prefijo
+ * `["invoices"]`.
+ *
+ * Mientras llega un filtro nuevo se conservan las filas del anterior, con
+ * `isPlaceholderData` en `true` y `hasLoaded` en `false`: esas filas NO son las
+ * del filtro vigente. Un 4xx (un filtro que el backend rechaza) no se
+ * reintenta. No expone el `isError` crudo (ver `useGuardedQuery`).
+ */
+export const useInvoices = ({ excludeDeleted, params = {} }: UseInvoicesOptions = {}) => {
+  const {
     data,
-    isError,
-    errorUpdatedAt,
-    toastId: "invoices-refetch-error",
-  });
+    hasLoaded,
+    isLoading,
+    isFetching,
+    isPlaceholderData,
+    isInitialError,
+    error,
+    refetch,
+  } = useGuardedQuery<InvoiceListRow[]>(
+    {
+      queryKey: ["invoices", "list", params],
+      queryFn: () => getInvoices(params),
+      placeholderData: keepPreviousData,
+      retry: retryUnlessClientError,
+      ...(excludeDeleted ? { select: withoutDeletedInvoices } : {}),
+    },
+    { toastId: "invoices-refetch-error" },
+  );
 
   return {
     invoices: data ?? [],
     hasLoaded,
     isLoading,
-    isError,
+    isFetching,
+    isPlaceholderData,
+    isInitialError,
     error,
     refetch,
-    isFetching,
   };
 };

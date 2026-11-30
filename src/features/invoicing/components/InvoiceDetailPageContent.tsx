@@ -218,12 +218,11 @@ export function InvoiceDetailPageContent({ invoiceId, query }: InvoiceDetailPage
         <InvoiceMainSheet
           data={data}
           invoice={invoice}
-          canOpen={canOpen}
           user={session?.user}
           onSendEmail={email.request}
         />
       ) : (
-        <InvoiceTrackingSheet data={data} query={query} canOpen={canOpen} />
+        <InvoiceTrackingSheet data={data} query={query} />
       )}
 
       {/* El correo mostrado es la foto preparada al pedir el envío

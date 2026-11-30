@@ -142,6 +142,8 @@ test.describe("props del PDF de un listado", () => {
     const props = compactListPdfProps({ columns: COLUMNS, title: "Surtidos" }, rows, NOW);
     expect(props.variant).toBe("compact");
     expect(props.brand).toBe("ERP LAZZAR · WMS");
+    const brand = "ERP LAZZAR · Finanzas";
+    expect(compactListPdfProps({ columns: COLUMNS, title: "Facturas", brand }, rows, NOW).brand).toBe(brand);
     expect(props.meta.map((m) => m.value)).toEqual([expect.stringContaining("2026"), "1 registro"]);
     expect(props.columns).toEqual([
       { header: "Folio", width: "25.00%" },

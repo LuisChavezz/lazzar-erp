@@ -20,6 +20,7 @@ import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
 import { formatShortCalendarDate, formatShortDateTime } from "@/src/utils/formatDate";
 import { productionOrderDetailPath } from "@/src/constants/workOrderRoutes";
 import { purchaseOrderDetailHref } from "@/src/features/purchase-orders/constants/purchaseOrderDetailOrigins";
+import { AccessiblePedidoFolio } from "@/src/features/orders/components/AccessiblePedidoFolio";
 import type { PedidoDetailOrigin } from "@/src/features/orders/constants/pedidoDetailOrigins";
 import type {
   StockDigitalDetalle,
@@ -32,7 +33,6 @@ import {
 } from "../constants/digitalStockTable";
 import { useDigitalStockDetail } from "../hooks/useDigitalStockDetail";
 import { digitalStockErrorMessage } from "../utils/digitalStockErrors";
-import { DigitalStockPedidoFolio } from "./DigitalStockPedidoFolio";
 import { DigitalStockQuantity } from "./DigitalStockQuantity";
 
 interface DigitalStockDetailDialogProps {
@@ -279,7 +279,7 @@ function DetalleBody({
             {detalle.compromisos.map((compromiso) => (
               <tr key={compromiso.pedido_id}>
                 <td className={`${TD} whitespace-nowrap`}>
-                  <DigitalStockPedidoFolio
+                  <AccessiblePedidoFolio
                     pedidoId={compromiso.pedido_id}
                     folio={compromiso.folio}
                     from={pedidoOrigin}

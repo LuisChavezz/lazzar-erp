@@ -17,6 +17,8 @@ interface ListExportOptions<T> {
   fileName: string;
   /** Línea de conteo del encabezado del PDF; por defecto "N registros". */
   summary?: (rows: T[]) => string;
+  /** Línea sobre el título del PDF; por defecto, "ERP LAZZAR · WMS". */
+  brand?: string;
 }
 
 /**
