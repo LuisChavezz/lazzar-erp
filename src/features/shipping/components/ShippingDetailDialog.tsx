@@ -105,7 +105,13 @@ export function ShippingDetailDialog({ shipmentId, open, onOpenChange }: Shippin
   const { shipment, isFetching, isInitialError, isUnavailable, error, refetch } = useShipmentDetail(shipmentId, open);
   const canCancel = useCanCancelWmsDocuments();
   const canDeliver = useCanDeliverShipments();
-  const [deliverOpen, setDeliverOpen] = useState(false);
+  // El envío que se está entregando, no un booleano: este componente sigue
+  // montado entre aperturas. Si el detalle se cierra, cambia de envío o deja de
+  // estar disponible (404/403), se olvida: "Registrar entrega" nunca aparece
+  // sola en otro envío, porque una entrega no se puede deshacer.
+  const [deliverId, setDeliverId] = useState<number | null>(null);
+  const deliverOpen = open && deliverId !== null && shipment?.id === deliverId;
+  if (deliverId !== null && !deliverOpen) setDeliverId(null);
   // Nada accionable mientras carga o falla sin datos.
   const hasActions = shipment !== undefined && (canCancel || canDeliver);
   const hasError = isInitialError || isUnavailable;
@@ -129,7 +135,7 @@ export function ShippingDetailDialog({ shipmentId, open, onOpenChange }: Shippin
             {canDeliver && canDeliverShipment(shipment) && (
               <Button
                 variant="secondary"
-                onClick={() => setDeliverOpen(true)}
+                onClick={() => setDeliverId(shipment.id)}
                 className="px-3! py-1.5! text-xs! text-sky-700! dark:text-sky-400!"
               >
                 <CheckCircleIcon className="w-4 h-4" aria-hidden="true" />
@@ -184,7 +190,7 @@ export function ShippingDetailDialog({ shipmentId, open, onOpenChange }: Shippin
         <ShipmentDeliverDialog
           shipment={shipment}
           open={deliverOpen}
-          onOpenChange={setDeliverOpen}
+          onOpenChange={(next) => setDeliverId(next ? shipment.id : null)}
           // 404: el envío no existe o salió del alcance, así que el detalle se
           // cierra junto con el diálogo de la entrega.
           onNotFound={() => onOpenChange(false)}
