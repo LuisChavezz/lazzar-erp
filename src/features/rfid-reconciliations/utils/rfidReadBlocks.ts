@@ -35,8 +35,10 @@ export const loadLatestReads = async (fetchPage: FetchReadsPage, expected: numbe
   const offset = Math.max(0, Math.trunc(expected) - RFID_READS_BLOCK_SIZE);
   const page = await fetchPage({ offset, limit: RFID_READS_BLOCK_SIZE });
   const anchor = page.count;
+  // Sin lecturas no hay otro bloque que pedir (sería `limit=0`, un 400).
+  if (anchor === 0) return { start: 0, rows: [] };
   const reachesEnd = offset + page.results.length === anchor;
-  if (reachesEnd && (page.results.length > 0 || anchor === 0)) return { start: offset, rows: page.results };
+  if (reachesEnd && page.results.length > 0) return { start: offset, rows: page.results };
   return loadReadsBefore(fetchPage, anchor);
 };
 

@@ -1079,6 +1079,11 @@ test.describe("lecturas por bloques, de la más reciente a la más vieja", () =>
       expect(idsOf(mergeReads(blocks, []))).toEqual(newestFirst(api.rows));
     }
   });
+  test("sin lecturas y con un total viejo no hay otra petición (sería limit=0)", async () => {
+    const api = fakeReads(0);
+    expect(await loadLatestReads(api.fetchPage, 250)).toEqual({ start: 0, rows: [] });
+    expect(api.requests).toEqual([{ offset: 150, limit: 100 }]);
+  });
   test("los bloques son contiguos y el último pide solo lo que falta", async () => {
     const api = fakeReads(250);
     const blocks = [await loadLatestReads(api.fetchPage, 250)];
@@ -1139,7 +1144,7 @@ test.describe("lecturas por bloques, de la más reciente a la más vieja", () =>
     await observer.fetchNextPage();
     expect(api.requests).toHaveLength(2);
     api.save(30);
-    refreshReadsFromEnd(client, 8);
+    await refreshReadsFromEnd(client, 8);
     await flush();
     expect(api.requests.slice(2)).toEqual([{ offset: 180, limit: 100 }]);
     const starts = () =>
@@ -1148,6 +1153,62 @@ test.describe("lecturas por bloques, de la más reciente a la más vieja", () =>
     await observer.fetchNextPage();
     expect(starts()).toEqual([180, 80]);
     unsubscribe();
+  });
+});
+
+test.describe("una tanda termina con la carga inicial de lecturas en vuelo", () => {
+  /** Lecturas abiertas cuyas respuestas controla la prueba. */
+  const openReads = () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const requests: ((rows: { id: number }[]) => void)[] = [];
+    const observer = new InfiniteQueryObserver(client, {
+      queryKey: rfidReconciliationReadsQueryKey(8),
+      queryFn: () =>
+        new Promise<RfidReadsBlock>((resolve) => {
+          requests.push((rows) => resolve({ start: 0, rows: rows as RfidReconciliationRead[] }));
+        }),
+      initialPageParam: null as number | null,
+      getNextPageParam: nextReadsEnd,
+      gcTime: 0,
+    });
+    const close = observer.subscribe(() => {});
+    return { client, requests, close, rows: () => observer.getCurrentResult().data?.pages[0].rows };
+  };
+
+  test("al pausar pide otra vez y la respuesta de antes ya no cuenta", async () => {
+    const { client, requests, close, rows } = openReads();
+    expect(requests).toHaveLength(1);
+    await refreshReadsFromEnd(client, 8);
+    expect(requests).toHaveLength(2);
+    requests[1]([{ id: 1 }, { id: 2 }]);
+    requests[0]([{ id: 1 }]);
+    await flush();
+    expect(rows()).toEqual([{ id: 1 }, { id: 2 }]);
+    close();
+  });
+  test("cerrar a media tanda y reabrir: la lista trae lo que guardó ese envío", async () => {
+    const clients: QueryClient[] = [];
+    let settle!: (result: RfidReadBatchResult) => void;
+    const core = new RfidReadQueueCore({
+      send: () => new Promise((resolve) => (settle = resolve)),
+      onStop: () => {},
+      refreshList: () => {},
+      onSettledAfterClose: () => clients.forEach((client) => void refreshReadsFromEnd(client, 8)),
+    });
+    core.enqueue("E1");
+    core.flush();
+    core.dispose();
+    // Se reabre: la carga inicial sale antes de que el envío guarde.
+    const reopened = openReads();
+    clients.push(reopened.client);
+    settle(allCreated(["E1"]));
+    await flush();
+    expect(reopened.requests).toHaveLength(2);
+    reopened.requests[0]([]);
+    reopened.requests[1]([{ id: 1 }]);
+    await flush();
+    expect(reopened.rows()).toEqual([{ id: 1 }]);
+    reopened.close();
   });
 });
 

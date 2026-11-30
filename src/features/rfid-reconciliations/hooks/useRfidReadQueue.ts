@@ -35,7 +35,7 @@ export function useRfidReadQueue(reconciliationId: number, open: boolean): RfidR
         send: (epcs) => sendRfidReadBatch(queryClient, reconciliationId, epcs),
         onStop: (message) => toast.error(message, { id: `rfid-read-stop-${reconciliationId}` }),
         refreshList: () => refreshListAfterReading(queryClient),
-        onSettledAfterClose: () => refreshReadsFromEnd(queryClient, reconciliationId),
+        onSettledAfterClose: () => void refreshReadsFromEnd(queryClient, reconciliationId),
       }),
   );
   const snapshot = useSyncExternalStore(core.subscribe, core.getSnapshot, core.getSnapshot);

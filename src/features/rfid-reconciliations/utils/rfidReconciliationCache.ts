@@ -68,9 +68,13 @@ export const refreshDetailAfterReads = (queryClient: Pick<QueryClient, "invalida
  * Relee las lecturas desde el final: solo el bloque más reciente, en una
  * petición. Invalidar sin más repetiría, uno por uno, todos los bloques
  * cargados; "Cargar más" sigue desde el nuevo.
+ *
+ * Antes cancela lo que esté en vuelo: invalidar no reinicia una carga INICIAL
+ * (sin datos todavía), y esa pudo salir antes de guardarse lo que se quiere leer.
  */
-export const refreshReadsFromEnd = (queryClient: QueryClient, id: number) => {
+export const refreshReadsFromEnd = async (queryClient: QueryClient, id: number) => {
   const queryKey = rfidReconciliationReadsQueryKey(id);
+  await queryClient.cancelQueries({ queryKey, exact: true });
   queryClient.setQueryData<InfiniteData<RfidReadsBlock, number | null>>(
     queryKey,
     (data) => data && { pages: data.pages.slice(0, 1), pageParams: data.pageParams.slice(0, 1) },

@@ -5,6 +5,8 @@ import { Button } from "@/src/components/Button";
 import { EmptyLines, SectionTitle, textOrDash } from "@/src/components/DetailDialogPrimitives";
 import { ErrorState } from "@/src/components/ErrorState";
 import { Loader } from "@/src/components/Loader";
+import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
+import { firstDrfFieldMessage } from "@/src/utils/firstDrfFieldMessage";
 import { formatExactQuantityValue } from "@/src/utils/formatCurrency";
 import { formatShortDateTime } from "@/src/utils/formatDate";
 import { useRfidReconciliationReads } from "../hooks/useRfidReconciliationReads";
@@ -59,7 +61,13 @@ export function RfidReconciliationReads({
       <SectionTitle>Lecturas ({formatExactQuantityValue(total)})</SectionTitle>
       {reads.isInitialError && (
         <div className="mb-2 space-y-2">
-          <ErrorState title="Error al cargar las lecturas" message="Revisa tu conexión e intenta de nuevo." />
+          <ErrorState
+            title="Error al cargar las lecturas"
+            message={
+              firstDrfFieldMessage(reads.error) ??
+              extractErrorMessage(reads.error, "No se pudieron cargar las lecturas. Intenta de nuevo.")
+            }
+          />
           <Button
             variant="secondary"
             onClick={refreshFromEnd}

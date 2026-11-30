@@ -168,7 +168,7 @@ function DetailDialogSession({
   };
   const refreshTotals = () => {
     refreshDetailAfterReads(queryClient, id);
-    refreshReadsFromEnd(queryClient, id);
+    void refreshReadsFromEnd(queryClient, id);
   };
   const openCancel = () => {
     // Sin lecturas contra el encuadre que se va a cancelar.

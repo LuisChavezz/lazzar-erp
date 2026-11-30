@@ -53,11 +53,12 @@ export const useRfidReconciliationReads = (id: number, created: readonly RfidRec
     isLoading: query.isLoading,
     isFetching: query.isFetching,
     isInitialError,
+    error: isInitialError ? query.error : null,
     hasNextPage: query.hasNextPage,
     isFetchingNextPage: query.isFetchingNextPage,
     isLoadMoreError: query.isFetchNextPageError,
     loadMore: () => query.fetchNextPage(),
     /** Vuelve a pedir solo el último bloque. */
-    refreshFromEnd: () => refreshReadsFromEnd(queryClient, id),
+    refreshFromEnd: () => void refreshReadsFromEnd(queryClient, id),
   };
 };
