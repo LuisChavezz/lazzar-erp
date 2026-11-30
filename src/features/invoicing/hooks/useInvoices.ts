@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useHasLoadedQuery } from "@/src/hooks/useHasLoadedQuery";
-import { getInvoices } from "../services/actions";
+import { getInvoices, type InvoiceListParams } from "../services/actions";
 import type { InvoiceListRow } from "../interfaces/invoice.interface";
 
 interface UseInvoicesOptions {
@@ -11,18 +11,25 @@ interface UseInvoicesOptions {
    * usan el listado de facturas y sus KPIs.
    */
   excludeDeleted?: boolean;
+  /**
+   * Filtros de servidor. Sin ellos la consulta es `["invoices"]` (los KPIs);
+   * con ellos, `["invoices", "list", params]`. Ambas caen bajo el prefijo
+   * `["invoices"]` que invalidan las mutaciones.
+   */
+  params?: InvoiceListParams;
 }
 
 /** Filas sin las facturas eliminadas; un `activo` ausente cuenta como activa. */
 const withoutDeletedInvoices = (rows: InvoiceListRow[]): InvoiceListRow[] =>
   rows.filter((row) => row.activo !== false);
 
-export const useInvoices = ({ excludeDeleted }: UseInvoicesOptions = {}) => {
+export const useInvoices = ({ excludeDeleted, params }: UseInvoicesOptions = {}) => {
   const { data, isLoading, isError, errorUpdatedAt, error, refetch, isFetching } = useQuery<
     InvoiceListRow[]
   >({
-    queryKey: ["invoices"],
-    queryFn: getInvoices,
+    queryKey: params ? ["invoices", "list", params] : ["invoices"],
+    queryFn: () => getInvoices(params),
+    placeholderData: params ? (previous) => previous : undefined,
     ...(excludeDeleted ? { select: withoutDeletedInvoices } : {}),
   });
 

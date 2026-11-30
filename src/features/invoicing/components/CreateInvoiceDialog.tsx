@@ -62,7 +62,7 @@ export function CreateInvoiceDialog({ open, onOpenChange }: CreateInvoiceDialogP
     <MainDialog
       title={
         <DialogHeader
-          title="Nueva Factura"
+          title="Nueva factura"
           subtitle="Factura las piezas pendientes de un pedido"
           statusColor="sky"
         />
@@ -100,7 +100,12 @@ function CreateInvoiceWizard({ submitLockRef }: { submitLockRef: RefObject<boole
           {/* Selección de pedido sin <form>: Enter en la búsqueda no tiene
               envío implícito que prevenir. Avanzar no crea nada todavía. */}
           <InvoiceOrderSelector selectedOrder={selectedOrder} onSelect={setSelectedOrder} />
-          <div className="flex justify-end pt-2">
+          <div className="flex items-center justify-between gap-3 pt-2">
+            <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+              {selectedOrder
+                ? `Pedido elegido: ${selectedOrder.folio ?? `#${selectedOrder.id}`}`
+                : "Elige el pedido que vas a facturar."}
+            </p>
             <Button
               variant="primary"
               disabled={pedidoId <= 0}

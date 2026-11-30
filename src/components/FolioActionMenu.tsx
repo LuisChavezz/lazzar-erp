@@ -14,6 +14,8 @@ interface FolioModeProps {
   items: ActionMenuItem[];
   /** Badge de estatus que va junto al folio. */
   status?: ReactNode;
+  /** Pinta el folio en azul (sky) para señalar que es clicable. */
+  accent?: boolean;
 }
 
 interface NameModeProps {
@@ -69,7 +71,7 @@ export function FolioActionMenu(props: FolioModeProps | NameModeProps) {
   if ("name" in props) {
     return <NameActionMenu {...props} />;
   }
-  const { folio, menuLabel, items, status } = props;
+  const { folio, menuLabel, items, status, accent = false } = props;
   return (
     // Folio arriba y estatus debajo: siempre en dos líneas, para que el folio
     // (largo, tipo `2026-CM-00006`) nunca empuje ni recorte la etiqueta.
@@ -77,7 +79,7 @@ export function FolioActionMenu(props: FolioModeProps | NameModeProps) {
       <RowMenuTrigger
         label={menuLabel || folio}
         items={items}
-        className="group inline-flex items-center gap-1 font-mono text-[13px] font-bold text-slate-800 dark:text-white hover:text-sky-600 dark:hover:text-sky-400 hover:underline transition-colors cursor-pointer whitespace-nowrap"
+        className={`group inline-flex items-center gap-1 font-mono text-[13px] font-bold ${accent ? "text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300" : "text-slate-800 dark:text-white hover:text-sky-600 dark:hover:text-sky-400"} hover:underline transition-colors cursor-pointer whitespace-nowrap`}
       >
         {folio || "—"}
       </RowMenuTrigger>
