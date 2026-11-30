@@ -5,6 +5,8 @@ import { formatShortDate, formatShortDateTime } from "@/src/utils/formatDate";
 import { MEXICO_TIME_ZONE } from "@/src/utils/mexicoTime";
 import { CheckCircleIcon, ChevronRightIcon, EmbarquesIcon, PackingIcon, PedidosIcon } from "@/src/components/Icons";
 import { Button } from "@/src/components/Button";
+import { ErrorState } from "@/src/components/ErrorState";
+import { Loader } from "@/src/components/Loader";
 import { MainDialog } from "@/src/components/MainDialog";
 import { StatusBadge } from "@/src/components/StatusBadge";
 import {
@@ -14,6 +16,7 @@ import {
   SectionTitle,
   textOrDash,
 } from "@/src/components/DetailDialogPrimitives";
+import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
 import { formatExactQuantityValue } from "@/src/utils/formatCurrency";
 import { SHIPPING_LINE_STATUS_CONFIG } from "../constants/shippingLineStatus";
 import type { Shipment, ShipmentDetalleLine } from "../interfaces/shipping.interface";
@@ -24,15 +27,15 @@ import { WmsCancelHeaderActions } from "@/src/features/wms-cancellations/compone
 import { useCanCancelWmsDocuments } from "@/src/features/wms-cancellations/hooks/useCanCancelWmsDocuments";
 import { canDeliverShipment, isShipmentDelivered, shipmentDisplayStatus } from "../utils/shipmentDelivery";
 import { useCanDeliverShipments } from "../hooks/useDeliverShipment";
+import { useShipmentDetail } from "../hooks/useShipmentDetail";
 import { ShipmentDeliverDialog } from "./ShipmentDeliverDialog";
 
 /** Nombre del producto/variante despachado en una línea. Solo uno de los dos
  *  pares viaja no-nulo por línea, nunca ambos. Mismo criterio que
- *  `PackingDetailDialog`/`PickingDetailDialog`. */
+ *  `PackingDetailContent`/`PickingDetailContent`. */
 function lineaProductoNombre(linea: ShipmentDetalleLine): string {
   return linea.producto_variante_nombre ?? linea.producto_nombre ?? "—";
 }
-
 
 const LineasTable = ({ items }: { items: ShipmentDetalleLine[] }) => {
   if (items.length === 0) {
@@ -82,27 +85,36 @@ const LineasTable = ({ items }: { items: ShipmentDetalleLine[] }) => {
 };
 
 interface ShippingDetailDialogProps {
-  /** El despacho ya cargado por el listado — sin fetch propio (listado y
-   *  detalle comparten el mismo `DespachoSerializer` en el backend, mismo
-   *  `select_related`/`prefetch_related` en `get_queryset`, confirmado
-   *  contra el checkout de `nucleo-erp`). */
-  shipment: Shipment;
+  /** Id del envío a consultar. `null` mantiene la consulta apagada. */
+  shipmentId: number | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
 
-export function ShippingDetailDialog({ shipment: row, open, onOpenChange }: ShippingDetailDialogProps) {
-  // La respuesta de "Cancelar envío" (EC-945) o de "Entregar" (EC-955): las dos
-  // son terminales, y bajo `?estado=ACTIVO` la fila cancelada sale del listado,
-  // así que el detalle abierto se queda con lo que respondió el backend en vez
-  // de volver a la copia vieja.
-  const [result, setResult] = useState<Shipment | null>(null);
-  const shipment = result?.id === row.id ? result : row;
+/**
+ * Detalle de un envío a partir de su id (`useShipmentDetail`): la fila ligera
+ * del listado no trae los renglones, la sucursal, la entrega ni la cancelación.
+ * Un ÚNICO `MainDialog` solo intercambia su contenido (cargando → error →
+ * envío), sin remontarse.
+ *
+ * "Cancelar" y "Entregar" escriben su respuesta en este detalle
+ * (`writeShipmentResult`), así que lo refleja aunque la fila salga del listado
+ * (p. ej. bajo `?estado=ACTIVO`) o la relectura falle.
+ */
+export function ShippingDetailDialog({ shipmentId, open, onOpenChange }: ShippingDetailDialogProps) {
+  const { shipment, isFetching, isInitialError, isUnavailable, error, refetch } = useShipmentDetail(shipmentId, open);
   const canCancel = useCanCancelWmsDocuments();
   const canDeliver = useCanDeliverShipments();
-  const [deliverOpen, setDeliverOpen] = useState(false);
-  const delivered = isShipmentDelivered(shipment);
-  const hasActions = canCancel || canDeliver;
+  // El envío que se está entregando, no un booleano: este componente sigue
+  // montado entre aperturas. Si el detalle se cierra, cambia de envío o deja de
+  // estar disponible (404/403), se olvida: "Registrar entrega" nunca aparece
+  // sola en otro envío, porque una entrega no se puede deshacer.
+  const [deliverId, setDeliverId] = useState<number | null>(null);
+  const deliverOpen = open && deliverId !== null && shipment?.id === deliverId;
+  if (deliverId !== null && !deliverOpen) setDeliverId(null);
+  // Nada accionable mientras carga o falla sin datos.
+  const hasActions = shipment !== undefined && (canCancel || canDeliver);
+  const hasError = isInitialError || isUnavailable;
 
   return (
     <MainDialog
@@ -116,14 +128,14 @@ export function ShippingDetailDialog({ shipment: row, open, onOpenChange }: Ship
       headerAction={
         hasActions ? (
           <WmsCancelHeaderActions
-            available={!isShipmentCancelled(shipment) && !delivered}
+            available={!isShipmentCancelled(shipment) && !isShipmentDelivered(shipment)}
             buttonLabel="Cancelar"
-            content={{ ...shipmentCancelDialogContent(shipment), onSuccess: setResult }}
+            content={shipmentCancelDialogContent(shipment)}
           >
             {canDeliver && canDeliverShipment(shipment) && (
               <Button
                 variant="secondary"
-                onClick={() => setDeliverOpen(true)}
+                onClick={() => setDeliverId(shipment.id)}
                 className="px-3! py-1.5! text-xs! text-sky-700! dark:text-sky-400!"
               >
                 <CheckCircleIcon className="w-4 h-4" aria-hidden="true" />
@@ -142,12 +154,55 @@ export function ShippingDetailDialog({ shipment: row, open, onOpenChange }: Ship
               Detalle de Envío
             </p>
             <p className="text-xs text-slate-500 dark:text-slate-400 font-mono font-normal mt-0.5">
-              {shipment.packing_folio}
+              {shipment?.packing_folio ?? (hasError ? "Error al cargar" : "Cargando…")}
             </p>
           </div>
         </div>
       }
     >
+      {shipment ? (
+        <ShippingDetailContent shipment={shipment} />
+      ) : hasError ? (
+        <div className="space-y-3">
+          <ErrorState
+            title="No se pudo cargar el envío"
+            message={
+              isUnavailable
+                ? "No existe o no tienes acceso a él."
+                : extractErrorMessage(error, "Falló la conexión con el servidor. Vuelve a intentarlo.")
+            }
+          />
+          {/* Reintentar no cambia un 404 ni un 403. */}
+          {!isUnavailable && (
+            <div className="flex justify-end">
+              <Button variant="secondary" onClick={() => void refetch()} disabled={isFetching}>
+                Reintentar
+              </Button>
+            </div>
+          )}
+        </div>
+      ) : (
+        <Loader title="Cargando detalle del envío..." className="py-16" />
+      )}
+      {/* Montado aparte del botón, con el permiso: al entregar, el botón
+          desaparece, pero el diálogo debe poder cerrarse con su animación. */}
+      {canDeliver && shipment && (
+        <ShipmentDeliverDialog
+          shipment={shipment}
+          open={deliverOpen}
+          onOpenChange={(next) => setDeliverId(next ? shipment.id : null)}
+          // 404: el envío no existe o salió del alcance, así que el detalle se
+          // cierra junto con el diálogo de la entrega.
+          onNotFound={() => onOpenChange(false)}
+        />
+      )}
+    </MainDialog>
+  );
+}
+
+/** Cuerpo del detalle de un envío. */
+function ShippingDetailContent({ shipment }: { shipment: Shipment }) {
+  return (
       <div className="space-y-5">
         {isShipmentCancelled(shipment) && (
           <CancellationInfo
@@ -228,19 +283,5 @@ export function ShippingDetailDialog({ shipment: row, open, onOpenChange }: Ship
           <LineasTable items={shipment.despacho_detalle} />
         </div>
       </div>
-      {/* Montado aparte del botón, con el permiso: al entregar, el botón
-          desaparece, pero el diálogo debe poder cerrarse con su animación. */}
-      {canDeliver && (
-        <ShipmentDeliverDialog
-          shipment={shipment}
-          open={deliverOpen}
-          onOpenChange={setDeliverOpen}
-          onDelivered={setResult}
-          // 404: la copia de este detalle ya no sirve (el envío no existe o salió
-          // del alcance), así que se cierra junto con el diálogo de la entrega.
-          onNotFound={() => onOpenChange(false)}
-        />
-      )}
-    </MainDialog>
   );
 }

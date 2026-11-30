@@ -22,7 +22,7 @@ import { patchDocumentosDespacho } from "@/src/features/orders/utils/pedidoDocum
 import { writeDespachoToPedidoDocumentos } from "@/src/features/orders/utils/orderDespachoCancel";
 import { pedidoDocumentosQueryKey } from "@/src/features/orders/hooks/usePedidoDocumentos";
 import type { PedidoDocumentos } from "@/src/features/orders/interfaces/pedido-documentos.interface";
-import type { Shipment } from "@/src/features/shipping/interfaces/shipping.interface";
+import type { Shipment, ShipmentListItem } from "@/src/features/shipping/interfaces/shipping.interface";
 import type { DeliverShipmentFormField } from "@/src/features/shipping/schemas/shipment-delivery.schema";
 
 /**
@@ -66,7 +66,7 @@ test("Entregar solo en un activo sin entrega", () => {
 test("la exportación dice Entregado, como la tabla", () => {
   const estado = SHIPPING_EXPORT_COLUMNS.find((column) => column.header === "Estado");
   const row = (estado_: Shipment["estado"], fecha_entrega: string | null) =>
-    ({ estado: estado_, fecha_entrega, despacho_detalle: [] }) as unknown as Shipment;
+    ({ estado: estado_, fecha_entrega }) as ShipmentListItem;
   expect(estado?.text(row("ACTIVO", ENTREGA))).toBe("Entregado");
   expect(estado?.text(row("ACTIVO", null))).toBe("Activo");
   expect(estado?.text(row("CANCELADO", null))).toBe("Cancelado");

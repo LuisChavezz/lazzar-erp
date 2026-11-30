@@ -4,8 +4,11 @@ import { DOCUMENT_AUDIT_QUERY_KEY } from "@/src/features/document-audit/hooks/us
 import { SURTIDO_PEDIDOS_KEY } from "@/src/features/order-fulfillment/constants/surtidoPedidosTable";
 import { ORDERS_QUERY_KEY } from "@/src/features/orders/constants/ordersQueryKeys";
 import { invalidatePedidoProgress } from "@/src/features/orders/hooks/invalidatePedidoProgress";
+import { PACKING_DETAIL_QUERY_KEY } from "@/src/features/packing/constants/packingQueryKeys";
+import { PACKINGS_KEY } from "@/src/features/packing/constants/packingsTable";
 import { PICKING_DETAIL_QUERY_KEY } from "@/src/features/picking/constants/pickingQueryKeys";
 import { PICKINGS_KEY } from "@/src/features/picking/constants/pickingsTable";
+import { SHIPMENT_DETAIL_QUERY_KEY, SHIPMENTS_KEY } from "@/src/features/shipping/constants/shipmentQueryKeys";
 import { invalidateStockQueries } from "@/src/features/stock/utils/invalidateStockQueries";
 
 /**
@@ -31,10 +34,11 @@ import { invalidateStockQueries } from "@/src/features/stock/utils/invalidateSto
  */
 export const invalidateAfterWmsCancellation = (queryClient: QueryClient): Promise<void> =>
   Promise.all([
-    queryClient.invalidateQueries({ queryKey: ["shipments"] }),
+    queryClient.invalidateQueries({ queryKey: SHIPMENTS_KEY }),
+    queryClient.invalidateQueries({ queryKey: SHIPMENT_DETAIL_QUERY_KEY }),
     queryClient.invalidateQueries({ queryKey: ["shipping-onboarding"] }),
-    queryClient.invalidateQueries({ queryKey: ["packings"] }),
-    queryClient.invalidateQueries({ queryKey: ["packing-detail"] }),
+    queryClient.invalidateQueries({ queryKey: PACKINGS_KEY }),
+    queryClient.invalidateQueries({ queryKey: PACKING_DETAIL_QUERY_KEY }),
     queryClient.invalidateQueries({ queryKey: ["packing-onboarding"] }),
     queryClient.invalidateQueries({ queryKey: PICKINGS_KEY }),
     queryClient.invalidateQueries({ queryKey: PICKING_DETAIL_QUERY_KEY }),

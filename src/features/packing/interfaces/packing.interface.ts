@@ -32,9 +32,8 @@ export type PackingEstado = "PENDIENTE" | "EN_PROCESO" | "COMPLETADO" | "CANCELA
 
 /**
  * Renglón de detalle del packing, tal cual viaja embebido en
- * `Packing.packing_detalle` (listado y detalle comparten el mismo
- * `PackingSerializer` — sin fetch propio para el diálogo de detalle, ver
- * `PackingDetailDialog`). Solo uno de `producto`/`producto_variante` viene
+ * `Packing.packing_detalle` (solo en el detalle por id: la fila del listado,
+ * `PackingListItem`, no lo trae). Solo uno de `producto`/`producto_variante` viene
  * no-nulo por línea (y su `_nombre` correspondiente) — mismo patrón que
  * `PickingDetalleLine`.
  *
@@ -81,11 +80,6 @@ export interface PackingDetalleLine {
   ubicacion_nombre: string | null;
 }
 
-/**
- * Renglón de `GET /wms/packings/` (listado). `empresa`/`sucursal` viajan
- * como ids crudos, sin `_nombre` resuelto (a diferencia de todos los demás
- * FK de esta forma) — no se intenta mostrar su nombre en la UI.
- */
 /** Caja de un embarque, tal como la devuelve la lectura del packing. */
 export interface PackingCaja {
   id?: number;
@@ -96,6 +90,12 @@ export interface PackingCaja {
   alto?: string | null;
 }
 
+/**
+ * Detalle de un embarque (`GET /wms/packings/{id}/`, y la respuesta del alta y
+ * de `cancelar/`). `empresa`/`sucursal` viajan como ids crudos, sin `_nombre`
+ * resuelto (a diferencia de todos los demás FK de esta forma) — no se intenta
+ * mostrar su nombre en la UI.
+ */
 export interface Packing extends WmsCancellationFields {
   id: number;
   folio: string;
@@ -129,8 +129,41 @@ export interface Packing extends WmsCancellationFields {
 }
 
 /**
+ * Fila ligera de `GET /wms/packings/?vista=lista` (nucleo-erp#1509): sin
+ * renglones, cajas ni datos de cancelación, y con el total de `piezas`.
+ */
+export interface PackingListItem
+  extends Pick<
+    Packing,
+    | "id"
+    | "folio"
+    | "picking_folio"
+    | "pedido"
+    | "pedido_folio"
+    | "pedido_vinculado"
+    | "estado"
+    | "numero_cajas"
+    | "peso_total"
+    | "operador_nombre"
+    | "created_at"
+  > {
+  /** Σ `cantidad_empacada`, como número; los cancelados conservan la suya. */
+  piezas: number;
+}
+
+/** `GET /wms/packings/kpis/`: todos los embarques visibles, sin cancelados. */
+export interface PackingsKpis {
+  generado_en: string;
+  /** Renglones con `cantidad_empacada > 0`. */
+  total_lineas_empacadas: number;
+  total_cajas: number;
+  /** Kilogramos, decimal como texto. */
+  peso_total: string;
+}
+
+/**
  * Una línea de `packing_detalle` a enviar en la creación (distinta de
- * `PackingDetalleLine`, la forma de LECTURA del listado, y de
+ * `PackingDetalleLine`, la forma de LECTURA del detalle, y de
  * `PackingOnboardingLine`, la forma candidata del onboarding — las tres
  * comparten el nombre `packing_detalle` en sus respectivos endpoints pero son
  * shapes distintos, por eso se tipan por separado). Solo `picking_detalle` +

@@ -33,7 +33,6 @@ type ShipmentToDeliver = Pick<Shipment, "id" | "packing_folio" | "pedido_folio">
 interface ShipmentDeliverFormProps {
   /** El envío tal como estaba al ABRIR el diálogo (`useDialogSession`). */
   shipment: ShipmentToDeliver;
-  onDelivered: (shipment: Shipment) => void;
   onClose: () => void;
   /** `404`: el envío ya no existe o salió del alcance del usuario. */
   onNotFound: () => void;
@@ -46,7 +45,7 @@ const initialValues = (now: Date = new Date()): DeliverShipmentFormValues => ({
   hora: getMexicoTimeHHMM(now.toISOString()),
 });
 
-const ShipmentDeliverForm = ({ shipment, onDelivered, onClose, onNotFound }: ShipmentDeliverFormProps) => {
+const ShipmentDeliverForm = ({ shipment, onClose, onNotFound }: ShipmentDeliverFormProps) => {
   const deliver = useDeliverShipment(shipment.id);
   const isPending = deliver.isPending;
   // Doble envío: `isPending` llega un render tarde; `isIdle()` consulta la caché
@@ -80,15 +79,12 @@ const ShipmentDeliverForm = ({ shipment, onDelivered, onClose, onNotFound }: Shi
       }
 
       deliver.mutate(built.payload, {
-        onSuccess: (result) => {
-          onDelivered(result);
-          onClose();
-        },
+        onSuccess: onClose,
         onError: (error) => {
           // 404: el envío ya no está; el hook lo avisa con un toast y se cierra
-          // también el detalle (su copia ya no sirve). `despacho`: ya se entregó
-          // o se canceló en otro lado; el hook lo avisa con el mensaje tal cual y
-          // relee el listado, así que reintentar no tiene sentido.
+          // también el detalle. `despacho`: ya se entregó o se canceló en otro
+          // lado; el hook lo avisa con el mensaje tal cual y relee el listado y
+          // el detalle, así que reintentar no tiene sentido.
           if (isNotFoundError(error)) {
             onClose();
             onNotFound();
@@ -200,8 +196,6 @@ interface ShipmentDeliverDialogProps {
   shipment: ShipmentToDeliver;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Con la respuesta del backend: el detalle la muestra sin esperar al listado. */
-  onDelivered: (shipment: Shipment) => void;
   /** `404` al entregar: quien lo monta cierra también el detalle. */
   onNotFound: () => void;
 }
@@ -223,7 +217,6 @@ export function ShipmentDeliverDialog({
   shipment,
   open,
   onOpenChange,
-  onDelivered,
   onNotFound,
 }: ShipmentDeliverDialogProps) {
   const session = useDialogSession(open, shipment);
@@ -249,7 +242,6 @@ export function ShipmentDeliverDialog({
       <ShipmentDeliverForm
         key={session.id}
         shipment={session.snapshot}
-        onDelivered={onDelivered}
         onClose={() => onOpenChange(false)}
         onNotFound={onNotFound}
       />

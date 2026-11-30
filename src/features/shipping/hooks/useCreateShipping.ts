@@ -1,12 +1,9 @@
-import { partialMatchKey, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { AxiosError } from "axios";
 import { firstDrfMessage } from "@/src/utils/firstDrfMessage";
 import { createShipment } from "../services/actions";
-import { invalidatePedidoProgress } from "@/src/features/orders/hooks/invalidatePedidoProgress";
-import { SURTIDO_PEDIDOS_KEY } from "@/src/features/order-fulfillment/constants/surtidoPedidosTable";
-import { invalidateStockQueries } from "@/src/features/stock/utils/invalidateStockQueries";
-import { PEDIDO_PROGRAMAR_QUERY_KEY } from "@/src/constants/stockQueryKeys";
+import { invalidateAfterShipmentCreation } from "../utils/invalidateAfterShipmentCreation";
 
 /**
  * Mensajes de "dato desactualizado": la línea ya se despachó entre que se
@@ -192,15 +189,9 @@ export function parseShipmentError(error: unknown): ParsedShipmentError {
  * `staleData`— dispare la recarga del onboarding.
  *
  * Para el dato desactualizado se usa un toast NEUTRO (no de error): no es un
- * fallo del usuario, solo cambió la elegibilidad de una línea. Invalida
- * `["shipments"]` (el listado) y `["shipping-onboarding"]` (el catálogo y
- * cualquier alcance por packing: despachar líneas cambia su elegibilidad).
- *
- * El despacho crea la SALIDA de inventario de lo despachado (desde el almacén
- * actual del picking, normalmente APARTADOS): por eso invalida también las
- * vistas de existencias y movimientos (`invalidateStockQueries`) y, con
- * `invalidatePedidoProgress`, el avance y la hoja "Documentos" del pedido
- * (donde aparecen el despacho y su movimiento).
+ * fallo del usuario, solo cambió la elegibilidad de una línea. Al registrarse
+ * relee todo lo que cambia con un envío, incluidas las existencias: el despacho
+ * crea la SALIDA de sus prendas (`invalidateAfterShipmentCreation`).
  *
  * Si no hay existencia suficiente en ese almacén el backend responde 400
  * `{"despacho_detalle": "No hay existencia en … faltan N."}` (string plano,
@@ -212,16 +203,7 @@ export const useCreateShipping = (onServerError?: (parsed: ParsedShipmentError) 
   return useMutation({
     mutationFn: createShipment,
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["shipments"] });
-      queryClient.invalidateQueries({ queryKey: ["shipping-onboarding"] });
-      void invalidatePedidoProgress(queryClient);
-      // Etapa DESPACHADO en Pedidos de Almacén (Surtidos) y el avance de surtido (EC-993).
-      void queryClient.invalidateQueries({ queryKey: SURTIDO_PEDIDOS_KEY });
-      // "Programar pedido" ya lo invalida `invalidatePedidoProgress`: se excluye
-      // aquí para no pedirlo dos veces.
-      void invalidateStockQueries(queryClient, {
-        exclude: (query) => partialMatchKey(query.queryKey, PEDIDO_PROGRAMAR_QUERY_KEY),
-      });
+      void invalidateAfterShipmentCreation(queryClient);
       toast.success("Envío registrado correctamente");
     },
     onError: (error) => {

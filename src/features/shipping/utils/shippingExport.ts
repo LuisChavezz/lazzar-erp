@@ -1,17 +1,16 @@
-import { exportDate, type ListExportColumn } from "@/src/utils/listExport";
-import { shipmentContenido, shipmentTransporteLabel } from "../components/ShippingColumns";
-import type { Shipment } from "../interfaces/shipping.interface";
+import { exportDate, exportNum, type ListExportColumn } from "@/src/utils/listExport";
+import { shipmentTransporteLabel } from "../components/ShippingColumns";
+import type { ShipmentListItem } from "../interfaces/shipping.interface";
 import { SHIPMENT_STATUS_CONFIG } from "../constants/shipmentStatus";
 import { shipmentDisplayStatus } from "./shipmentDelivery";
 
-/** Columnas de la exportación (Excel y PDF) del listado de envíos. */
 /**
  * Resumen de la exportación: los envíos vigentes y sus piezas; los cancelados
  * se cuentan aparte, sin sumar sus piezas (regresaron al almacén, EC-945).
  */
-export const shippingExportSummary = (rows: Shipment[]): string => {
+export const shippingExportSummary = (rows: ShipmentListItem[]): string => {
   const vigentes = rows.filter((r) => r.estado !== "CANCELADO");
-  const piezas = vigentes.reduce((acc, r) => acc + shipmentContenido(r).piezas, 0);
+  const piezas = vigentes.reduce((acc, r) => acc + exportNum(r.piezas), 0);
   const cancelados = rows.length - vigentes.length;
   return [
     `${vigentes.length} envío${vigentes.length === 1 ? "" : "s"}`,
@@ -20,7 +19,8 @@ export const shippingExportSummary = (rows: Shipment[]): string => {
   ].join(" · ");
 };
 
-export const SHIPPING_EXPORT_COLUMNS: ListExportColumn<Shipment>[] = [
+/** Columnas de la exportación (Excel y PDF) del listado de envíos. */
+export const SHIPPING_EXPORT_COLUMNS: ListExportColumn<ShipmentListItem>[] = [
   { header: "Embarque", weight: 1.1, text: (r) => r.packing_folio ?? "" },
   {
     header: "Estado",
@@ -39,7 +39,7 @@ export const SHIPPING_EXPORT_COLUMNS: ListExportColumn<Shipment>[] = [
   { header: "Transporte", weight: 1.1, text: shipmentTransporteLabel },
   { header: "Chofer", weight: 1.3, text: (r) => (r.tipo_envio === "LOCAL" ? (r.chofer_nombre ?? "") : "") },
   { header: "Guía", weight: 1.4, text: (r) => r.guia ?? "" },
-  { header: "Piezas", weight: 0.6, text: (r) => String(shipmentContenido(r).piezas) },
-  { header: "Líneas", weight: 0.6, text: (r) => String(shipmentContenido(r).lineas) },
-  { header: "Cajas", weight: 0.6, text: (r) => String(shipmentContenido(r).cajas) },
+  { header: "Piezas", weight: 0.6, text: (r) => String(exportNum(r.piezas)) },
+  { header: "Líneas", weight: 0.6, text: (r) => String(exportNum(r.lineas)) },
+  { header: "Cajas", weight: 0.6, text: (r) => String(exportNum(r.cajas)) },
 ];

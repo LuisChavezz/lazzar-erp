@@ -1,64 +1,111 @@
 "use client";
 
 import toast from "react-hot-toast";
-import { createColumnHelper, type ColumnDef } from "@tanstack/react-table";
+import { createColumnHelper, type Column, type ColumnDef } from "@tanstack/react-table";
+import { FilterHeader, type ColumnFilterOption } from "@/src/components/ColumnHeaderFilter";
 import { FolioButton } from "@/src/components/FolioButton";
 import { CopyIcon } from "@/src/components/Icons";
 import { PedidoFolioLink } from "@/src/features/orders/components/PedidoFolioLink";
+import { ALL_FILTER_OPTION } from "@/src/utils/columnFilterOptions";
 import { formatShortDate } from "@/src/utils/formatDate";
 import { MEXICO_TIME_ZONE } from "@/src/utils/mexicoTime";
 import { StatusBadge } from "@/src/components/StatusBadge";
-import type { Shipment } from "../interfaces/shipping.interface";
+import type { ShipmentListItem, ShipmentsFiltros } from "../interfaces/shipping.interface";
+import { SHIPMENT_PIEZAS_RANGES, acceptedTransporteOptions } from "../constants/shipmentsTable";
 import { SHIPMENT_STATUS_CONFIG } from "../constants/shipmentStatus";
+import { useShipmentsFiltros } from "../hooks/useShipmentsTable";
 import { isShipmentCancelled } from "../utils/shipmentCancelAction";
 import { shipmentDisplayStatus } from "../utils/shipmentDelivery";
 
-const columnHelper = createColumnHelper<Shipment>();
+const columnHelper = createColumnHelper<ShipmentListItem>();
+
+type ShipmentColumn = Column<ShipmentListItem, unknown>;
 
 /**
- * Piezas que cuentan para los totales del listado (filtro de contenido y
- * resumen de la exportación): las del envío, o `null` si está cancelado (sus
- * piezas ya regresaron al almacén, EC-945).
+ * Cómo salió, en una sola etiqueta (para la celda y la exportación): la
+ * paquetería, "Local", o "Sin dato" en los despachos anteriores a la captura
+ * obligatoria. Es la misma regla con la que el backend filtra, busca y ordena:
+ * una guía hecha solo de espacios no cuenta.
  */
-export const shipmentPiezasVigentes = (row: Shipment): number | null =>
-  isShipmentCancelled(row) ? null : shipmentContenido(row).piezas;
-
-/** Totales del contenido, calculados del `despacho_detalle` que ya trae la fila. */
-export function shipmentContenido(row: Shipment) {
-  const piezas = row.despacho_detalle.reduce((acc, l) => acc + (Number.parseFloat(l.cantidad_empacada) || 0), 0);
-  const cajas = new Set(row.despacho_detalle.map((l) => l.caja_numero).filter((c) => c !== null)).size;
-  return { piezas, lineas: row.despacho_detalle.length, cajas };
-}
-
-/**
- * Cómo salió, en una sola etiqueta (para el filtro y la celda): la paquetería,
- * "Local", o "Sin dato" en los despachos anteriores a la captura obligatoria.
- */
-export function shipmentTransporteLabel(row: Shipment): string {
+export function shipmentTransporteLabel(
+  row: Pick<ShipmentListItem, "tipo_envio" | "paqueteria_display" | "guia">,
+): string {
   if (row.tipo_envio === "LOCAL") return "Local";
-  return row.paqueteria_display || (row.guia ? "Paquetería" : "Sin dato");
+  return row.paqueteria_display || (row.guia?.trim() ? "Paquetería" : "Sin dato");
 }
 
 const miles = (n: number) => n.toLocaleString("es-MX", { maximumFractionDigits: 4 });
 
+// ── Opciones FIJAS de los filtros de encabezado (nunca de las filas: la tabla
+//    solo tiene la página actual) ───────────────────────────────────────────
+
+const GUIA_OPTIONS: ColumnFilterOption[] = [
+  ALL_FILTER_OPTION,
+  { value: "true", label: "Con guía" },
+  { value: "false", label: "Sin guía" },
+];
+const PIEZAS_OPTIONS: ColumnFilterOption[] = [
+  ALL_FILTER_OPTION,
+  ...SHIPMENT_PIEZAS_RANGES.map(({ value, label }) => ({ value, label })),
+];
+
+/** Opciones de cada filtro de catálogo, desde `GET /wms/despachos/filtros/`. */
+const CATALOGO_OPTIONS = {
+  mes: (filtros: ShipmentsFiltros) => filtros.mes,
+  // Por id: dos clientes con el mismo nombre son dos opciones.
+  clientes: (filtros: ShipmentsFiltros) =>
+    filtros.clientes.map((cliente) => ({ value: String(cliente.id), label: cliente.nombre })),
+  transportes: (filtros: ShipmentsFiltros) => acceptedTransporteOptions(filtros.transportes),
+} satisfies Record<keyof ShipmentsFiltros, (filtros: ShipmentsFiltros) => { value: string; label: string }[]>;
+
+function CatalogoHeader({
+  column,
+  title,
+  catalogo,
+  label,
+  searchable,
+}: {
+  column: ShipmentColumn;
+  title: string;
+  catalogo: keyof typeof CATALOGO_OPTIONS;
+  label: string;
+  searchable?: boolean;
+}) {
+  const { data, isLoading, isInitialError } = useShipmentsFiltros();
+  return (
+    <FilterHeader
+      title={title}
+      column={column}
+      options={[ALL_FILTER_OPTION, ...(data ? CATALOGO_OPTIONS[catalogo](data) : [])]}
+      label={label}
+      searchable={searchable ? { placeholder: `Buscar ${label}…` } : undefined}
+      isLoading={isLoading}
+      isError={isInitialError}
+    />
+  );
+}
+
 interface ShipmentColumnsCallbacks {
-  onOpenDetail: (shipment: Shipment) => void;
+  onOpenDetail: (shipmentId: number) => void;
 }
 
 /**
- * Columnas del listado de envíos. Sin columna de acciones: el detalle se abre
- * desde el folio del embarque (botón con "›"), y ahí viven "Entregar" (EC-955)
- * y "Cancelar" (EC-945). El estado del envío (con "Entregado") va bajo el folio,
- * en la primera columna. La fecha y quién
- * lo registró solo se pintan si el backend los manda.
+ * Columnas del listado de envíos en MODO SERVIDOR: `meta.serverSort` es el
+ * campo de `ordering` y `meta.serverFilter` la clave del filtro (listas blancas
+ * en `shipmentsTable`). Sin columna de acciones: el detalle se abre desde el
+ * folio del embarque (botón con "›"), y ahí viven "Entregar" (EC-955) y
+ * "Cancelar" (EC-945). El estado del envío (con "Entregado") va bajo el folio,
+ * en la primera columna. "Salió" se muestra siempre: que exista no puede
+ * depender de las filas de la página.
  */
-export const getShipmentColumns = ({ onOpenDetail }: ShipmentColumnsCallbacks, conFecha: boolean) =>
+export const getShipmentColumns = ({ onOpenDetail }: ShipmentColumnsCallbacks) =>
   [
     columnHelper.accessor("packing_folio", {
       header: "Embarque",
+      meta: { serverSort: "packing_folio" },
       cell: ({ row }) => (
         <span className="flex flex-col items-start gap-1">
-          <FolioButton folio={row.original.packing_folio} onClick={() => onOpenDetail(row.original)} />
+          <FolioButton folio={row.original.packing_folio} onClick={() => onOpenDetail(row.original.id)} />
           {/* "Entregado" sale de `fecha_entrega`: el `estado` sigue ACTIVO (#1361). */}
           {row.original.estado && (
             <StatusBadge status={shipmentDisplayStatus(row.original)} config={SHIPMENT_STATUS_CONFIG} />
@@ -66,31 +113,32 @@ export const getShipmentColumns = ({ onOpenDetail }: ShipmentColumnsCallbacks, c
         </span>
       ),
     }),
-    ...(conFecha
-      ? [
-          columnHelper.accessor((row) => row.fecha_creacion ?? "", {
-            id: "fecha_creacion",
-            header: "Salió",
-            cell: ({ row }) => (
-              <span className="flex flex-col leading-tight">
-                <span className="text-sm text-slate-700 dark:text-slate-200 tabular-nums">
-                  {row.original.fecha_creacion
-                    ? formatShortDate(row.original.fecha_creacion, { timeZone: MEXICO_TIME_ZONE })
-                    : "—"}
-                </span>
-                {row.original.usuario_nombre && (
-                  <span className="text-[11px] text-slate-500 dark:text-slate-400">{row.original.usuario_nombre}</span>
-                )}
-              </span>
-            ),
-          }),
-        ]
-      : []),
+    columnHelper.accessor("fecha_creacion", {
+      meta: { label: "Salió", serverSort: "fecha_creacion", serverFilter: "mes" },
+      header: ({ column }) => (
+        <CatalogoHeader column={column as ShipmentColumn} title="Salió" catalogo="mes" label="mes" />
+      ),
+      cell: ({ row }) => (
+        <span className="flex flex-col leading-tight">
+          <span className="text-sm text-slate-700 dark:text-slate-200 tabular-nums">
+            {row.original.fecha_creacion
+              ? formatShortDate(row.original.fecha_creacion, { timeZone: MEXICO_TIME_ZONE })
+              : "—"}
+          </span>
+          {row.original.usuario_nombre && (
+            <span className="text-[11px] text-slate-500 dark:text-slate-400">{row.original.usuario_nombre}</span>
+          )}
+        </span>
+      ),
+    }),
     // Pedido + cliente en una celda: el cliente es el dato que el usuario
     // reconoce; el folio enlaza al pedido 360°.
-    columnHelper.accessor((row) => `${row.pedido_folio ?? ""} ${row.cliente_nombre ?? ""}`, {
+    columnHelper.display({
       id: "cliente",
-      header: "Pedido / Cliente",
+      meta: { label: "Pedido / Cliente", serverSort: "cliente", serverFilter: "cliente" },
+      header: ({ column }) => (
+        <CatalogoHeader column={column} title="Pedido / Cliente" catalogo="clientes" label="cliente" searchable />
+      ),
       cell: ({ row }) => (
         <span className="flex min-w-0 flex-col leading-tight">
           <PedidoFolioLink
@@ -105,21 +153,27 @@ export const getShipmentColumns = ({ onOpenDetail }: ShipmentColumnsCallbacks, c
         </span>
       ),
     }),
-    columnHelper.accessor((row) => `${shipmentTransporteLabel(row)} ${row.chofer_nombre ?? ""}`, {
+    columnHelper.display({
       id: "transporte",
-      header: "Transporte",
+      meta: { label: "Transporte", serverSort: "transporte", serverFilter: "transporte" },
+      header: ({ column }) => (
+        <CatalogoHeader column={column} title="Transporte" catalogo="transportes" label="transporte" />
+      ),
       cell: ({ row }) => <TransporteCell shipment={row.original} />,
     }),
     columnHelper.accessor("guia", {
-      header: "Guía",
+      meta: { label: "Guía", serverSort: "guia", serverFilter: "con_guia" },
+      header: ({ column }) => <FilterHeader title="Guía" column={column} options={GUIA_OPTIONS} label="guía" />,
       cell: ({ row }) => <GuiaCell guia={row.original.guia} />,
     }),
-    columnHelper.accessor((row) => shipmentContenido(row).piezas, {
+    columnHelper.accessor("piezas", {
       id: "contenido",
-      header: "Contenido",
-      meta: { align: "right" },
+      meta: { label: "Contenido", align: "right", serverSort: "contenido", serverFilter: "rango_piezas" },
+      header: ({ column }) => (
+        <FilterHeader title="Contenido" column={column} options={PIEZAS_OPTIONS} label="contenido" menuAlign="end" />
+      ),
       cell: ({ row }) => {
-        const { piezas, lineas, cajas } = shipmentContenido(row.original);
+        const { piezas, lineas, cajas } = row.original;
         // Cancelado: su contenido regresó al almacén; se tacha para que no se lea como enviado.
         const cancelled = isShipmentCancelled(row.original);
         return (
@@ -138,14 +192,14 @@ export const getShipmentColumns = ({ onOpenDetail }: ShipmentColumnsCallbacks, c
         );
       },
     }),
-  ] as ColumnDef<Shipment, unknown>[];
+  ] as ColumnDef<ShipmentListItem, unknown>[];
 
 const TRANSPORTE_TONE: Record<string, string> = {
   Local: "bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-300",
   "Sin dato": "bg-slate-100 text-slate-500 dark:bg-white/5 dark:text-slate-400",
 };
 
-function TransporteCell({ shipment }: { shipment: Shipment }) {
+function TransporteCell({ shipment }: { shipment: ShipmentListItem }) {
   const label = shipmentTransporteLabel(shipment);
   const tone = TRANSPORTE_TONE[label] ?? "bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-300";
   return (

@@ -5,7 +5,6 @@ import toast from "react-hot-toast";
 import { DOCUMENT_AUDIT_QUERY_KEY } from "@/src/features/document-audit/hooks/useDocumentAuditList";
 import { pedidoDocumentosQueryKey } from "@/src/features/orders/hooks/usePedidoDocumentos";
 import { writeDespachoToPedidoDocumentos } from "@/src/features/orders/utils/orderDespachoCancel";
-import { replaceCachedRow } from "@/src/utils/cachedRows";
 import {
   forbiddenDetailMessage,
   handleDrfWriteError,
@@ -14,9 +13,11 @@ import {
 } from "@/src/utils/drfWriteErrors";
 import { firstDrfMessage } from "@/src/utils/firstDrfMessage";
 import { hasPermission } from "@/src/utils/permissions";
+import { SHIPMENTS_KEY, shipmentDetailQueryKey } from "../constants/shipmentQueryKeys";
 import { deliverShipment } from "../services/actions";
 import type { DeliverShipmentPayload, Shipment } from "../interfaces/shipping.interface";
 import type { DeliverShipmentFormField } from "../schemas/shipment-delivery.schema";
+import { writeShipmentResult } from "../utils/shipmentCacheWrites";
 
 /** Permiso con que el backend deja registrar la entrega (el mismo del alta). */
 export const SHIPMENT_DELIVER_PERMISSION = "C-WMS-ENVIO";
@@ -88,20 +89,35 @@ const despachoRejectionMessage = (error: unknown): string | undefined => {
 export const isDeliverDespachoRejection = (error: unknown): boolean =>
   despachoRejectionMessage(error) !== undefined;
 
-/** El listado de envíos y la bitácora (`ENTREGAR` queda registrado). */
-const refreshShipments = (queryClient: QueryClient) => {
-  void queryClient.invalidateQueries({ queryKey: ["shipments"] });
+/**
+ * Lo que la respuesta de una entrega escribe en caché ANTES de invalidar
+ * (EC-927): solo `fecha_entrega` en las filas del listado, el detalle completo
+ * (`writeShipmentResult`) y la fila de los documentos del pedido, si están en
+ * caché. Es el equivalente de `shipmentCancelAction.applyResult`.
+ */
+export const applyShipmentDeliveryResult = async (
+  queryClient: QueryClient,
+  shipmentId: number,
+  shipment: Shipment,
+) => {
+  await writeShipmentResult(queryClient, shipmentId, shipment, ["fecha_entrega"]);
+  if (typeof shipment.pedido === "number") {
+    await writeDespachoToPedidoDocumentos(queryClient, shipment.pedido, shipment);
+  }
+};
+
+/** El listado, el detalle de ese envío y la bitácora (`ENTREGAR` queda registrado). */
+export const invalidateAfterShipmentDelivery = (queryClient: QueryClient, shipmentId: number) => {
+  void queryClient.invalidateQueries({ queryKey: SHIPMENTS_KEY });
+  void queryClient.invalidateQueries({ queryKey: shipmentDetailQueryKey(shipmentId), exact: true });
   void queryClient.invalidateQueries({ queryKey: DOCUMENT_AUDIT_QUERY_KEY });
 };
 
 /**
  * `POST /wms/despachos/{id}/entregar/` para UN despacho. La respuesta es el
- * `DespachoSerializer`, la forma de la fila del listado: ANTES de invalidar
- * (EC-927) reemplaza la fila en cada variante en caché de `["shipments", …]`
- * —lo que pinta `ShippingDetailDialog`, sin fetch propio— y escribe
- * `fecha_entrega` en los documentos del pedido si están en caché, para que ni
- * el detalle ni la hoja Documentos sigan ofreciendo "Cancelar" si la relectura
- * falla. Entregar no mueve inventario ni toca packing, picking o pedido.
+ * `DespachoSerializer`, la forma del detalle: ANTES de invalidar la escribe en
+ * caché (`applyShipmentDeliveryResult`), para que ni el detalle ni la hoja
+ * Documentos sigan ofreciendo "Cancelar" si la relectura falla. Entregar no mueve inventario ni toca packing, picking o pedido.
  *
  * Errores: `404` avisa con un toast y relee (el envío ya no está); `400
  * {"despacho"}` avisa con su mensaje tal cual y relee para que la acción deje de
@@ -115,18 +131,11 @@ export const useDeliverShipment = (shipmentId: number) => {
     mutationKey: deliverShipmentMutationKey(shipmentId),
     mutationFn: (payload: DeliverShipmentPayload) => deliverShipment({ id: shipmentId, payload }),
     onSuccess: async (shipment: Shipment) => {
-      await replaceCachedRow<Shipment>(queryClient, ["shipments"], shipment, [
-        "id",
-        "estado",
-        "packing_folio",
-        "fecha_entrega",
-        "despacho_detalle",
-      ]);
+      await applyShipmentDeliveryResult(queryClient, shipmentId, shipment);
       if (typeof shipment.pedido === "number") {
-        await writeDespachoToPedidoDocumentos(queryClient, shipment.pedido, shipment);
         void queryClient.invalidateQueries({ queryKey: pedidoDocumentosQueryKey(shipment.pedido), exact: true });
       }
-      refreshShipments(queryClient);
+      invalidateAfterShipmentDelivery(queryClient, shipmentId);
       toast.success(
         shipment.recibio ? `Entrega registrada: recibió ${shipment.recibio}` : "Entrega registrada",
       );
@@ -134,13 +143,13 @@ export const useDeliverShipment = (shipmentId: number) => {
     onError: (error) => {
       if (isNotFoundError(error)) {
         toast.error(DELIVER_NOT_FOUND_MESSAGE);
-        refreshShipments(queryClient);
+        invalidateAfterShipmentDelivery(queryClient, shipmentId);
         return;
       }
       const despachoMessage = despachoRejectionMessage(error);
       if (despachoMessage) {
         toast.error(despachoMessage);
-        refreshShipments(queryClient);
+        invalidateAfterShipmentDelivery(queryClient, shipmentId);
       }
     },
   });

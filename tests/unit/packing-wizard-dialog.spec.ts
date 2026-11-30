@@ -79,7 +79,9 @@ const openWizard = async (page: Page) => {
   const backend = {
     catalog: catalog(1, 2),
     detail: pending(10, 4),
-    create: async (): Promise<FakeResponse> => ok({ id: 1 }),
+    // `null`: se corta la conexión sin respuesta.
+    create: async (): Promise<FakeResponse | null> => ok({ id: 1 }),
+    requests: { catalog: 0, detail: 0 },
   };
   script ??= bundleForBrowser(
     [
@@ -99,9 +101,14 @@ const openWizard = async (page: Page) => {
     const reply = ({ status, body }: FakeResponse) =>
       route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
     if (url.pathname.endsWith("/wms/packings/onboarding/")) {
-      return reply(url.searchParams.has("picking") ? backend.detail : backend.catalog);
+      const kind = url.searchParams.has("picking") ? "detail" : "catalog";
+      backend.requests[kind] += 1;
+      return reply(backend[kind]);
     }
-    if (url.pathname.endsWith("/wms/packings/")) return reply(await backend.create());
+    if (url.pathname.endsWith("/wms/packings/")) {
+      const response = await backend.create();
+      return response ? reply(response) : route.abort("connectionreset");
+    }
     return route.fulfill({ status: 200, contentType: "text/html", body: html });
   });
   // Un error de la página se ve tal cual, no como un elemento que no aparece.
@@ -200,6 +207,51 @@ test.describe("salir del asistente", () => {
     release();
     await expect(page.getByRole("alert")).toContainText("Error de prueba");
     await expect(weight(page, 1)).toHaveValue("5");
+  });
+});
+
+test.describe("después de enviar", () => {
+  const lostResponses: [string, FakeResponse | null, RegExp][] = [
+    ["se corta la conexión", null, /Se perdió la conexión con el servidor\. Antes de reintentar, revisa el listado/],
+    [
+      "responde un 502 ilegible",
+      { status: 502, body: "<html>Bad Gateway</html>" },
+      /El servidor no pudo confirmar el registro\. Antes de reintentar, revisa el listado/,
+    ],
+  ];
+  for (const [name, response, notice] of lostResponses) {
+    test(`si ${name}, siguen el aviso de revisar el listado y la captura`, async ({ page }) => {
+      const backend = await openStep2(page);
+      await weight(page, 1).fill("5");
+      // El backend sí guardó el embarque: releer el surtido daría 400.
+      backend.detail = unavailable;
+      backend.create = async () => response;
+      const before = { ...backend.requests };
+      await submit(page).click();
+      await expect(page.getByText(notice)).toBeVisible();
+      // Tiempo para que una relectura, si la hubiera, llegue a la pantalla.
+      await page.waitForTimeout(500);
+      await expect(page.getByText(notice)).toBeVisible();
+      await expect(weight(page, 1)).toHaveValue("5");
+      await expect(page.getByText(/ya no está disponible/)).toHaveCount(0);
+      expect(backend.requests).toEqual(before);
+    });
+  }
+
+  test("al registrarlo no relee el surtido empacado, y el Paso 1 ya no lo ofrece", async ({ page }) => {
+    const backend = await openStep2(page);
+    await weight(page, 1).fill("5");
+    backend.detail = unavailable;
+    backend.catalog = catalog(2);
+    const before = { ...backend.requests };
+    await submit(page).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect.poll(() => backend.requests.catalog).toBe(before.catalog + 1);
+    expect(backend.requests.detail).toBe(before.detail);
+
+    await page.getByRole("button", { name: "Nuevo embarque" }).click();
+    await expect(wizard(page).getByText("PICK-2", { exact: true })).toBeVisible();
+    await expect(wizard(page).getByText("PICK-1", { exact: true })).toHaveCount(0);
   });
 });
 

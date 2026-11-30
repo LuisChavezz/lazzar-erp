@@ -1,32 +1,41 @@
 import { v1_api } from "@/src/api/v1.api";
-import type { CreatePackingPayload, Packing } from "../interfaces/packing.interface";
+import type { PaginatedListResponse } from "@/src/utils/serverListAdapters";
+import type {
+  CreatePackingPayload,
+  Packing,
+  PackingListItem,
+  PackingsKpis,
+} from "../interfaces/packing.interface";
 import type { PackingOnboardingData } from "../interfaces/packing-onboarding.interface";
 
 /**
- * Lista los packings (`GET /wms/packings/`).
- *
- * Tenant-scoped por empresa/sucursal — el usuario solo ve packings de los
- * almacenes a los que tiene acceso (mismo comportamiento que picking y
- * traspasos). Sin parámetros de filtro/paginación: el backend devuelve el
- * arreglo completo, ordenado `-created_at, -id`.
+ * Página de la lista ligera de embarques (`GET /wms/packings/?vista=lista`,
+ * `?limit=&offset=`, nucleo-erp#1509), de los almacenes a los que el usuario
+ * tiene acceso. `vista` y `limit` son independientes: sin `limit` respondería el
+ * arreglo completo. Los parámetros llegan validados desde `useServerTable`.
  */
-export const getPackings = async (): Promise<Packing[]> => {
-  const response = await v1_api.get<Packing[]>("/wms/packings/");
-  return response.data;
+export const getPackingsPage = async (
+  params: Record<string, string | number>,
+): Promise<PaginatedListResponse<PackingListItem>> => {
+  const { data } = await v1_api.get<PaginatedListResponse<PackingListItem>>("/wms/packings/", {
+    params: { ...params, vista: "lista" },
+  });
+  return data;
+};
+
+/** KPIs de todos los embarques visibles, sin cancelados (`GET /wms/packings/kpis/`). */
+export const getPackingsKpis = async (): Promise<PackingsKpis> => {
+  const { data } = await v1_api.get<PackingsKpis>("/wms/packings/kpis/");
+  return data;
 };
 
 /**
  * Detalle de UN packing (`GET /wms/packings/{id}/`).
  *
- * `retrieve` devuelve el MISMO `PackingSerializer` que el listado (verificado en
- * `wms/api/views.py`: `PackingViewSet` usa un `serializer_class` único, sin
- * `get_serializer_class`), así que el retorno es `Packing` — sin campos
- * derivados en cliente, a diferencia de picking (`esta_vencida`).
- *
- * La vista de listado NO usa este action: arma el diálogo con la fila en caché.
- * Existe para consumidores que solo tienen el id —p. ej. la sección "Documentos
- * relacionados" del detalle de pedido, vía `usePackingDetail`. Fuera de alcance
- * (otro almacén/tenant) responde `404`.
+ * Responde el `PackingSerializer` completo, con renglones y cajas: la fila del
+ * listado (`PackingListItem`) no los trae. Lo usan el detalle (listado, hoja
+ * "Documentos" del pedido y bitácora, vía `usePackingDetail`) y el PDF. Fuera de
+ * alcance (otro almacén/tenant) responde `404`.
  */
 export const getPackingDetail = async (id: number): Promise<Packing> => {
   const response = await v1_api.get<Packing>(`/wms/packings/${id}/`);
@@ -64,7 +73,7 @@ export const createPacking = async (data: CreatePackingPayload): Promise<Packing
 /**
  * Cancela un embarque (`POST /wms/packings/{id}/cancelar/`, #1348). No mueve
  * inventario: el surtido vuelve a quedar por empacar. Responde el
- * `PackingSerializer` (la forma del listado y del detalle). Con un despacho
+ * `PackingSerializer` (la forma del detalle, no la de la lista). Con un despacho
  * activo responde `400 {"packing": "Tiene despachos activos: … Cancélalos primero."}`.
  */
 export const cancelPacking = async ({ id, motivo }: { id: number; motivo: string }): Promise<Packing> => {
