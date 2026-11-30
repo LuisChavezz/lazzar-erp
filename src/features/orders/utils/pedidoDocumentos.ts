@@ -44,6 +44,18 @@ export const countCancelledDocs = <T>(items: readonly T[], estatusOf: (item: T) 
 export const filaBlockCancelledCount = (filas: readonly PedidoDocumentoFila[], countCancelledApart: boolean): number =>
   countCancelledApart ? countCancelledDocs(filas, filaEstatus) : 0;
 
+const LIST_FORMAT = new Intl.ListFormat("es", { style: "long", type: "conjunction" });
+
+/**
+ * Subtítulo de una sección de la hoja, solo con sus bloques visibles (los
+ * ocultos llegan como `false`): "Pre-órdenes y órdenes de trabajo.". `null` si
+ * ninguno se ve: la sección tampoco.
+ */
+export const documentosSubtitle = (blocks: readonly (string | false)[]): string | null => {
+  const text = LIST_FORMAT.format(blocks.filter((block) => block !== false));
+  return text ? `${text.charAt(0).toUpperCase()}${text.slice(1)}.` : null;
+};
+
 /**
  * Escribe en los documentos del pedido el resultado de cancelar un despacho
  * desde su fila (EC-946) o de entregarlo en WMS (EC-955): `estado`,

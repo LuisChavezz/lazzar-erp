@@ -126,8 +126,8 @@ test("cancelar envío desde Documentos: reemplaza la fila del listado de envíos
 
   expect(qc.getQueryData<{ results: Shipment[] }>(["shipments", "list", {}])!.results[0]).toEqual(response);
   const after = qc.getQueryData<PedidoDocumentos>(["pedido-documentos", 2129])!;
-  expect(after.despachos[0]).toMatchObject({ id: 54, estado: "CANCELADO", motivo_cancelacion: "GUÍA EQUIVOCADA" });
-  expect(after.despachos[1]).toBe(docs.despachos[1]);
+  expect(after.despachos![0]).toMatchObject({ id: 54, estado: "CANCELADO", motivo_cancelacion: "GUÍA EQUIVOCADA" });
+  expect(after.despachos![1]).toBe(docs.despachos![1]);
 });
 
 test("cancelar envío desde Documentos: sin los documentos de ese pedido en caché no crea nada", async () => {

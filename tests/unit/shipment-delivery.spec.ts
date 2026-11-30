@@ -135,10 +135,10 @@ const docs = (): PedidoDocumentos =>
 test("la entrega se escribe en los documentos del pedido en caché, solo en su fila", async () => {
   const before = docs();
   const after = patchDocumentosDespacho(before, { id: 54, estado: "ACTIVO", fecha_entrega: ENTREGA });
-  expect(after?.despachos[0]).toMatchObject({ id: 54, estado: "ACTIVO", fecha_entrega: ENTREGA });
-  expect(after?.despachos[1]).toBe(before.despachos[1]);
+  expect(after?.despachos![0]).toMatchObject({ id: 54, estado: "ACTIVO", fecha_entrega: ENTREGA });
+  expect(after?.despachos![1]).toBe(before.despachos![1]);
   // Sin `fecha_entrega` en la respuesta no se toca la que ya había.
-  expect(patchDocumentosDespacho(after, { id: 54, estado: "ACTIVO" })?.despachos[0].fecha_entrega).toBe(ENTREGA);
+  expect(patchDocumentosDespacho(after, { id: 54, estado: "ACTIVO" })?.despachos![0].fecha_entrega).toBe(ENTREGA);
 
   const qc = new QueryClient();
   qc.setQueryData(pedidoDocumentosQueryKey(2129), docs());
@@ -148,7 +148,7 @@ test("la entrega se escribe en los documentos del pedido en caché, solo en su f
     fecha_entrega: ENTREGA,
   } as Shipment);
   const cached = qc.getQueryData<PedidoDocumentos>(pedidoDocumentosQueryKey(2129));
-  expect(cached?.despachos.map((d) => d.fecha_entrega)).toEqual([null, ENTREGA]);
+  expect(cached?.despachos!.map((d) => d.fecha_entrega)).toEqual([null, ENTREGA]);
 });
 
 test("fecha y hora sin tocar: no viaja `fecha_entrega` y el backend usa su hora", () => {

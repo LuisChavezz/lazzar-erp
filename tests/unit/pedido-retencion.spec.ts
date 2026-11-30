@@ -232,9 +232,9 @@ test.describe("cancelar un despacho desde Documentos", () => {
       estado: "CANCELADO",
       motivo_cancelacion: "GUÍA EQUIVOCADA",
     });
-    expect(after?.despachos[0]).toMatchObject({ id: 54, estado: "CANCELADO", motivo_cancelacion: "GUÍA EQUIVOCADA" });
-    expect(after?.despachos[1]).toBe(before.despachos[1]);
-    expect(before.despachos[0].estado).toBe("ACTIVO");
+    expect(after?.despachos![0]).toMatchObject({ id: 54, estado: "CANCELADO", motivo_cancelacion: "GUÍA EQUIVOCADA" });
+    expect(after?.despachos![1]).toBe(before.despachos![1]);
+    expect(before.despachos![0].estado).toBe("ACTIVO");
   });
 
   test("sin esa fila, sin `estado` o sin documentos en caché no cambia nada", () => {
