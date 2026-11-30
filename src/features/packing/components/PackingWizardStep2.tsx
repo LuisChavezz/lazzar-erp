@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 
 import {
   FormSecondaryButton,
@@ -17,12 +17,17 @@ import {
   usePackingStep2Form,
   type PackingZeroPendingCause,
 } from "../hooks/usePackingStep2Form";
+import { isReloadBlocking, type PackingReloadState } from "../utils/packingReload";
+import { PACKING_CAPTURE_CLEAN, type PackingCaptureState } from "../constants/packingCapture";
 import type { PackingStep1Values } from "../schemas/packing.schema";
 
 interface PackingWizardStep2Props {
   step1: PackingStep1Values;
   onBack: () => void;
+  /** Volver al Paso 1 sin este surtido, que ya no está disponible. */
+  onPickAnother: () => void;
   onSuccess: () => void;
+  onCaptureChange: (capture: PackingCaptureState) => void;
 }
 
 /**
@@ -48,14 +53,29 @@ const ZERO_PENDING_COPY: Record<PackingZeroPendingCause, { title: string; subtit
   },
 };
 
-export function PackingWizardStep2({ step1, onBack, onSuccess }: PackingWizardStep2Props) {
+/** Aviso de la recarga tras un envío rechazado por datos viejos. */
+const RELOAD_COPY: Record<Exclude<PackingReloadState, "idle">, string> = {
+  updating: "Las cantidades por empacar cambiaron. Actualizando pendientes…",
+  updated: "Las cantidades por empacar cambiaron. Ya están actualizadas: revisa las cajas y vuelve a registrar.",
+  failed: "Las cantidades por empacar cambiaron y no se pudieron actualizar. Tu captura sigue aquí.",
+};
+
+export function PackingWizardStep2({
+  step1,
+  onBack,
+  onPickAnother,
+  onSuccess,
+  onCaptureChange,
+}: PackingWizardStep2Props) {
   const {
     rows,
     pendingRowsCount,
     zeroPendingCause,
     picking,
     isLoading,
-    isError,
+    isInitialError,
+    isUnavailable,
+    refetch,
     header,
     setHeader,
     boxes,
@@ -64,15 +84,27 @@ export function PackingWizardStep2({ step1, onBack, onSuccess }: PackingWizardSt
     status,
     pesoTotal,
     selectedCount,
+    incompletas,
     serverBanner,
     dismissBanner,
-    staleNotice,
-    dismissStaleNotice,
+    reloadState,
+    reloadPending,
+    dismissReloadNotice,
     isPending,
+    isDirty,
     handleSubmit,
   } = usePackingStep2Form({ pickingId: step1.picking, onSuccess });
   // Nota colapsada por defecto; abierta si ya trae texto.
   const [notaAbierta, setNotaAbierta] = useState(header.observaciones.trim() !== "");
+
+  // El diálogo vive más arriba y necesita saber si salir perdería algo. Al
+  // desmontar (Regresar, registrar o cerrar) ya no hay captura que proteger.
+  // `useLayoutEffect`: con `useEffect`, Escape justo después de enviar todavía
+  // veía `isPending: false` y abría la confirmación.
+  useLayoutEffect(() => {
+    onCaptureChange({ isDirty, isPending });
+    return () => onCaptureChange(PACKING_CAPTURE_CLEAN);
+  }, [isDirty, isPending, onCaptureChange]);
 
   if (isLoading) {
     return (
@@ -84,7 +116,28 @@ export function PackingWizardStep2({ step1, onBack, onSuccess }: PackingWizardSt
     );
   }
 
-  if (isError) {
+  if (isUnavailable) {
+    return (
+      <div className="space-y-4">
+        <div
+          role="alert"
+          className="rounded-xl border border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-900/20 p-6 text-center"
+        >
+          <p className="text-sm font-semibold text-amber-800 dark:text-amber-200">
+            Este surtido ya no está disponible para empacar
+          </p>
+          <p className="text-xs text-amber-700 dark:text-amber-300 mt-1">
+            Cambió desde que lo elegiste. Elige otro de la lista.
+          </p>
+        </div>
+        <div className="flex justify-start">
+          <FormSecondaryButton label="Elegir otro surtido" onClick={onPickAnother} />
+        </div>
+      </div>
+    );
+  }
+
+  if (isInitialError) {
     return (
       <div className="space-y-4">
         <div className="rounded-xl border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20 p-6 text-center">
@@ -92,11 +145,12 @@ export function PackingWizardStep2({ step1, onBack, onSuccess }: PackingWizardSt
             No se pudieron cargar los pendientes del surtido
           </p>
           <p className="text-xs text-red-500 dark:text-red-300 mt-1">
-            Regresa e intenta seleccionar el surtido de nuevo.
+            Revisa tu conexión y vuelve a intentarlo.
           </p>
         </div>
-        <div className="flex justify-start">
+        <div className="flex flex-wrap justify-between gap-3">
           <FormSecondaryButton label="Regresar" onClick={onBack} />
+          <FormSecondaryButton label="Reintentar" onClick={() => void refetch()} />
         </div>
       </div>
     );
@@ -109,8 +163,16 @@ export function PackingWizardStep2({ step1, onBack, onSuccess }: PackingWizardSt
     ns.length === 1 ? `Caja ${ns[0]} ${uno}` : `Cajas ${ns.join(", ")} ${varios}`;
   // Primer motivo que impide registrar, dicho en el pie junto al botón.
   const bloqueo =
-    status.excedidas.length > 0
+    reloadState === "updating"
+      ? "Actualizando pendientes…"
+      : reloadState === "failed"
+      ? "Actualiza los pendientes para registrar"
+      : status.excedidas.length > 0
       ? "Hay piezas de más"
+      : incompletas.length > 0
+      ? incompletas.length === 1
+        ? "1 prenda incompleta"
+        : `${incompletas.length} prendas incompletas`
       : status.cajasVacias.length > 0
         ? cajasTxt(status.cajasVacias, "vacía", "vacías")
         : status.cajasSinPeso.length > 0
@@ -119,6 +181,11 @@ export function PackingWizardStep2({ step1, onBack, onSuccess }: PackingWizardSt
             : `Falta el peso de las cajas ${status.cajasSinPeso.join(", ")}`
           : null;
   const bloqueado = bloqueo !== null;
+  // Rojo solo si el motivo que se muestra es el de las piezas de más.
+  const bloqueoEnRojo = !isReloadBlocking(reloadState) && status.excedidas.length > 0;
+  const primeraIncompleta = incompletas[0];
+  // Dejar una prenda entera para después sí es válido; solo se avisa.
+  const omitidas = selectedCount > 0 ? status.omitidas.length : 0;
 
   return (
     // `noValidate`: el esquema y el banner deciden, no el globo nativo.
@@ -146,21 +213,34 @@ export function PackingWizardStep2({ step1, onBack, onSuccess }: PackingWizardSt
       </div>
 
       {/* ── Aviso de dato desactualizado (no fatal) ─────────────────────── */}
-      {staleNotice && (
+      {reloadState !== "idle" && (
         <div
           role="status"
           className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 dark:border-amber-800/60 dark:bg-amber-900/20 px-4 py-3"
         >
           <InfoIcon className="w-5 h-5 shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" />
-          <p className="min-w-0 flex-1 text-sm text-amber-800 dark:text-amber-200">{staleNotice}</p>
-          <button
-            type="button"
-            onClick={dismissStaleNotice}
-            aria-label="Descartar aviso"
-            className="shrink-0 p-1 rounded-lg text-amber-500 hover:bg-amber-100 dark:hover:bg-amber-500/10 transition-colors cursor-pointer"
-          >
-            ×
-          </button>
+          <p className="min-w-0 flex-1 text-sm text-amber-800 dark:text-amber-200">
+            {RELOAD_COPY[reloadState]}
+          </p>
+          {reloadState === "failed" && (
+            <button
+              type="button"
+              onClick={() => void reloadPending()}
+              className="shrink-0 rounded-lg px-2 py-1 text-sm font-semibold text-amber-800 dark:text-amber-200 underline hover:bg-amber-100 dark:hover:bg-amber-500/10 cursor-pointer"
+            >
+              Reintentar
+            </button>
+          )}
+          {reloadState === "updated" && (
+            <button
+              type="button"
+              onClick={dismissReloadNotice}
+              aria-label="Descartar aviso"
+              className="shrink-0 p-1 rounded-lg text-amber-500 hover:bg-amber-100 dark:hover:bg-amber-500/10 transition-colors cursor-pointer"
+            >
+              ×
+            </button>
+          )}
         </div>
       )}
 
@@ -183,7 +263,9 @@ export function PackingWizardStep2({ step1, onBack, onSuccess }: PackingWizardSt
         </div>
       )}
 
-      <fieldset disabled={isPending} className="space-y-4">
+      {/* `min-w-0`: un fieldset no baja de su ancho mínimo, y en un teléfono la
+          tabla lo sacaba del diálogo en vez de hacer scroll. */}
+      <fieldset disabled={isPending} className="min-w-0 space-y-4">
         {noPending ? (
           <div className="rounded-2xl border border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-900/20 p-6 flex items-start gap-4">
             <div className="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-500/10 flex items-center justify-center text-amber-600 dark:text-amber-400 shrink-0">
@@ -217,6 +299,20 @@ export function PackingWizardStep2({ step1, onBack, onSuccess }: PackingWizardSt
               status={status}
               pesoTotal={pesoTotal}
             />
+
+            {primeraIncompleta ? (
+              <p className="text-xs font-semibold text-amber-700 dark:text-amber-400">
+                {primeraIncompleta.etiqueta}: {primeraIncompleta.falta === 1 ? "falta" : "faltan"}{" "}
+                {miles(primeraIncompleta.falta)}. {primeraIncompleta.consejo}
+              </p>
+            ) : (
+              omitidas > 0 && (
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Embarque parcial:{" "}
+                  {omitidas === 1 ? "1 prenda queda pendiente." : `${omitidas} prendas quedan pendientes.`}
+                </p>
+              )
+            )}
 
             <section>
               <div className="flex flex-wrap items-end gap-4">
@@ -262,7 +358,7 @@ export function PackingWizardStep2({ step1, onBack, onSuccess }: PackingWizardSt
               {bloqueado && (
                 <span
                   className={`ml-2 font-semibold ${
-                    status.excedidas.length > 0 ? "text-red-600 dark:text-red-400" : "text-amber-600 dark:text-amber-400"
+                    bloqueoEnRojo ? "text-red-600 dark:text-red-400" : "text-amber-700 dark:text-amber-400"
                   }`}
                 >
                   {bloqueo}

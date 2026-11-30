@@ -7,6 +7,7 @@ import {
   PACKING_WIZARD_STEP_LABELS,
   type PackingWizardStep,
 } from "../constants/packingWizardSteps";
+import type { PackingCaptureState } from "../constants/packingCapture";
 import type { PackingStep1Values } from "../schemas/packing.schema";
 import { PackingWizardStep1 } from "./PackingWizardStep1";
 import { PackingWizardStep2 } from "./PackingWizardStep2";
@@ -14,6 +15,10 @@ import { PackingWizardStep2 } from "./PackingWizardStep2";
 interface PackingStepManagerProps {
   /** Se llama cuando el flujo termina (packing registrado) o se cierra. */
   onClose: () => void;
+  /** Ejecuta una salida, con confirmación si hay captura que se perdería. */
+  requestLeave: (leave: () => void) => void;
+  /** Estable (un `setState`): el Paso 2 lo usa en un efecto. */
+  onCaptureChange: (capture: PackingCaptureState) => void;
 }
 
 /**
@@ -28,10 +33,15 @@ interface PackingStepManagerProps {
  *    captura el encabezado propio de packing (cajas/peso/volumen/
  *    observaciones) + las cantidades a empacar; al registrar, cierra el
  *    diálogo. Su propio estado (encabezado y cantidades) NO sobrevive un
- *    "Regresar" — se remonta limpio, mismo comportamiento aceptado que
- *    picking tiene para sus cantidades por talla.
+ *    "Regresar" — se remonta limpio, así que antes se pide confirmación
+ *    (`requestLeave`). Si el surtido ya no está disponible, se vuelve al
+ *    Paso 1 sin él seleccionado.
  */
-export function PackingStepManager({ onClose }: PackingStepManagerProps) {
+export function PackingStepManager({
+  onClose,
+  requestLeave,
+  onCaptureChange,
+}: PackingStepManagerProps) {
   const [currentStep, setCurrentStep] = useState<PackingWizardStep>(PACKING_WIZARD_STEPS[0]);
   const [step1, setStep1] = useState<PackingStep1Values>({ picking: 0 });
 
@@ -55,8 +65,13 @@ export function PackingStepManager({ onClose }: PackingStepManagerProps) {
         {currentStep === "step-2" && (
           <PackingWizardStep2
             step1={step1}
-            onBack={() => setCurrentStep("step-1")}
+            onBack={() => requestLeave(() => setCurrentStep("step-1"))}
+            onPickAnother={() => {
+              setStep1({ picking: 0 });
+              setCurrentStep("step-1");
+            }}
             onSuccess={onClose}
+            onCaptureChange={onCaptureChange}
           />
         )}
       </div>

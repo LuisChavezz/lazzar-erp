@@ -72,7 +72,7 @@ export const isNotFoundError = (error: unknown): boolean =>
   error instanceof AxiosError && error.response?.status === 404;
 
 /** Un proxy o la página de depuración de Django pueden mandar HTML como texto. */
-const looksLikeHtml = (text: string): boolean => /^\s*</.test(text);
+export const looksLikeHtml = (text: string): boolean => /^\s*</.test(text);
 
 /** ¿El error es un 403 de la API? (el usuario no tiene permiso para la acción). */
 export const isForbiddenError = (error: unknown): boolean =>

@@ -31,7 +31,7 @@ const PACKING_CATALOG_LIMIT = 50;
  * pensado para un selector de UN campo dentro de un formulario más grande).
  */
 export function PackingWizardStep1({ initialValues, onNext }: PackingWizardStep1Props) {
-  const { data, isLoading, isError } = usePackingOnboarding();
+  const { data, isLoading, isInitialError } = usePackingOnboarding();
   const pickings = data?.pickings ?? [];
 
   const [selectedId, setSelectedId] = useState<number | null>(
@@ -48,7 +48,7 @@ export function PackingWizardStep1({ initialValues, onNext }: PackingWizardStep1
     );
   }
 
-  if (isError) {
+  if (isInitialError) {
     return (
       <div className="rounded-xl border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20 p-6 text-center">
         <p className="text-sm font-semibold text-red-600 dark:text-red-400">

@@ -6,20 +6,22 @@ import { SkuCode } from "@/src/components/SkuCode";
 import { BoxIcon, CheckIcon, PlusIcon } from "@/src/components/Icons";
 import { sanitizeDecimalInput } from "@/src/utils/decimal";
 import { hasLineCode, type LineCodes } from "@/src/utils/sku";
-import { packingLineProductoNombre } from "../hooks/usePackingStep2Form";
+import { packingLineProductoNombre } from "../utils/packingLineLabel";
 import type { PackingOnboardingLine } from "../interfaces/packing-onboarding.interface";
 import {
-  boxPieces,
   boxQty,
+  canUndoBoxes,
   fillRemaining,
   moveLineTo,
   newPackingBox,
+  pendingBoxPieces,
   remainingFor,
   removeBox,
   setBoxLineQty,
   type PackingBox,
   type PackingBoxLine,
   type PackingBoxesStatus,
+  type PackingBoxesUndo,
 } from "../utils/packingBoxes";
 
 interface PackingBoxesBoardProps {
@@ -51,6 +53,8 @@ export function PackingBoxesBoard({
   pesoTotal,
 }: PackingBoxesBoardProps) {
   const [activa, setActiva] = useState(0);
+  const [borrado, setBorrado] = useState<PackingBoxesUndo | null>(null);
+  const deshacible = borrado !== null && canUndoBoxes(borrado, boxes, boxLines) ? borrado : null;
   const caja = Math.min(activa, boxes.length - 1);
 
   const lineByKey = new Map(boxLines.map((l) => [l.key, l]));
@@ -86,14 +90,27 @@ export function PackingBoxesBoard({
     setBoxes((prev) => [...prev, newPackingBox()]);
     setActiva(boxes.length);
   };
+  const borrarConDeshacer = (texto: string, despues: PackingBox[]) => {
+    setBorrado({ texto, antes: boxes, activaAntes: caja, despues, lineas: boxLines });
+    setBoxes(despues);
+  };
+  const deshacer = () => {
+    if (!deshacible) return;
+    setBoxes(deshacible.antes);
+    setActiva(deshacible.activaAntes);
+    setBorrado(null);
+  };
   const quitarCaja = (i: number) => {
-    setBoxes((prev) => removeBox(prev, i));
+    borrarConDeshacer(`Se quitó la caja ${i + 1}.`, removeBox(boxes, i));
     setActiva((a) => (a >= i ? Math.max(0, a - 1) : a));
   };
   const faltaAActiva = () =>
     setBoxes((prev) => fillRemaining(prev, caja, boxLines));
   const vaciarTodo = () =>
-    setBoxes((prev) => prev.map((b) => ({ ...b, contenido: {} })));
+    borrarConDeshacer(
+      "Se vaciaron las cajas.",
+      boxes.map((b) => ({ ...b, contenido: {} })),
+    );
 
   const faltaTotal = Math.max(0, status.pendientes - status.acomodadas);
   // Hasta 3 cajas caben como columnas. Con más, la tabla muestra solo la caja
@@ -162,11 +179,29 @@ export function PackingBoxesBoard({
         />
       </div>
 
+      {/* ── Deshacer ────────────────────────────────────────────────────
+          En línea y no en un toast: el diálogo es modal y bloquea los clics
+          fuera de él. */}
+      <div role="status">
+        {deshacible && (
+          <p className="flex items-center justify-between gap-3 border-b border-slate-100 dark:border-white/5 px-4 py-2 text-xs text-slate-700 dark:text-slate-200">
+            {deshacible.texto}
+            <button
+              type="button"
+              onClick={deshacer}
+              className="rounded-lg px-2 py-1 font-semibold text-accent dark:text-sky-400 hover:underline cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+            >
+              Deshacer
+            </button>
+          </p>
+        )}
+      </div>
+
       {/* ── Cajas: elegir la activa, peso y piezas ─────────────────────── */}
       <div className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-2 px-4 py-3 max-h-[30vh] overflow-y-auto bg-slate-50/60 dark:bg-white/2 border-b border-slate-100 dark:border-white/5">
         {boxes.map((box, i) => {
           const activaEsta = i === caja;
-          const piezas = boxPieces(box);
+          const piezas = pendingBoxPieces(box, boxLines);
           const sinPeso = !(Number.parseFloat(box.peso) > 0);
           return (
             <div
@@ -282,6 +317,7 @@ export function PackingBoxesBoard({
               const key = String(row.picking_detalle);
               const line = lineByKey.get(key)!;
               const falta = remainingFor(boxes, line);
+              const incompleta = status.incompletas.includes(key);
               const nombre = packingLineProductoNombre(row);
               return (
                 <tr
@@ -291,7 +327,9 @@ export function PackingBoxesBoard({
                       ? "bg-red-50/60 dark:bg-red-500/5"
                       : falta === 0
                         ? "bg-emerald-50/40 dark:bg-emerald-500/5"
-                        : ""
+                        : incompleta
+                          ? "bg-amber-50/60 dark:bg-amber-500/5"
+                          : ""
                   }
                 >
                   <td className="px-4 py-2 align-top">
@@ -407,7 +445,14 @@ export function PackingBoxesBoard({
                         {miles(-falta)} de más
                       </span>
                     ) : (
-                      <span className="text-xs font-bold text-amber-600 dark:text-amber-400">
+                      <span
+                        className={`text-xs font-bold ${
+                          incompleta
+                            ? "text-amber-700 dark:text-amber-400"
+                            : "text-amber-600 dark:text-amber-400"
+                        }`}
+                      >
+                        {incompleta && (falta === 1 ? "Falta " : "Faltan ")}
                         {miles(falta)}
                       </span>
                     )}
@@ -429,12 +474,12 @@ export function PackingBoxesBoard({
                   key={boxes[i].id}
                   className="px-2 py-2 text-center font-bold text-slate-700 dark:text-slate-200"
                 >
-                  {miles(boxPieces(boxes[i]))}
+                  {miles(pendingBoxPieces(boxes[i], boxLines))}
                 </td>
               ))}
               {compacta && (
                 <td className="px-2 py-2 font-bold text-slate-700 dark:text-slate-200">
-                  {miles(status.acomodadas - boxPieces(boxes[caja]))} pzas
+                  {miles(status.acomodadas - pendingBoxPieces(boxes[caja], boxLines))} pzas
                 </td>
               )}
               <td className="px-4 py-2 text-right font-bold">

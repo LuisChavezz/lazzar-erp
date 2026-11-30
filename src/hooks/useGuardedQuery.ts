@@ -113,6 +113,9 @@ const NO_DEFINITIVE_ERROR = 0;
  *   instancia ya vio una respuesta (o un fallo) propia. Sirve a un diálogo que
  *   debe esperar una lectura fresca aunque haya datos en caché (con
  *   `refetchOnMount: "always"`).
+ * - `dataUpdatedAt` se pasa tal cual de `useQuery` (momento de la última
+ *   respuesta exitosa, 0 si no hay): sirve para saber si los datos son
+ *   posteriores a algo, sin exponer el `isError` crudo.
  * - `isDefinitiveError` solo puede ser `true` si se pasó la opción del mismo
  *   nombre (ver `GuardedQueryNotice`); mientras lo es, `data` es `undefined`,
  *   `hasLoaded` e `isInitialError` son `false` y no hay toast.
@@ -216,6 +219,7 @@ export const useGuardedQuery = <
 
   return {
     data: guardedData,
+    dataUpdatedAt,
     hasLoaded,
     isLoading,
     isFetching,

@@ -50,6 +50,12 @@ interface ConfirmDialogProps {
   confirmDisabled?: boolean;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /**
+   * Se pasa tal cual a `Dialog.Content` (igual que en `MainDialog`). Sin
+   * `trigger`, Radix no devuelve el foco al cerrar: aquí se puede hacer
+   * `preventDefault()` y enfocar lo que corresponda.
+   */
+  onCloseAutoFocus?: (event: Event) => void;
 }
 
 export function ConfirmDialog({
@@ -67,7 +73,8 @@ export function ConfirmDialog({
   children,
   confirmDisabled = false,
   open,
-  onOpenChange
+  onOpenChange,
+  onCloseAutoFocus,
 }: ConfirmDialogProps) {
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
@@ -83,6 +90,7 @@ export function ConfirmDialog({
         onEscapeKeyDown={busy ? (event) => event.preventDefault() : undefined}
         onPointerDownOutside={busy ? (event) => event.preventDefault() : undefined}
         onInteractOutside={busy ? (event) => event.preventDefault() : undefined}
+        onCloseAutoFocus={onCloseAutoFocus}
       >
         <Dialog.Title>{title}</Dialog.Title>
         <Dialog.Description size="2" mb="4">
