@@ -52,8 +52,8 @@ export const rowBalance = (row: Pick<RfidReconciliationTotals, "total_esperado" 
 
 /**
  * ¿Se puede aceptar ya? Solo un encuadre PENDIENTE, con la lectura en pausa, sin
- * nada por enviar y con los totales de después del último envío: así la
- * confirmación muestra los totales finales y ninguna lectura llega después de
+ * nada por enviar y con los totales de esta apertura y de después del último
+ * envío: así la confirmación muestra los totales finales y ninguna lectura llega después de
  * aceptar (el backend la rechazaría).
  *
  * - Una cola `failed` bloquea hasta reintentarla o descartarla.

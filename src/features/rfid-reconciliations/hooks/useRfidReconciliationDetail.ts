@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { notifyManager, useQueryClient } from "@tanstack/react-query";
 import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
 import { isNotFoundError } from "@/src/utils/drfWriteErrors";
@@ -17,6 +17,9 @@ import type { RfidReconciliationDetail } from "../interfaces/rfid-reconciliation
  * si el permiso cambia con la sesión abierta: es un error como cualquier otro,
  * que no borra lo ya cargado. La llave cuelga de `["rfid-reconciliations"]`, así que todo lo que invalida ese
  * prefijo también la relee.
+ *
+ * Cada apertura la relee aunque esté en caché: otro equipo pudo leer el mismo
+ * encuadre, y "Aceptar" espera esa respuesta (`useRfidReconciliationFreshness`).
  */
 export const useRfidReconciliationDetail = (id: number) => {
   const { data, isLoading, isFetching, isInitialError, isDefinitiveError, error, refetch } =
@@ -25,6 +28,7 @@ export const useRfidReconciliationDetail = (id: number) => {
         queryKey: rfidReconciliationDetailQueryKey(id),
         queryFn: () => getRfidReconciliation(id),
         enabled: id > 0,
+        refetchOnMount: "always",
       },
       {
         toastId: "rfid-reconciliation-detail-refetch-error",
@@ -35,10 +39,17 @@ export const useRfidReconciliationDetail = (id: number) => {
   return { data, isLoading, isFetching, isInitialError, isNotFound: isDefinitiveError, error, refetch };
 };
 
-/** `detailFreshness` en vivo: `useQuery` no expone si su consulta está invalidada. */
+/**
+ * `detailFreshness` en vivo: `useQuery` no expone si su consulta está
+ * invalidada. Cuenta como apertura el montaje de quien lo usa (el detalle monta
+ * un contenido nuevo cada vez que se abre).
+ */
 export const useRfidReconciliationFreshness = (id: number): DetailFreshness => {
   const queryClient = useQueryClient();
-  const getFreshness = () => detailFreshness(queryClient, id);
+  const [updatesAtOpen] = useState(
+    () => queryClient.getQueryState(rfidReconciliationDetailQueryKey(id))?.dataUpdateCount ?? 0,
+  );
+  const getFreshness = () => detailFreshness(queryClient, id, updatesAtOpen);
   return useSyncExternalStore(
     (onChange) => queryClient.getQueryCache().subscribe(notifyManager.batchCalls(onChange)),
     getFreshness,

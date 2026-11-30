@@ -83,23 +83,28 @@ export const refreshReadsFromEnd = async (queryClient: QueryClient, id: number) 
 };
 
 /**
- * ¿Los totales en pantalla son los de después del último envío?
+ * ¿Los totales en pantalla son de esta apertura y de después del último envío?
  * - `current`: sí.
  * - `refreshing`: no, y se están releyendo.
  * - `stale`: no: la relectura falló (o no hay red). Hay que volver a pedirla.
  *
- * Sale de `isInvalidated`: cada envío invalida el detalle al terminar y solo
- * una relectura correcta lo limpia. También vale si el detalle se cerró y se
- * volvió a abrir.
+ * Después del último envío: sale de `isInvalidated`. Cada envío invalida el
+ * detalle al terminar y solo una relectura correcta lo limpia. También vale si
+ * el detalle se cerró y se volvió a abrir.
+ *
+ * De esta apertura: `updatesAtOpen` es el `dataUpdateCount` al abrir, que solo
+ * sube con una respuesta correcta. Sin esto valdrían totales en caché de antes,
+ * y otro equipo pudo leer mientras tanto.
  */
 export type DetailFreshness = "current" | "refreshing" | "stale";
 
 export const detailFreshness = (
   queryClient: Pick<QueryClient, "getQueryState">,
   id: number,
+  updatesAtOpen: number,
 ): DetailFreshness => {
   const state = queryClient.getQueryState(rfidReconciliationDetailQueryKey(id));
-  if (state?.data !== undefined && !state.isInvalidated) return "current";
+  if (state?.data !== undefined && !state.isInvalidated && state.dataUpdateCount > updatesAtOpen) return "current";
   return state?.fetchStatus === "fetching" ? "refreshing" : "stale";
 };
 

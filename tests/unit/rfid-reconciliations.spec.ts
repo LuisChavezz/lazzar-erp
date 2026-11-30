@@ -952,7 +952,7 @@ test.describe("totales al día después de cada envío", () => {
     const unsubscribe = observer.subscribe(() => {});
     requests[0].resolve(0);
     await flush();
-    return { client, requests, unsubscribe, freshness: () => detailFreshness(client, 8) };
+    return { client, requests, observer, unsubscribe, freshness: () => detailFreshness(client, 8, 0) };
   };
 
   test("cada tanda relee solo el detalle; el listado, al pausar o cerrar", () => {
@@ -1020,6 +1020,27 @@ test.describe("totales al día después de cada envío", () => {
     await flush();
     expect(freshness()).toBe("current");
     unsubscribe();
+  });
+  test("al reabrir no valen los totales en caché: hace falta una respuesta correcta de esa apertura", async () => {
+    const { client, requests, observer, unsubscribe } = await openDetail();
+    unsubscribe();
+    // Reabrir: la caché sigue vigente, pero otro equipo pudo leer.
+    const updatesAtOpen = client.getQueryState(detailKey)!.dataUpdateCount;
+    const freshness = () => detailFreshness(client, 8, updatesAtOpen);
+    expect(client.getQueryState(detailKey)?.isInvalidated).toBe(false);
+    expect(freshness()).toBe("stale");
+    observer.setOptions({ ...observer.options, refetchOnMount: "always" });
+    const close = observer.subscribe(() => {});
+    expect(requests).toHaveLength(2);
+    expect(freshness()).toBe("refreshing");
+    requests[1].reject();
+    await flush();
+    expect(freshness()).toBe("stale");
+    refreshDetailAfterReads(client, 8); // "Actualizar totales"
+    requests[2].resolve(200);
+    await flush();
+    expect(freshness()).toBe("current");
+    close();
   });
   test("un envío que termina con el detalle cerrado lo deja pendiente de releer", async () => {
     const { client, unsubscribe, freshness } = await openDetail();
