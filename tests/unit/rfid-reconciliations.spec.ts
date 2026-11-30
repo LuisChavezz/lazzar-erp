@@ -796,6 +796,24 @@ test.describe("red, timeout o 5xx", () => {
     expect(calls.sent[2]).toEqual(["E9"]);
     expect(calls.maxInFlight).toBe(1);
   });
+  test("respuesta perdida y luego un 429: queda Sin confirmar, no como No registrada", async () => {
+    const { posts, timers, deliver, state } = makeQueue();
+    deliver(["E1"]);
+    posts[0].reject(networkError());
+    await flush();
+    deliver(["E2"]);
+    timers[0].run();
+    posts[1].reject(axiosError(429, { detail: "Demasiadas peticiones." }));
+    await flush();
+    expect(timers).toHaveLength(1);
+    expect(state().rejected).toEqual([{ key: "E1", code: "E1", message: "Sin confirmar: Demasiadas peticiones." }]);
+    expect(state().reads[1]).toMatchObject({ code: "E1", title: "Sin confirmar", detail: "Demasiadas peticiones." });
+    // La duda es de esa tanda, no de la siguiente.
+    posts[2].reject(axiosError(429, { detail: "Demasiadas peticiones." }));
+    await flush();
+    expect(state().reads[0]).toMatchObject({ code: "E2", title: "No registrada" });
+    expect(state().rejected[0].message).toBe("Demasiadas peticiones.");
+  });
 
   /** Falla el primer envío y sus tres reintentos. */
   const exhaust = async (queue: ReturnType<typeof makeQueue>) => {

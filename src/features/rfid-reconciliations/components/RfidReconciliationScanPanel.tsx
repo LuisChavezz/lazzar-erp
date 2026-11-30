@@ -158,7 +158,8 @@ export function RfidReconciliationScanPanel({
               ? "Sin empresa activa: elígela desde “Sin empresa activa”, en el encabezado, para leer con la antena."
               : "Tu usuario no tiene una empresa asignada: no se puede leer con la antena."
             : closed
-              ? "El encuadre ya no acepta lecturas."
+              // Detenida con el encuadre aún pendiente (p. ej. un 403): su motivo.
+              ? canScan ? error : "El encuadre ya no acepta lecturas."
             : faltaLector
               ? <span className="text-amber-600 dark:text-amber-400">Selecciona con qué lector leer.</span>
               : !reading

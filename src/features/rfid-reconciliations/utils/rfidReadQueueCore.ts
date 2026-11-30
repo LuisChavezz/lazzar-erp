@@ -369,9 +369,11 @@ export class RfidReadQueueCore {
       }
       case "rejected": {
         const feedback = new Map<number, RfidReadFeedback>();
+        // Si un intento anterior falló por red, pudo guardarse (como en `rejectPending`).
+        const title = this.uncertain ? "Sin confirmar" : "No registrada";
         for (const read of batch) {
-          this.reject(read, classified.message);
-          feedback.set(read.key, { tone: "error", title: "No registrada", detail: classified.message });
+          this.reject(read, this.uncertain ? `${title}: ${classified.message}` : classified.message);
+          feedback.set(read.key, { tone: "error", title, detail: classified.message });
         }
         this.updateReads(feedback);
         this.finishBatch();
