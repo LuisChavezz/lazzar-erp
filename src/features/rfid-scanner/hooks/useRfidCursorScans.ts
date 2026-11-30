@@ -20,10 +20,10 @@ import type { RfidScan } from "../interfaces/rfid-scanner.interface";
  * cada vez que cambia `lector` mientras está encendido (EC-997,
  * `nextCursorFeedSession`), empieza una sesión: la primera petición
  * (`limite=1`, sin `solo_match` ni `unicos`: `cursorFeedPageParams`) solo
- * fija el cursor (el `id` más alto que ya existe para ese lector, 0 sin
- * lecturas) y las siguientes, cada 3 s, piden
- * `despues_de_id` = el `id` más alto visto, con `unicos=1&limite=200`, y
- * devuelven SOLO lo nuevo, en `id` ascendente (EC-984). Si una página viene
+ * fija el cursor (el `cursor` de la respuesta, EC-998: el `id` más alto que
+ * ya existe para ese lector, 0 sin lecturas) y las siguientes, cada 3 s, piden
+ * `despues_de_id` = el `cursor` de la respuesta anterior, con
+ * `unicos=1&limite=200`, y devuelven SOLO lo nuevo, en `id` ascendente (EC-984). Si una página viene
  * llena se pide la siguiente en el mismo sondeo (`drainFeedAfterCursor`). Así
  * nada leído antes de empezar entra a la captura y nada posterior se salta.
  *
@@ -91,14 +91,9 @@ export function useRfidCursorScans(
         // Páginas llenas seguidas hasta vaciar lo nuevo (`drainFeedAfterCursor`).
         const next = await withPollOutcome(
           () =>
-            drainFeedAfterCursor(memory.cursor, async (current) => {
-              const { scans } = await fetchRfidScans({
-                soloMatch,
-                lector,
-                ...cursorFeedPageParams(current),
-              });
-              return scans;
-            }),
+            drainFeedAfterCursor(memory.cursor, (current) =>
+              fetchRfidScans({ soloMatch, lector, ...cursorFeedPageParams(current) }),
+            ),
           // Solo el sondeo de la sesión vigente marca el estado.
           (failed) => {
             if (memory.sesion === sesion) setLastPollFailed(failed);

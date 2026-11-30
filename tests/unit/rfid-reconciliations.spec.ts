@@ -30,6 +30,7 @@ import {
   rfidScansQueryParams,
   withPollOutcome,
   type CursorFeedSession,
+  type RfidFeedPage,
 } from "@/src/features/rfid-scanner/utils/rfidScansParams";
 import { estadoCatalogoLectores, rfidLectorListo } from "@/src/features/rfid-scanner/utils/rfidLectorListo";
 import { agregarDetectadas, RFID_DETECTADAS_VISIBLES, registroVacio } from "@/src/features/rfid-scanner/utils/rfidDetectadas";
@@ -198,18 +199,45 @@ test.describe("envío por EPC", () => {
   });
 });
 
+/**
+ * `cursor` de `scans/` (EC-998): sin `despues_de_id`, el `id` más alto de
+ * todas las lecturas visibles (0 sin ninguna); con él, el más alto devuelto o
+ * el mismo.
+ */
+const serverPage = <T extends { id: number }>(
+  cursor: number | null,
+  visibles: readonly T[],
+  scans: readonly T[],
+): RfidFeedPage<T> => ({
+  scans,
+  cursor: cursor === null ? Math.max(0, ...visibles.map((r) => r.id)) : Math.max(cursor, ...scans.map((r) => r.id)),
+});
+
 test.describe("cursor del feed de la antena", () => {
   const scans = (...ids: number[]) => ids.map((id) => ({ id }));
 
-  test("la primera respuesta fija el cursor y no entrega nada", () => {
-    expect(advanceFeedCursor(null, scans(41, 57, 12))).toEqual({ cursor: 57, fresh: [] });
-    expect(advanceFeedCursor(null, [])).toEqual({ cursor: 0, fresh: [] });
+  test("la primera respuesta fija su cursor, tal cual, y no entrega nada", () => {
+    expect(advanceFeedCursor(null, { scans: scans(41), cursor: 57 })).toEqual({ cursor: 57, fresh: [] });
+    expect(advanceFeedCursor(null, { scans: [], cursor: 0 })).toEqual({ cursor: 0, fresh: [] });
   });
-  test("después entrega solo lo posterior y avanza al id más alto", () => {
-    expect(advanceFeedCursor(57, scans(60, 58))).toEqual({ cursor: 60, fresh: scans(58, 60) });
-    expect(advanceFeedCursor(60, [])).toEqual({ cursor: 60, fresh: [] });
-    // Algo anterior al cursor nunca se entrega ni lo hace retroceder.
-    expect(advanceFeedCursor(60, scans(59))).toEqual({ cursor: 60, fresh: [] });
+  test("después entrega solo lo posterior y avanza al cursor de la respuesta", () => {
+    expect(advanceFeedCursor(57, { scans: scans(60, 58), cursor: 60 })).toEqual({ cursor: 60, fresh: scans(58, 60) });
+    expect(advanceFeedCursor(60, { scans: [], cursor: 60 })).toEqual({ cursor: 60, fresh: [] });
+    // Algo anterior al cursor nunca se entrega.
+    expect(advanceFeedCursor(60, { scans: scans(59), cursor: 60 })).toEqual({ cursor: 60, fresh: [] });
+  });
+  test("una lectura que entra entre fijar el cursor y leer scans no lo mueve y sale en el siguiente sondeo (EC-998)", async () => {
+    // El backend fijó 100 y la 101 se guardó antes de que leyera `scans`.
+    const rows = [{ id: 100 }, { id: 101 }];
+    const fetchPage = async (cursor: number | null): Promise<RfidFeedPage<{ id: number }>> =>
+      cursor === null
+        ? { scans: [{ id: 101 }], cursor: 100 }
+        : serverPage(cursor, rows, rows.filter((r) => r.id > cursor));
+    const start = await drainFeedAfterCursor(null, fetchPage);
+    expect(start).toEqual({ cursor: 100, fresh: [], pages: 1 });
+    const next = await drainFeedAfterCursor(start.cursor, fetchPage);
+    expect(next.fresh).toEqual([{ id: 101 }]);
+    expect(next.cursor).toBe(101);
   });
   test("con cursor pide despues_de_id, unicos y limite 200", () => {
     expect(rfidScansQueryParams({ soloMatch: true, despuesDeId: 57, limite: RFID_FEED_CURSOR_LIMIT })).toEqual({
@@ -250,9 +278,11 @@ test.describe("cursor del feed de la antena", () => {
     const fetchPage = async (cursor: number | null) => {
       const { soloMatch = true, despuesDeId } = cursorFeedPageParams(cursor);
       const visibles = rows.filter((r) => !soloMatch || r.ligada);
-      return despuesDeId === undefined
-        ? [...visibles].sort((a, b) => b.id - a.id).slice(0, 1)
-        : visibles.filter((r) => r.id > despuesDeId).sort((a, b) => a.id - b.id);
+      const scans =
+        despuesDeId === undefined
+          ? [...visibles].sort((a, b) => b.id - a.id).slice(0, 1)
+          : visibles.filter((r) => r.id > despuesDeId).sort((a, b) => a.id - b.id);
+      return serverPage(cursor, rows, scans);
     };
     const start = await drainFeedAfterCursor(null, fetchPage);
     expect(start.cursor).toBe(5029);
@@ -478,16 +508,18 @@ test.describe("cursor en orden ascendente con re-sondeo inmediato (EC-984)", () 
       limits.push(limite);
       if (failOnCall !== undefined && calls.length === failOnCall) throw new Error("red");
       const visibles = rows.filter((r) => lector === undefined || r.lector === lector);
-      if (despuesDeId === undefined) {
-        return [...visibles].sort((a, b) => b.created_at - a.created_at || b.id - a.id).slice(0, limite);
-      }
-      return visibles.filter((r) => r.id > despuesDeId).sort((a, b) => a.id - b.id).slice(0, limite);
+      const scans =
+        despuesDeId === undefined
+          ? [...visibles].sort((a, b) => b.created_at - a.created_at || b.id - a.id).slice(0, limite)
+          : visibles.filter((r) => r.id > despuesDeId).sort((a, b) => a.id - b.id).slice(0, limite);
+      return serverPage(cursor, visibles, scans);
     };
     return { fetchPage, calls, limits };
   };
 
   test("entrega en id ascendente aunque la respuesta llegue desordenada", () => {
-    expect(advanceFeedCursor(10, [{ id: 13 }, { id: 11 }, { id: 12 }]).fresh.map((s) => s.id)).toEqual([11, 12, 13]);
+    const page = { scans: [{ id: 13 }, { id: 11 }, { id: 12 }], cursor: 13 };
+    expect(advanceFeedCursor(10, page).fresh.map((s) => s.id)).toEqual([11, 12, 13]);
   });
   test("más de 200 lecturas nuevas se piden seguidas, en orden y sin saltar ninguna", async () => {
     const feed = fakeFeed(ids(1001, 1450));
@@ -520,10 +552,10 @@ test.describe("cursor en orden ascendente con re-sondeo inmediato (EC-984)", () 
     expect(feed.limits).toEqual([1, 200]);
     expect(feed.calls).toEqual([null, 900]);
   });
-  test("sin cursor manda el más reciente por created_at, no el id más alto (caso aceptado)", async () => {
-    // Dos `scans/receive/` cruzados: la 901 se confirmó antes que la 900 pero con fecha anterior.
+  test("el arranque parte del id más alto aunque la más reciente por created_at sea otra (EC-998)", async () => {
+    // Dos `scans/receive/` cruzados: la 901 tiene fecha anterior a la 900, que es la que trae `scans`.
     const feed = fakeFeed([...ids(1, 899), { id: 901, created_at: 899.5 }, { id: 900, created_at: 900 }]);
-    expect((await drainFeedAfterCursor(null, feed.fetchPage)).cursor).toBe(900);
+    expect((await drainFeedAfterCursor(null, feed.fetchPage)).cursor).toBe(901);
   });
   test("cambiar de lector arranca el cursor del nuevo sin traer su rezago (EC-997)", async () => {
     // El lector 9 lleva días sin leer; el 24 acumula 3000 lecturas desde entonces.
@@ -592,7 +624,13 @@ test.describe("memoria de la captura entre Detener e Iniciar (EC-997)", () => {
   type Scan = { id: number; epc: string };
   /** Feed con el contrato de `scans/`: sin cursor, el más reciente; con cursor, `id` ascendente. */
   const feed = (rows: Scan[]) => async (cursor: number | null) =>
-    cursor === null ? [...rows].sort((a, b) => b.id - a.id).slice(0, 1) : rows.filter((r) => r.id > cursor).sort((a, b) => a.id - b.id);
+    serverPage(
+      cursor,
+      rows,
+      cursor === null
+        ? [...rows].sort((a, b) => b.id - a.id).slice(0, 1)
+        : rows.filter((r) => r.id > cursor).sort((a, b) => a.id - b.id),
+    );
   /** Un sondeo como el de `useRfidCursorScans`, y la entrega como la de `useRfidEpcFeed`. */
   const sondear = async (memory: RfidFeedMemory<Scan>, sesion: string, lector: number, rows: Scan[]) => {
     memory.empezar(sesion, lector);
@@ -688,7 +726,8 @@ test.describe("aviso de sondeo fallido en la tira (EC-997)", () => {
     const fetchPage = async (cursor: number | null) => {
       call += 1;
       if (call === 2) throw new Error("red");
-      return Array.from({ length: 200 }, (_, i) => ({ id: (cursor ?? 0) + i + 1 }));
+      const scans = Array.from({ length: 200 }, (_, i) => ({ id: (cursor ?? 0) + i + 1 }));
+      return serverPage(cursor, scans, scans);
     };
     await withPollOutcome(() => drainFeedAfterCursor(0, fetchPage), (value) => (failed = value));
     expect(failed).toBe(false);
@@ -811,7 +850,7 @@ test.describe("pausar a mitad de un sondeo con cursor no pierde lecturas", () =>
     const fetchPage = async (cursor: number | null) => {
       // El operador pausa mientras se piden las páginas 2 y 3.
       if (cursor !== null && cursor > 1000) paused = true;
-      return rows.filter((r) => r.id > (cursor ?? 0)).slice(0, 200);
+      return serverPage(cursor, rows, rows.filter((r) => r.id > (cursor ?? 0)).slice(0, 200));
     };
     const result = await drainFeedAfterCursor(1000, fetchPage);
     outbox.push(result.fresh);

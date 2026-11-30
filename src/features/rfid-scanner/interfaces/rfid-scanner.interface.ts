@@ -69,8 +69,16 @@ export interface RfidScan {
 
 /** Respuesta de `GET /wms/etiquetas-rfid/scans/` (sin `debug_get`). */
 export interface RfidScansResponse {
-  /** Máximo 50, ordenadas de la MÁS RECIENTE a la más antigua. */
+  /** Máximo 50, ordenadas de la MÁS RECIENTE a la más antigua (con `despues_de_id`, por `id` ascendente). */
   scans: RfidScan[];
+  /**
+   * Cursor de una captura (EC-998), el `despues_de_id` de la siguiente
+   * petición. Sin `despues_de_id`: el `id` más alto de TODAS las lecturas
+   * visibles (solo con el filtro `lector`), fijado antes de leer `scans`; 0 si
+   * no hay ninguna. Con él: el `id` más alto devuelto o, si no vino nada, el
+   * mismo. El monitor no lo usa.
+   */
+  cursor: number;
 }
 
 /** Un renglón de `last_5_scans`: la misma lectura, sin el cruce contra
