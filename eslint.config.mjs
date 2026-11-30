@@ -61,6 +61,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Herramientas locales de Claude Code (skills, worktrees): `.gitignore` las
+    // excluye, no son código del proyecto.
+    ".claude/**",
     // Assets estáticos servidos tal cual. Incluye SDKs de terceros
     // minificados (`public/vendor/`) que no se editan aquí y no tiene sentido
     // pasar por las reglas del proyecto.
