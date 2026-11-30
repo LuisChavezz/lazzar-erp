@@ -10,7 +10,7 @@ import type { CorteMangaOrder } from "../interfaces/corte-manga-order.interface"
  * `hasLoaded` distingue una carga inicial fallida (mostrar el error en el
  * cuerpo de la tabla) de un refetch fallido con datos en caché (toast +
  * conservar la tabla). Mismo patrón que `useReflectiveOrders`/
- * `useEmbroideryOrders`/`usePackings`.
+ * `useEmbroideryOrders`.
  *
  * ORDEN: lo resuelve el backend, que devuelve el listado ya ordenado por
  * `-fecha_inicio, -id` (más reciente primero, con `-id` como desempate

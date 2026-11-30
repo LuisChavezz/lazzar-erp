@@ -1,7 +1,7 @@
 // Funciones puras de derivación para los KPIs del listado de Órdenes de
 // Bordado. Operan sobre `EmbroideryOrder[]` ya cargado por
 // `useEmbroideryOrders()` — sin fetch propio, mismo espíritu que
-// `computePackingKpis` (packing).
+// `computeCxcKpis` (accounts-receivable).
 //
 // No existe endpoint de agregación para este módulo: `OrdenBordadoViewSet`
 // solo expone `list`/`retrieve`/`create`/`onboarding` (verificado contra

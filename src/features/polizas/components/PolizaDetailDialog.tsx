@@ -31,7 +31,7 @@ interface PolizaDetailDialogProps {
    * los movimientos: `GET /finanzas/polizas/` y el retrieve comparten el mismo
    * `PolizaSerializer`, y `poliza_detalles` viene anidado en ambos, igual que
    * `total_cargos`, `total_abonos` y `cuadre_correcto`. Patrón de "sin consulta
-   * extra" (ver `CreditNoteDetailDialog`, `ShippingDetailDialog`).
+   * extra" (ver `CreditNoteDetailDialog`).
    */
   poliza: Poliza;
   /**

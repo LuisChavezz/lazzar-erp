@@ -9,7 +9,7 @@ import type { ReflectiveOrder } from "../interfaces/reflective-order.interface";
  *
  * `hasLoaded` distingue una carga inicial fallida (mostrar `ErrorState`) de un
  * refetch fallido con datos en caché (toast + conservar la tabla). Mismo patrón
- * que `useEmbroideryOrders`/`usePackings`.
+ * que `useEmbroideryOrders`.
  *
  * Sin la opción `notifyOnRefetchError` que sí tiene `useEmbroideryOrders`: ahí
  * existe porque el dashboard de manufactura consume el mismo hook y el toast
