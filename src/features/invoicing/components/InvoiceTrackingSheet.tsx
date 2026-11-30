@@ -13,7 +13,7 @@ import { MetricCard } from "@/src/components/ProgressPrimitives";
 import { StatusBadge } from "@/src/components/StatusBadge";
 import { formatCurrency } from "@/src/utils/formatCurrency";
 import { clampPercentage } from "@/src/utils/percentage";
-import { PedidoFolioLink } from "@/src/features/orders/components/PedidoFolioLink";
+import { AccessiblePedidoFolio } from "@/src/features/orders/components/AccessiblePedidoFolio";
 import { formatPedidoPct } from "@/src/features/orders/utils/pedidoFormat";
 import {
   INVOICE_ORIGIN_ID_PARAM,
@@ -63,8 +63,6 @@ interface InvoiceTrackingSheetProps {
   data: InvoiceDesglose;
   /** Query actual: las parcialidades conservan el origen del "Volver". */
   query: InvoiceDetailQuery;
-  /** Solo para el pedido (fuera de Finanzas); CxC y notas usan `getTrackingReadState`. */
-  canOpen: (pathname: string) => boolean;
 }
 
 /**
@@ -75,13 +73,12 @@ interface InvoiceTrackingSheetProps {
  * Un registro solo enlaza si el usuario puede abrir el listado donde vive su
  * detalle.
  */
-export function InvoiceTrackingSheet({ data, query, canOpen }: InvoiceTrackingSheetProps) {
+export function InvoiceTrackingSheet({ data, query }: InvoiceTrackingSheetProps) {
   const [openCxcId, setOpenCxcId] = useState<number | null>(null);
   const [openNotaId, setOpenNotaId] = useState<number | null>(null);
   const money = (value: number) => formatCurrency(value, data.moneda.codigo_iso);
 
   const { avance_pedido: avance, pedido } = data;
-  const canOpenPedido = pedido !== null && canOpen(`/orders/${pedido.id}`);
   // CxC y notas de crédito son de OTRA sección: un solo estado por lectura
   // (`getTrackingReadState`) dice si se abre y si la sesión aún carga. Sin
   // acceso se muestra el motivo, salvo mientras la sesión carga.
@@ -115,9 +112,8 @@ export function InvoiceTrackingSheet({ data, query, canOpen }: InvoiceTrackingSh
       <Section
         title="Avance de facturación del pedido"
         action={
-          pedido &&
-          (canOpenPedido ? (
-            <PedidoFolioLink
+          pedido && (
+            <AccessiblePedidoFolio
               pedidoId={pedido.id}
               folio={pedido.folio}
               from="invoice"
@@ -125,12 +121,11 @@ export function InvoiceTrackingSheet({ data, query, canOpen }: InvoiceTrackingSh
                 [INVOICE_ORIGIN_ID_PARAM]: String(data.id),
                 [INVOICE_ORIGIN_SHEET_PARAM]: "tracking",
               }}
+              tone="muted"
+              className="font-mono text-sm text-slate-600 dark:text-slate-300"
+              textClassName="font-mono text-sm text-slate-600 dark:text-slate-300"
             />
-          ) : (
-            <span className="font-mono text-sm text-slate-600 dark:text-slate-300">
-              {textOrDash(pedido.folio)}
-            </span>
-          ))
+          )
         }
       >
         {avance ? (

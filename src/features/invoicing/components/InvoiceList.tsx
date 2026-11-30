@@ -6,14 +6,16 @@ import { DataTable, type DataTableHandle } from "@/src/components/DataTable";
 import { ListExportButtons } from "@/src/components/ListExportButtons";
 import { useListExport } from "@/src/hooks/useListExport";
 import { INVOICE_EXPORT_COLUMNS } from "../utils/invoiceExport";
+import { useUrlFilters } from "@/src/hooks/useUrlFilters";
+import { buildDistinctFilterOptions } from "@/src/utils/columnFilterOptions";
 import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
+import { firstDrfFieldMessage } from "@/src/utils/firstDrfFieldMessage";
 import { hasPermission } from "@/src/utils/permissions";
-import { isInitialLoadError } from "@/src/utils/isInitialLoadError";
+import { urlFiltersMatch } from "@/src/utils/urlFiltersMatch";
 import { Button } from "@/src/components/Button";
-import { FormSelect } from "@/src/components/FormSelect";
-import { DateParamInput } from "@/src/components/DateParamInput";
+import { DocumentListFilters } from "@/src/components/DocumentListFilters";
 import { withHeaderFilters } from "@/src/components/withHeaderFilters";
-import { getInvoiceColumns, getInvoiceHeaderFilters } from "./InvoiceColumns";
+import { getClienteLabel, getInvoiceColumns, getInvoiceHeaderFilters } from "./InvoiceColumns";
 import { CreateInvoiceDialog } from "./CreateInvoiceDialog";
 import { InvoiceCancelDialog } from "./InvoiceCancelDialog";
 import { CancelledInvoiceCfdiCancelDialog } from "./CancelledInvoiceCfdiCancelDialog";
@@ -23,6 +25,7 @@ import {
   canCancelInvoice,
 } from "../utils/invoiceCancellation";
 import { FINANCE_WRITE_PERMISSION } from "@/src/constants/financePermissions";
+import { INVOICES_TABLE } from "../constants/invoicesTable";
 import type { InvoiceListRow } from "../interfaces/invoice.interface";
 import { useInvoices } from "../hooks/useInvoices";
 import {
@@ -30,64 +33,32 @@ import {
   useInvoiceListDocumentActions,
 } from "../hooks/useInvoiceListDocumentActions";
 
-/** Opciones únicas (id → nombre) ordenadas por nombre; ignora ids nulos o sin nombre. */
-const distinctOptions = (
-  rows: InvoiceListRow[],
-  getId: (row: InvoiceListRow) => number | null,
-  getLabel: (row: InvoiceListRow) => string,
-) => {
-  const map = new Map<number, string>();
-  for (const row of rows) {
-    const id = getId(row);
-    const label = getLabel(row);
-    if (id !== null && label && !map.has(id)) map.set(id, label);
-  }
-  return [...map]
-    .map(([value, label]) => ({ value: String(value), label }))
-    .sort((a, b) => a.label.localeCompare(b.label, "es"));
-};
-
+/**
+ * Listado de facturas. Fechas de emisión, cliente y vendedor filtran en el
+ * SERVIDOR y viven en la URL (`INVOICES_TABLE`; la página envuelve la lista en
+ * `<Suspense>`). La búsqueda, el orden, la página y los filtros de encabezado
+ * (estatus y CFDI) son de la tabla, en memoria: el endpoint no pagina.
+ *
+ * Sin las eliminadas (baja lógica): su página de detalle conserva el aviso.
+ */
 export const InvoiceList = () => {
-  // Sin las eliminadas (baja lógica): su página de detalle conserva el aviso.
-  // Rango de fechas de emisión: lo filtra el backend (`fecha_desde`/`fecha_hasta`).
-  const [fechaDesde, setFechaDesde] = useState("");
-  const [fechaHasta, setFechaHasta] = useState("");
-  const [clienteId, setClienteId] = useState("");
-  // El backend no filtra por vendedor: se filtra en memoria sobre lo cargado.
-  const [vendedorId, setVendedorId] = useState("");
-  const params = {
-    ...(clienteId ? { cliente: Number(clienteId) } : {}),
-    ...(fechaDesde ? { fecha_desde: fechaDesde } : {}),
-    ...(fechaHasta ? { fecha_hasta: fechaHasta } : {}),
-  };
+  const { filters, setFilter, hasActiveFilters, clearFilters } = useUrlFilters(INVOICES_TABLE);
   const {
     invoices,
     hasLoaded,
     isLoading,
-    isError,
+    isFetching,
+    isPlaceholderData,
+    isInitialError,
     error,
     refetch,
-    isFetching,
-  } = useInvoices({ excludeDeleted: true, params });
-  // Opciones de los selects: del listado COMPLETO (la consulta de los KPIs), así
-  // no se encogen al filtrar.
-  const { invoices: allInvoices } = useInvoices({ excludeDeleted: true });
-  const clienteOptions = distinctOptions(
-    allInvoices,
-    (r) => r.cliente,
-    (r) => r.cliente_nombre || `Cliente #${r.cliente}`,
-  );
-  const vendedorOptions = distinctOptions(
-    allInvoices,
-    (r) => r.vendedor,
-    (r) => r.vendedor_nombre ?? "",
-  );
-  const rows = vendedorId
-    ? invoices.filter((r) => String(r.vendedor) === vendedorId)
-    : invoices;
-  const hasFilters = Boolean(
-    fechaDesde || fechaHasta || clienteId || vendedorId,
-  );
+  } = useInvoices({ excludeDeleted: true, params: filters });
+  // El listado COMPLETO: la misma consulta de los KPIs (y, sin filtros, la de
+  // arriba). De él salen las opciones de los filtros, que así no se reducen al
+  // filtrar.
+  const { invoices: allInvoices, isLoading: isLoadingOptions } = useInvoices({
+    excludeDeleted: true,
+  });
 
   const [isCreateOpen, setIsCreateOpen] = useState(false);
 
@@ -107,12 +78,6 @@ export const InvoiceList = () => {
   const [invoiceCfdiToCancel, setInvoiceCfdiToCancel] =
     useState<InvoiceListRow | null>(null);
 
-  // Solo se trata como error "de pantalla completa" cuando la consulta nunca
-  // cargó con éxito; un error de refetch transitorio no debe descartar la
-  // tabla ya cargada (perdiendo orden, paginación, búsqueda y filtros del
-  // usuario), incluso si el conjunto cargado estaba vacío.
-  const showError = isInitialLoadError(isError, hasLoaded);
-
   // Correo del menú de cada fila: una sola instancia, por contexto.
   const { emailDialog, ...documentActions } = useInvoiceListDocumentActions();
   const rowActions = {
@@ -125,93 +90,82 @@ export const InvoiceList = () => {
     onCancelCfdi: setInvoiceCfdiToCancel,
   };
 
-  // Excel/PDF: EXACTAMENTE las filas que deja ver la tabla (filtros, búsqueda y orden).
+  // Excel/PDF: EXACTAMENTE las filas que deja ver la tabla (filtros, búsqueda y
+  // orden), y solo si son las del filtro vigente. `hasLoaded` es `false` en la
+  // carga, en el error y mientras se ven las filas del filtro anterior; la URL
+  // se revisa aparte porque cambia un instante antes que este render.
   const tableRef = useRef<DataTableHandle<InvoiceListRow>>(null);
   const { exportCsv, exportPdf } = useListExport({
-    getRows: () => tableRef.current?.getFilteredRows() ?? [],
+    getRows: () => {
+      if (!hasLoaded || !urlFiltersMatch(INVOICES_TABLE, filters, window.location.search)) {
+        throw new Error("Las facturas aún se están actualizando. Intenta de nuevo.");
+      }
+      return tableRef.current?.getFilteredRows() ?? [];
+    },
     columns: INVOICE_EXPORT_COLUMNS,
     title: "Facturas",
     fileName: "facturas",
     summary: (rows) => `${rows.length} factura${rows.length === 1 ? "" : "s"}`,
   });
 
-  // Las opciones de los filtros de encabezado se arman con el listado completo.
+  // Las opciones de los filtros de encabezado salen del listado completo.
   const columns = withHeaderFilters(
     getInvoiceColumns(),
-    rows,
+    allInvoices,
     getInvoiceHeaderFilters(),
   );
 
   return (
     <InvoiceRowActionsProvider value={rowActions}>
       <div className="flex flex-col space-y-3">
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="w-44">
-            <DateParamInput
-              label="Emitidas desde"
-              name="fecha_desde"
-              value={fechaDesde}
-              max={fechaHasta || undefined}
-              onCommit={setFechaDesde}
-              isAcceptable={(value) => !fechaHasta || value <= fechaHasta}
-            />
-          </div>
-          <div className="w-44">
-            <DateParamInput
-              label="Hasta"
-              name="fecha_hasta"
-              value={fechaHasta}
-              min={fechaDesde || undefined}
-              onCommit={setFechaHasta}
-              isAcceptable={(value) => !fechaDesde || value >= fechaDesde}
-            />
-          </div>
-          <div className="w-60">
-            <FormSelect
-              label="Cliente"
-              name="cliente"
-              value={clienteId}
-              onChange={(event) => setClienteId(event.target.value)}
-              options={[
-                { value: "", label: "Todos los clientes" },
-                ...clienteOptions,
-              ]}
-            />
-          </div>
-          <div className="w-56">
-            <FormSelect
-              label="Vendedor"
-              name="vendedor"
-              value={vendedorId}
-              onChange={(event) => setVendedorId(event.target.value)}
-              options={[
-                { value: "", label: "Todos los vendedores" },
-                ...vendedorOptions,
-              ]}
-            />
-          </div>
-          {hasFilters && (
-            <Button
-              variant="secondary"
-              onClick={() => {
-                setFechaDesde("");
-                setFechaHasta("");
-                setClienteId("");
-                setVendedorId("");
-              }}
-            >
-              Limpiar filtros
-            </Button>
-          )}
-        </div>
-        {/* Alto FIJO: la tabla no se encoge por los KPIs; la página hace scroll. */}
-        <div className="h-[44rem] flex flex-col">
+        <DocumentListFilters
+          dates={{
+            from: filters.fecha_desde,
+            to: filters.fecha_hasta,
+            onFromChange: (value) => setFilter("fecha_desde", value),
+            onToChange: (value) => setFilter("fecha_hasta", value),
+            fromLabel: "Emitidas desde",
+          }}
+          tercero={{
+            name: "cliente",
+            label: "Cliente",
+            allLabel: "Todos los clientes",
+            value: filters.cliente,
+            options: buildDistinctFilterOptions(allInvoices, (r) => r.cliente, getClienteLabel),
+            isLoading: isLoadingOptions,
+            fallbackLabel: (id) => `Cliente #${id}`,
+            onChange: (id) => setFilter("cliente", id),
+          }}
+          responsable={{
+            name: "vendedor",
+            label: "Vendedor",
+            allLabel: "Todos los vendedores",
+            value: filters.vendedor,
+            options: buildDistinctFilterOptions(
+              allInvoices,
+              (r) => r.vendedor,
+              (r) => r.vendedor_nombre,
+            ),
+            isLoading: isLoadingOptions,
+            fallbackLabel: (id) => `Vendedor #${id}`,
+            onChange: (id) => setFilter("vendedor", id),
+          }}
+          hasActiveFilters={hasActiveFilters}
+          onClear={clearFilters}
+        />
+        {/* Alto FIJO: la tabla no se encoge por los KPIs; la página hace scroll.
+            Atenuada mientras aún muestra las filas del filtro anterior. */}
+        <div
+          className={`h-[44rem] flex flex-col transition-opacity${isPlaceholderData ? " opacity-60" : ""}`}
+          aria-busy={isPlaceholderData}
+        >
           <DataTable
             ref={tableRef}
             getRowId={(row) => String(row.id)}
             columns={columns}
-            data={rows}
-            baseDataCount={rows.length}
+            data={invoices}
+            paginationResetKey={JSON.stringify(filters)}
+            emptyMessage={hasActiveFilters ? "No hay facturas con estos filtros." : undefined}
             searchPlaceholder="Buscar folio, pedido, cliente, vendedor o CFDI..."
             fillHeight
             onRefetch={refetch}
@@ -220,6 +174,7 @@ export const InvoiceList = () => {
               <div className="flex items-center gap-2 shrink-0">
                 <ListExportButtons
                   subject="facturas"
+                  disabled={!hasLoaded}
                   onExcel={() => void exportCsv()}
                   onPdf={() => void exportPdf()}
                 />
@@ -235,12 +190,14 @@ export const InvoiceList = () => {
               </div>
             }
             isLoading={isLoading}
-            isError={showError}
+            isError={isInitialError}
             errorTitle="Error al cargar las facturas"
-            errorMessage={extractErrorMessage(
-              error,
-              "No se pudo cargar la información.",
-            )}
+            // El motivo de un 400 llega por campo (`{"fecha_fin": "…"}`).
+            errorMessage={
+              firstDrfFieldMessage(error) ??
+              extractErrorMessage(error, "No se pudo cargar la información.")
+            }
+            onErrorRetry={() => void refetch()}
             loadingAriaLabel="Cargando facturas"
           />
         </div>

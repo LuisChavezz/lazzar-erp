@@ -5,13 +5,13 @@ import type { InvoiceListRow } from "../interfaces/invoice.interface";
 import { BanIcon, EmailIcon, ViewIcon } from "../../../components/Icons";
 import type { ActionMenuItem } from "@/src/components/ActionMenu";
 import { FolioActionMenu } from "@/src/components/FolioActionMenu";
-import { PedidoFolioLink } from "@/src/features/orders/components/PedidoFolioLink";
+import { AccessiblePedidoFolio } from "@/src/features/orders/components/AccessiblePedidoFolio";
+import { amountColumn } from "@/src/components/amountColumn";
 import { StatusBadge } from "@/src/components/StatusBadge";
 import { CancellationRequestedIndicator } from "@/src/components/CancellationRequestedIndicator";
 import type { HeaderFilterSpec } from "@/src/components/withHeaderFilters";
 import { optionsFromConfig } from "@/src/utils/columnFilterOptions";
-import { formatCurrency, safeParseAmount } from "@/src/utils/formatCurrency";
-import { formatLocalDate } from "@/src/utils/formatDate";
+import { formatShortCalendarDate } from "@/src/utils/formatDate";
 import { INVOICE_STATUS_CONFIG, isInvoiceSendable } from "../constants/invoiceStatus";
 import { invoiceDetailHref } from "../constants/invoiceDetailOrigins";
 import { useInvoiceRowActionsContext } from "../hooks/useInvoiceListDocumentActions";
@@ -132,32 +132,27 @@ const FolioCell = ({ invoice }: { invoice: InvoiceListRow }) => {
 const columnHelper = createColumnHelper<InvoiceListRow>();
 
 /** Texto del cliente: su nombre resuelto, o `Cliente #N` si llega vacío. */
-const getClienteLabel = (invoice: InvoiceListRow): string =>
+export const getClienteLabel = (invoice: InvoiceListRow): string =>
   invoice.cliente_nombre || `Cliente #${invoice.cliente}`;
+
+/** Importe de la factura en su moneda (`moneda_nombre` trae el código ISO). */
+const invoiceAmountColumn = (
+  field: "subtotal" | "impuestos" | "total",
+  header: string,
+  strong = false,
+) =>
+  amountColumn<InvoiceListRow>({
+    id: field,
+    header,
+    getAmount: (row) => row[field],
+    getCurrency: (row) => row.moneda_nombre,
+    strong,
+  });
 
 /**
  * Columnas del listado de facturas. No reciben nada: callbacks y "en curso"
  * llegan por `InvoiceRowActionsProvider`, así una acción no remonta las celdas.
  */
-/** Importe (string numérico) alineado a la derecha y ordenado como número. */
-const moneyColumn = (field: "subtotal" | "impuestos" | "total", header: string, strong = false) =>
-  columnHelper.accessor(field, {
-    header,
-    size: strong ? 130 : 110,
-    meta: { align: "right" },
-    sortingFn: (rowA, rowB) =>
-      safeParseAmount(rowA.original[field]) - safeParseAmount(rowB.original[field]),
-    cell: (info) => (
-      <span
-        className={`text-[13px] tabular-nums ${
-          strong ? "font-semibold text-slate-800 dark:text-slate-100" : "text-slate-600 dark:text-slate-300"
-        }`}
-      >
-        {formatCurrency(safeParseAmount(info.getValue()), info.row.original.moneda_nombre)}
-      </span>
-    ),
-  });
-
 export const getInvoiceColumns = () =>
   [
     // Fecha de emisión + pedido + estatus en una sola celda.
@@ -169,16 +164,16 @@ export const getInvoiceColumns = () =>
         return (
           <div className="flex flex-col gap-0.5 text-[13px] leading-tight">
             <span className="text-slate-700 dark:text-slate-200 tabular-nums">
-              {formatLocalDate(invoice.fecha_emision)}
+              {formatShortCalendarDate(invoice.fecha_emision)}
             </span>
             <span className="flex items-center gap-1.5">
             {invoice.pedido !== null ? (
-              <PedidoFolioLink
+              <AccessiblePedidoFolio
                 pedidoId={invoice.pedido}
                 folio={invoice.pedido_folio}
                 from="invoice"
-                tone="accent"
                 className="whitespace-nowrap font-mono text-xs font-semibold text-sky-600 dark:text-sky-400"
+                textClassName="whitespace-nowrap font-mono text-xs font-semibold text-slate-600 dark:text-slate-300"
               />
             ) : (
               <span className="text-xs text-slate-400">Sin pedido</span>
@@ -228,9 +223,9 @@ export const getInvoiceColumns = () =>
         </span>
       ),
     }),
-    moneyColumn("subtotal", "Subtotal"),
-    moneyColumn("impuestos", "IVA"),
-    moneyColumn("total", "Total", true),
+    invoiceAmountColumn("subtotal", "Subtotal"),
+    invoiceAmountColumn("impuestos", "IVA"),
+    invoiceAmountColumn("total", "Total", true),
     columnHelper.accessor((row) => row.vendedor_nombre ?? "", {
       id: "vendedor_nombre",
       header: "Vendedor",
@@ -250,7 +245,7 @@ export const getInvoiceColumns = () =>
       meta: { hiddenByDefault: true },
       cell: (info) => (
         <span className="text-[13px] text-slate-600 dark:text-slate-300 tabular-nums">
-          {formatLocalDate(info.row.original.fecha_vencimiento)}
+          {formatShortCalendarDate(info.row.original.fecha_vencimiento)}
         </span>
       ),
     }),
@@ -262,14 +257,14 @@ export const getInvoiceColumns = () =>
 
 /**
  * Filtros de encabezado (estilo Excel) de esta tabla, para `withHeaderFilters`:
- * - El folio filtra por `estatus` (su badge), con ficha "Estatus: …": el
- *   catálogo completo de `INVOICE_STATUS_CONFIG` y al final cada valor
+ * - «Fecha / Pedido» filtra por `estatus` (su badge), con ficha "Estatus: …":
+ *   el catálogo completo de `INVOICE_STATUS_CONFIG` y al final cada valor
  *   desconocido de las filas, crudo.
- * - «CFDI» filtra por `getInvoiceCfdiState`: los cinco estados, en su orden.
- * - El cliente es un FK: compara contra el id crudo y se rotula con el nombre
- *   (o `Cliente #N`), con buscador; dos homónimos no se mezclan.
- * - La moneda, por su código.
+ * - El folio filtra por `getInvoiceCfdiState` (su badge), con ficha "CFDI: …":
+ *   los cinco estados, en su orden.
  *
+ * Filtran en memoria lo que devolvió el servidor. Cliente y vendedor NO van
+ * aquí: son del servidor y viven solo en la barra (`DocumentListFilters`).
  * Filtrar NO toca los KPIs (`InvoiceStats` lee el listado completo).
  */
 export const getInvoiceHeaderFilters = (): Partial<
@@ -287,6 +282,4 @@ export const getInvoiceHeaderFilters = (): Partial<
     get: (r) => getInvoiceCfdiState(r),
     options: optionsFromConfig(INVOICE_CFDI_STATE_CONFIG),
   },
-  cliente_nombre: { type: "distinct", get: (r) => r.cliente, label: getClienteLabel, searchable: true },
-  vendedor_nombre: { type: "distinct", get: (r) => r.vendedor, label: (r) => r.vendedor_nombre || "Sin vendedor", searchable: true },
 });

@@ -24,7 +24,7 @@ import {
 } from "@/src/components/DetailDialogPrimitives";
 import { formatCurrency } from "@/src/utils/formatCurrency";
 import { formatShortDateTime } from "@/src/utils/formatDate";
-import { PedidoFolioLink } from "@/src/features/orders/components/PedidoFolioLink";
+import { AccessiblePedidoFolio } from "@/src/features/orders/components/AccessiblePedidoFolio";
 import { INVOICE_ORIGIN_ID_PARAM } from "@/src/features/orders/constants/pedidoDetailOrigins";
 import {
   AmountRow,
@@ -89,8 +89,6 @@ interface InvoiceMainSheetProps {
    * si no se pudo cargar: entonces no se ofrece ninguna acción.
    */
   invoice: Invoice | null;
-  /** ¿El usuario puede abrir esta ruta? (regla del proxy). */
-  canOpen: (pathname: string) => boolean;
   /** Usuario de la sesión (permisos), para las reglas de "Emitir", "Cancelar factura" y "Timbrar". */
   user: PermissionContext | null | undefined;
   /**
@@ -373,7 +371,7 @@ function InvoiceCfdiStamp({ invoice }: { invoice: Invoice }) {
  * Los datos de la cabecera van como mosaicos (`InfoTileGrid`), con la insignia
  * del ícono de `SheetSection`; la hoja "Seguimiento" conserva su cabecera.
  */
-export function InvoiceMainSheet({ data, invoice, canOpen, user, onSendEmail }: InvoiceMainSheetProps) {
+export function InvoiceMainSheet({ data, invoice, user, onSendEmail }: InvoiceMainSheetProps) {
   const money = (value: number) => formatCurrency(value, data.moneda.codigo_iso);
   const { emisor, receptor, pedido, importes } = data;
 
@@ -472,17 +470,15 @@ export function InvoiceMainSheet({ data, invoice, canOpen, user, onSendEmail }: 
               <InfoField label="Folio">
                 {/* Enlace solo si el usuario puede abrir el detalle de pedido
                     (su regla exige otros permisos que facturación). */}
-                {canOpen(`/orders/${pedido.id}`) ? (
-                  <PedidoFolioLink
-                    pedidoId={pedido.id}
-                    folio={pedido.folio}
-                    from="invoice"
-                    query={{ [INVOICE_ORIGIN_ID_PARAM]: String(data.id) }}
-                    className="font-mono text-slate-700 dark:text-slate-200"
-                  />
-                ) : (
-                  <span className="font-mono">{textOrDash(pedido.folio)}</span>
-                )}
+                <AccessiblePedidoFolio
+                  pedidoId={pedido.id}
+                  folio={pedido.folio}
+                  from="invoice"
+                  query={{ [INVOICE_ORIGIN_ID_PARAM]: String(data.id) }}
+                  tone="muted"
+                  className="font-mono text-slate-700 dark:text-slate-200"
+                  textClassName="font-mono"
+                />
               </InfoField>
               <InfoField label="O.C.">{textOrDash(pedido.oc)}</InfoField>
               <InfoField label="Forma de pago">

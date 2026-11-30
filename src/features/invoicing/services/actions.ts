@@ -25,6 +25,8 @@ export interface InvoiceListParams {
   fecha_hasta?: string;
   /** Id del cliente. */
   cliente?: number;
+  /** Id del vendedor: el mismo que trae la fila en `vendedor` (EC-1016). */
+  vendedor?: number;
 }
 
 export const getInvoices = async (params: InvoiceListParams = {}): Promise<InvoiceListRow[]> => {
