@@ -32,6 +32,7 @@ const GATED = [
   "/manufacturing/planning",
   "/wms/order-fulfillment",
   "/wms/rfid-scanner",
+  "/wms/receipts",
   "/wms/quality-inspections",
   "/wms/supplier-returns",
 ];
