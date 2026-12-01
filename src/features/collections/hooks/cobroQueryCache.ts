@@ -61,15 +61,24 @@ export const writeCobroResult = async (
  * Escribe el estado que trajo la lectura PREVIA a una acción. No cancela nada: la
  * acción puede tardar (Facturama) y un filtro en su primera carga se quedaría
  * esperando hasta que termine.
+ *
+ * Solo trae UN cobro, así que no pone al día la lista: cada una conserva su fecha
+ * y, si estaba invalidada, lo sigue estando (`setQueryData` la daría por
+ * vigente). No todo error de una cancelación relee las listas (un 403, un 500), y
+ * un filtro viejo se mostraría sin volver a pedirse.
  */
 export const writeCobroRead = (queryClient: QueryClient, cobro: Cobro) => {
   const values = pickPresentFields<Cobro>(cobro, COBRO_STATE_FIELDS);
   const patch = (row: Cobro): Cobro => ({ ...row, ...values });
-  queryClient.setQueriesData({ queryKey: ["cobros"] }, (data: unknown) => {
+  for (const [queryKey, data] of queryClient.getQueriesData({ queryKey: ["cobros"] })) {
     const next = patchRowById<Cobro>(data, cobro.id, patch);
-    // `undefined` no escribe: una lista sin el cobro no debe quedar como fresca.
-    return next === data ? undefined : next;
-  });
+    if (next === data) continue;
+    const { dataUpdatedAt, isInvalidated } = queryClient.getQueryState(queryKey) ?? {};
+    queryClient.setQueryData(queryKey, next, { updatedAt: dataUpdatedAt });
+    if (isInvalidated) {
+      void queryClient.invalidateQueries({ queryKey, exact: true, refetchType: "none" });
+    }
+  }
   queryClient.setQueryData<Cobro>(cobroDetailKey(cobro.id), (data) => data && patch(data));
 };
 

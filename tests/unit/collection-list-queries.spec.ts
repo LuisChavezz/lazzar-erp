@@ -79,8 +79,8 @@ const STUBS = {
  * respuesta de cada petición (`"all"` sin filtros, el id del cliente, `"fechas"`,
  * `"detail"`, `"cxc"`, `"create"`, `"save"`, `"delete"`, `"cancel"`, `"stamp"` o
  * `"cancel-rep"`): `hold` la retiene hasta `__release(clave)`, `fail` responde
- * con error, `reject`, con un 400 por campo, `missing`, con un 404 y `cut` aplica
- * el cambio pero se corta sin respuesta. Una lista retenida responde con las
+ * con error, `reject`, con un 400 por campo, `missing`, con un 404, `forbidden`,
+ * con un 403 y `cut` aplica el cambio pero se corta sin respuesta. Una lista retenida responde con las
  * filas de cuando SALIÓ, como un servidor lento. `afterWrite` es el modo que
  * toman todas las lecturas de cobros en cuanto el servidor aplica una escritura.
  * `__hidden[clave]` son los ids que esa lista no trae. Las escrituras responden
@@ -156,6 +156,7 @@ const HARNESS = `
     var ok = function () { return { data: answer() }; };
     if (mode === "fail") return Promise.reject(new Error("500"));
     if (mode === "reject") return Promise.reject(httpError(400, rejection));
+    if (mode === "forbidden") return Promise.reject(httpError(403, { detail: "Sin permiso." }));
     if (mode === "missing") return Promise.reject(httpError(404, { detail: "No encontrado." }));
     if (mode === "cut") {
       answer();
@@ -309,7 +310,7 @@ const HARNESS = `
           h(Toaster)))));
 `;
 
-type Mode = Record<string, "ok" | "hold" | "fail" | "reject" | "missing" | "cut">;
+type Mode = Record<string, "ok" | "hold" | "fail" | "reject" | "missing" | "forbidden" | "cut">;
 interface HarnessWindow {
   __mode: Mode;
   __hidden: Record<string, number[]>;
@@ -811,6 +812,27 @@ test.describe("acciones", () => {
       [1, { motivo: "Se duplicó" }],
     ]);
   });
+
+  for (const failure of ["forbidden", "fail"] as const) {
+    test(`una cancelación fallida (${failure}) no da por vigente un filtro invalidado`, async ({ page }) => {
+      await open(page, { search: "?cliente=7" });
+      await expect(menu(page, 1)).toBeVisible();
+      await page.getByRole("button", { name: "Limpiar filtros" }).click();
+      await expect(menu(page, 3)).toBeVisible();
+      // Otra acción invalidó las listas: la filtrada, fuera de pantalla, no se relee.
+      await invalidate(page, "cobros");
+      await setValues(page, 2, { total_cobrado: "777.00" });
+      await setMode(page, { cancel: failure });
+      await openAction(page, 1, "Cancelar cobro");
+      await top(page).getByRole("textbox").fill("Se duplicó");
+      await top(page).getByRole("button", { name: "Cancelar cobro" }).click();
+      await expect.poll(async () => (await writesOf(page, "cancel")).length).toBe(1);
+      await forgetRequests(page);
+      await changeUrl(page, "?cliente=7");
+      await expect.poll(() => countRequests(page, C7)).toBe(1);
+      await expect(row(page, 2)).toContainText("$777.00");
+    });
+  }
 
   test("timbrar el REP desde la fila: igual, y sin abrir el detalle", async ({ page }) => {
     await open(page, { search: "?cliente=7", mode: { afterWrite: "fail" } });

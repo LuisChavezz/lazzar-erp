@@ -144,6 +144,35 @@ test.describe("la lectura previa a una acción", () => {
     expect(client.getQueryState(OTHER_CLIENTE)?.dataUpdateCount).toBe(before);
   });
 
+  test("no da por vigente una lista: conserva su fecha y su invalidación", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { staleTime: 900_000 } } });
+    const old = Date.now() - 60_000;
+    client.setQueryData(ALL, [cobroRow()], { updatedAt: old });
+    client.setQueryData(BY_CLIENTE, [cobroRow()], { updatedAt: old });
+    // Fuera de pantalla: quedó invalidada por otra acción y aún no se relee.
+    await client.invalidateQueries({ queryKey: BY_CLIENTE });
+
+    writeCobroRead(client, cobroRow({ ...REP }));
+    for (const key of [ALL, BY_CLIENTE]) {
+      expect(client.getQueryData<Cobro[]>(key)?.[0].rep_uuid).toBe("UUID-1");
+      expect(client.getQueryState(key)?.dataUpdatedAt).toBe(old);
+    }
+    expect(client.getQueryState(ALL)?.isInvalidated).toBe(false);
+    expect(client.getQueryState(BY_CLIENTE)?.isInvalidated).toBe(true);
+
+    // Al volver al filtro, se vuelve a pedir.
+    let reads = 0;
+    const unsubscribe = new QueryObserver<Cobro[]>(client, {
+      queryKey: BY_CLIENTE,
+      queryFn: () => {
+        reads += 1;
+        return Promise.resolve([cobroRow()]);
+      },
+    }).subscribe(() => {});
+    expect(reads).toBe(1);
+    unsubscribe();
+  });
+
   test("no cancela un filtro en su primera carga: la acción puede tardar", async () => {
     const client = new QueryClient();
     const { answers, queryFn } = pendingReads();
