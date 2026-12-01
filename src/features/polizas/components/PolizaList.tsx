@@ -15,7 +15,6 @@ import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
 import { getFinanceCancelState, getFinanceWriteState, guardFinanceWrite } from "@/src/utils/financeWrite";
 import { FINANCE_CANCEL_PERMISSION, POLIZA_WRITE_PERMISSION_REASON } from "@/src/constants/financePermissions";
 import { CancelReasonDialog } from "@/src/features/document-cancellation/components/CancelReasonDialog";
-import { isInitialLoadError } from "@/src/utils/isInitialLoadError";
 import { getStaleRowDialogNotice } from "@/src/utils/staleRowDialogNotice";
 import { useStaleNoticeToast } from "@/src/hooks/useStaleNoticeToast";
 import { useDialogSession } from "@/src/hooks/useDialogSession";
@@ -87,8 +86,7 @@ export default function PolizaList() {
     FINANCE_CANCEL_PERMISSION.polizas,
     POLIZA_WRITE_PERMISSION_REASON,
   );
-  const { polizas, hasLoaded, isLoading, isError, error, refetch, isFetching } =
-    usePolizas();
+  const { polizas, isLoading, isInitialError, error, refetch, isFetching } = usePolizas();
   // `mutateAsync` y no `mutate`: cada confirmación se cierra sobre la PROMESA de
   // SU llamada. Los callbacks por llamada de `mutate` solo corren para la ÚLTIMA
   // del observer, así que con dos filas en vuelo el cierre de la primera se
@@ -135,10 +133,6 @@ export default function PolizaList() {
   /** Aviso del diálogo de fila que se cerró por un cambio externo (toast desde un efecto). */
   const setStaleNotice = useStaleNoticeToast();
 
-  // Un error de refetch transitorio no debe descartar la tabla ya cargada; solo
-  // se trata como error "de pantalla completa" si la consulta nunca cargó.
-  const showError = isInitialLoadError(isError, hasLoaded);
-
   // El menú ya deshabilita las escrituras sin el permiso; se repite aquí por si
   // la sesión cambió entre pintarlo y seleccionar.
   const guardWrite = () => guardFinanceWrite(write, POLIZA_WRITE_PERMISSION_REASON);
@@ -178,8 +172,8 @@ export default function PolizaList() {
 
   // La póliza cuyo detalle está abierto se busca contra el arreglo COMPLETO que
   // esta vista ya tiene (`polizas` llega sin filtrar; el filtrado ocurre dentro
-  // de `DataTable`). List y retrieve comparten `PolizaSerializer`, movimientos y
-  // totales incluidos.
+  // de `DataTable`). List y retrieve tienen la misma forma, movimientos y totales
+  // incluidos.
   const detailPoliza = findPoliza(openDetailId);
 
   /**
@@ -289,7 +283,7 @@ export default function PolizaList() {
             isRefetching={isFetching}
             emptyMessage="No hay pólizas registradas."
             isLoading={isLoading}
-            isError={showError}
+            isError={isInitialError}
             errorTitle="Error al cargar las pólizas"
             errorMessage={extractErrorMessage(error, "No se pudo cargar la información.")}
             onErrorRetry={refetch}

@@ -28,6 +28,7 @@ import {
   polizaErrorToastMessage,
   type ParsedPolizaError,
 } from "../utils/parsePolizaError";
+import { refreshPolizaLists } from "./polizaQueryCache";
 import { useCreatePoliza } from "./useCreatePoliza";
 import { useChartOfAccounts } from "@/src/features/chart-of-accounts/hooks/useChartOfAccounts";
 import { useCostCenters } from "@/src/features/cost-centers/hooks/useCostCenters";
@@ -265,7 +266,7 @@ export function usePolizaForm({ onSuccess }: { onSuccess?: () => void } = {}) {
         { duration: 10000 },
       );
     } finally {
-      await queryClient.invalidateQueries({ queryKey: ["polizas"] });
+      await refreshPolizaLists(queryClient);
     }
   };
 

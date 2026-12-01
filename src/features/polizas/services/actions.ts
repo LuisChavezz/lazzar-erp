@@ -2,20 +2,24 @@ import { v1_api } from "@/src/api/v1.api";
 import type { CreatePolizaPayload, Poliza } from "../interfaces/poliza.interface";
 
 /**
- * Lista las pólizas desde `GET /finanzas/polizas/`.
+ * Filtros de servidor que usa el listado: las fechas, sobre `fecha`, con ambos
+ * extremos incluidos. Mal formadas o en un rango invertido responden `400`.
  *
- * Va SIN parámetros a propósito: el endpoint acepta filtros de servidor (`tipo`,
- * `estatus`, `folio`, `sucursal`, `centro_costo`, rango de `fecha`, `ordering`)
- * pero `DataTable` filtra y busca en memoria sobre el arreglo completo y no
- * expone un puente hacia parámetros de servidor. Se trae la lista entera —el
- * backend ya la acota por empresa— y una sola entrada de caché sirve a toda la
- * pantalla, igual que en `pagos`, `notas-credito` y `banks`.
- *
- * El orden por defecto del backend es `-fecha, -folio_consecutivo, -id`: las
- * pólizas más recientes primero.
+ * NO existe un filtro por responsable ni por tercero: el backend IGNORA
+ * `?usuario_creacion=` y responde la lista completa, así que nunca se envía.
  */
-export const getPolizas = async (): Promise<Poliza[]> => {
-  const { data } = await v1_api.get<Poliza[]>("/finanzas/polizas/");
+export interface PolizaListParams {
+  fecha_inicio?: string;
+  fecha_fin?: string;
+}
+
+/**
+ * Lista las pólizas desde `GET /finanzas/polizas/`: un arreglo plano, sin
+ * paginar y acotado a la empresa. El orden por defecto del backend es `-fecha,
+ * -folio_consecutivo, -id`: las pólizas más recientes primero.
+ */
+export const getPolizas = async (params: PolizaListParams = {}): Promise<Poliza[]> => {
+  const { data } = await v1_api.get<Poliza[]>("/finanzas/polizas/", { params });
   return data;
 };
 
@@ -108,9 +112,9 @@ export const deletePoliza = async (id: number): Promise<void> => {
 
 /**
  * Detalle de una póliza (`GET /finanzas/polizas/{id}/`), con el código y el
- * nombre de la cuenta de cada movimiento (EC-904). Lo usa el PDF (EC-859) para
- * leerla FRESCA; el diálogo sigue con la fila del listado. Otra empresa
- * responde 404.
+ * nombre de la cuenta de cada movimiento (EC-904). La misma forma que el
+ * listado. Lo usan los diálogos (`polizaDetailOptions`) y el PDF (EC-859), que
+ * la pide aparte. Otra empresa responde 404.
  */
 export const getPoliza = async (id: number): Promise<Poliza> => {
   const { data } = await v1_api.get<Poliza>(`/finanzas/polizas/${id}/`);

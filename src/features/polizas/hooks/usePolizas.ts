@@ -1,39 +1,51 @@
-import { useQuery } from "@tanstack/react-query";
-import { useHasLoadedQuery } from "@/src/hooks/useHasLoadedQuery";
-import { getPolizas } from "../services/actions";
+import { keepPreviousData } from "@tanstack/react-query";
+import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
+import { retryUnlessClientError } from "@/src/utils/retryUnlessClientError";
+import { getPolizas, type PolizaListParams } from "../services/actions";
 import type { Poliza } from "../interfaces/poliza.interface";
 
 /**
- * Listado de pólizas. La respuesta es un arreglo plano (sin paginación), así que
- * el hook expone la lista completa y `DataTable` se encarga de buscar, filtrar y
- * paginar en memoria, sin filtros de servidor.
+ * Listado de pólizas, con sus filtros de servidor ya validados. Mismo molde que
+ * `usePagos`: llave `["polizas", "list", filtros]`, también sin filtros (`{}`),
+ * así que la lista sin filtrar y las opciones de los filtros comparten UNA
+ * petición. Las mutaciones (también las de facturas, cobros, pagos y bancos)
+ * invalidan el prefijo `["polizas"]`.
  *
- * `hasLoaded` distingue una carga inicial fallida (mostrar el estado de error de
- * la tabla) de un refetch fallido con datos en caché (un toast y conservar la
- * vista).
+ * Mientras llega un filtro nuevo se conservan las filas del anterior, con
+ * `isPlaceholderData` en `true` y `hasLoaded` en `false`: esas filas NO son las
+ * del filtro vigente. Un 4xx (un filtro que el backend rechaza) no se
+ * reintenta. No expone el `isError` crudo (ver `useGuardedQuery`).
  */
-export const usePolizas = () => {
-  const { data, isLoading, isError, errorUpdatedAt, error, refetch, isFetching } = useQuery<Poliza[]>(
-    {
-      queryKey: ["polizas"],
-      queryFn: getPolizas,
-    },
-  );
-
-  const { hasLoaded } = useHasLoadedQuery({
+export const usePolizas = (params: PolizaListParams = {}) => {
+  const {
     data,
-    isError,
-    errorUpdatedAt,
-    toastId: "polizas-refetch-error",
-  });
+    dataUpdatedAt,
+    hasLoaded,
+    isLoading,
+    isFetching,
+    isPlaceholderData,
+    isInitialError,
+    error,
+    refetch,
+  } = useGuardedQuery<Poliza[]>(
+    {
+      queryKey: ["polizas", "list", params],
+      queryFn: () => getPolizas(params),
+      placeholderData: keepPreviousData,
+      retry: retryUnlessClientError,
+    },
+    { toastId: "polizas-refetch-error" },
+  );
 
   return {
     polizas: data ?? [],
+    dataUpdatedAt,
     hasLoaded,
     isLoading,
-    isError,
+    isFetching,
+    isPlaceholderData,
+    isInitialError,
     error,
     refetch,
-    isFetching,
   };
 };

@@ -12,7 +12,6 @@ import { invoicePdfSource } from "@/src/features/invoicing/utils/invoicePdfSourc
 import type { Pago, PagoDetalle } from "@/src/features/payments/interfaces/payment.interface";
 import { pagoPdfDescriptor } from "@/src/features/payments/utils/pagoPdf";
 import { pagoPdfSource } from "@/src/features/payments/utils/pagoPdfSource";
-import type { Poliza, PolizaDetalle } from "@/src/features/polizas/interfaces/poliza.interface";
 import { polizaPdfDescriptor } from "@/src/features/polizas/utils/polizaPdf";
 import { polizaPdfSource } from "@/src/features/polizas/utils/polizaPdfSource";
 import type {
@@ -37,6 +36,7 @@ import {
   officialCfdiFileName,
 } from "@/src/utils/officialCfdiFile";
 import { elementsOf, pdfCardItems, pdfTable, type TreeElement } from "./support/pdfElementTree";
+import { polizaLinea, polizaRow as poliza } from "./support/polizaFixture";
 
 /**
  * PDF de los documentos de Finanzas (EC-859): factura de cliente, nota de
@@ -631,49 +631,6 @@ test.describe("PDF del pago a proveedor", () => {
 });
 
 // ── Póliza ────────────────────────────────────────────────────────────────────
-
-const polizaLinea = (overrides: Partial<PolizaDetalle> = {}): PolizaDetalle => ({
-  id: 1,
-  poliza: 899,
-  cuenta_contable: 10,
-  centro_costo: null,
-  cargo: "100.00",
-  abono: "0.00",
-  referencia: null,
-  observaciones: null,
-  orden: 1,
-  factura: null,
-  factura_proveedor: null,
-  pago: null,
-  cobro: null,
-  movimiento_bancario: null,
-  cuenta_contable_codigo: "1105",
-  cuenta_contable_nombre: "Clientes",
-  ...overrides,
-});
-
-const poliza = (overrides: Partial<Poliza> = {}): Poliza => ({
-  id: 899,
-  empresa: 1,
-  sucursal: 1,
-  centro_costo: null,
-  folio: "POL-000001",
-  folio_consecutivo: 1,
-  tipo: "Diario",
-  fecha: "2026-11-17",
-  concepto: "QA-CONT-01",
-  estatus: "Contabilizada",
-  usuario_creacion: 1,
-  activo: true,
-  total_cargos: "100.00",
-  total_abonos: "100.00",
-  cuadre_correcto: true,
-  poliza_detalles: [
-    polizaLinea({ id: 2, orden: 2, cargo: "0.00", abono: "100.00", cuenta_contable_codigo: "4100", cuenta_contable_nombre: "Ventas" }),
-    polizaLinea(),
-  ],
-  ...overrides,
-});
 
 test.describe("PDF de la póliza", () => {
   test("código POL; una manual sin folio es POL-ID; Cancelada lleva CANCELADA", () => {

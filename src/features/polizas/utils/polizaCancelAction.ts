@@ -1,5 +1,6 @@
 import type { CancelDialogContent } from "@/src/features/document-cancellation/components/CancelReasonDialog";
-import { financeCancelAction, writeCancelledRow } from "@/src/features/finance-cancellation/utils/financeCancelAction";
+import { financeCancelAction } from "@/src/features/finance-cancellation/utils/financeCancelAction";
+import { refreshPoliza, writePolizaState } from "../hooks/polizaQueryCache";
 import { cancelarPoliza, type CancelarPolizaResponse } from "../services/actions";
 import type { Poliza } from "../interfaces/poliza.interface";
 import { cancelarPolizaDescription } from "./cancelarPolizaCopy";
@@ -28,9 +29,10 @@ export const polizaCancelDialogContent = (
   action: financeCancelAction({
     mutationKey: [...cancelarPolizaMutationKey, poliza.id],
     run: (motivo) => cancelarPoliza(poliza.id, motivo),
-    // Solo estatus y datos de la cancelación (EC-927); la contrapóliza llega con el refetch.
-    applyResult: (queryClient, result) => writeCancelledRow(queryClient, ["polizas"], result),
-    refresh: (queryClient) => void queryClient.invalidateQueries({ queryKey: ["polizas"] }),
+    // Solo estatus y datos de la cancelación (EC-927), en cada lista y en el
+    // detalle; la contrapóliza llega con la relectura.
+    applyResult: (queryClient, result) => writePolizaState(queryClient, poliza.id, result),
+    refresh: (queryClient) => void refreshPoliza(queryClient, poliza.id),
     documentLabel: "la póliza",
     successMessage: (result) =>
       typeof result?.contrapoliza_id === "number"
