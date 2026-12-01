@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
+import { isActionOutcomeUnknown } from "@/src/utils/actionOutcome";
 import { createPoliza } from "../services/actions";
 import { refreshPolizaLists } from "./polizaQueryCache";
 import {
@@ -9,6 +10,30 @@ import {
 } from "../utils/parsePolizaError";
 
 const FALLBACK = "Error al registrar la póliza";
+
+/** Aviso de un alta sin respuesta: repetirla podría duplicar la póliza (el folio no es único). */
+export const POLIZA_CREATE_UNCONFIRMED_MESSAGE =
+  "No se recibió respuesta del servidor: la póliza pudo haberse guardado como borrador. Cierra este formulario y revisa la lista de pólizas antes de volver a intentarlo.";
+
+/** Error del alta ya normalizado. */
+export interface ParsedCreatePolizaError extends ParsedPolizaError {
+  /**
+   * El backend no respondió (`isActionOutcomeUnknown`): la póliza pudo haberse
+   * guardado. NO se puede afirmar que no se registró nada.
+   */
+  unconfirmed?: boolean;
+}
+
+export const parseCreatePolizaError = (error: unknown): ParsedCreatePolizaError =>
+  isActionOutcomeUnknown(error)
+    ? {
+        unconfirmed: true,
+        formError: POLIZA_CREATE_UNCONFIRMED_MESSAGE,
+        fieldErrors: {},
+        lineErrors: {},
+        messages: [POLIZA_CREATE_UNCONFIRMED_MESSAGE],
+      }
+    : parsePolizaError(error, `${FALLBACK}.`);
 
 /**
  * Mutación de alta de póliza. `onServerError` recibe el error ya normalizado
@@ -26,7 +51,7 @@ const FALLBACK = "Error al registrar la póliza";
  * acción y es ella la que anuncia el resultado (ver `usePolizaForm`).
  */
 export const useCreatePoliza = (
-  onServerError?: (parsed: ParsedPolizaError) => void,
+  onServerError?: (parsed: ParsedCreatePolizaError) => void,
 ) => {
   const queryClient = useQueryClient();
 
@@ -36,7 +61,7 @@ export const useCreatePoliza = (
       void refreshPolizaLists(queryClient);
     },
     onError: (error) => {
-      const parsed = parsePolizaError(error, `${FALLBACK}.`);
+      const parsed = parseCreatePolizaError(error);
       onServerError?.(parsed);
       toast.error(polizaErrorToastMessage(parsed, FALLBACK));
     },

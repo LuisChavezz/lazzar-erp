@@ -1,7 +1,9 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { FINANCE_CANCELLED_FIELDS } from "@/src/features/finance-cancellation/utils/financeCancelAction";
+import { rereadQueries } from "@/src/utils/rereadQueries";
 import { mergeCachedRecord, patchCachedRowById, pickPresentFields } from "@/src/utils/cachedRows";
 import type { Poliza } from "../interfaces/poliza.interface";
+import { getPolizas } from "../services/actions";
 import { polizaDetailKey } from "./polizaDetailOptions";
 
 /**
@@ -36,6 +38,21 @@ export const writePolizaState = async (queryClient: QueryClient, polizaId: numbe
 export const refreshPolizaLists = async (queryClient: QueryClient) => {
   await queryClient.cancelQueries({ queryKey: ["polizas"] });
   await queryClient.invalidateQueries({ queryKey: ["polizas"] });
+};
+
+/**
+ * Tras un alta que se quedó sin respuesta: lee la lista completa, donde se vería
+ * la póliza, y RECHAZA si falla. Las demás variantes se releen aparte, con
+ * cualquier resultado.
+ */
+export const rereadPolizasAfterLostResponse = async (queryClient: QueryClient) => {
+  try {
+    await rereadQueries(queryClient, [
+      { queryKey: ["polizas", "list", {}], read: () => getPolizas() },
+    ]);
+  } finally {
+    void refreshPolizaLists(queryClient);
+  }
 };
 
 /**

@@ -467,3 +467,25 @@ export const chooseAction = async (page: Page, folio: string, action: string) =>
   await menu(page, folio).click();
   await page.getByRole("menuitem", { name: action }).click();
 };
+
+export const createDialog = (page: Page) => page.getByRole("dialog", { name: /Nueva Póliza/ });
+
+/** Abre el alta y captura un asiento de 2 movimientos: cargo a Clientes y abono a Ventas. */
+export const fillPolizaForm = async (
+  page: Page,
+  { folio = "dia-9", cargo = "100", abono = "100" }: { folio?: string; cargo?: string; abono?: string } = {},
+) => {
+  await page.getByRole("button", { name: "+ Nueva póliza" }).click();
+  const form = createDialog(page);
+  await form.getByLabel("Folio").fill(folio);
+  for (const account of ["Clientes", "Ventas"]) {
+    // El renglón que ya tiene cuenta deja de decir "Seleccionar cuenta...".
+    await form.getByRole("button", { name: /Seleccionar cuenta/ }).first().click();
+    const picker = dialogs(page).last();
+    await picker.getByRole("button", { name: new RegExp(account) }).click();
+    await picker.getByRole("button", { name: "Confirmar selección" }).click();
+    await expect(form).toContainText(account);
+  }
+  await form.getByLabel("Cargo", { exact: true }).first().fill(cargo);
+  await form.getByLabel("Abono", { exact: true }).last().fill(abono);
+};

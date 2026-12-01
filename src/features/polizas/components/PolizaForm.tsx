@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { useStore } from "@tanstack/react-form";
 import { FormInput } from "@/src/components/FormInput";
 import { FormSelect } from "@/src/components/FormSelect";
 import { FormTextarea } from "@/src/components/FormTextarea";
 import { FormCancelButton, FormSubmitButton } from "@/src/components/FormButtons";
 import { Loader } from "@/src/components/Loader";
+import { LostResponseNotice } from "@/src/components/LostResponseNotice";
 import { Button } from "@/src/components/Button";
 import { ItemPickerButton } from "@/src/components/ItemPickerButton";
 import {
@@ -31,7 +32,12 @@ import { CuentaContableSelectorDialog } from "./CuentaContableSelectorDialog";
 
 interface PolizaFormProps {
   onSuccess: () => void;
+  /** Candado del envío, que el diálogo lee para no cerrarse (ver `usePolizaForm`). */
+  submitLockRef: RefObject<boolean>;
 }
+
+/** Id del aviso de respuesta perdida, para los dos botones de envío. */
+const LOST_RESPONSE_NOTICE_ID = "poliza-lost-response";
 
 /**
  * Resumen del lado en que quedó UN movimiento (cargo, abono o ninguno).
@@ -77,7 +83,7 @@ function LadoDelAsiento({ cargo, abono }: { cargo: string; abono: string }) {
   );
 }
 
-export default function PolizaForm({ onSuccess }: PolizaFormProps) {
+export default function PolizaForm({ onSuccess, submitLockRef }: PolizaFormProps) {
   const {
     form,
     formRef,
@@ -93,6 +99,7 @@ export default function PolizaForm({ onSuccess }: PolizaFormProps) {
     serverBanner,
     bannerErrorTick,
     dismissBanner,
+    lostResponse,
     getError,
     clearError,
     addLine,
@@ -100,7 +107,7 @@ export default function PolizaForm({ onSuccess }: PolizaFormProps) {
     submitAs,
     handleFormSubmit,
     handleReset,
-  } = usePolizaForm({ onSuccess });
+  } = usePolizaForm({ onSuccess, submitLockRef });
 
   // Índice del movimiento que abrió el selector de cuenta contable. `null` =
   // cerrado. Un solo diálogo sirve a todos los renglones — patrón de
@@ -136,7 +143,9 @@ export default function PolizaForm({ onSuccess }: PolizaFormProps) {
   // de una póliza vacía y habilitando "Contabilizar" sobre ella.
   const cuadrada = completo && hayImportes && estaCuadrada(cargos, abonos);
   // "Guardar borrador" NUNCA depende del cuadre: el backend crea sin validarlo.
-  const puedeContabilizar = cuadrada && !isPending && !isSucursalMissing;
+  const puedeGuardar = !isPending && !isSucursalMissing && !lostResponse.isBlocked;
+  const puedeContabilizar = cuadrada && puedeGuardar;
+  const submitDescribedBy = lostResponse.isBlocked ? LOST_RESPONSE_NOTICE_ID : undefined;
 
   const centroCostoOptions = centrosCosto.map((centro) => ({
     value: centro.id,
@@ -686,6 +695,15 @@ export default function PolizaForm({ onSuccess }: PolizaFormProps) {
             </div>
           </FormSection>
 
+          {lostResponse.isBlocked && (
+            <LostResponseNotice
+              id={LOST_RESPONSE_NOTICE_ID}
+              subject="las pólizas"
+              isChecking={lostResponse.isChecking}
+              onRetry={lostResponse.retry}
+            />
+          )}
+
           <div className="flex flex-wrap items-center justify-end gap-3 pb-4">
             <FormCancelButton onClick={handleReset} disabled={isPending} />
             {/* Dos salidas explícitas. Guardar como borrador NO exige cuadre —el
@@ -698,7 +716,8 @@ export default function PolizaForm({ onSuccess }: PolizaFormProps) {
               loadingLabel="Guardando..."
               // Con `isPending` incluido: lo que llegue por `disabled` gana sobre
               // el cálculo propio de `FormSubmitButton`.
-              disabled={isPending || isSucursalMissing}
+              disabled={!puedeGuardar}
+              aria-describedby={submitDescribedBy}
               className="bg-slate-600! hover:bg-slate-700! focus:ring-slate-500!"
             >
               Guardar borrador
@@ -713,6 +732,7 @@ export default function PolizaForm({ onSuccess }: PolizaFormProps) {
               // `disabled`: lo que llegue por esta prop gana, y omitir el
               // pendiente reabriría el botón a mitad del envío.
               disabled={!puedeContabilizar}
+              aria-describedby={submitDescribedBy}
               title={
                 cuadrada
                   ? undefined

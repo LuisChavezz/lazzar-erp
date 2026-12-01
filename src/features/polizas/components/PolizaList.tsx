@@ -162,6 +162,11 @@ export default function PolizaList() {
   const allRows = useMemo(() => withSucursalNames(allPolizas, branches), [allPolizas, branches]);
 
   const [isFormOpen, setIsFormOpen] = useState(false);
+  // Candado del envío del alta (ver `usePolizaForm`): se toma al enviar, ANTES de
+  // la validación, y se lee en el `onOpenChange` del diálogo, así que no se cierra
+  // (X, Cerrar, Esc) a media petición: escondería su resultado y se podría reabrir
+  // y registrar la misma póliza dos veces.
+  const formSubmitLockRef = useRef(false);
   // Estado de TODOS los diálogos en la vista, no en la celda de acciones: una
   // celda se desmonta al ordenar, filtrar o paginar, y las mutaciones cambian el
   // `estatus` —que es justo uno de los filtros—, así que con el filtro
@@ -398,7 +403,10 @@ export default function PolizaList() {
                       />
                     }
                     open={isFormOpen}
-                    onOpenChange={setIsFormOpen}
+                    onOpenChange={(open) => {
+                      if (!open && formSubmitLockRef.current) return;
+                      setIsFormOpen(open);
+                    }}
                     maxWidth={DIALOG_WIDTH_SECTIONED_FORM}
                     trigger={
                       <Button
@@ -413,7 +421,12 @@ export default function PolizaList() {
                     {/* Se monta solo mientras el diálogo está abierto: así los catálogos
                         de sus selectores se piden bajo demanda y cada alta arranca
                         limpia. */}
-                    {isFormOpen && <PolizaForm onSuccess={() => setIsFormOpen(false)} />}
+                    {isFormOpen && (
+                      <PolizaForm
+                        onSuccess={() => setIsFormOpen(false)}
+                        submitLockRef={formSubmitLockRef}
+                      />
+                    )}
                   </MainDialog>
                 )}
               </div>
