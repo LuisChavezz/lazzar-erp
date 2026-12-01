@@ -20,8 +20,8 @@ import type { PurchaseOrderReceipt } from "../interfaces/purchase-order-receipt.
  * Recepciones de compra (origen OC) en MODO SERVIDOR: filtros, búsqueda,
  * orden y paginación los resuelve el backend y su estado vive en la URL
  * (`usePurchaseOrderReceiptsTable`). Por eso la página que lo monta lo
- * envuelve en `<Suspense>`. La vista de WMS (`ReceiptView`) sigue leyendo el
- * listado completo con su propia consulta.
+ * envuelve en `<Suspense>`. La vista de WMS (`ReceiptView`) lee el mismo
+ * endpoint con sus propias tablas y llaves.
  */
 export const PurchaseOrderReceiptList = () => {
   const table = usePurchaseOrderReceiptsTable();
@@ -67,7 +67,7 @@ export const PurchaseOrderReceiptList = () => {
         onRefetch={() => queryClient.invalidateQueries({ queryKey: PURCHASE_ORDER_RECEIPTS_KEY })}
         // Identidad de la fila por registro, no por posición en la página.
         getRowId={(row) => String(row.id)}
-        searchPlaceholder="Buscar por folio, orden de compra o proveedor..."
+        searchPlaceholder="Buscar por folio, OC, pedido, proveedor, remisión o factura..."
         onVisibleColumnsChange={setVisibleColumns}
         actionButton={
           <div className="flex items-center gap-2 shrink-0">
