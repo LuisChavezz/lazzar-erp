@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { AxiosError, AxiosHeaders } from "axios";
 import { QueryClient, QueryObserver, type QueryKey } from "@tanstack/react-query";
 import {
   COBRO_APPLY_FIELDS,
@@ -10,6 +11,11 @@ import {
   writeCobroRead,
   writeCobroResult,
 } from "@/src/features/collections/hooks/cobroQueryCache";
+import {
+  COBRO_CREATE_UNCONFIRMED_MESSAGE,
+  COBRO_UPDATE_UNCONFIRMED_MESSAGE,
+  parseCobroError,
+} from "@/src/features/collections/hooks/useSaveCobro";
 import type { Cobro } from "@/src/features/collections/interfaces/collection.interface";
 import { cobroCancelDialogContent } from "@/src/features/collections/utils/cobroCancelAction";
 import { cobroRow } from "./support/cobroFixture";
@@ -218,4 +224,27 @@ test.describe("lo que se relee", () => {
     expect(client.getQueryData<Cobro[]>(BY_CLIENTE)?.map((row) => row.id)).toEqual([13, 18]);
     unsubscribe();
   });
+});
+
+test("guardar distingue un corte sin respuesta de un rechazo, en el alta y al editar", () => {
+  const config = { headers: new AxiosHeaders() };
+  const withStatus = (status: number, data: unknown) =>
+    new AxiosError("error", "ERR", config, undefined, { status, statusText: "", headers: {}, config, data });
+  for (const error of [
+    new AxiosError("Network Error", "ERR_NETWORK"),
+    new AxiosError("timeout", "ETIMEDOUT"),
+    withStatus(504, "<html>Gateway Timeout</html>"),
+  ]) {
+    expect(parseCobroError(error, [])).toMatchObject({
+      unconfirmed: true,
+      formError: COBRO_CREATE_UNCONFIRMED_MESSAGE,
+    });
+    expect(parseCobroError(error, [], { isUpdate: true })).toMatchObject({
+      unconfirmed: true,
+      formError: COBRO_UPDATE_UNCONFIRMED_MESSAGE,
+    });
+  }
+  for (const error of [withStatus(400, { cliente: ["No es válido."] }), withStatus(500, "error")]) {
+    expect(parseCobroError(error, []).unconfirmed).toBeUndefined();
+  }
 });

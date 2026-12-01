@@ -27,7 +27,7 @@ import type { CobroEstatus } from "../interfaces/collection.interface";
 import { useCobrableCxcs } from "./useCobrableCxcs";
 import { getCxcApplyBlockReason, summarizeApplyBlockReasons } from "../utils/cxcCobroEligibility";
 import { buildCobroPayload } from "../services/actions";
-import { useSaveCobro } from "./useSaveCobro";
+import { useSaveCobro, type ParsedCobroError } from "./useSaveCobro";
 import {
   COBRO_DRAFT_INACTIVE_ACCOUNT_MESSAGE,
   COBRO_DRAFT_INACTIVE_CLIENT_MESSAGE,
@@ -259,9 +259,14 @@ export function useCreateCobroForm({
   const lineKeyCounter = useRef(initialLineCount);
   const [lineKeys, setLineKeys] = useState<number[]>(() => Array.from({ length: initialLineCount }, (_, i) => i));
 
+  // Sin confirmar el resultado, el banner no puede decir que no se guardó nada.
+  const handleServerError = (parsed: ParsedCobroError) => {
+    if (parsed.unconfirmed) setServerBanner(parsed.formError ?? null);
+    else applyServerError(parsed);
+  };
   const { mutateAsync: saveCobroMutation, isPending: isSaving } = useSaveCobro(
     draft?.id,
-    applyServerError,
+    handleServerError,
   );
 
   // Errores `cobro_detalles.<i>._form` que puso el bloqueo de aplicar (EC-928),

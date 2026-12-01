@@ -995,3 +995,107 @@ test.describe("un 404 durante una escritura", () => {
     await expect(detail(page)).toContainText("Se duplicó");
   });
 });
+
+test.describe("registrar un cobro", () => {
+  const createDialog = (page: Page) => page.getByRole("dialog", { name: /Registrar Cobro/ });
+  const submitButton = (page: Page) => createDialog(page).locator('button[type="submit"]');
+  /** Con el botón: Escape desde un `<select>` no cierra un diálogo (EC-922). */
+  const closeDialog = (page: Page) =>
+    createDialog(page).getByRole("button", { name: "Cerrar" }).last().click();
+  const pick = async (page: Page, item: RegExp) => {
+    await top(page).getByRole("button", { name: item }).click();
+    await top(page).getByRole("button", { name: "Confirmar selección" }).click();
+    await expect(dialogs(page)).toHaveCount(1);
+  };
+  const fillForm = async (page: Page) => {
+    await page.getByRole("button", { name: "+ Nuevo cobro" }).click();
+    await createDialog(page).getByText("Seleccionar cliente...").click();
+    await pick(page, /BETO/);
+    await createDialog(page).locator('select[name="cuenta_bancaria"]').selectOption("3");
+    await createDialog(page).getByRole("button", { name: /Agregar/ }).click();
+    await pick(page, /F-9/);
+    await expect(createDialog(page)).toContainText("F-9");
+  };
+
+  test("aparece con su factura, que la respuesta del alta no trae, también en un filtro que aún cargaba", async ({ page }) => {
+    await open(page);
+    await expect(menu(page, 1)).toBeVisible();
+    await setMode(page, { "8": "hold" });
+    await cliente(page).selectOption("8");
+    await expect(tableBody(page)).toHaveAttribute("inert");
+    await fillForm(page);
+    await submitButton(page).click();
+    await expect(page.getByText("Cobro COB-9 registrado")).toBeVisible();
+    await expect(dialogs(page)).toHaveCount(0);
+    await expect.poll(() => countRequests(page, C8)).toBe(2);
+    await release(page, "8");
+    await expect(row(page, 9)).toContainText("F-9");
+  });
+
+  test("mientras se guarda, el diálogo no se cierra ni se envía otra vez", async ({ page }) => {
+    await open(page, { mode: { create: "hold" } });
+    await fillForm(page);
+    await createDialog(page)
+      .locator("form")
+      .evaluate((form: HTMLFormElement) => {
+        form.requestSubmit();
+        form.requestSubmit();
+      });
+    await expect.poll(async () => (await writesOf(page, "create")).length).toBe(1);
+    await closeDialog(page);
+    await expect(createDialog(page)).toBeVisible();
+    expect(await writesOf(page, "create")).toHaveLength(1);
+    await release(page, "create");
+    await expect(createDialog(page)).toHaveCount(0);
+  });
+
+  for (const button of ["Registrar cobro", "Guardar como borrador"]) {
+    test(`«${button}» sin respuesta: avisa y relee cobros y CxC antes de dejar reintentar`, async ({ page }) => {
+      await open(page);
+      await expect(menu(page, 1)).toBeVisible();
+      await fillForm(page);
+      const before = (await state(page)).cxcReads;
+      await setMode(page, { create: "cut", all: "hold", cxc: "hold" });
+      await createDialog(page).getByRole("button", { name: button }).click();
+      await expect(createDialog(page)).toContainText("el cobro pudo haberse registrado");
+      await expect(createDialog(page)).not.toContainText("No se registró ningún cobro");
+      await expect.poll(() => countRequests(page, ALL)).toBe(2);
+      await expect.poll(async () => (await state(page)).cxcReads).toBe(before + 1);
+
+      // Con cualquiera de las dos relecturas en curso, ni reintentar ni cerrar.
+      for (const key of ["all", "cxc"]) {
+        await expect(submitButton(page)).toBeDisabled();
+        await closeDialog(page);
+        await expect(createDialog(page)).toBeVisible();
+        await release(page, key);
+      }
+      await expect(submitButton(page)).toBeEnabled();
+      await expect(createDialog(page)).toContainText("el cobro pudo haberse registrado");
+      await closeDialog(page);
+      await expect(createDialog(page)).toHaveCount(0);
+      await expect(
+        page.getByRole("button", { name: /^Ver acciones de (COB-9|#9)$/ }),
+      ).toBeVisible();
+      expect(await writesOf(page, "create")).toHaveLength(1);
+    });
+  }
+
+  test("un rechazo del backend sigue diciendo que no se registró nada y no relee", async ({ page }) => {
+    await open(page, { mode: { create: "reject" } });
+    await fillForm(page);
+    await submitButton(page).click();
+    await expect(createDialog(page)).toContainText("No se registró ningún cobro");
+    expect(await countRequests(page, ALL)).toBe(1);
+    await expect(submitButton(page)).toBeEnabled();
+  });
+
+  test("editar sin respuesta tampoco afirma que no se guardó nada", async ({ page }) => {
+    await open(page, { mode: { save: "cut" } });
+    await openAction(page, 3, "Editar");
+    await expect(top(page)).toContainText("F-3");
+    await top(page).getByRole("button", { name: "Guardar borrador" }).click();
+    await expect(top(page)).toContainText("los cambios del cobro pudieron haberse guardado");
+    await expect(top(page)).not.toContainText("No se guardó ningún cambio");
+    await expect(top(page).locator('button[type="submit"]')).toBeEnabled();
+  });
+});

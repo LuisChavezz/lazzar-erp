@@ -4,6 +4,7 @@ import { AxiosError } from "axios";
 import { parseLineItemsDrfError, type ParsedLineItemsError } from "@/src/utils/parseLineItemsDrfError";
 import { createCobro, updateCobro } from "../services/actions";
 import { cobroLabel } from "../utils/collection.utils";
+import { isActionOutcomeUnknown } from "@/src/utils/actionOutcome";
 import { COBRO_DRAFT_INACTIVE_ACCOUNT_MESSAGE, COBRO_DRAFT_INACTIVE_CLIENT_MESSAGE } from "../utils/cobroDraft";
 import {
   COBRO_APPLY_FIELDS,
@@ -63,8 +64,22 @@ const DOES_NOT_EXIST_RE = /objeto no existe|does not exist/i;
 /** "La CxC 15 …" / "… de la CxC 15." / "CxC 15 no encontrada." → 15. */
 const CXC_ID_IN_MESSAGE_RE = /\bCxC (\d+)\b/;
 
-/** Error de alta de cobro normalizado (ver `ParsedLineItemsError`). */
-export type ParsedCobroError = ParsedLineItemsError<CobroHeaderErrorField>;
+/** Error de alta o edición de un cobro, normalizado (ver `ParsedLineItemsError`). */
+export interface ParsedCobroError extends ParsedLineItemsError<CobroHeaderErrorField> {
+  /**
+   * El backend no respondió (`isActionOutcomeUnknown`): el cobro pudo haberse
+   * guardado. NO se puede afirmar que no se guardó nada.
+   */
+  unconfirmed?: boolean;
+}
+
+/** Aviso de un alta sin respuesta: repetirla podría registrar el cobro dos veces. */
+export const COBRO_CREATE_UNCONFIRMED_MESSAGE =
+  "No se recibió respuesta del servidor: el cobro pudo haberse registrado. Cierra este formulario y revisa la lista de cobros y el saldo de las cuentas por cobrar antes de volver a intentarlo.";
+
+/** Lo mismo al editar: repetirla no duplica, pero el borrador pudo cambiar o aplicarse. */
+export const COBRO_UPDATE_UNCONFIRMED_MESSAGE =
+  "No se recibió respuesta del servidor: los cambios del cobro pudieron haberse guardado. Cierra este formulario y revisa el cobro antes de volver a intentarlo.";
 
 /**
  * Normaliza el error de `POST /finanzas/cobros/` o de `PATCH
@@ -79,7 +94,8 @@ export type ParsedCobroError = ParsedLineItemsError<CobroHeaderErrorField>;
  *
  *  - un `cliente` o `cuenta_bancaria` que "no existe" (el serializer solo
  *    acepta activos, así que un borrador cuyo cliente o cuenta se desactivó
- *    llega así) se explica con el aviso de inactivo en vez del texto de DRF.
+ *    llega así) se explica con el aviso de inactivo en vez del texto de DRF;
+ *  - un corte sin respuesta se marca `unconfirmed`, con su aviso.
  *
  * `cxcIds` son los `cxc` enviados, en el orden de las líneas. `isUpdate` solo
  * cambia el texto genérico.
@@ -89,6 +105,16 @@ export function parseCobroError(
   cxcIds: readonly number[],
   { isUpdate = false }: { isUpdate?: boolean } = {},
 ): ParsedCobroError {
+  if (isActionOutcomeUnknown(error)) {
+    const message = isUpdate ? COBRO_UPDATE_UNCONFIRMED_MESSAGE : COBRO_CREATE_UNCONFIRMED_MESSAGE;
+    return {
+      unconfirmed: true,
+      formError: message,
+      fieldErrors: {},
+      lineErrors: {},
+      messages: [message],
+    };
+  }
   const verb = isUpdate ? "guardar" : "registrar";
   const parsed = parseLineItemsDrfError(error, {
     linesKey: "cobro_detalles",
@@ -140,6 +166,11 @@ export const saveCobroMutationKey = (cobroId: number | null) => ["save-cobro", c
  * ofreciendo las acciones de un borrador si la relectura falla. Tras un error de
  * edición también se relee: un 400 puede deberse a que el cobro dejó de ser
  * Borrador en otra pestaña.
+ *
+ * Si la petición se corta sin respuesta, el cobro pudo guardarse: avisa y relee
+ * todo lo que habría movido. Esa promesa se DEVUELVE, así que la mutación (y con
+ * ella el formulario y su diálogo) sigue ocupada hasta que termina la relectura:
+ * no se puede reintentar antes.
  */
 export const useSaveCobro = (
   cobroId: number | undefined,
@@ -174,6 +205,11 @@ export const useSaveCobro = (
         { isUpdate },
       );
       onServerError?.(parsed);
+      if (parsed.unconfirmed) {
+        toast.error(parsed.messages[0]);
+        // Incluye las CxC del formulario, de donde salen los saldos de las líneas.
+        return refreshCobroEffects(queryClient, cobroId);
+      }
       if (cobroId !== undefined) void refreshCobro(queryClient, cobroId);
       // Un error de líneas o de saldo puede deberse a saldos que cambiaron por
       // debajo (otro cobro sobre la misma CxC): se vuelven a pedir las CxC para
