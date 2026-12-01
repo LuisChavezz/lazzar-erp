@@ -13,16 +13,13 @@ import { COLLECTIONS_TABLE } from "@/src/features/collections/constants/collecti
 import type { Cobro } from "@/src/features/collections/interfaces/collection.interface";
 import { getCobros } from "@/src/features/collections/services/actions";
 import { COLLECTION_EXPORT_COLUMNS } from "@/src/features/collections/utils/cobroExport";
-import { toCobroRow, type CobroRow } from "@/src/features/collections/utils/collection.utils";
 import { buildListCsv } from "@/src/utils/listExport";
 import { readServerTableState } from "@/src/utils/serverTableParams";
 import { harness } from "./support/headerFilterHarness";
-import { cobroLinea as linea, cobroRow } from "./support/cobroFixture";
+import { cobroLinea as linea, cobroRow as cobro } from "./support/cobroFixture";
 import { toReactElement } from "./support/pwJsx";
 
 /** EC-1005: filtros en la URL, columnas, factura "+N" y exportación del listado de cobros. */
-
-const cobro = (overrides: Partial<Cobro> = {}): CobroRow => toCobroRow(cobroRow(overrides));
 
 /** Un borrador sin líneas y con vacío en todo lo que el backend puede no mandar. */
 const sparse = cobro({
@@ -105,15 +102,15 @@ test.describe("columnas", () => {
   ];
   const { column, options, matching, cellText } = harness(
     withHeaderFilters(
-      getCollectionColumns() as ColumnDef<CobroRow, unknown>[],
+      getCollectionColumns() as ColumnDef<Cobro, unknown>[],
       rows,
       getCollectionHeaderFilters(),
     ),
     rows,
   );
-  const idOf = (definition: ColumnDef<CobroRow>) =>
+  const idOf = (definition: ColumnDef<Cobro>) =>
     definition.id ?? (definition as { accessorKey?: string }).accessorKey ?? "";
-  const render = (id: string, row: CobroRow, permissions: string[] = ["R-CONTABILIDAD"]) => {
+  const render = (id: string, row: Cobro, permissions: string[] = ["R-CONTABILIDAD"]) => {
     const cell = column(id).cell as (context: unknown) => ReactNode;
     const session = { expires: "2099-01-01T00:00:00.000Z", user: { role: "user", permissions } };
     return renderToStaticMarkup(
@@ -206,6 +203,8 @@ test.describe("columnas", () => {
     const html = render("fecha_cobro", varias);
     expect(html).toContain("22 oct 2026");
     expect(html).toContain('href="/finance/invoicing/101?from=collections"');
+    // La celda puede cortar el folio: el enlace lo trae completo.
+    expect(html).toContain('title="Ver detalle de la factura F-A"');
     expect(html).toContain(">F-A<");
     expect(html).toContain('title="F-B, CxC #3"');
     expect(html).toContain("+2");
@@ -215,6 +214,7 @@ test.describe("columnas", () => {
   test("sin acceso a Facturación (solo CxC), la factura es texto", () => {
     const html = render("fecha_cobro", varias, ["R-CONTABILIDAD-CXC"]);
     expect(html).toContain(">F-A<");
+    expect(html).toContain('title="F-A"');
     expect(html).toContain("+2");
     expect(html).not.toContain("href=");
   });
@@ -235,7 +235,7 @@ test.describe("columnas", () => {
 });
 
 test.describe("exportación", () => {
-  const exported = (row: CobroRow) =>
+  const exported = (row: Cobro) =>
     COLLECTION_EXPORT_COLUMNS.map((c) => [c.header, c.text(row)]);
 
   test("una columna por dato, en el orden acordado y con todas las facturas", () => {

@@ -11,6 +11,7 @@ import { invoiceDetailHref } from "@/src/features/invoicing/constants/invoiceDet
 import { optionsFromConfig } from "@/src/utils/columnFilterOptions";
 import { formatShortCalendarDate } from "@/src/utils/formatDate";
 import { COBRO_ESTATUS_CONFIG, COBRO_METODO_PAGO_CONFIG } from "../constants/collectionStatus";
+import type { Cobro } from "../interfaces/collection.interface";
 import { useCollectionRowActionsContext } from "../hooks/useCollectionRowActions";
 import {
   getClienteLabel,
@@ -23,16 +24,16 @@ import {
   getCobroRepState,
   getCobroRepStateLabel,
 } from "../utils/cobroRepState";
-import { cobroLabel, type CobroRow } from "../utils/collection.utils";
+import { cobroLabel, resolveCobroMoneda } from "../utils/collection.utils";
 
-const columnHelper = createColumnHelper<CobroRow>();
+const columnHelper = createColumnHelper<Cobro>();
 
 /**
  * Rótulo de la cuenta bancaria en el filtro de encabezado: su alias, o
  * `Cuenta #N` si no tiene (`alias` es nullable). Solo para la opción del
  * filtro, que necesita un texto; la celda pinta «—».
  */
-const getCuentaLabel = (cobro: CobroRow): string =>
+const getCuentaLabel = (cobro: Cobro): string =>
   cobro.cuenta_bancaria_alias || `Cuenta #${cobro.cuenta_bancaria}`;
 
 /**
@@ -46,7 +47,7 @@ const getCuentaLabel = (cobro: CobroRow): string =>
  * `CollectionRowActionsProvider`: pasarlos por la factoría remontaría las
  * celdas.
  */
-function CobroIdCell({ cobro }: { cobro: CobroRow }) {
+function CobroIdCell({ cobro }: { cobro: Cobro }) {
   const { onViewDetail, canStampRep, onStampRep } = useCollectionRowActionsContext();
 
   const items: ActionMenuItem[] = [
@@ -76,7 +77,7 @@ const FACTURA_CLS = "block max-w-36 truncate font-mono text-xs font-semibold";
  * `title`. Enlaza a la factura si el usuario puede abrirla: Cobros no da acceso
  * a Facturación. Sin folio es `CxC #N`, en texto.
  */
-function CobroFacturas({ cobro }: { cobro: CobroRow }) {
+function CobroFacturas({ cobro }: { cobro: Cobro }) {
   const [principal, ...otras] = getCobroFacturas(cobro);
   if (principal === undefined) {
     return <span className="text-xs text-slate-400 whitespace-nowrap">Sin factura</span>;
@@ -91,14 +92,17 @@ function CobroFacturas({ cobro }: { cobro: CobroRow }) {
           {principal.label}
         </span>
       ) : (
-        <AccessibleLink
-          href={invoiceDetailHref(principal.facturaId, "collections")}
-          title="Ver detalle de la factura"
-          className={`${FACTURA_CLS} text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 hover:underline transition-colors`}
-          fallbackClassName={`${FACTURA_CLS} text-slate-600 dark:text-slate-300`}
-        >
-          {principal.label}
-        </AccessibleLink>
+        // El `title` de fuera es para el texto sin acceso: el enlace lleva el suyo.
+        <span className="min-w-0" title={principal.label}>
+          <AccessibleLink
+            href={invoiceDetailHref(principal.facturaId, "collections")}
+            title={`Ver detalle de la factura ${principal.label}`}
+            className={`${FACTURA_CLS} text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 hover:underline transition-colors`}
+            fallbackClassName={`${FACTURA_CLS} text-slate-600 dark:text-slate-300`}
+          >
+            {principal.label}
+          </AccessibleLink>
+        </span>
       )}
       {otras.length > 0 && (
         <span
@@ -199,7 +203,7 @@ export const getCollectionColumns = () =>
     }),
     // «—» en un Borrador sin líneas (EC-874).
     {
-      ...createSucursalColumn<CobroRow>({ size: 140 }),
+      ...createSucursalColumn<Cobro>({ size: 140 }),
       cell: (info) => secondaryText(info.getValue<string>()),
     },
     // Una cuenta SIN alias es un dato real, no un nombre sin resolver: la celda
@@ -216,11 +220,11 @@ export const getCollectionColumns = () =>
       cell: (info) => secondaryText(info.getValue()),
     }),
     // En la moneda de la cuenta bancaria (EC-746); sin ella, sin símbolo.
-    amountColumn<CobroRow>({
+    amountColumn<Cobro>({
       id: "total_cobrado",
       header: "Total",
       getAmount: (row) => row.total_cobrado,
-      getCurrency: (row) => row.moneda_codigo,
+      getCurrency: resolveCobroMoneda,
       strong: true,
     }),
     columnHelper.accessor((row) => getReferenciaLabel(row), {
@@ -235,13 +239,13 @@ export const getCollectionColumns = () =>
       meta: { hiddenByDefault: true },
       cell: (info) => secondaryText(info.getValue()),
     }),
-    columnHelper.accessor((row) => row.moneda_codigo ?? "", {
+    columnHelper.accessor((row) => resolveCobroMoneda(row) ?? "", {
       id: "moneda_codigo",
       header: "Moneda",
       meta: { hiddenByDefault: true },
       cell: (info) => secondaryText(info.getValue()),
     }),
-  ] as ColumnDef<CobroRow>[];
+  ] as ColumnDef<Cobro>[];
 
 /**
  * Filtros de encabezado (estilo Excel) de esta tabla, para `withHeaderFilters`.
@@ -259,7 +263,7 @@ export const getCollectionColumns = () =>
  *   enum `MetodoPago` compartido con Pagos.
  */
 export const getCollectionHeaderFilters = (): Partial<
-  Record<string, HeaderFilterSpec<CobroRow>>
+  Record<string, HeaderFilterSpec<Cobro>>
 > => ({
   fecha_cobro: {
     type: "options",
@@ -273,7 +277,7 @@ export const getCollectionHeaderFilters = (): Partial<
     get: (r) => getCobroRepState(r),
     options: optionsFromConfig(COBRO_REP_STATE_CONFIG),
   },
-  sucursal_nombre: sucursalHeaderFilter<CobroRow>(),
+  sucursal_nombre: sucursalHeaderFilter<Cobro>(),
   cuenta_bancaria_alias: {
     type: "distinct",
     get: (r) => r.cuenta_bancaria,

@@ -46,7 +46,8 @@ import { canManageCobroDraft, isDeletableCobroDraft } from "../utils/cobroDraft"
 import { useCobros } from "../hooks/useCobros";
 import { COLLECTION_EXPORT_COLUMNS } from "../utils/cobroExport";
 import { getClienteLabel } from "../utils/cobroLabels";
-import { cobroLabel, toCobroRow, type CobroRow } from "../utils/collection.utils";
+import type { Cobro } from "../interfaces/collection.interface";
+import { cobroLabel, toCobroRow } from "../utils/collection.utils";
 
 /** Confirmaciones y formularios sobre UN cobro; a lo más uno abierto. */
 type CobroActionType = "stamp-rep" | "cancel-rep" | "cancel" | "edit" | "apply" | "delete";
@@ -107,10 +108,6 @@ export function CollectionList() {
   // validación, así que el diálogo no se cierra (Cerrar, X, Esc) desde el primer
   // frame; cerrarlo a medias escondería su resultado. Se lee en el handler.
   const createSubmitLockRef = useRef(false);
-
-  // La moneda de cada cobro (la de su cuenta bancaria, que llega con el cobro)
-  // se resuelve UNA vez aquí, no en cada celda.
-  const rows = cobros.map(toCobroRow);
 
   // Estado de los diálogos en la VISTA, no en la celda: una celda se desmonta al
   // ordenar, filtrar o paginar, y el estatus del cobro (uno de los filtros)
@@ -176,7 +173,7 @@ export function CollectionList() {
   // listado completo.
   const columns = withHeaderFilters(
     getCollectionColumns(),
-    allCobros.map(toCobroRow),
+    allCobros,
     getCollectionHeaderFilters(),
   );
 
@@ -194,7 +191,7 @@ export function CollectionList() {
   // se resuelve.
   const rowActions = {
     onViewDetail: fromRow(setOpenDetailId),
-    canStampRep: (cobro: CobroRow) => canStampCobroRep(cobro, session?.user),
+    canStampRep: (cobro: Cobro) => canStampCobroRep(cobro, session?.user),
     onStampRep: fromRow((id) => setAction({ type: "stamp-rep", id })),
   };
 
@@ -202,7 +199,7 @@ export function CollectionList() {
   // orden), y solo si son las del filtro vigente. `hasLoaded` es `false` en la
   // carga, en el error y mientras se ven las filas del filtro anterior; la URL
   // se revisa aparte porque cambia un instante antes que este render.
-  const tableRef = useRef<DataTableHandle<CobroRow>>(null);
+  const tableRef = useRef<DataTableHandle<Cobro>>(null);
   const { exportCsv, exportPdf } = useListExport({
     getRows: () => {
       if (!hasLoaded || !urlFiltersMatch(COLLECTIONS_TABLE, filters, window.location.search)) {
@@ -262,12 +259,14 @@ export function CollectionList() {
           <DataTable
             ref={tableRef}
             columns={columns}
-            data={rows}
+            // El arreglo de la consulta, SIN mapear: uno nuevo en cada render (p. ej.
+            // al abrir un diálogo) haría que la tabla vuelva a la página 1.
+            data={cobros}
             // Las del filtro anterior ya no se actualizan: no se actúa sobre ellas.
             rowsInert={isPlaceholderData}
             // Un filtro nuevo vuelve a la página 1. También un alta: sin el
             // número de filas, quien esté en la página 2 no vería su cobro.
-            paginationResetKey={JSON.stringify([filters, rows.length])}
+            paginationResetKey={JSON.stringify([filters, cobros.length])}
             emptyMessage={
               hasActiveFilters ? "No hay cobros con estos filtros." : "No hay cobros registrados."
             }

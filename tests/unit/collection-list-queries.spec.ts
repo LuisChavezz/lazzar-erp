@@ -655,6 +655,22 @@ test.describe("filas y exportación", () => {
   });
 });
 
+test("abrir y cerrar el detalle desde la página 2 no regresa a la 1", async ({ page }) => {
+  await open(page, { extraRows: 30 });
+  await expect(menu(page, 1)).toBeVisible();
+  await page.getByRole("button", { name: /siguiente/i }).click();
+  await expect(menu(page, 125)).toBeVisible();
+  await openDetail(page, 125);
+  await expect.poll(async () => (await state(page)).details).toEqual([125]);
+  await page.waitForTimeout(300);
+  await expect(menu(page, 125)).toHaveCount(1);
+  await expect(menu(page, 1)).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(dialogs(page)).toHaveCount(0);
+  await page.waitForTimeout(300);
+  await expect(menu(page, 125)).toBeVisible();
+});
+
 test.describe("mientras carga otro filtro", () => {
   test("solo se bloquean las filas: la barra y el alta siguen disponibles", async ({ page }) => {
     await open(page);

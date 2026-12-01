@@ -4,7 +4,7 @@ import { formatKpiCurrencyAmount } from "@/src/utils/kpiFormat";
 import type { Cobro } from "../interfaces/collection.interface";
 
 /**
- * Renglón del listado: el cobro tal cual más el CÓDIGO de su moneda ya resuelto
+ * El cobro de los diálogos: el cobro tal cual más el CÓDIGO de su moneda ya resuelto
  * (el de su cuenta bancaria; `moneda` del cobro es solo la FK). Ambos datos de
  * la cuenta llegan con el cobro (EC-746), sin pedir `cuentas-bancarias/`.
  */
@@ -49,7 +49,7 @@ export const resolveCobroMoneda = (cobro: Pick<Cobro, "cuenta_bancaria_moneda_co
   cobro.cuenta_bancaria_moneda_codigo || null;
 
 /**
- * Fila de un cobro, con su moneda resuelta (ver `resolveCobroMoneda`). Se deriva
+ * El cobro de un diálogo, con su moneda resuelta (ver `resolveCobroMoneda`). Se deriva
  * al final, del cobro ya elegido: `useDialogRecord` combina la fila con el
  * detalle, y estos dos campos, que el detalle no trae, quedarían con los de la
  * fila.
