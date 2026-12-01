@@ -48,12 +48,18 @@ const httpError = (status: number, data: unknown = {}) => {
   });
 };
 
-/** Sustituye los métodos de `v1_api` mientras corre `run`. */
+/**
+ * Sustituye los métodos de `v1_api` mientras corre `run`. La lectura previa al
+ * DELETE responde que la póliza sigue en borrador.
+ */
 const withApi = async (
   api: { delete?: (url: string) => unknown; post?: (url: string) => unknown },
   run: () => Promise<unknown>,
 ) => {
-  const originals = { delete: v1_api.delete, post: v1_api.post };
+  const originals = { get: v1_api.get, delete: v1_api.delete, post: v1_api.post };
+  v1_api.get = (async (url: string) => ({
+    data: draft(Number(/(\d+)\/$/.exec(url)?.[1])),
+  })) as typeof v1_api.get;
   if (api.delete) {
     v1_api.delete = (async (url: string) => ({ data: await api.delete?.(url) })) as typeof v1_api.delete;
   }
@@ -253,7 +259,7 @@ test.describe("contabilizar", () => {
 });
 
 test.describe("cancelar", () => {
-  const content = () => polizaCancelDialogContent(draft(1), "DIA-1");
+  const content = () => polizaCancelDialogContent(new QueryClient(), draft(1), "DIA-1");
   const cancelled = {
     estatus: "Cancelada" as const,
     motivo_cancelacion: "Duplicada",

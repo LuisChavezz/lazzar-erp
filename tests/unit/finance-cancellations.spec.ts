@@ -361,7 +361,7 @@ test.describe("lo que se escribe en caché tras cancelar (EC-927)", () => {
   test("la acción de la póliza usa esa escritura; una respuesta sin id no escribe nada", async () => {
     const queryClient = new QueryClient();
     queryClient.setQueryData(["polizas"], [row]);
-    const { action } = polizaCancelDialogContent({ id: 907, folio: null, estatus: "Borrador" }, "#907");
+    const { action } = polizaCancelDialogContent(queryClient, { id: 907, folio: null, estatus: "Borrador" }, "#907");
     await action.applyResult(queryClient, cancelled as never);
     const [written] = queryClient.getQueryData<(typeof row)[]>(["polizas"]) ?? [];
     expect(written.total_cargos).toBe("1.00");

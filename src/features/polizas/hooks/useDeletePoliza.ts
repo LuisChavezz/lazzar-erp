@@ -6,14 +6,19 @@ import {
   type QueryKey,
 } from "@tanstack/react-query";
 import toast from "react-hot-toast";
-import { isNotFoundError } from "@/src/utils/drfWriteErrors";
+import { PrecheckError } from "@/src/hooks/useMutationLock";
+import { isActionOutcomeUnknown } from "@/src/utils/actionOutcome";
 import { deletePoliza } from "../services/actions";
 import { parsePolizaError } from "../utils/parsePolizaError";
 import type { Poliza } from "../interfaces/poliza.interface";
-import { refreshPolizaLists } from "./polizaQueryCache";
+import { refreshPolizaLists, writePolizaState } from "./polizaQueryCache";
+import { isPolizaGoneError, PolizaChangedError, requireUnchangedPoliza } from "./requireUnchangedPoliza";
 
 /** Llave del borrado: `usePendingPolizaIds` lee de ella las pólizas en vuelo. */
 export const deletePolizaMutationKey = ["delete-poliza"] as const;
+
+export const POLIZA_DELETE_UNCONFIRMED_MESSAGE =
+  "No se recibió respuesta del servidor: el borrador pudo haberse eliminado. Revisa el listado actualizado antes de volver a intentarlo.";
 
 /** Todas las variantes del listado en caché (`["polizas", "list", filtros]`). */
 const LIST_VARIANTS = { queryKey: ["polizas", "list"] };
@@ -41,6 +46,18 @@ const withRestoredPoliza = (rows: Poliza[] | undefined, { poliza, previousIds }:
 };
 
 /**
+ * `PrecheckError` ya trae su texto. Del backend, solo `messages` (no se cae a
+ * `parsed.formError`), igual que en notas de crédito: cuando el parser no extrae
+ * ningún mensaje, ese campo trae un genérico redactado para el ALTA o el propio
+ * texto de axios, y ninguno describe un borrado.
+ */
+const deletePolizaErrorMessage = (error: unknown): string => {
+  if (error instanceof PrecheckError) return error.message;
+  if (isActionOutcomeUnknown(error)) return POLIZA_DELETE_UNCONFIRMED_MESSAGE;
+  return parsePolizaError(error).messages.join("\n") || "Error al eliminar la póliza";
+};
+
+/**
  * Elimina FÍSICAMENTE una póliza en borrador (`DELETE /finanzas/polizas/{id}/`).
  *
  * Mismo molde que `deleteNotaCreditoMutationOptions`: optimista de BORRADO sobre
@@ -48,6 +65,8 @@ const withRestoredPoliza = (rows: Poliza[] | undefined, { poliza, previousIds }:
  * - Al empezar no cancela la PRIMERA carga de una variante (un filtro recién
  *   elegido): se quedaría sin cargar hasta que respondiera el DELETE. Al
  *   terminar, `refreshPolizaLists` sí la reinicia, porque pudo salir antes.
+ * - Antes del DELETE relee la póliza y se detiene si ya no es un `Borrador`
+ *   (`requireUnchangedPoliza`): el backend borraría también una cancelada.
  * - Si falla, devuelve SOLO esta póliza, a su lugar y donde falte. Reponer la
  *   lista entera desharía lo que otra acción cambió mientras tanto. Con un `404`
  *   no la devuelve: ya no existe.
@@ -63,7 +82,10 @@ const withRestoredPoliza = (rows: Poliza[] | undefined, { poliza, previousIds }:
 export const deletePolizaMutationOptions = (queryClient: QueryClient) =>
   mutationOptions({
     mutationKey: deletePolizaMutationKey,
-    mutationFn: (id: number) => deletePoliza(id),
+    mutationFn: async (id: number) => {
+      await requireUnchangedPoliza(queryClient, { id, estatus: "Borrador" }, "delete");
+      await deletePoliza(id);
+    },
     onMutate: async (id) => {
       await queryClient.cancelQueries({
         ...LIST_VARIANTS,
@@ -80,23 +102,18 @@ export const deletePolizaMutationOptions = (queryClient: QueryClient) =>
 
       return { removed };
     },
-    onError: (error, _id, context) => {
-      if (!isNotFoundError(error)) {
+    onError: async (error, id, context) => {
+      if (!isPolizaGoneError(error)) {
         context?.removed.forEach((removedRow) => {
           queryClient.setQueryData<Poliza[]>(removedRow.queryKey, (rows) =>
             withRestoredPoliza(rows, removedRow),
           );
         });
       }
+      // La fila se devolvió como estaba: lleva el estatus que se acaba de leer.
+      if (error instanceof PolizaChangedError) await writePolizaState(queryClient, id, error.current);
       console.error(error);
-      // Solo `messages` (no se cae a `parsed.formError`), igual que en notas de
-      // crédito: cuando el parser no extrae ningún mensaje, ese campo trae un
-      // genérico redactado para el ALTA o el propio texto de axios, y ninguno
-      // describe un borrado.
-      const parsed = parsePolizaError(error);
-      toast.error(
-        parsed.messages.length > 0 ? parsed.messages.join("\n") : "Error al eliminar la póliza",
-      );
+      toast.error(deletePolizaErrorMessage(error));
     },
     onSuccess: (_data, id) => {
       // Una variante que cargó durante el DELETE pudo traerla.

@@ -1,10 +1,15 @@
 import { mutationOptions, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
+import { isActionOutcomeUnknown } from "@/src/utils/actionOutcome";
 import { contabilizarPoliza } from "../services/actions";
 import { parsePolizaError, polizaErrorToastMessage } from "../utils/parsePolizaError";
 import { refreshPoliza, writePolizaState } from "./polizaQueryCache";
 
 const FALLBACK = "Error al contabilizar la póliza";
+
+/** Aviso de una contabilización sin respuesta. Repetirla es seguro: el backend no hace nada si ya lo está. */
+export const POLIZA_POST_UNCONFIRMED_MESSAGE =
+  "No se recibió respuesta del servidor: no se pudo confirmar si la póliza se contabilizó. Revisa su estatus actualizado antes de volver a intentarlo.";
 
 /** Llave de la contabilización: `usePendingPolizaIds` lee de ella las pólizas en vuelo. */
 export const contabilizarPolizaMutationKey = ["contabilizar-poliza"] as const;
@@ -22,7 +27,10 @@ export const contabilizarPolizaMutationKey = ["contabilizar-poliza"] as const;
  * `estatus` en cada lista y en el detalle ANTES de releer (EC-927): si la
  * relectura falla, la fila no vuelve a ofrecer la acción.
  *
- * El error se normaliza con `parsePolizaError` (no `extractErrorMessage`): el
+ * Sin respuesta (`isActionOutcomeUnknown`) pudo aplicarse: no se dice que falló,
+ * y la relectura muestra cómo quedó.
+ *
+ * Los demás errores se normalizan con `parsePolizaError` (no `extractErrorMessage`): el
  * 400 del descuadre llega como `{"poliza_detalles": ["La suma de cargos (X) debe
  * ser igual a la suma de abonos (Y)."]}`, que `extractErrorMessage` no
  * desenvuelve.
@@ -37,7 +45,11 @@ export const contabilizarPolizaMutationOptions = (queryClient: QueryClient) =>
     },
     onError: (error) => {
       console.error(error);
-      toast.error(polizaErrorToastMessage(parsePolizaError(error, `${FALLBACK}.`), FALLBACK));
+      toast.error(
+        isActionOutcomeUnknown(error)
+          ? POLIZA_POST_UNCONFIRMED_MESSAGE
+          : polizaErrorToastMessage(parsePolizaError(error, `${FALLBACK}.`), FALLBACK),
+      );
     },
     // Se devuelve la promesa para que la mutación siga "pending" hasta que la
     // relectura termine: la confirmación (con `closeOnConfirm={false}`) se
