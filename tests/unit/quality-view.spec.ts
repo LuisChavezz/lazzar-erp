@@ -92,10 +92,16 @@ const HARNESS = `
   window.__pending = [50, 51];
   window.__done = [inspection(7), inspection(8)];
   window.__fail = {};
+  window.__hold = window.__hold || {};
+  window.__held = [];
   window.__requests = [];
   window.__request = function (name, params) {
     window.__requests.push(params ? name + " " + JSON.stringify(params) : name);
     if (window.__down) return Promise.reject(new Error("sin red"));
+    // Una petición retenida responde con lo que se le dé en release.
+    if (window.__hold && window.__hold[name]) {
+      return new Promise(function (resolve) { window.__held.push({ name: name, resolve: resolve }); });
+    }
     if (window.__fail[name]) {
       return Promise.reject({ isAxiosError: true, response: { status: 400, data: window.__fail[name] } });
     }
@@ -167,6 +173,8 @@ interface HarnessWindow {
   __pending: number[];
   __fail: Record<string, unknown>;
   __down: boolean;
+  __hold: Record<string, boolean>;
+  __held: { name: string; resolve: (value: unknown) => void }[];
   __requests: string[];
   __client: { getQueryState: (key: unknown[]) => { isInvalidated: boolean; status: string } | undefined };
 }
@@ -175,7 +183,7 @@ const ORIGIN = "http://harness.test";
 const ADMIN = { id: "1", role: "admin", permissions: [] as string[] };
 let script: string | undefined;
 
-const open = async (page: Page, { search = "", down = false, user = ADMIN } = {}) => {
+const open = async (page: Page, { search = "", down = false, user = ADMIN, hold = {} } = {}) => {
   script ??= bundleForBrowser(
     [
       "react",
@@ -189,7 +197,7 @@ const open = async (page: Page, { search = "", down = false, user = ADMIN } = {}
   );
   const inline = (code: string) => `<script>${code.replaceAll("</script", "<\\/script")}</script>`;
   const html = `<!doctype html><html><head><meta charset="utf-8"></head><body><div id="root"></div>${inline(
-    `window.__down = ${down}; window.__user = ${JSON.stringify(user)};`,
+    `window.__down = ${down}; window.__user = ${JSON.stringify(user)}; window.__hold = ${JSON.stringify(hold)};`,
   )}${inline(script)}${inline(HARNESS)}</body></html>`;
   await page.route(`${ORIGIN}/**`, (route) =>
     route.request().url().includes("/api/auth/")
@@ -219,6 +227,26 @@ const button = (page: Page, name: string) => page.getByRole("button", { name });
 const row = (page: Page, folio: string) => page.getByRole("button", { name: folio, includeHidden: true });
 
 const LISTA = 'lista {"ordering":"-fecha,-id","limit":20,"offset":0}';
+
+/** Retiene (o deja pasar) las siguientes peticiones `name`. */
+const hold = (page: Page, name: string, held: boolean) =>
+  page.evaluate(
+    ([key, value]) => {
+      (window as unknown as HarnessWindow).__hold[key as string] = value as boolean;
+    },
+    [name, held],
+  );
+/** Responde la petición `name` retenida más antigua. */
+const release = (page: Page, name: string, value: unknown) =>
+  page.evaluate(
+    ([key, answer]) => {
+      const { __held: held } = window as unknown as HarnessWindow;
+      const index = held.findIndex((request) => request.name === key);
+      held.splice(index, 1)[0].resolve(answer);
+    },
+    [name, value] as const,
+  );
+const resumen = (inspeccionadas: number) => ({ generado_en: "", inspeccionadas });
 
 /** Abre RC-50, aprueba todo y registra. */
 const inspect = async (page: Page) => {
@@ -340,15 +368,92 @@ test("si otra persona ya la inspeccionó, se releen la bandeja y el contador, y 
   expect(await isInvalidated(page, ["quality-inspections", "filtros", {}])).toBe(true);
 });
 
-test("después de revertir se piden el onboarding y el historial abierto con sus opciones", async ({ page }) => {
+test("después de revertir se piden el onboarding y el historial abierto, con sus opciones y su contador", async ({ page }) => {
   await open(page, { search: "?tab=inspeccionadas" });
   await revert(page, "RC-47");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByRole("row").filter({ hasText: "RC-47" })).toContainText("Anulada");
-  expect(await requests(page)).toEqual(["filtros {}", LISTA, "onboarding", "revertir"]);
+  expect(await requests(page)).toEqual(["filtros {}", LISTA, "onboarding", "resumen", "revertir"]);
 
   await button(page, "Filtrar por resultado").click();
   await expect(page.getByRole("menuitemradio", { name: "Anulada" })).toBeVisible();
+});
+
+test("revertir con el contador aún cargando no lo deja en «…»", async ({ page }) => {
+  await open(page, { search: "?tab=inspeccionadas", hold: { resumen: true } });
+  await expect(row(page, "RC-47")).toBeVisible();
+  await expect(tab(page, "Inspeccionadas")).toContainText("…");
+  await hold(page, "resumen", false);
+  await revert(page, "RC-47");
+  await expect(tab(page, "Inspeccionadas")).toContainText("2");
+  // La respuesta de la petición cancelada ya no cuenta.
+  await release(page, "resumen", resumen(99));
+  await expect(tab(page, "Inspeccionadas")).toContainText("2");
+});
+
+test("después de revertir, el contador coincide con la tabla aunque otra persona haya inspeccionado", async ({
+  page,
+}) => {
+  await open(page, { search: "?tab=inspeccionadas" });
+  await expect(row(page, "RC-47")).toBeVisible();
+  await expect(tab(page, "Inspeccionadas")).toContainText("2");
+  await page.evaluate(() => {
+    const harness = window as unknown as HarnessWindow & { __inspection: (id: number, extra: object) => never };
+    harness.__done = [...harness.__done, harness.__inspection(9, { recepcion_folio: "RC-49" })];
+  });
+  await revert(page, "RC-47");
+  await expect(page.getByText("Mostrando 1-3 de 3")).toBeVisible();
+  await expect(tab(page, "Inspeccionadas")).toContainText("3");
+});
+
+test.describe("el contador después de inspeccionar, con un resumen/ en curso", () => {
+  test("una respuesta anterior al alta no pisa la suma", async ({ page }) => {
+    await open(page);
+    await expect(tab(page, "Inspeccionadas")).toContainText("2");
+    await hold(page, "resumen", true);
+    await page.getByRole("button", { name: /actualizar/i }).first().click();
+    await inspect(page);
+    await expect(tab(page, "Inspeccionadas")).toContainText("3");
+    await release(page, "resumen", resumen(2));
+    await page.waitForTimeout(100);
+    await expect(tab(page, "Inspeccionadas")).toContainText("3");
+    expect(await requests(page)).toEqual(["alta", "onboarding"]);
+  });
+
+  test("si llegó durante el alta y ya la incluye, no se suma otra vez", async ({ page }) => {
+    await open(page);
+    await expect(tab(page, "Inspeccionadas")).toContainText("2");
+    await hold(page, "resumen", true);
+    await hold(page, "alta", true);
+    await page.getByRole("button", { name: /actualizar/i }).first().click();
+    await inspect(page);
+    await expect.poll(() => requests(page)).toEqual(["alta"]);
+    await release(page, "resumen", resumen(3));
+    // El diálogo abierto deja las pestañas con `aria-hidden`.
+    await expect(page.getByRole("tab", { name: "Inspeccionadas", includeHidden: true })).toContainText("3");
+    await hold(page, "resumen", false);
+    await page.evaluate(() => {
+      const harness = window as unknown as HarnessWindow & { __inspection: (id: number) => never };
+      harness.__done = [harness.__inspection(9), ...harness.__done];
+      harness.__pending = [51];
+    });
+    await release(page, "alta", { calidad_inspeccion: { id: 9, recepcion_folio: "RC-50" } });
+    await expect(row(page, "RC-50")).toHaveCount(0);
+    await expect.poll(() => requests(page)).toEqual(["alta", "onboarding", "resumen"]);
+    await expect(tab(page, "Inspeccionadas")).toContainText("3");
+  });
+
+  test("si aún no cargaba, se cancela y se vuelve a pedir", async ({ page }) => {
+    await open(page, { hold: { resumen: true } });
+    await expect(row(page, "RC-50")).toBeVisible();
+    await hold(page, "resumen", false);
+    await inspect(page);
+    await expect(tab(page, "Inspeccionadas")).toContainText("3");
+    await release(page, "resumen", resumen(2));
+    await page.waitForTimeout(100);
+    await expect(tab(page, "Inspeccionadas")).toContainText("3");
+    expect(await requests(page)).toEqual(["alta", "onboarding", "resumen"]);
+  });
 });
 
 for (const [name, search] of [

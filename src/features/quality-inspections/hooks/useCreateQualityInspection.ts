@@ -1,7 +1,11 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { createQualityInspection } from "../services/actions";
-import { refreshAfterQualityInspection, refreshAfterStaleReception } from "../utils/qualityCacheUpdates";
+import {
+  qualityTotalVersion,
+  refreshAfterQualityInspection,
+  refreshAfterStaleReception,
+} from "../utils/qualityCacheUpdates";
 import {
   parseQualityInspectionError,
   type ParsedQualityInspectionError,
@@ -28,8 +32,9 @@ export const useCreateQualityInspection = ({
   return useMutation({
     mutationKey: CREATE_QUALITY_INSPECTION_MUTATION_KEY,
     mutationFn: (payload: CreateQualityInspectionPayload) => createQualityInspection(payload),
-    onSuccess: (data) => {
-      refreshAfterQualityInspection(queryClient);
+    onMutate: () => ({ totalVersion: qualityTotalVersion(queryClient) }),
+    onSuccess: async (data, _payload, { totalVersion }) => {
+      await refreshAfterQualityInspection(queryClient, totalVersion);
       toast.success(
         `Inspección registrada: ${data.calidad_inspeccion.recepcion_folio} quedó cerrada`,
       );

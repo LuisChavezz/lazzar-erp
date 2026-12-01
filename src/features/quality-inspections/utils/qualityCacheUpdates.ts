@@ -45,19 +45,31 @@ const invalidateAffected = (queryClient: QueryClient) => {
   }
 };
 
+/** Cuántas veces ha cargado el contador: se toma ANTES del alta. */
+export const qualityTotalVersion = (queryClient: QueryClient) =>
+  queryClient.getQueryState(QUALITY_INSPECTIONS_RESUMEN_KEY)?.dataUpdateCount ?? 0;
+
 /**
  * Después de registrar una inspección: de lo que está en pantalla solo se pide
  * el onboarding. El contador de "Inspeccionadas" suma la nueva (cada alta crea
- * una y `resumen/` cuenta todas) y se relee al abrir la pestaña. Si aún no
- * había cargado, se pide.
+ * una y `resumen/` cuenta todas) y se relee al abrir la pestaña.
+ *
+ * Antes se cancela el `resumen/` en curso, cuya respuesta pisaría la suma. Se
+ * vuelve a pedir, en vez de sumar, si no había cargado o si cargó durante el
+ * alta (`versionBefore`): ese total puede incluir ya la inspección nueva.
  */
-export const refreshAfterQualityInspection = (queryClient: QueryClient) => {
-  const hasTotal = queryClient.getQueryData(QUALITY_INSPECTIONS_RESUMEN_KEY) !== undefined;
-  queryClient.setQueryData<QualityInspectionsResumen>(QUALITY_INSPECTIONS_RESUMEN_KEY, (resumen) =>
-    resumen ? { ...resumen, inspeccionadas: resumen.inspeccionadas + 1 } : undefined,
-  );
+export const refreshAfterQualityInspection = async (queryClient: QueryClient, versionBefore: number) => {
+  await queryClient.cancelQueries({ queryKey: QUALITY_INSPECTIONS_RESUMEN_KEY });
+  const resumen = queryClient.getQueryData<QualityInspectionsResumen>(QUALITY_INSPECTIONS_RESUMEN_KEY);
+  const canAdd = resumen !== undefined && qualityTotalVersion(queryClient) === versionBefore;
+  if (canAdd) {
+    queryClient.setQueryData<QualityInspectionsResumen>(QUALITY_INSPECTIONS_RESUMEN_KEY, {
+      ...resumen,
+      inspeccionadas: resumen.inspeccionadas + 1,
+    });
+  }
   invalidateAffected(queryClient);
-  if (!hasTotal) void queryClient.invalidateQueries({ queryKey: QUALITY_INSPECTIONS_RESUMEN_KEY });
+  if (!canAdd) void queryClient.invalidateQueries({ queryKey: QUALITY_INSPECTIONS_RESUMEN_KEY });
   void invalidateStockQueries(queryClient);
 };
 
@@ -76,14 +88,19 @@ export const refreshAfterStaleReception = (queryClient: QueryClient) => {
 /**
  * Después de revertir (o de que el backend diga que ya no procede): el
  * onboarding y el historial abierto, con las opciones de sus filtros (aparece
- * "Anulada"). El contador no se pide: `resumen/` también cuenta las anuladas.
- * Sin esperar los refetch, como `invalidateAfterWmsCancellation`: el diálogo
+ * "Anulada") y su contador. La reversa no cambia el total, pero escribir la
+ * fila (`patchCachedRowById`) cancela el `resumen/` en curso, y sin releerlo
+ * podría no coincidir con el total de la tabla. Sin esperar los refetch, como `invalidateAfterWmsCancellation`: el diálogo
  * cierra en cuanto responde el backend y se escribe la caché. La mutación
  * compartida invalida además existencias y la bitácora.
  */
 export const refreshAfterQualityRevert = (queryClient: QueryClient) => {
   invalidateAffected(queryClient);
-  for (const queryKey of [QUALITY_INSPECTIONS_LIST_KEY, QUALITY_INSPECTIONS_FILTROS_KEY]) {
+  for (const queryKey of [
+    QUALITY_INSPECTIONS_LIST_KEY,
+    QUALITY_INSPECTIONS_FILTROS_KEY,
+    QUALITY_INSPECTIONS_RESUMEN_KEY,
+  ]) {
     void queryClient.invalidateQueries({ queryKey });
   }
 };
