@@ -97,6 +97,9 @@ export interface CreateQualityInspectionPayload {
   detalle: CreateQualityInspectionLine[];
 }
 
+/** `CalidadInspeccion.estado`: el resultado de la inspección, no el de sus renglones. */
+export type QualityEstado = "pendiente" | "aprobada" | "rechazada" | "aprobada_condicion" | "anulada";
+
 export interface QualityInspectionDetalle {
   id: number;
   recepcion_detalle: number;
@@ -131,7 +134,7 @@ export interface QualityInspection {
    * (`calidad-inspecciones/{id}/revertir/`); lo que liberó salió del almacén y
    * la recepción volvió a En calidad.
    */
-  estado: "pendiente" | "aprobada" | "rechazada" | "aprobada_condicion" | "anulada";
+  estado: QualityEstado;
   estado_label: string;
   observaciones: string | null;
   detalles: QualityInspectionDetalle[];
@@ -152,6 +155,23 @@ export interface QualityInspection {
    * listado y detalle; opcional por si un backend anterior no lo manda.
    */
   tiene_devolucion_pendiente?: boolean;
+}
+
+/** `GET calidad-inspecciones/filtros/` (EC-1018): solo los valores presentes. */
+export interface QualityInspectionsFiltros {
+  /** Todos los pedidos ligados, no solo el principal. */
+  pedidos: QualityPedidoRef[];
+  tipos_origen: ReceiptTipoOrigen[];
+  proveedores: { id: number; nombre: string | null }[];
+  estados: QualityEstado[];
+  /** También los dados de baja que tienen inspecciones. */
+  inspectores: { id: number; nombre: string; numero_empleado: string | null }[];
+}
+
+/** `GET calidad-inspecciones/resumen/` (EC-1018). */
+export interface QualityInspectionsResumen {
+  generado_en: string;
+  inspeccionadas: number;
 }
 
 /**

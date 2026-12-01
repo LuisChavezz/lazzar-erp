@@ -1,21 +1,31 @@
 "use client";
 
-import { createColumnHelper, type ColumnDef } from "@tanstack/react-table";
+import { createColumnHelper, type Column, type ColumnDef } from "@tanstack/react-table";
+import { ColumnHeaderDateRangeFilter } from "@/src/components/ColumnHeaderDateRangeFilter";
+import { FilterHeader, type ColumnFilterOption } from "@/src/components/ColumnHeaderFilter";
 import { FolioButton } from "@/src/components/FolioButton";
 import { StatusBadge, type StatusBadgeConfigEntry } from "@/src/components/StatusBadge";
 import { textOrDash } from "@/src/components/DetailDialogPrimitives";
+import { ALL_FILTER_OPTION } from "@/src/utils/columnFilterOptions";
 import { formatLocalDate } from "@/src/utils/formatDate";
-import { QUALITY_TIPO_ORIGEN_CFG } from "../constants/qualityResultado";
+import { SIN_PEDIDO, SIN_PROVEEDOR } from "@/src/features/receipts/constants/receiptsTables";
+import { QUALITY_TIPO_LABEL, QUALITY_TIPO_ORIGEN_CFG } from "../constants/qualityResultado";
+import { useQualityInspectionsFiltros } from "../hooks/useQualityInspectionsTable";
 import Link from "next/link";
 import { DropdownMenu } from "@radix-ui/themes";
 import { useRouteAccess } from "@/src/hooks/useRouteAccess";
 import { pedidoDetailHref, pedidoDetailPath } from "@/src/features/orders/constants/pedidoDetailOrigins";
 import { AccessiblePedidoFolio } from "@/src/features/orders/components/AccessiblePedidoFolio";
-import type { QualityInspection, QualityPedidoRef, QualityPendingReception } from "../interfaces/quality-inspection.interface";
+import type {
+  QualityInspection,
+  QualityInspectionsFiltros,
+  QualityPedidoRef,
+  QualityPendingReception,
+} from "../interfaces/quality-inspection.interface";
 
 /**
- * Fila plana: los filtros de chips (`filterConfig`) comparan `row[campo]`, así
- * que origen y almacén se resuelven aquí y no dentro de la celda.
+ * Fila plana de "Por inspeccionar": la tabla filtra, busca y ordena en memoria
+ * por sus campos.
  */
 export interface QualityPendingRow {
   reception: QualityPendingReception;
@@ -34,11 +44,19 @@ export interface QualityPendingRow {
   renglones: number;
 }
 
+/** Pedidos de la recepción, el principal primero; `pedido_id` solo si aún no llega el arreglo (#1272). */
+export const qualityPedidos = (x: {
+  pedidos?: QualityPedidoRef[];
+  pedido_id?: number | null;
+  pedido_folio?: string | null;
+}): QualityPedidoRef[] =>
+  x.pedidos ?? (x.pedido_id ? [{ id: x.pedido_id, folio: x.pedido_folio ?? null }] : []);
+
+/** Fila de "Inspeccionadas" (modo servidor): la comparten la tabla y la exportación. */
 export interface QualityDoneRow {
   inspection: QualityInspection;
   id: number;
   recepcion_folio: string;
-  pedido: string;
   pedidos: QualityPedidoRef[];
   tipo_origen: string;
   origen: string;
@@ -49,6 +67,26 @@ export interface QualityDoneRow {
   aprobadas: number;
   rechazadas: number;
 }
+
+export const toQualityDoneRow = (inspection: QualityInspection): QualityDoneRow => ({
+  inspection,
+  id: inspection.id,
+  recepcion_folio: inspection.recepcion_folio,
+  pedidos: qualityPedidos(inspection),
+  tipo_origen: inspection.tipo_origen,
+  origen: inspection.origen_folio ?? "",
+  proveedor_nombre: inspection.proveedor_nombre ?? "",
+  inspector: inspection.inspector_nombre ?? "",
+  fecha: inspection.fecha,
+  estado: inspection.estado,
+  // Anulada (EC-947): lo aprobado ya salió del almacén con la reversa. La
+  // columna, su exportación y el orden del backend usan 0.
+  aprobadas:
+    inspection.estado === "anulada"
+      ? 0
+      : inspection.detalles.reduce((acc, d) => acc + (Number(d.cantidad_aprobada) || 0), 0),
+  rechazadas: inspection.detalles.reduce((acc, d) => acc + (Number(d.cantidad_rechazada) || 0), 0),
+});
 
 const miles = (n: number) => n.toLocaleString("es-MX", { maximumFractionDigits: 2 });
 
@@ -200,37 +238,161 @@ export const QUALITY_ESTADO_CFG: Record<string, StatusBadgeConfigEntry> = {
   anulada: { cls: "bg-zinc-100 text-zinc-600 dark:bg-zinc-500/10 dark:text-zinc-400", dot: "bg-zinc-400", label: "Anulada" },
 };
 
+// ── Filtros de encabezado de "Inspeccionadas": fijos o de `filtros/`, nunca de
+//    las filas (la tabla solo tiene la página actual) ──────────────────────
+
+const RECHAZOS_OPTIONS: ColumnFilterOption[] = [
+  ALL_FILTER_OPTION,
+  { value: "true", label: "Con rechazos" },
+  { value: "false", label: "Sin rechazos" },
+];
+
+interface DoneFilterConfig {
+  /** Qué se filtra, para el tooltip. */
+  label: string;
+  /** Opción que no sale de `filtros/` y siempre está disponible. */
+  none?: ColumnFilterOption;
+  options: (filtros: QualityInspectionsFiltros) => ColumnFilterOption[];
+  /** Con buscador, para los catálogos. */
+  searchable?: boolean;
+  menuAlign?: "end";
+}
+
+const DONE_FILTERS = {
+  pedido: {
+    label: "pedido",
+    none: { value: SIN_PEDIDO, label: "Sin pedido" },
+    options: ({ pedidos }) => pedidos.map(({ id, folio }) => ({ value: String(id), label: folio || `#${id}` })),
+    searchable: true,
+  },
+  tipo_origen: {
+    label: "tipo de origen",
+    options: ({ tipos_origen }) =>
+      tipos_origen.map((tipo) => ({ value: tipo, label: QUALITY_TIPO_LABEL[tipo] ?? tipo })),
+  },
+  proveedor: {
+    label: "proveedor",
+    none: { value: SIN_PROVEEDOR, label: "Interno" },
+    options: ({ proveedores }) =>
+      proveedores.map(({ id, nombre }) => ({ value: String(id), label: nombre || `#${id}` })),
+    searchable: true,
+  },
+  estado: {
+    label: "resultado",
+    options: ({ estados }) =>
+      estados.map((estado) => ({
+        value: estado,
+        label: QUALITY_ESTADO_CFG[estado]?.label ?? estado,
+        dotClassName: QUALITY_ESTADO_CFG[estado]?.dot,
+      })),
+  },
+  inspector: {
+    label: "inspector",
+    options: ({ inspectores }) => {
+      const repetidos = new Set(
+        inspectores.map((i) => i.nombre).filter((nombre, index, all) => all.indexOf(nombre) !== index),
+      );
+      // El número solo distingue a quienes comparten nombre.
+      return inspectores.map(({ id, nombre, numero_empleado }) => ({
+        value: String(id),
+        label: repetidos.has(nombre) ? `${nombre} (${numero_empleado || `#${id}`})` : nombre || `#${id}`,
+      }));
+    },
+    searchable: true,
+    menuAlign: "end",
+  },
+} satisfies Record<string, DoneFilterConfig>;
+
+function DoneFilterHeader({
+  column,
+  title,
+  filter,
+}: {
+  column: Column<QualityDoneRow, unknown>;
+  title: string;
+  filter: keyof typeof DONE_FILTERS;
+}) {
+  const { data, isLoading, isInitialError } = useQualityInspectionsFiltros();
+  const { label, none, options, searchable, menuAlign }: DoneFilterConfig = DONE_FILTERS[filter];
+  return (
+    <FilterHeader
+      title={title}
+      column={column}
+      options={[ALL_FILTER_OPTION, ...(none ? [none] : []), ...(data ? options(data) : [])]}
+      label={label}
+      searchable={searchable ? { placeholder: `Buscar ${label}…` } : false}
+      isLoading={isLoading}
+      isError={isInitialError}
+      menuAlign={menuAlign}
+    />
+  );
+}
+
 const doneHelper = createColumnHelper<QualityDoneRow>();
 
+/**
+ * Columnas de "Inspeccionadas" en MODO SERVIDOR: `meta.serverSort` es el campo
+ * de `ordering` y `meta.serverFilter` la clave del filtro
+ * (`qualityInspectionsTable`).
+ */
 export const getQualityDoneColumns = ({ onOpen }: { onOpen: (i: QualityInspection) => void }) =>
   [
-    doneHelper.accessor("recepcion_folio", {
+    doneHelper.display({
+      id: "recepcion_folio",
       header: "Recepción",
-      cell: ({ row, getValue }) => (
-        <span className="flex flex-col items-start gap-0.5">
-          <FolioButton folio={getValue()} title="Ver inspección" onClick={() => onOpen(row.original.inspection)} />
-          <span className="text-[11px] tabular-nums text-slate-400">Inspeccionada {formatLocalDate(row.original.fecha)}</span>
+      meta: { label: "Recepción", serverSort: "recepcion_folio" },
+      cell: ({ row }) => (
+        <FolioButton
+          folio={row.original.recepcion_folio}
+          title="Ver inspección"
+          onClick={() => onOpen(row.original.inspection)}
+        />
+      ),
+    }),
+    doneHelper.display({
+      id: "fecha",
+      meta: { label: "Fecha", serverSort: "fecha" },
+      header: () => (
+        <div className="flex items-center gap-1.5">
+          <span>Fecha</span>
+          <ColumnHeaderDateRangeFilter
+            label="fecha de inspección"
+            fromKey="fecha_desde"
+            toKey="fecha_hasta"
+          />
+        </div>
+      ),
+      cell: ({ row }) => (
+        <span className="whitespace-nowrap tabular-nums text-slate-700 dark:text-slate-200">
+          {formatLocalDate(row.original.fecha)}
         </span>
       ),
     }),
-    doneHelper.accessor("pedido", {
-      header: "Pedido",
+    doneHelper.display({
+      id: "pedido",
+      meta: { label: "Pedido", serverSort: "pedido_folio", serverFilter: "pedido" },
+      header: ({ column }) => <DoneFilterHeader column={column} title="Pedido" filter="pedido" />,
       cell: ({ row }) => <PedidoCell pedidos={row.original.pedidos} />,
     }),
-    doneHelper.accessor("origen", {
-      header: "Origen",
+    doneHelper.display({
+      id: "origen",
+      meta: { label: "Origen", serverSort: "origen_folio", serverFilter: "tipo_origen" },
+      header: ({ column }) => <DoneFilterHeader column={column} title="Origen" filter="tipo_origen" />,
       cell: ({ row }) => <OrigenCell tipo={row.original.tipo_origen} origen={row.original.origen} />,
     }),
-    doneHelper.accessor("proveedor_nombre", {
-      header: "Proveedor",
+    doneHelper.display({
+      id: "proveedor_nombre",
+      meta: { label: "Proveedor", serverSort: "proveedor_nombre", serverFilter: "proveedor" },
+      header: ({ column }) => <DoneFilterHeader column={column} title="Proveedor" filter="proveedor" />,
       cell: ({ row }) => <ProveedorAlmacen proveedor={row.original.proveedor_nombre} />,
     }),
-    doneHelper.accessor("estado", {
-      header: "Resultado",
-      meta: { align: "center" },
-      cell: ({ row, getValue }) => (
+    doneHelper.display({
+      id: "estado",
+      meta: { label: "Resultado", align: "center", serverSort: "estado", serverFilter: "estado" },
+      header: ({ column }) => <DoneFilterHeader column={column} title="Resultado" filter="estado" />,
+      cell: ({ row }) => (
         <span className="inline-flex flex-col items-center gap-1">
-          <StatusBadge status={getValue()} config={QUALITY_ESTADO_CFG} />
+          <StatusBadge status={row.original.estado} config={QUALITY_ESTADO_CFG} />
           {/* EC-951: algo rechazado o en cuarentena aún sin devolver al proveedor. */}
           {row.original.inspection.tiene_devolucion_pendiente === true && (
             <span
@@ -243,24 +405,49 @@ export const getQualityDoneColumns = ({ onOpen }: { onOpen: (i: QualityInspectio
         </span>
       ),
     }),
-    doneHelper.accessor("aprobadas", {
+    doneHelper.display({
+      id: "aprobadas",
       header: "Aprobadas",
-      meta: { align: "right" },
-      cell: (info) => (
-        <span className="tabular-nums font-semibold text-emerald-700 dark:text-emerald-300">{miles(info.getValue())}</span>
-      ),
-    }),
-    doneHelper.accessor("rechazadas", {
-      header: "Rechazadas",
-      meta: { align: "right" },
-      cell: (info) => (
-        <span className={`tabular-nums font-semibold ${info.getValue() > 0 ? "text-rose-600 dark:text-rose-400" : "text-slate-400"}`}>
-          {miles(info.getValue())}
+      meta: { label: "Aprobadas", align: "right", serverSort: "piezas_aprobadas" },
+      cell: ({ row }) => (
+        <span className="tabular-nums font-semibold text-emerald-700 dark:text-emerald-300">
+          {miles(row.original.aprobadas)}
         </span>
       ),
     }),
-    doneHelper.accessor("inspector", {
-      header: "Inspector",
-      cell: (info) => <span className="text-slate-600 dark:text-slate-300">{textOrDash(info.getValue())}</span>,
+    doneHelper.display({
+      id: "rechazadas",
+      meta: {
+        label: "Rechazadas",
+        align: "right",
+        serverSort: "piezas_rechazadas",
+        serverFilter: "con_rechazos",
+      },
+      header: ({ column }) => (
+        <FilterHeader
+          title="Rechazadas"
+          column={column}
+          options={RECHAZOS_OPTIONS}
+          label="rechazos"
+          menuAlign="end"
+        />
+      ),
+      cell: ({ row }) => (
+        <span
+          className={`tabular-nums font-semibold ${
+            row.original.rechazadas > 0 ? "text-rose-600 dark:text-rose-400" : "text-slate-400"
+          }`}
+        >
+          {miles(row.original.rechazadas)}
+        </span>
+      ),
     }),
-  ] as ColumnDef<QualityDoneRow>[];
+    doneHelper.display({
+      id: "inspector",
+      meta: { label: "Inspector", serverSort: "inspector_nombre", serverFilter: "inspector" },
+      header: ({ column }) => <DoneFilterHeader column={column} title="Inspector" filter="inspector" />,
+      cell: ({ row }) => (
+        <span className="text-slate-600 dark:text-slate-300">{textOrDash(row.original.inspector)}</span>
+      ),
+    }),
+  ] as ColumnDef<QualityDoneRow, unknown>[];

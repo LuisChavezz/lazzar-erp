@@ -4,6 +4,11 @@ export interface ListTab<K extends string> {
   key: K;
   label: string;
   count: number;
+  /**
+   * Estado del conteo de ESTA pestaña, en lugar de `isReady`/`isUnavailable`:
+   * para pestañas cuyos conteos vienen de consultas distintas.
+   */
+  countState?: "ready" | "loading" | "unavailable";
 }
 
 /**
@@ -35,6 +40,8 @@ export function ListTabs<K extends string>({
     >
       {tabs.map((tab) => {
         const active = value === tab.key;
+        const countState =
+          tab.countState ?? (isUnavailable ? "unavailable" : isReady ? "ready" : "loading");
         return (
           <button
             key={tab.key}
@@ -56,7 +63,7 @@ export function ListTabs<K extends string>({
                   : "bg-slate-200/70 dark:bg-white/10 text-slate-500 dark:text-slate-400"
               }`}
             >
-              {isUnavailable ? "—" : isReady ? tab.count : "…"}
+              {countState === "unavailable" ? "—" : countState === "ready" ? tab.count : "…"}
             </span>
           </button>
         );
