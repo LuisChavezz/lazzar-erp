@@ -8,6 +8,7 @@ import {
 import toast from "react-hot-toast";
 import { deleteNotaCredito } from "../services/actions";
 import { parseNotaCreditoError } from "./useCreateNotaCredito";
+import { isNotFoundError } from "@/src/utils/drfWriteErrors";
 import type { NotaCreditoListRow } from "../interfaces/credit-note.interface";
 import { invalidateCreditNoteQueries } from "./invalidateCreditNoteQueries";
 import { logUnexpectedError } from "../utils/creditNoteErrors";
@@ -64,10 +65,12 @@ const withRestoredNota = (
  * sobre TODAS las variantes en caché (el listado lleva sus filtros en la llave)
  * y con dos diferencias:
  * - No cancela la PRIMERA carga de una variante (un filtro recién elegido): se
- *   quedaría sin cargar hasta que respondiera el DELETE. Como esa carga pudo
- *   leer la nota antes de que se borrara, tras el éxito también se le quita.
+ *   quedaría sin cargar hasta que respondiera el DELETE. Cualquier lectura en
+ *   curso pudo traer la nota antes de que se borrara: tras el éxito, también se
+ *   le quita al llegar.
  * - Si falla, devuelve SOLO esta nota, a su lugar y donde falte. Reponer la
- *   lista entera desharía lo que otra acción cambió mientras tanto.
+ *   lista entera desharía lo que otra acción cambió mientras tanto. Con un `404`
+ *   no la devuelve: ya no existe.
  *
  * Un borrador nunca modificó ningún saldo: `onSettled` refresca solo las notas
  * y el desglose de la factura, que las lista (`invalidateCreditNoteQueries`,
@@ -106,11 +109,13 @@ export const deleteNotaCreditoMutationOptions = (queryClient: QueryClient) =>
       return { removed };
     },
     onError: (err, _id, context) => {
-      context?.removed.forEach((removedRow) => {
-        queryClient.setQueryData<NotaCreditoListRow[]>(removedRow.queryKey, (old) =>
-          withRestoredNota(old, removedRow),
-        );
-      });
+      if (!isNotFoundError(err)) {
+        context?.removed.forEach((removedRow) => {
+          queryClient.setQueryData<NotaCreditoListRow[]>(removedRow.queryKey, (old) =>
+            withRestoredNota(old, removedRow),
+          );
+        });
+      }
       logUnexpectedError(err);
       // Solo `messages` — no se cae a `parsed.formError`: cuando el parser no
       // extrae ningún mensaje, ese campo trae un genérico redactado para el ALTA
@@ -126,14 +131,14 @@ export const deleteNotaCreditoMutationOptions = (queryClient: QueryClient) =>
     onSettled: () => invalidateCreditNoteQueries(queryClient, "document"),
     onSuccess: (_data, id) => {
       // Las variantes que cargaron durante el DELETE pudieron traerla, y las que
-      // siguen en su primera carga aún pueden: `invalidateQueries` no reinicia
-      // una carga sin datos.
+      // aún se están leyendo, también: `invalidateQueries` no reinicia una carga
+      // sin datos ni la de una variante que ya no está en pantalla.
       queryClient.setQueriesData<NotaCreditoListRow[]>(LIST_VARIANTS, (old) =>
         withoutNota(old, id),
       );
       for (const { queryKey, state, promise } of
         queryClient.getQueryCache().findAll(LIST_VARIANTS)) {
-        if (state.data !== undefined) continue;
+        if (state.fetchStatus === "idle") continue;
         const removeWhenLoaded = () =>
           queryClient.setQueryData<NotaCreditoListRow[]>(queryKey, (old) => withoutNota(old, id));
         promise?.then(removeWhenLoaded, () => undefined);

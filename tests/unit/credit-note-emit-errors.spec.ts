@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { AxiosError, AxiosHeaders, type AxiosResponse } from "axios";
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { invalidateCreditNoteQueries } from "@/src/features/credit-notes/hooks/invalidateCreditNoteQueries";
 import {
   getCreateFailureOutcome,
@@ -349,6 +349,35 @@ test.describe("invalidateCreditNoteQueries tras leer la nota fresca", () => {
     expect(invalidated(["credit-note-detail", 16])).toBe(false);
     expect(invalidated(["credit-note-detail", 17])).toBe(true);
     expect(invalidated(["credit-notes"])).toBe(true);
+  });
+});
+
+test.describe("invalidateCreditNoteQueries con la lectura de abrir el diálogo en curso", () => {
+  test("si esa lectura llega al final, no pisa la nota recién leída", async () => {
+    const queryClient = new QueryClient();
+    const key = ["credit-note-detail", 16];
+    let finishOpeningRead!: (nota: unknown) => void;
+    let reads = 0;
+    const observer = new QueryObserver<unknown>(queryClient, {
+      queryKey: key,
+      queryFn: () => {
+        reads += 1;
+        return reads === 1
+          ? new Promise((resolve) => {
+              finishOpeningRead = resolve;
+            })
+          : Promise.resolve({ id: 16, estatus: "Emitida" });
+      },
+    });
+    const unsubscribe = observer.subscribe(() => undefined);
+    // La acción falla, pero la nota quedó emitida y se lee fresca.
+    queryClient.setQueryData(key, { id: 16, estatus: "Emitida" });
+    await invalidateCreditNoteQueries(queryClient, "balances", 16);
+    finishOpeningRead({ id: 16, estatus: "Borrador" });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(reads).toBe(2);
+    expect(queryClient.getQueryData(key)).toEqual({ id: 16, estatus: "Emitida" });
+    unsubscribe();
   });
 });
 

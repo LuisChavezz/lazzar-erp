@@ -8,6 +8,7 @@ import {
   isCreditNoteStampPending,
   isCreditNoteStampable,
 } from "../utils/creditNoteStamping";
+import { writeNotaCreditoActionResult } from "../utils/creditNoteDetailCache";
 import { logUnexpectedError, stampNotaCreditoErrorMessage } from "../utils/creditNoteErrors";
 import { invalidateCreditNoteQueries } from "./invalidateCreditNoteQueries";
 import { fetchFreshNotaCredito } from "./fetchFreshNotaCredito";
@@ -54,7 +55,7 @@ export const useStampNotaCredito = (notaId: number) => {
       const nota = await timbrarNotaCredito(notaId);
       return { outcome: "stamped", nota };
     },
-    onSuccess: ({ outcome, nota }) => {
+    onSuccess: async ({ outcome, nota }) => {
       const label = nota.folio || `#${nota.id}`;
       if (outcome === "not-stampable") {
         toast.error(
@@ -66,6 +67,7 @@ export const useStampNotaCredito = (notaId: number) => {
         );
         return;
       }
+      await writeNotaCreditoActionResult(queryClient, nota);
       toast.success(
         nota.cfdi_uuid
           ? `Nota ${label} timbrada. UUID ${nota.cfdi_uuid}`

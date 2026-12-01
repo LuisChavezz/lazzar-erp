@@ -1,8 +1,12 @@
 import { expect, test } from "@playwright/test";
 import { MutationObserver, QueryClient, type QueryKey } from "@tanstack/react-query";
-import { AxiosError } from "axios";
+import { AxiosError, AxiosHeaders } from "axios";
+import { createElement } from "react";
+import { renderToString } from "react-dom/server";
+import toast, { useToasterStore } from "react-hot-toast";
 import { v1_api } from "@/src/api/v1.api";
 import { deleteNotaCreditoMutationOptions } from "@/src/features/credit-notes/hooks/useDeleteNotaCredito";
+import { reconcileNotaCreditoCfdiMutationOptions } from "@/src/features/credit-notes/hooks/useReconcileNotaCreditoCfdi";
 import { creditNoteCancelDialogContent } from "@/src/features/credit-notes/utils/creditNoteCancelAction";
 
 /**
@@ -60,6 +64,23 @@ const startDelete = (client: QueryClient, id: number) =>
 /** Borra la nota 1; `respond` decide el DELETE y ve la caché en pleno vuelo. */
 const runDelete = (client: QueryClient, respond: () => void) =>
   withDelete(respond, () => startDelete(client, 1));
+
+/** Pinta los errores del store como JSON sin escapar (los mensajes no traen `</script>`). */
+const ErrorToastsProbe = () =>
+  createElement("script", {
+    type: "application/json",
+    dangerouslySetInnerHTML: {
+      __html: JSON.stringify(
+        useToasterStore().toasts.filter((t) => t.type === "error").map((t) => t.message),
+      ),
+    },
+  });
+
+/** Los errores que hay en el store real de react-hot-toast. */
+const readErrorToasts = (): unknown => {
+  const html = renderToString(createElement(ErrorToastsProbe));
+  return JSON.parse(html.slice(html.indexOf(">") + 1, html.lastIndexOf("<")));
+};
 
 /** Una promesa que se resuelve desde fuera. */
 const deferred = <T,>() => {
@@ -155,6 +176,37 @@ test.describe("borrar una nota", () => {
     await expect.poll(() => ids(client, loading)).toEqual([2]);
   });
 
+  test("si una lista que ya no está en pantalla se releía, al llegar tampoco la trae", async () => {
+    const client = seededClient();
+    const response = deferred<unknown>();
+    let refetch: Promise<unknown> | undefined;
+    await runDelete(client, () => {
+      // Empezó durante el DELETE: `onMutate` ya no la cancela.
+      refetch = client.fetchQuery({ queryKey: BY_VENDEDOR, queryFn: () => response.promise, staleTime: 0 });
+    });
+    expect(client.getQueryState(BY_VENDEDOR)?.fetchStatus).toBe("fetching");
+    response.resolve([row(1), row(2)]);
+    await refetch;
+    await expect.poll(() => ids(client, BY_VENDEDOR)).toEqual([2]);
+    // Esa lectura es anterior al borrado: se repite al volver a la lista.
+    await expect.poll(() => client.getQueryState(BY_VENDEDOR)?.isInvalidated).toBe(true);
+  });
+
+  test("con un 404 no la devuelve, pero avisa e invalida igual", async () => {
+    const client = seededClient();
+    const config = { headers: new AxiosHeaders() };
+    const data = { detail: "No NotaCredito matches the given query." };
+    const response = { status: 404, statusText: "", headers: {}, config, data };
+    toast.remove();
+    await runDelete(client, () => {
+      throw new AxiosError("404", "ERR_BAD_REQUEST", config, undefined, response);
+    });
+    expect([ids(client, ALL), ids(client, BY_VENDEDOR)]).toEqual([[2, 3], [2]]);
+    expect(client.getQueryState(ALL)?.isInvalidated).toBe(true);
+    expect(readErrorToasts()).toEqual([data.detail]);
+    toast.remove();
+  });
+
   test("tampoco queda en una variante que cargó durante el borrado", async () => {
     const client = seededClient();
     const loaded: QueryKey = ["credit-notes", "list", { vendedor: 7 }];
@@ -173,6 +225,28 @@ test.describe("borrar una nota", () => {
     });
     expect(client.getQueryData(empty)).toBeUndefined();
   });
+});
+
+test("conciliar escribe solo estatus y CFDI en el detalle, sin tocar las listas", async () => {
+  const client = seededClient();
+  const originals = { get: v1_api.get, post: v1_api.post };
+  const retrieve = { ...row(1), estatus: "Emitida", cfdi_pendiente: true, cfdi_uuid: null };
+  v1_api.get = (async () => ({ data: retrieve })) as typeof v1_api.get;
+  v1_api.post = (async () => ({
+    data: {
+      resultado: "timbrado",
+      aviso: null,
+      nota_credito: { id: 1, folio: "OTRO", estatus: "Emitida", total: "0.00", cfdi_pendiente: false, cfdi_uuid: "UUID-1" },
+    },
+  })) as typeof v1_api.post;
+  try {
+    await new MutationObserver(client, reconcileNotaCreditoCfdiMutationOptions(client, 1)).mutate();
+  } finally {
+    Object.assign(v1_api, originals);
+  }
+  expect(client.getQueryData(DETAIL)).toEqual({ ...retrieve, cfdi_pendiente: false, cfdi_uuid: "UUID-1" });
+  expect(client.getQueryData(ALL)).toEqual([row(1), row(2), row(3)]);
+  toast.remove();
 });
 
 test("cancelar escribe el estatus en todas las variantes y conserva vendedor y moneda", async () => {

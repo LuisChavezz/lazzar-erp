@@ -58,6 +58,7 @@ import {
   getInvoiceUnstampedEmitWarning,
 } from "../utils/creditNoteStamping";
 
+const ROWS_LOADING = "Espera a que termine de cargar el filtro.";
 const OPTIONS_ERROR = "No se pudieron cargar las opciones. Usa «Actualizar datos».";
 
 /**
@@ -86,6 +87,7 @@ export default function CreditNoteList() {
   const {
     notasCredito: allNotas,
     isLoading: isLoadingOptions,
+    isFetching: isFetchingAll,
     isInitialError: isErrorOptions,
     refetch: refetchAll,
   } = useNotasCredito();
@@ -266,14 +268,23 @@ export default function CreditNoteList() {
     setDeleteTargetId(id);
   };
 
+  /**
+   * Una acción del menú de FILA, que no procede mientras se ven las filas del
+   * filtro anterior. `rowsInert` no basta: un menú ya abierto vive en un portal.
+   * No envuelve los manejadores mismos: "Emitir" del detalle sí procede.
+   */
+  const fromRow = (action: (id: number) => void) => (id: number) => {
+    if (isPlaceholderData) toast.error(ROWS_LOADING, { id: "credit-note-rows-loading" });
+    else action(id);
+  };
   // Callbacks del menú de fila: llegan por contexto, no por las columnas (ver
   // `createRowActionsContext`). Las opciones de los filtros de encabezado se
   // arman con el listado completo.
   const rowActions = {
-    onViewDetail: handleViewDetail,
-    onEmitir: handleEmitir,
-    onCancel: handleCancel,
-    onDelete: handleDelete,
+    onViewDetail: fromRow(handleViewDetail),
+    onEmitir: fromRow(handleEmitir),
+    onCancel: fromRow(handleCancel),
+    onDelete: fromRow(handleDelete),
     write,
   };
   const columns = withHeaderFilters(
@@ -316,8 +327,10 @@ export default function CreditNoteList() {
       : null;
 
   // `DataTable` se monta SIEMPRE: recibe `isLoading`/`isError` y alterna solo su
-  // cuerpo, de modo que el toolbar —búsqueda, filtros, refrescar, columnas y el
-  // botón "+ Nueva nota"— sigue disponible durante la carga y ante un error.
+  // cuerpo, de modo que el toolbar —búsqueda, refrescar, columnas y el botón
+  // "+ Nueva nota"— sigue disponible durante la carga, ante un error y mientras
+  // carga un filtro nuevo. En este último caso solo se bloquean las FILAS
+  // (`rowsInert`), que son las del filtro anterior, y la exportación.
   return (
     <CreditNoteRowActionsProvider value={rowActions}>
     <div className="flex flex-col space-y-3">
@@ -358,18 +371,14 @@ export default function CreditNoteList() {
         hasActiveFilters={hasActiveFilters}
         onClear={clearFilters}
       />
-      {/* Alto FIJO: la página hace scroll. Atenuada e `inert` mientras aún
-          muestra las filas del filtro anterior: ya no se actualizan, así que no
-          se actúa sobre ellas. */}
-      <div
-        className={`h-[44rem] flex flex-col transition-opacity${isPlaceholderData ? " opacity-60" : ""}`}
-        aria-busy={isPlaceholderData}
-        inert={isPlaceholderData || undefined}
-      >
+      {/* Alto FIJO: la página hace scroll. */}
+      <div className="h-[44rem] flex flex-col">
         <DataTable
           ref={tableRef}
           columns={columns}
           data={notasCredito}
+          // Las del filtro anterior ya no se actualizan: no se actúa sobre ellas.
+          rowsInert={isPlaceholderData}
           paginationResetKey={JSON.stringify(filters)}
           emptyMessage={
             hasActiveFilters
@@ -379,7 +388,9 @@ export default function CreditNoteList() {
           searchPlaceholder="Buscar folio, factura, cliente, vendedor, motivo o CFDI..."
           fillHeight
           onRefetch={refresh}
-          isRefetching={isFetching}
+          // La primera carga de un filtro ya la indican las filas atenuadas: no
+          // desactiva "Actualizar datos".
+          isRefetching={(isFetching && !isPlaceholderData) || isFetchingAll}
           isLoading={isLoading}
           isError={isInitialError}
           errorTitle="Error al cargar las notas de crédito"

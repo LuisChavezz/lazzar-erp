@@ -12,6 +12,7 @@ import type {
   NotaCredito,
   NotaCreditoCfdiReconcileResponse,
 } from "../interfaces/credit-note.interface";
+import { writeNotaCreditoActionResult } from "../utils/creditNoteDetailCache";
 import { isCreditNoteStampPending } from "../utils/creditNoteStamping";
 import {
   logUnexpectedError,
@@ -38,8 +39,8 @@ export type ReconcileNotaCreditoCfdiResult =
  * que `useStampNotaCredito`: candado por nota, retrieve fresco antes del POST
  * (si ya no trae `cfdi_pendiente` no se hace) y, al terminar con cualquier
  * resultado, `invalidateCreditNoteQueries` con scope `stamp`: conciliar solo
- * cambia el timbre, no saldos ni pólizas. La respuesta no se escribe en la
- * caché: el refetch muestra el estado real.
+ * cambia el timbre, no saldos ni pólizas. De la respuesta, el estatus y el CFDI
+ * se escriben antes en el detalle (`writeNotaCreditoActionResult`).
  *
  * Con `aviso` (EC-761) el CFDI de egreso quedó vigente ante el SAT aunque la
  * nota esté cancelada: en lugar del toast de éxito se muestra ese aviso del
@@ -57,13 +58,14 @@ export const reconcileNotaCreditoCfdiMutationOptions = (
       const response = await conciliarCfdiNotaCredito(notaId);
       return { outcome: "reconciled", response };
     },
-    onSuccess: (result) => {
+    onSuccess: async (result) => {
       if (result.outcome === "not-pending") {
         const label = result.nota.folio || `#${result.nota.id}`;
         toast.error(`La nota ${label} ya no tiene un timbrado pendiente de confirmación.`);
         return;
       }
       const { resultado, aviso, nota_credito: nota } = result.response;
+      await writeNotaCreditoActionResult(queryClient, nota);
       announceCfdiReconcileResult({
         resultado,
         aviso,
