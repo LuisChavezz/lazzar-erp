@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { Cobro } from "@/src/features/collections/interfaces/collection.interface";
 import { buildCobroPayloadFromCobro } from "@/src/features/collections/services/actions";
-import { cobroToFormValues } from "@/src/features/collections/utils/cobroDraft";
+import { cobroToFormValues, sameCobroApplyTerms } from "@/src/features/collections/utils/cobroDraft";
 import {
   getClienteLabel,
   getCobroFacturas,
@@ -58,6 +58,27 @@ test("editar y aplicar un borrador reenvían las líneas en ese orden: el backen
   expect(buildCobroPayloadFromCobro(cobro, "Aplicado").cobro_detalles.map((line) => line.cxc)).toEqual([1, 2, 3]);
   const values = cobroToFormValues(toCobroRow(cobro), new Map());
   expect(values.cobro_detalles.map((line) => line.factura_folio)).toEqual(["A", "B", "C"]);
+});
+
+test("«Aplicar» vuelve a confirmar solo si cambió el total, la cuenta o las líneas", () => {
+  const confirmed = cobroRow({ cobro_detalles: desordenadas() });
+  // Guardar vuelve a crear las líneas, quizá en otro orden: es lo mismo.
+  const recreadas = [...desordenadas()].reverse().map((item) => ({ ...item, id: item.id + 100 }));
+  expect(sameCobroApplyTerms(confirmed, { ...confirmed, cobro_detalles: recreadas })).toBe(true);
+  expect(sameCobroApplyTerms(confirmed, { ...confirmed, observaciones: "otra" } as Cobro)).toBe(true);
+
+  const [first, ...rest] = desordenadas();
+  const cambios: Partial<Cobro>[] = [
+    { total_cobrado: "51.00" },
+    { cuenta_bancaria: 4 },
+    { cuenta_bancaria_moneda_codigo: "MXN" },
+    { cobro_detalles: rest },
+    { cobro_detalles: [{ ...first, importe_aplicado: "49.00" }, ...rest] },
+    { cobro_detalles: [{ ...first, cxc: 99 }, ...rest] },
+  ];
+  for (const cambio of cambios) {
+    expect(sameCobroApplyTerms(confirmed, { ...confirmed, ...cambio }), JSON.stringify(cambio)).toBe(false);
+  }
 });
 
 test("el cliente sin nombre se rotula con su id", () => {

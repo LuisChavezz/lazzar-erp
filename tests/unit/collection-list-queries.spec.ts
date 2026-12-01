@@ -872,6 +872,59 @@ test.describe("acciones", () => {
     await expect(applied).toContainText("F-3");
   });
 
+  test("aplicar: si el borrador cambió, no lo aplica; muestra lo actual y pide confirmar de nuevo", async ({ page }) => {
+    const linea = (id: number, cxc: number, folio: string, importe: string) => ({
+      id, cobro: 3, cxc, importe_aplicado: importe, observaciones: null,
+      created_at: "", factura_id: cxc + 5000, factura_folio: folio,
+    });
+    await open(page, { search: "?cliente=8" });
+    await openAction(page, 3, "Aplicar");
+    const confirm = top(page).getByRole("button", { name: "Aplicar cobro" });
+    await expect(top(page)).toContainText("$100.00");
+
+    // Otra sesión cambia el total, la cuenta y las líneas.
+    await setValues(page, 3, {
+      total_cobrado: "450.00", cuenta_bancaria: 4, cuenta_bancaria_alias: "OTRA CUENTA",
+      cobro_detalles: [linea(32, 900, "F-9", "350.00"), linea(31, 300, "F-3", "100.00")],
+    });
+    await confirm.click();
+    await expect(top(page)).toContainText("El borrador cambió desde que abriste esta confirmación");
+    await expect(top(page)).toContainText("$450.00");
+    await expect(top(page)).toContainText("2 cuentas por cobrar");
+    await expect(top(page)).toContainText("OTRA CUENTA");
+    await expect(top(page).locator("li")).toHaveText([/^F-3.*100\.00/, /^F-9.*350\.00/]);
+    expect(await writesOf(page, "save")).toEqual([]);
+    // El detalle que queda debajo también se pone al día.
+    await expect(detail(page)).toContainText("OTRA CUENTA");
+
+    // Cambia otra vez: la segunda confirmación se compara con lo que muestra.
+    await setValues(page, 3, { total_cobrado: "350.00", cobro_detalles: [linea(33, 900, "F-9", "350.00")] });
+    await confirm.click();
+    await expect(top(page)).toContainText("1 cuenta por cobrar");
+    expect(await writesOf(page, "save")).toEqual([]);
+
+    await confirm.click();
+    await expect(page.getByText("Cobro COB-3 aplicado")).toBeVisible();
+    await expect(dialogs(page)).toHaveCount(1);
+    const saved = await writesOf(page, "save");
+    expect(saved).toHaveLength(1);
+    expect(saved[0][2]).toMatchObject({ total_cobrado: "350.00", cuenta_bancaria: 4, estatus: "Aplicado" });
+  });
+
+  test("aplicar: otra apertura no conserva el aviso de la anterior", async ({ page }) => {
+    await open(page);
+    await openAction(page, 3, "Aplicar");
+    await setValues(page, 3, { total_cobrado: "90.00" });
+    await top(page).getByRole("button", { name: "Aplicar cobro" }).click();
+    await expect(top(page)).toContainText("El borrador cambió");
+    await top(page).getByRole("button", { name: "Volver" }).click();
+    await expect(dialogs(page)).toHaveCount(1);
+    await expect(detail(page)).toContainText("$90.00");
+    await detail(page).getByRole("button", { name: "Aplicar", exact: true }).click();
+    await expect(top(page)).toContainText("se aplicará por $90.00");
+    await expect(top(page)).not.toContainText("El borrador cambió");
+  });
+
   test("eliminar un borrador cierra sus diálogos, sin leer su detalle ni decir que «ya no existe»", async ({ page }) => {
     await open(page, { search: "?cliente=8" });
     await openAction(page, 3, "Eliminar");

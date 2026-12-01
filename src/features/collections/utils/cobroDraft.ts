@@ -2,7 +2,7 @@ import type { PermissionContext } from "@/src/interfaces/permission-context.inte
 import type { CuentaPorCobrar } from "@/src/features/accounts-receivable/interfaces/accounts-receivable.interface";
 import { hasPermission } from "@/src/utils/permissions";
 import { FINANCE_WRITE_PERMISSION } from "@/src/constants/financePermissions";
-import type { Cobro } from "../interfaces/collection.interface";
+import type { Cobro, CobroDetalle } from "../interfaces/collection.interface";
 import { COBRO_MONEDA_LOCAL, type CobroFormValues } from "../schemas/createCobro.schema";
 import { getLineaFacturaLabel, sortCobroLineas } from "./cobroLabels";
 import type { CobroRow } from "./collection.utils";
@@ -34,6 +34,31 @@ export const COBRO_DRAFT_APPLY_WITHOUT_LINES_MESSAGE =
 /** "Aplicar" del detalle sin el listado de CxC (EC-928): como "Cancelar cobro". */
 export const COBRO_DRAFT_APPLY_UNAVAILABLE_CXC_MESSAGE =
   "No se pudieron consultar las cuentas por cobrar del cobro: no se puede confirmar que sus facturas admitan aplicarlo.";
+
+/** Lo que confirma "Aplicar": si cambia, hay que volver a confirmar. */
+export type CobroApplyTerms = Pick<
+  Cobro,
+  "total_cobrado" | "cuenta_bancaria" | "cuenta_bancaria_moneda_codigo"
+> & { cobro_detalles: Pick<CobroDetalle, "cxc" | "importe_aplicado">[] };
+
+/**
+ * ¿Se aplicaría lo mismo que se confirmó? Compara el total, la cuenta (y su
+ * moneda) y las líneas: qué CxC y cuánto. Ni el orden ni el `id` de una línea
+ * cuentan: guardar el borrador las vuelve a crear.
+ */
+export const sameCobroApplyTerms = (a: CobroApplyTerms, b: CobroApplyTerms): boolean => {
+  const termsOf = (cobro: CobroApplyTerms) =>
+    JSON.stringify([
+      cobro.total_cobrado,
+      cobro.cuenta_bancaria,
+      cobro.cuenta_bancaria_moneda_codigo,
+      cobro.cobro_detalles.map((linea) => `${linea.cxc}:${linea.importe_aplicado}`).sort(),
+    ]);
+  return termsOf(a) === termsOf(b);
+};
+
+export const COBRO_APPLY_CHANGED_MESSAGE =
+  "El borrador cambió desde que abriste esta confirmación. Revisa los datos actuales y confirma de nuevo.";
 
 export const COBRO_DRAFT_NOT_DRAFT_MESSAGE = "El cobro ya no está en borrador.";
 
