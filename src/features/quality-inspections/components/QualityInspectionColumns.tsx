@@ -105,7 +105,9 @@ const useQualityPedidoQuery = (): Record<string, string> | undefined => {
 
 /**
  * Un pedido del menú "+N". Sin acceso a `/orders` (o mientras carga la sesión)
- * es texto deshabilitado, no un enlace: la regla de `AccessiblePedidoFolio`.
+ * es texto, no un enlace: la regla de `AccessiblePedidoFolio`. Va con
+ * `aria-disabled` y no con `disabled`, que las flechas se saltan: se puede
+ * recorrer y leer, pero elegirlo no hace nada.
  */
 function PedidoMenuItem({ pedido, isPrincipal }: { pedido: QualityPedidoRef; isPrincipal: boolean }) {
   const { canOpen } = useRouteAccess();
@@ -120,9 +122,12 @@ function PedidoMenuItem({ pedido, isPrincipal }: { pedido: QualityPedidoRef; isP
   );
   if (!canOpen(pedidoDetailPath(pedido.id))) {
     return (
-      // `!`: el gris de Radix para lo deshabilitado apenas se lee, y aquí el
-      // folio es información.
-      <DropdownMenu.Item disabled className={`${className} text-slate-600! dark:text-slate-300!`}>
+      <DropdownMenu.Item
+        aria-disabled
+        onSelect={(event) => event.preventDefault()}
+        // `!`: el color de Radix para lo resaltado lo haría ver como una acción.
+        className={`${className} cursor-default! text-slate-600! dark:text-slate-300! data-highlighted:bg-slate-100! dark:data-highlighted:bg-white/10!`}
+      >
         {content}
       </DropdownMenu.Item>
     );

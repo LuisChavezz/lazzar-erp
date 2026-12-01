@@ -578,9 +578,29 @@ test("solo con R-WMS-RECEPCIONES, los pedidos no son enlaces, tampoco en el men�
   await open(page, { search: "?tab=inspeccionadas", user });
   await expect(page.getByText("P-90").first()).toBeVisible();
   await expect(page.getByRole("link")).toHaveCount(0);
-  await button(page, "Ver los 2 pedidos").first().click();
-  await expect(page.getByRole("menuitem", { name: "P-91" })).toBeDisabled();
+  const url = page.url();
+  await button(page, "Ver los 2 pedidos").first().focus();
+  await page.keyboard.press("Enter");
+  const [first, second] = ["P-90", "P-91"].map((name) => page.getByRole("menuitem", { name }));
+
+  // Las flechas recorren los pedidos, marcados como no disponibles.
+  await expect(first).toBeFocused();
+  await expect(first).toHaveAttribute("aria-disabled", "true");
+  await page.keyboard.press("ArrowDown");
+  await expect(second).toBeFocused();
+  await expect(second).toHaveAttribute("aria-disabled", "true");
+
+  // Elegir uno, con el teclado o el ratón, no hace nada: el menú sigue abierto.
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Space");
+  await expect(second).toBeFocused();
+  await first.click({ force: true });
+  await expect(first).toBeVisible();
+  expect(page.url()).toBe(url);
   await expect(page.getByRole("link")).toHaveCount(0);
+
+  await page.keyboard.press("Escape");
+  await expect(second).toHaveCount(0);
 });
 
 test("con acceso a pedidos, el folio y los del menú «+N» enlazan con su origen", async ({ page }) => {
