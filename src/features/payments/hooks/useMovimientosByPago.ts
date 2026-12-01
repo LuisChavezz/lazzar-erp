@@ -11,7 +11,7 @@ import { MovimientoBancario } from "../interfaces/movimiento-bancario.interface"
  * centinela + `enabled` que `useBankAccountSummary` y `useCuentasPorPagar`.
  *
  * La clave incluye el id, así que cada pago cachea sus movimientos por separado
- * y `useCancelPago` puede invalidar exactamente el del pago que canceló.
+ * y cancelar (`pagoCancelAction`) puede invalidar exactamente el suyo.
  */
 export const useMovimientosByPago = (pagoId: number | null) => {
   const { data, isLoading, isError, error } = useQuery<MovimientoBancario[]>({

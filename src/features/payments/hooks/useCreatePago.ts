@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { parseLineItemsDrfError, type ParsedLineItemsError } from "@/src/utils/parseLineItemsDrfError";
 import { createPago } from "../services/actions";
+import { refreshPagoLists } from "./refreshPagoLists";
 
 /** Campos de cabecera que el backend puede señalar en un `400`. */
 export type PagoHeaderErrorField =
@@ -55,9 +56,11 @@ export function parsePagoError(error: unknown): ParsedPagoError {
  * que el formulario lo reparta entre el banner de "todo o nada", los campos de
  * cabecera y las líneas.
  *
- * Invalida `["pagos"]` (el listado) y `["cuentas-por-pagar"]` por PREFIJO: al
- * aplicarse, el pago baja el saldo de cada CxP y puede marcarlas `Pagada`, así
- * que las listas por proveedor que el selector haya cacheado quedan obsoletas.
+ * Relee el listado de pagos con todos sus filtros (`refreshPagoLists`) e
+ * invalida `["cuentas-por-pagar"]` por PREFIJO: al aplicarse, el pago baja el
+ * saldo de cada CxP y puede marcarlas `Pagada`, así que las listas por proveedor
+ * que el selector haya cacheado quedan obsoletas. La respuesta del alta no se
+ * escribe en la lista: no trae la moneda ni los folios de factura.
  */
 export const useCreatePago = (
   onServerError?: (parsed: ParsedPagoError) => void,
@@ -67,7 +70,7 @@ export const useCreatePago = (
   return useMutation({
     mutationFn: createPago,
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["pagos"] });
+      void refreshPagoLists(queryClient);
       queryClient.invalidateQueries({ queryKey: ["cuentas-por-pagar"] });
       toast.success("Pago registrado correctamente");
     },

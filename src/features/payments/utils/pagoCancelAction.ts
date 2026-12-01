@@ -1,7 +1,13 @@
 import type { QueryClient } from "@tanstack/react-query";
 import type { CancelDialogContent } from "@/src/features/document-cancellation/components/CancelReasonDialog";
-import { financeCancelAction, writeCancelledRow } from "@/src/features/finance-cancellation/utils/financeCancelAction";
+import {
+  financeCancelAction,
+  financeCancelledValues,
+  writeCancelledRow,
+} from "@/src/features/finance-cancellation/utils/financeCancelAction";
+import { mergeCachedRecord } from "@/src/utils/cachedRows";
 import { cancelarPago } from "../services/actions";
+import { refreshPagoLists } from "../hooks/refreshPagoLists";
 import type { Pago } from "../interfaces/payment.interface";
 
 /**
@@ -11,13 +17,30 @@ import type { Pago } from "../interfaces/payment.interface";
 export const cancelPagoMutationKey = ["cancel-pago"] as const;
 
 /**
- * Lo que mueve cancelar un pago: el listado de pagos, las CxP aplicadas (vuelven
- * a su saldo), el movimiento bancario de ESTE pago (queda `Cancelado`), el saldo
- * y el resumen de la cuenta bancaria y las pólizas (contrapóliza).
+ * Escribe el estatus y los datos de la cancelación en la fila de CADA variante
+ * del listado y en el detalle en caché. Nada más: la respuesta de `cancelar/` no
+ * trae la moneda ni los folios de factura, y reemplazar la fila los borraría.
+ */
+const writePagoCancelled = async (queryClient: QueryClient, pagoId: number, result: Pago) => {
+  await writeCancelledRow(queryClient, ["pagos"], result);
+  await mergeCachedRecord(
+    queryClient,
+    ["pago-detail", pagoId],
+    pagoId,
+    financeCancelledValues(result),
+  );
+};
+
+/**
+ * Lo que mueve cancelar un pago: el listado y el detalle de pagos, las CxP
+ * aplicadas (vuelven a su saldo), el movimiento bancario de ESTE pago (queda
+ * `Cancelado`), el saldo y el resumen de la cuenta bancaria y las pólizas
+ * (contrapóliza).
  */
 const refreshAfterPagoCancel = (queryClient: QueryClient, pagoId: number) => {
+  void refreshPagoLists(queryClient);
   for (const queryKey of [
-    ["pagos"],
+    ["pago-detail", pagoId],
     ["cuentas-por-pagar"],
     ["movimientos-por-pago", pagoId],
     ["bank-accounts"],
@@ -38,7 +61,7 @@ export const pagoCancelDialogContent = (pagoId: number): CancelDialogContent<Pag
   action: financeCancelAction({
     mutationKey: [...cancelPagoMutationKey, pagoId],
     run: (motivo) => cancelarPago(pagoId, motivo),
-    applyResult: (queryClient, result) => writeCancelledRow(queryClient, ["pagos"], result),
+    applyResult: (queryClient, result) => writePagoCancelled(queryClient, pagoId, result),
     refresh: (queryClient) => refreshAfterPagoCancel(queryClient, pagoId),
     documentLabel: "el pago",
     successMessage: () => "Pago cancelado correctamente",
