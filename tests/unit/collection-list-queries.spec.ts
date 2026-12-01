@@ -925,6 +925,19 @@ test.describe("acciones", () => {
     await expect(top(page)).not.toContainText("El borrador cambió");
   });
 
+  test("editar: si ya no es borrador, lo dice en lugar de abrir el formulario", async ({ page }) => {
+    await open(page);
+    await openDetail(page, 3);
+    await expect.poll(async () => (await state(page)).details).toEqual([3]);
+    await setValues(page, 3, { estatus: "Aplicado", folio: "COB-3" });
+    await detail(page).getByRole("button", { name: "Editar", exact: true }).click();
+    await expect(top(page)).toContainText("El cobro ya no está en borrador.");
+    await expect(top(page).locator("form")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(dialogs(page)).toHaveCount(1);
+    await expect(detail(page).getByRole("button", { name: "Editar" })).toHaveCount(0);
+  });
+
   test("eliminar un borrador cierra sus diálogos, sin leer su detalle ni decir que «ya no existe»", async ({ page }) => {
     await open(page, { search: "?cliente=8" });
     await openAction(page, 3, "Eliminar");

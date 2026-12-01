@@ -14,7 +14,11 @@ import { isNotFoundError } from "@/src/utils/drfWriteErrors";
 import { useCuentasPorCobrar } from "@/src/features/accounts-receivable/hooks/useCuentasPorCobrar";
 import { COBRO_DIALOG_TOAST_ID, cobroDetailOptions } from "../hooks/cobroDetailOptions";
 import { buildCxcIndex, cobroLabel, toCobroRow, type CobroRow } from "../utils/collection.utils";
-import { cobroBankAccountLabel, cobroToFormValues } from "../utils/cobroDraft";
+import {
+  COBRO_DRAFT_NOT_DRAFT_MESSAGE,
+  cobroBankAccountLabel,
+  cobroToFormValues,
+} from "../utils/cobroDraft";
 import { CreateCobroForm } from "./CreateCobroForm";
 
 interface CobroDraftEditDialogProps {
@@ -102,6 +106,15 @@ function DraftLoader({
       <LoadError
         title="No se pudo cargar el borrador"
         message="Para editarlo hacen falta sus datos actuales. Intenta abrirlo de nuevo."
+      />
+    );
+  }
+  // Otra sesión lo aplicó o lo canceló: guardar respondería `400`.
+  if (draft !== null && draft.estatus !== "Borrador") {
+    return (
+      <LoadError
+        title={COBRO_DRAFT_NOT_DRAFT_MESSAGE}
+        message="Cierra esta ventana para ver sus datos actuales."
       />
     );
   }
