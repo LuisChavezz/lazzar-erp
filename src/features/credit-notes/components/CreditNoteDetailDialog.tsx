@@ -47,8 +47,9 @@ import { CreditNotePdfActions } from "./CreditNotePdfActions";
 interface CreditNoteDetailDialogProps {
   /**
    * La nota ya cargada por el listado — sin fetch propio de la cabecera ni de
-   * las líneas: `GET /finanzas/notas-credito/` y el retrieve comparten el mismo
-   * `NotaCreditoSerializer`, y `nota_credito_detalles` viene anidado en ambos.
+   * las líneas: la fila trae todo lo del retrieve, con `nota_credito_detalles`
+   * anidado. No son la misma forma: la fila suma el vendedor
+   * (`NotaCreditoListRow`), que este detalle no muestra.
    */
   nota: NotaCredito;
   open: boolean;
@@ -280,10 +281,8 @@ export function CreditNoteDetailBody({ nota }: { nota: NotaCredito }) {
    *  1. La línea de la nota solo expone `factura_detalle` como id. "Concepto
    *     #47" no le dice nada a nadie: el nombre del producto y lo que se facturó
    *     originalmente viven en `factura_detalles`.
-   *  2. `NotaCredito` no tiene campo de moneda. Sin la factura, los importes
-   *     tendrían que pintarse sin símbolo (como hace el listado, que no puede
-   *     permitirse una consulta por fila). Aquí `moneda_nombre` —el
-   *     `codigo_iso` de la moneda de la factura— llega gratis con la misma
+   *  2. La moneda es la de la factura. El listado y el retrieve de la nota ya
+   *     traen su `moneda_nombre`, pero este detalle la sigue tomando de la
    *     consulta que ya hacía falta por (1).
    *
    *  3. La regla de "Timbrar" depende de su timbre y de si está cancelada.

@@ -6,6 +6,15 @@ import type { DocumentCancellationFields } from "@/src/features/document-cancell
  * las líneas anidadas `nota_credito_detalles`). Nombres de llaves EN ESPAÑOL tal
  * cual los devuelve el backend — no traducir.
  *
+ * Hay tres formas, y cada una suma campos a la anterior:
+ * - alta, emisión, cancelación, timbrado y conciliación: la base;
+ * - retrieve: `moneda`, `moneda_nombre`, `tipo_cambio` y `factura_uuid`
+ *   (EC-904), más `producto_nombre` y `talla_nombre` en las líneas;
+ * - listado (`NotaCreditoListRow`): `vendedor` y `vendedor_nombre` (EC-1016).
+ *
+ * Por eso una fila del listado NUNCA se reemplaza con la respuesta de otra
+ * operación: perdería esos campos.
+ *
  * Como en el resto de finanzas: respuesta en ARREGLO PLANO (sin envoltorio de
  * paginación), decimales como STRING ("1160.00") y fechas como "YYYY-MM-DD".
  *
@@ -109,7 +118,7 @@ export interface NotaCredito extends DocumentCancellationFields {
    * Folio fiscal del CFDI de egreso; `null` mientras no se timbre. Solo lectura
    * en la API: lo escribe la emisión (el backend guarda la nota `Emitida` y
    * después la timbra) o `POST /finanzas/notas-credito/{id}/timbrar/`.
-   * Viene en el listado y en el retrieve (mismo serializer).
+   * Viene en todas las respuestas.
    */
   cfdi_uuid: string | null;
   /** Id del CFDI en Facturama; `null` mientras no se timbre. */
@@ -139,6 +148,25 @@ export interface NotaCredito extends DocumentCancellationFields {
   tipo_cambio?: string | null;
   /** Folio fiscal (UUID) de la factura relacionada (EC-904); `null` sin timbrar. Solo listado y retrieve. */
   factura_uuid?: string | null;
+}
+
+/**
+ * Fila de `GET /finanzas/notas-credito/` (`NotaCreditoListSerializer`): lo del
+ * retrieve más el vendedor, que SOLO trae el listado (EC-1016).
+ */
+export interface NotaCreditoListRow extends NotaCredito {
+  moneda: number;
+  moneda_nombre: string | null;
+  tipo_cambio: string | null;
+  factura_uuid: string | null;
+  /**
+   * Id del vendedor de su factura, con la regla de `facturas/`: el de la
+   * cotización o, si no hay, el asignado al cliente. Es el valor del filtro
+   * `?vendedor=`.
+   */
+  vendedor: number | null;
+  /** Nombre del vendedor o, si no tiene, su correo. */
+  vendedor_nombre: string | null;
 }
 
 /**
@@ -205,7 +233,7 @@ export interface EmitirNotaCreditoPayload {
 
 /**
  * Respuesta de `POST /finanzas/notas-credito/{id}/conciliar-cfdi/` (EC-709):
- * la nota completa (`NotaCreditoSerializer`, el mismo del retrieve), ya sin
+ * la nota (`NotaCreditoSerializer`, sin los campos que suma el retrieve), ya sin
  * `cfdi_pendiente`. `timbrado`: el CFDI existía y ya trae `cfdi_uuid`;
  * `liberado`: no existía y queda sin UUID. El estatus no cambia.
  *

@@ -6,14 +6,19 @@ import { CancelReasonDialogFor } from "@/src/features/document-cancellation/comp
 import { creditNoteCancelDialogContent } from "../utils/creditNoteCancelAction";
 import toast from "react-hot-toast";
 import { useSession } from "next-auth/react";
-import { DataTable } from "@/src/components/DataTable";
+import { DataTable, type DataTableHandle } from "@/src/components/DataTable";
+import { ListExportButtons } from "@/src/components/ListExportButtons";
+import { DocumentListFilters } from "@/src/components/DocumentListFilters";
 import { Button } from "@/src/components/Button";
 import { MainDialog } from "@/src/components/MainDialog";
 import { DialogHeader } from "@/src/components/DialogHeader";
 import { ConfirmDialog } from "@/src/components/ConfirmDialog";
 import { withHeaderFilters } from "@/src/components/withHeaderFilters";
-import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
-import { isInitialLoadError } from "@/src/utils/isInitialLoadError";
+import { useListExport } from "@/src/hooks/useListExport";
+import { useUrlFilters } from "@/src/hooks/useUrlFilters";
+import { buildDistinctFilterOptions } from "@/src/utils/columnFilterOptions";
+import { listErrorMessage } from "@/src/utils/listErrorMessage";
+import { urlFiltersMatch } from "@/src/utils/urlFiltersMatch";
 import { getFinanceWriteState, guardFinanceWrite } from "@/src/utils/financeWrite";
 import { DIALOG_WIDTH_SECTIONED_FORM } from "@/src/constants/dialogWidths";
 import { NotaCreditoIcon } from "@/src/components/Icons";
@@ -21,6 +26,10 @@ import {
   TOTAL_CERO_MESSAGE,
   totalEsAcreditable,
 } from "../schemas/credit-note.schema";
+import { CREDIT_NOTES_TABLE } from "../constants/creditNotesTable";
+import type { NotaCreditoListRow } from "../interfaces/credit-note.interface";
+import { CREDIT_NOTE_EXPORT_COLUMNS } from "../utils/creditNoteExport";
+import { getClienteLabel } from "../utils/creditNoteLabels";
 import { getCreditNoteColumns, getCreditNoteHeaderFilters } from "./CreditNoteColumns";
 import { CreditNoteRowActionsProvider } from "../hooks/useCreditNoteRowActions";
 import { CreditNoteDetailDialog } from "./CreditNoteDetailDialog";
@@ -46,9 +55,60 @@ import {
   getInvoiceUnstampedEmitWarning,
 } from "../utils/creditNoteStamping";
 
+const OPTIONS_ERROR = "No se pudieron cargar las opciones. Usa «Actualizar datos».";
+
+/**
+ * Listado de notas de crédito, con el formato de Facturación (`InvoiceList`).
+ * Fechas de emisión, cliente y vendedor filtran en el SERVIDOR y viven en la URL
+ * (`CREDIT_NOTES_TABLE`; la página envuelve la lista en `<Suspense>`). La
+ * búsqueda, el orden, la página y los filtros de encabezado (estatus y CFDI) son
+ * de la tabla, en memoria: el endpoint no pagina.
+ */
 export default function CreditNoteList() {
-  const { notasCredito, hasLoaded, isLoading, isError, error, refetch, isFetching } =
-    useNotasCredito();
+  const { filters, setFilter, hasActiveFilters, clearFilters } =
+    useUrlFilters(CREDIT_NOTES_TABLE);
+  const {
+    notasCredito,
+    hasLoaded,
+    isLoading,
+    isFetching,
+    isPlaceholderData,
+    isInitialError,
+    error,
+    refetch,
+  } = useNotasCredito(filters);
+  // El listado COMPLETO (sin filtros, la misma consulta de arriba). De él salen
+  // las opciones de los filtros, que así no se reducen al filtrar, y las notas
+  // de los diálogos que el filtro vigente no trae (`findNota`).
+  const {
+    notasCredito: allNotas,
+    hasLoaded: hasLoadedAll,
+    isLoading: isLoadingOptions,
+    isInitialError: isErrorOptions,
+    refetch: refetchAll,
+  } = useNotasCredito();
+  const optionsError = isErrorOptions ? OPTIONS_ERROR : undefined;
+  // "Actualizar datos" y "Reintentar" recuperan también el listado completo si
+  // nunca cargó. Sin filtros es la misma consulta: basta con `refetch`.
+  const refresh = () => {
+    void refetch();
+    if (isErrorOptions && hasActiveFilters) void refetchAll();
+  };
+  /**
+   * Una nota de las listas: primero la filtrada, que es la que refresca
+   * "Actualizar datos", y luego la completa, que la conserva si el filtro cambia
+   * o falla con un diálogo abierto.
+   */
+  const findListedNota = (id: number): NotaCreditoListRow | undefined =>
+    notasCredito.find((nota) => nota.id === id) ?? allNotas.find((nota) => nota.id === id);
+  /**
+   * La nota con la que se abrió el último diálogo, como estaba al abrirlo. Es el
+   * último recurso de `findNota`: si la lista completa no cargó (o es vieja) y el
+   * filtro vigente no trae la nota, el diálogo abierto conserva sus datos.
+   */
+  const [openedNota, setOpenedNota] = useState<NotaCreditoListRow | null>(null);
+  const findNota = (id: number): NotaCreditoListRow | undefined =>
+    findListedNota(id) ?? (openedNota?.id === id ? openedNota : undefined);
   // `mutateAsync` y no `mutate`: el candado se libera sobre la PROMESA de cada
   // llamada (ver `useRowActionLock`). Los callbacks que se pasan a `mutate` solo
   // corren para la ÚLTIMA llamada del observer, así que con dos notas en vuelo el
@@ -80,8 +140,8 @@ export default function CreditNoteList() {
    * Cuando el backend reporta la nota de vuelta en `Borrador`
    * (`getEmitRejectedDraftDetail`), se abre su detalle con el motivo y "Emitir"
    * para reintentar. Vive aquí, junto a `openDetailId`, por la misma razón que
-   * el resto de los diálogos: el detalle se resuelve contra `notasCredito`
-   * completo, así que sobrevive al refetch y a cualquier filtro de la tabla.
+   * el resto de los diálogos: el detalle se resuelve con `findNota`, así que
+   * sobrevive al refetch y a cualquier filtro.
    */
   const [emitRejection, setEmitRejection] = useState<{ id: number; message: string } | null>(
     null,
@@ -137,11 +197,13 @@ export default function CreditNoteList() {
   const emittingIds = usePendingRecordIds(emitirNotaCreditoMutationKey);
   const deletingIds = usePendingRecordIds(deleteNotaCreditoMutationKey);
 
-  // Un error de refetch transitorio no debe descartar la tabla ya cargada; solo
-  // se trata como error "de pantalla completa" si la consulta nunca cargó.
-  const showError = isInitialLoadError(isError, hasLoaded);
+  /** Etiqueta legible de una nota: su folio si lo tiene, si no el `#id`. */
+  const etiqueta = (id: number) => findNota(id)?.folio || `#${id}`;
 
-  const handleViewDetail = (id: number) => setOpenDetailId(id);
+  const handleViewDetail = (id: number) => {
+    setOpenedNota(findNota(id) ?? null);
+    setOpenDetailId(id);
+  };
   const closeDetail = () => {
     setOpenDetailId(null);
     setEmitRejection(null);
@@ -166,29 +228,30 @@ export default function CreditNoteList() {
     // El menú y el detalle ya lo muestran deshabilitado; se repite aquí por si
     // la sesión cambió entre pintarlos y seleccionar.
     if (!guardFinanceWrite(write, CREDIT_NOTE_EMIT_PERMISSION_REASON)) return;
-    const nota = notasCredito.find((item) => item.id === id);
+    const nota = findNota(id);
     if (nota && !totalEsAcreditable(nota.total)) {
       toast.error(TOTAL_CERO_MESSAGE);
       return;
     }
+    setOpenedNota(nota ?? null);
     setEmitTargetId(id);
   };
   // El menú ya deshabilita "Cancelar nota" con CFDI timbrado o pendiente; se
   // repite aquí por si la fila cambió entre pintar el menú y seleccionar.
   const handleCancel = (id: number) => {
     if (!guardFinanceWrite(write, CREDIT_NOTE_WRITE_PERMISSION_REASON)) return;
-    const nota = notasCredito.find((item) => item.id === id);
+    const nota = findNota(id);
     const blockReason = nota ? getCreditNoteCancelBlockReason(nota) : null;
     if (blockReason) {
       toast.error(blockReason);
       return;
     }
+    setOpenedNota(nota ?? null);
     setCancelTargetId(id);
   };
   const handleDelete = (id: number) => {
     if (!guardFinanceWrite(write, CREDIT_NOTE_WRITE_PERMISSION_REASON)) return;
-    const nota = notasCredito.find((item) => item.id === id);
-    setDeleteTarget({ id, etiqueta: nota?.folio || `#${id}` });
+    setDeleteTarget({ id, etiqueta: etiqueta(id) });
   };
 
   // Callbacks del menú de fila: llegan por contexto, no por las columnas (ver
@@ -203,134 +266,183 @@ export default function CreditNoteList() {
   };
   const columns = withHeaderFilters(
     getCreditNoteColumns(),
-    notasCredito,
+    allNotas,
     getCreditNoteHeaderFilters(),
   );
 
-  // La nota cuyo detalle está abierto se busca contra el arreglo que esta vista
-  // ya tiene: el diálogo no vuelve a suscribirse al listado para localizar un
-  // renglón (listado y retrieve comparten `NotaCreditoSerializer`, líneas
-  // incluidas).
-  const detailNota =
-    openDetailId !== null
-      ? notasCredito.find((nota) => nota.id === openDetailId) ?? null
-      : null;
+  // Excel/PDF: EXACTAMENTE las filas que deja ver la tabla (filtros, búsqueda y
+  // orden), y solo si son las del filtro vigente. `hasLoaded` es `false` en la
+  // carga, en el error y mientras se ven las filas del filtro anterior; la URL
+  // se revisa aparte porque cambia un instante antes que este render.
+  const tableRef = useRef<DataTableHandle<NotaCreditoListRow>>(null);
+  const { exportCsv, exportPdf } = useListExport({
+    getRows: () => {
+      if (!hasLoaded || !urlFiltersMatch(CREDIT_NOTES_TABLE, filters, window.location.search)) {
+        throw new Error("Las notas de crédito aún se están actualizando. Intenta de nuevo.");
+      }
+      return tableRef.current?.getFilteredRows() ?? [];
+    },
+    columns: CREDIT_NOTE_EXPORT_COLUMNS,
+    title: "Notas de crédito",
+    brand: "ERP LAZZAR · Finanzas",
+    fileName: "notas-credito",
+    summary: (rows) => `${rows.length} nota${rows.length === 1 ? "" : "s"} de crédito`,
+  });
 
-  // El id NO puede sobrevivir a la desaparición de su renglón: si la nota sale
-  // del payload, el diálogo se desmontaría pero el id seguiría apuntando a ella y
-  // cualquier refetch posterior que la devolviera volvería a abrirlo solo. Se
-  // ajusta en RENDER (patrón de estado derivado de React: re-render inmediato
-  // sin pintar) y no en un efecto, que dispararía `react-hooks/set-state-in-effect`.
-  if (openDetailId !== null && detailNota === null) {
-    closeDetail();
-  }
+  // El detalle se alimenta de la fila que esta vista ya tiene (trae todo lo del
+  // retrieve, líneas incluidas), sin otra consulta.
+  const detailNota = openDetailId === null ? undefined : findNota(openDetailId);
 
-  // Los objetivos de emitir y cancelar SÍ sobreviven a que la fila salga de la
-  // vista FILTRADA: los diálogos se alimentan solo del id, así que el flujo
-  // termina aunque el filtro "Borrador" expulse la fila en cuanto el optimista la
-  // marque.
+  // Detalle, emisión y cancelación sobreviven a que su nota salga de la lista
+  // FILTRADA y a que una de las dos consultas esté cargando o falle: eso no dice
+  // que la nota ya no exista (ver `findNota`).
   //
-  // Lo que NO puede sobrevivir es que la nota desaparezca del payload completo
-  // (`notasCredito` llega sin filtrar; el filtrado ocurre dentro de `DataTable`).
-  // Si el registro ya no existe, confirmar dispararía la mutación contra un id
-  // inexistente y el id quedaría fijado, dejando el diálogo sin forma de cerrarse
-  // salvo a mano. Se ajusta en RENDER, igual que `openDetailId`.
+  // Solo se cierran si AMBAS listas cargaron y ninguna la trae: confirmar
+  // mandaría la petición a una nota inexistente. Se ajusta en RENDER (patrón de
+  // estado derivado de React: re-render inmediato sin pintar) y no en un efecto,
+  // que dispararía `react-hooks/set-state-in-effect`.
   //
   // El BORRADO queda FUERA de esta comprobación a propósito: su propio optimista
   // hace desaparecer la fila, así que la guarda se cumpliría siempre y cerraría
   // el diálogo justo al confirmar. No lo necesita — no consulta la lista para
   // nada (ver `deleteTarget`) y al terminar la petición se cierra igual.
+  const isGone = (id: number | null): boolean =>
+    id !== null && hasLoaded && hasLoadedAll && findListedNota(id) === undefined;
+  if (isGone(openDetailId)) closeDetail();
+  if (isGone(emitTargetId)) setEmitTargetId(null);
+  if (isGone(cancelTargetId)) setCancelTargetId(null);
+
   // Factura de la nota a emitir, FRESCA mientras su confirmación está abierta,
   // solo para AVISAR si aún no está timbrada (no bloquea: fuera de la empresa de
   // Facturama las facturas nunca tienen UUID). Eliminada o con timbrado pendiente
   // no se avisa aquí: el precheck de `useEmitirNotaCredito` la detiene con su
   // motivo exacto.
-  const emitTargetNota =
-    emitTargetId !== null ? notasCredito.find((nota) => nota.id === emitTargetId) : undefined;
+  const emitTargetNota = emitTargetId === null ? undefined : findNota(emitTargetId);
   const { data: emitTargetInvoice } = useInvoiceRetrieveFresh(emitTargetNota?.factura ?? null);
   const emitUnstampedWarning =
     emitTargetInvoice && getInvoiceEmitPrecheckReason(null, emitTargetInvoice) === null
       ? getInvoiceUnstampedEmitWarning(emitTargetInvoice)
       : null;
 
-  const existe = (id: number) => notasCredito.some((nota) => nota.id === id);
-  if (emitTargetId !== null && !existe(emitTargetId)) setEmitTargetId(null);
-  if (cancelTargetId !== null && !existe(cancelTargetId)) setCancelTargetId(null);
-
-  /** Etiqueta legible de una nota: su folio si lo tiene, si no el `#id`. */
-  const etiqueta = (id: number | null) => {
-    if (id === null) return "";
-    const nota = notasCredito.find((n) => n.id === id);
-    return nota?.folio || `#${id}`;
-  };
-
   // `DataTable` se monta SIEMPRE: recibe `isLoading`/`isError` y alterna solo su
   // cuerpo, de modo que el toolbar —búsqueda, filtros, refrescar, columnas y el
   // botón "+ Nueva nota"— sigue disponible durante la carga y ante un error.
   return (
     <CreditNoteRowActionsProvider value={rowActions}>
-    <div className="h-full flex flex-col min-h-0 space-y-6">
-      <div className="flex-1 min-h-0 flex flex-col">
-      <DataTable
-        columns={columns}
-        data={notasCredito}
-        baseDataCount={notasCredito.length}
-        searchPlaceholder="Buscar por folio, factura, cliente, motivo o CFDI..."
-        fillHeight
-        onRefetch={refetch}
-        isRefetching={isFetching}
-        emptyMessage="No hay notas de crédito registradas."
-        isLoading={isLoading}
-        isError={showError}
-        errorTitle="Error al cargar las notas de crédito"
-        errorMessage={extractErrorMessage(error, "No se pudo cargar la información.")}
-        onErrorRetry={refetch}
-        loadingAriaLabel="Cargando notas de crédito"
-        getRowId={(row) => String(row.id)}
-        // Un alta nueva aparece tras invalidar; sin esto, quien esté parado en la
-        // página 2 no vería la nota que acaba de registrar.
-        paginationResetKey={notasCredito.length}
-        // Sin permiso de escritura no hay alta: el botón se oculta.
-        actionButton={
-          canWrite ? (
-            <MainDialog
-              title={
-                <DialogHeader
-                  title="Nueva Nota de Crédito"
-                  subtitle="Crédito sobre una factura con saldo por cobrar"
-                  statusColor="violet"
-                  icon={NotaCreditoIcon}
-                />
-              }
-              open={isFormOpen}
-              onOpenChange={(open) => {
-                if (!open && formSubmitLockRef.current) return;
-                setIsFormOpen(open);
-              }}
-              maxWidth={DIALOG_WIDTH_SECTIONED_FORM}
-              trigger={
-                <Button
-                  variant="primary"
-                  rounded="full"
-                  className="hover:scale-105 active:scale-95"
-                >
-                  + Nueva nota
-                </Button>
-              }
-            >
-              {/* Se monta solo mientras el diálogo está abierto: así los catálogos
-                  de sus selectores se piden bajo demanda y cada alta arranca
-                  limpia. */}
-              {isFormOpen && (
-                <CreditNoteForm
-                  onSuccess={() => setIsFormOpen(false)}
-                  submitLockRef={formSubmitLockRef}
-                />
-              )}
-            </MainDialog>
-          ) : undefined
-        }
+    <div className="flex flex-col space-y-3">
+      <DocumentListFilters
+        dates={{
+          from: filters.fecha_inicio,
+          to: filters.fecha_fin,
+          onFromChange: (value) => setFilter("fecha_inicio", value),
+          onToChange: (value) => setFilter("fecha_fin", value),
+          fromLabel: "Emitidas desde",
+        }}
+        tercero={{
+          name: "cliente",
+          label: "Cliente",
+          allLabel: "Todos los clientes",
+          value: filters.cliente,
+          options: buildDistinctFilterOptions(allNotas, (r) => r.cliente, getClienteLabel),
+          isLoading: isLoadingOptions,
+          optionsError,
+          fallbackLabel: (id) => `Cliente #${id}`,
+          onChange: (id) => setFilter("cliente", id),
+        }}
+        responsable={{
+          name: "vendedor",
+          label: "Vendedor",
+          allLabel: "Todos los vendedores",
+          value: filters.vendedor,
+          options: buildDistinctFilterOptions(
+            allNotas,
+            (r) => r.vendedor,
+            (r) => r.vendedor_nombre,
+          ),
+          isLoading: isLoadingOptions,
+          optionsError,
+          fallbackLabel: (id) => `Vendedor #${id}`,
+          onChange: (id) => setFilter("vendedor", id),
+        }}
+        hasActiveFilters={hasActiveFilters}
+        onClear={clearFilters}
       />
+      {/* Alto FIJO: la página hace scroll. Atenuada mientras aún muestra las
+          filas del filtro anterior. */}
+      <div
+        className={`h-[44rem] flex flex-col transition-opacity${isPlaceholderData ? " opacity-60" : ""}`}
+        aria-busy={isPlaceholderData}
+      >
+        <DataTable
+          ref={tableRef}
+          columns={columns}
+          data={notasCredito}
+          paginationResetKey={JSON.stringify(filters)}
+          emptyMessage={
+            hasActiveFilters
+              ? "No hay notas de crédito con estos filtros."
+              : "No hay notas de crédito registradas."
+          }
+          searchPlaceholder="Buscar folio, factura, cliente, vendedor, motivo o CFDI..."
+          fillHeight
+          onRefetch={refresh}
+          isRefetching={isFetching}
+          isLoading={isLoading}
+          isError={isInitialError}
+          errorTitle="Error al cargar las notas de crédito"
+          errorMessage={listErrorMessage(error, "No se pudo cargar la información.")}
+          onErrorRetry={refresh}
+          loadingAriaLabel="Cargando notas de crédito"
+          getRowId={(row) => String(row.id)}
+          // Sin permiso de escritura no hay alta: el botón se oculta.
+          actionButton={
+            <div className="flex items-center gap-2 shrink-0">
+              <ListExportButtons
+                subject="notas de crédito"
+                disabled={!hasLoaded}
+                onExcel={() => void exportCsv()}
+                onPdf={() => void exportPdf()}
+              />
+              {canWrite && (
+                <MainDialog
+                  title={
+                    <DialogHeader
+                      title="Nueva Nota de Crédito"
+                      subtitle="Crédito sobre una factura con saldo por cobrar"
+                      statusColor="violet"
+                      icon={NotaCreditoIcon}
+                    />
+                  }
+                  open={isFormOpen}
+                  onOpenChange={(open) => {
+                    if (!open && formSubmitLockRef.current) return;
+                    setIsFormOpen(open);
+                  }}
+                  maxWidth={DIALOG_WIDTH_SECTIONED_FORM}
+                  trigger={
+                    <Button
+                      variant="primary"
+                      rounded="full"
+                      className="hover:scale-105 active:scale-95"
+                    >
+                      + Nueva nota
+                    </Button>
+                  }
+                >
+                  {/* Se monta solo mientras el diálogo está abierto: así los catálogos
+                      de sus selectores se piden bajo demanda y cada alta arranca
+                      limpia. */}
+                  {isFormOpen && (
+                    <CreditNoteForm
+                      onSuccess={() => setIsFormOpen(false)}
+                      submitLockRef={formSubmitLockRef}
+                    />
+                  )}
+                </MainDialog>
+              )}
+            </div>
+          }
+        />
       </div>
 
       {detailNota && (

@@ -1,17 +1,19 @@
 "use client";
 
 import { ColumnDef, createColumnHelper } from "@tanstack/react-table";
+import { AccessibleLink } from "@/src/components/AccessibleLink";
 import type { ActionMenuItem } from "@/src/components/ActionMenu";
+import { amountColumn } from "@/src/components/amountColumn";
 import { FolioActionMenu } from "@/src/components/FolioActionMenu";
 import { StatusBadge } from "@/src/components/StatusBadge";
 import { BanIcon, CheckCircleIcon, DeleteIcon, ViewIcon } from "@/src/components/Icons";
 import type { HeaderFilterSpec } from "@/src/components/withHeaderFilters";
 import { optionsFromConfig } from "@/src/utils/columnFilterOptions";
-import { formatAmountNoCurrency } from "@/src/utils/formatCurrency";
-import { formatShortDate } from "@/src/utils/formatDate";
+import { formatShortCalendarDate } from "@/src/utils/formatDate";
 import { financeWriteBlock } from "@/src/utils/financeWrite";
+import { invoiceDetailHref } from "@/src/features/invoicing/constants/invoiceDetailOrigins";
 import { NOTA_CREDITO_ESTATUS_CONFIG } from "../constants/creditNoteStatus";
-import type { NotaCredito } from "../interfaces/credit-note.interface";
+import type { NotaCreditoListRow } from "../interfaces/credit-note.interface";
 import {
   CREDIT_NOTE_EMIT_PERMISSION_REASON,
   CREDIT_NOTE_WRITE_PERMISSION_REASON,
@@ -22,14 +24,16 @@ import {
   getCreditNoteCfdiState,
   getCreditNoteCfdiStateLabel,
 } from "../utils/creditNoteCfdiState";
+import { getClienteLabel, getFacturaLabel, getNotaLabel } from "../utils/creditNoteLabels";
 import { useCreditNoteRowActionsContext } from "../hooks/useCreditNoteRowActions";
 
 // ── Folio: menú de la fila ────────────────────────────────────────────────────
 
 /**
  * Celda del folio: el folio ES el menú de la fila (`FolioActionMenu`) y debajo
- * va su estatus. `folio` puede venir vacío —el backend NO lo autogenera—: se
- * cae al `#id`, que siempre existe. "Ver detalle" es siempre la primera acción.
+ * va el estado de su CFDI. `folio` puede venir vacío —el backend NO lo
+ * autogenera—: se cae al `#id`, que siempre existe. "Ver detalle" es siempre la
+ * primera acción.
  *
  * Las acciones solo INVOCAN callbacks, que llegan por
  * `CreditNoteRowActionsProvider`: los diálogos de detalle, emisión, cancelación
@@ -38,7 +42,7 @@ import { useCreditNoteRowActionsContext } from "../hooks/useCreditNoteRowActions
  * uno de los filtros—, así que un diálogo montado en ella desaparecería a media
  * interacción.
  */
-function CreditNoteFolioCell({ nota }: { nota: NotaCredito }) {
+function CreditNoteFolioCell({ nota }: { nota: NotaCreditoListRow }) {
   const { onViewDetail, onEmitir, onCancel, onDelete, write } =
     useCreditNoteRowActionsContext();
   const { id, estatus } = nota;
@@ -91,40 +95,82 @@ function CreditNoteFolioCell({ nota }: { nota: NotaCredito }) {
 
   return (
     <FolioActionMenu
-      folio={nota.folio || `#${id}`}
+      folio={getNotaLabel(nota)}
       items={items}
-      status={<StatusBadge status={estatus} config={NOTA_CREDITO_ESTATUS_CONFIG} />}
+      accent
+      status={
+        <StatusBadge status={getCreditNoteCfdiState(nota)} config={CREDIT_NOTE_CFDI_STATE_CONFIG} />
+      }
     />
   );
 }
 
 // ── Columnas ──────────────────────────────────────────────────────────────────
 
-const columnHelper = createColumnHelper<NotaCredito>();
+const columnHelper = createColumnHelper<NotaCreditoListRow>();
 
-/** Texto del cliente: su nombre resuelto, o `Cliente #N` si llega vacío. */
-const getClienteLabel = (nota: NotaCredito): string =>
-  nota.cliente_nombre || `Cliente #${nota.cliente}`;
-
-/** Texto de la factura: su folio, o `Factura #N` si llega vacío. */
-const getFacturaLabel = (nota: NotaCredito): string =>
-  nota.factura_folio || `Factura #${nota.factura}`;
+/** Importe de la nota en la moneda de su factura (`moneda_nombre` = código ISO). */
+const creditNoteAmountColumn = (
+  field: "subtotal" | "impuestos" | "total",
+  header: string,
+  strong = false,
+) =>
+  amountColumn<NotaCreditoListRow>({
+    id: field,
+    header,
+    getAmount: (row) => row[field],
+    getCurrency: (row) => row.moneda_nombre,
+    strong,
+  });
 
 /**
- * Columnas del listado de notas de crédito. No reciben nada: los callbacks del
- * menú llegan por `CreditNoteRowActionsProvider`, así una acción no remonta las
- * celdas.
+ * Columnas del listado de notas de crédito, con el formato de Facturación. No
+ * reciben nada: los callbacks del menú llegan por `CreditNoteRowActionsProvider`,
+ * así una acción no remonta las celdas.
+ *
+ * El accessor de un campo que puede ser `null` devuelve `""`: un `null` en la
+ * primera fila sacaría la columna de la búsqueda global (ver la nota de
+ * `getColumnCanGlobalFilter` en `DataTable`). Los importes van como los manda el
+ * backend, sin recalcular: `subtotal` e `impuestos` son informativos y pueden
+ * estar en cero con un `total` mayor.
  */
 export const getCreditNoteColumns = () =>
   [
-    columnHelper.accessor((row) => row.folio || `#${row.id}`, {
+    // Fecha de emisión + factura + estatus en una sola celda.
+    columnHelper.accessor((row) => row.fecha_emision ?? "", {
+      id: "fecha_emision",
+      header: "Fecha / Factura",
+      size: 200,
+      cell: (info) => {
+        const nota = info.row.original;
+        return (
+          <div className="flex flex-col gap-0.5 text-[13px] leading-tight">
+            <span className="text-slate-700 dark:text-slate-200 tabular-nums">
+              {formatShortCalendarDate(nota.fecha_emision)}
+            </span>
+            <span className="flex items-center gap-1.5">
+              <AccessibleLink
+                href={invoiceDetailHref(nota.factura, "credit-notes")}
+                title="Ver detalle de la factura"
+                className="whitespace-nowrap font-mono text-xs font-semibold text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 hover:underline transition-colors"
+                fallbackClassName="whitespace-nowrap font-mono text-xs font-semibold text-slate-600 dark:text-slate-300"
+              >
+                {getFacturaLabel(nota)}
+              </AccessibleLink>
+              <StatusBadge status={nota.estatus} config={NOTA_CREDITO_ESTATUS_CONFIG} />
+            </span>
+          </div>
+        );
+      },
+    }),
+    // Folio (menú de la fila) con el estado del CFDI debajo.
+    columnHelper.accessor((row) => getNotaLabel(row), {
       id: "folio",
-      header: "Folio",
-      size: 160,
+      header: "Nota / CFDI",
+      size: 170,
       cell: (info) => <CreditNoteFolioCell nota={info.row.original} />,
     }),
-    // El estatus se pinta bajo el folio; esta columna, OCULTA por defecto, lo
-    // mantiene en la búsqueda global y en el selector de columnas.
+    // Ocultas: mantienen estatus, CFDI y factura en la búsqueda global.
     columnHelper.accessor("estatus", {
       header: "Estatus",
       meta: { hiddenByDefault: true },
@@ -137,6 +183,7 @@ export const getCreditNoteColumns = () =>
     columnHelper.accessor((row) => getCreditNoteCfdiStateLabel(row), {
       id: "cfdi",
       header: "CFDI",
+      meta: { hiddenByDefault: true },
       cell: (info) => (
         <StatusBadge
           status={getCreditNoteCfdiState(info.row.original)}
@@ -147,79 +194,76 @@ export const getCreditNoteColumns = () =>
     columnHelper.accessor((row) => getFacturaLabel(row), {
       id: "factura_folio",
       header: "Factura",
-      cell: (info) => (
-        <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
-          {info.getValue()}
-        </span>
-      ),
+      meta: { hiddenByDefault: true },
     }),
     columnHelper.accessor((row) => getClienteLabel(row), {
       id: "cliente_nombre",
       header: "Cliente",
+      size: 220,
       cell: (info) => (
-        <span className="font-medium text-slate-600 dark:text-slate-300">{info.getValue()}</span>
+        <span
+          className="block max-w-[16rem] truncate text-[13px] font-medium text-slate-700 dark:text-slate-200"
+          title={info.getValue()}
+        >
+          {info.getValue()}
+        </span>
       ),
     }),
-    columnHelper.accessor((row) => row.fecha_emision ?? "", {
-      id: "fecha_emision",
-      header: "Fecha de emisión",
-      cell: (info) => {
-        const value = info.row.original.fecha_emision;
-        return (
-          // `timeZone: "UTC"`: fecha-calendario "YYYY-MM-DD" — sin esto un
-          // navegador al oeste de Greenwich pinta el día anterior. Convención de
-          // finanzas (CxC/CxP/pólizas). El campo es nullable en el modelo.
-          <span className="whitespace-nowrap text-slate-500 dark:text-slate-400">
-            {value ? formatShortDate(value, { timeZone: "UTC" }) : "—"}
-          </span>
-        );
-      },
+    creditNoteAmountColumn("subtotal", "Subtotal"),
+    creditNoteAmountColumn("impuestos", "IVA"),
+    creditNoteAmountColumn("total", "Total", true),
+    columnHelper.accessor((row) => row.vendedor_nombre ?? "", {
+      id: "vendedor_nombre",
+      header: "Vendedor",
+      size: 220,
+      cell: (info) => (
+        <span
+          className="block max-w-[15rem] truncate text-[13px] text-slate-600 dark:text-slate-300"
+          title={info.getValue() || undefined}
+        >
+          {info.getValue() || "—"}
+        </span>
+      ),
     }),
     columnHelper.accessor((row) => row.motivo ?? "", {
       id: "motivo",
       header: "Motivo",
+      meta: { hiddenByDefault: true },
       cell: (info) => (
-        <span className="text-slate-500 dark:text-slate-400">{info.getValue() || "—"}</span>
+        <span className="text-[13px] text-slate-600 dark:text-slate-300">
+          {info.getValue() || "—"}
+        </span>
       ),
     }),
-    columnHelper.accessor("total", {
-      header: "Total",
-      meta: { align: "right" },
-      cell: (info) => (
-        // LIMITACIÓN CONOCIDA: `NotaCredito` no expone moneda propia ni el código
-        // de la factura, y el renglón del listado no trae con qué resolverla, así
-        // que se pinta sin símbolo y con 2 decimales (un "$" afirmaría pesos). El
-        // detalle SÍ la resuelve (pide la factura para nombrar sus conceptos y de
-        // paso obtiene `moneda_nombre`); esta columna no puede sin una consulta
-        // por fila. Mismo caso que el `total_pagado` del listado de pagos.
-        <div className="tabular-nums font-semibold text-slate-800 dark:text-white">
-          {formatAmountNoCurrency(info.getValue())}
-        </div>
-      ),
+    columnHelper.accessor((row) => row.moneda_nombre ?? "", {
+      id: "moneda_nombre",
+      header: "Moneda",
+      meta: { hiddenByDefault: true },
     }),
-  ] as ColumnDef<NotaCredito>[];
+  ] as ColumnDef<NotaCreditoListRow>[];
 
 /**
  * Filtros de encabezado (estilo Excel), para `withHeaderFilters`:
- * - El folio filtra por `estatus` (su badge), con ficha "Estatus: …".
- * - «CFDI» filtra por `getCreditNoteCfdiState`: sus tres estados.
- * - El cliente es un FK: compara contra el id crudo y se rotula con el nombre
- *   (o `Cliente #N`), con buscador.
+ * - «Fecha / Factura» filtra por `estatus` (su badge), con ficha "Estatus: …".
+ * - El folio filtra por `getCreditNoteCfdiState` (su badge), con ficha
+ *   "CFDI: …": sus tres estados.
+ *
+ * Filtran en memoria lo que devolvió el servidor. Cliente y vendedor NO van
+ * aquí: son del servidor y viven solo en la barra (`DocumentListFilters`).
  */
 export const getCreditNoteHeaderFilters = (): Partial<
-  Record<string, HeaderFilterSpec<NotaCredito>>
+  Record<string, HeaderFilterSpec<NotaCreditoListRow>>
 > => ({
-  folio: {
+  fecha_emision: {
     type: "options",
     filterLabel: "estatus",
     get: (r) => r.estatus,
     options: optionsFromConfig(NOTA_CREDITO_ESTATUS_CONFIG),
   },
-  cfdi: {
+  folio: {
     type: "options",
     filterLabel: "CFDI",
     get: (r) => getCreditNoteCfdiState(r),
     options: optionsFromConfig(CREDIT_NOTE_CFDI_STATE_CONFIG),
   },
-  cliente_nombre: { type: "distinct", get: (r) => r.cliente, label: getClienteLabel, searchable: true },
 });

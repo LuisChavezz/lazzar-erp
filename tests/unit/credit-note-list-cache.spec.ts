@@ -1,0 +1,114 @@
+import { expect, test } from "@playwright/test";
+import { MutationObserver, QueryClient, type QueryKey } from "@tanstack/react-query";
+import { AxiosError } from "axios";
+import { v1_api } from "@/src/api/v1.api";
+import { deleteNotaCreditoMutationOptions } from "@/src/features/credit-notes/hooks/useDeleteNotaCredito";
+import { creditNoteCancelDialogContent } from "@/src/features/credit-notes/utils/creditNoteCancelAction";
+
+/**
+ * EC-1003: el listado de notas de crédito lleva sus filtros en la llave, así que
+ * borrar y cancelar deben alcanzar TODAS sus variantes en caché. Con un
+ * `QueryClient` real y la petición (`v1_api`) sustituida.
+ */
+
+const row = (id: number) => ({
+  id,
+  folio: `NC-${id}`,
+  estatus: "Borrador",
+  total: "116.00",
+  moneda: 2,
+  moneda_nombre: "USD",
+  vendedor: 8,
+  vendedor_nombre: "Ana Ruiz",
+});
+
+const ALL: QueryKey = ["credit-notes", "list", {}];
+const BY_VENDEDOR: QueryKey = ["credit-notes", "list", { vendedor: 8 }];
+const BY_CLIENTE: QueryKey = ["credit-notes", "list", { cliente: 5 }];
+const DETAIL: QueryKey = ["credit-note-detail", 1];
+
+const seededClient = () => {
+  const client = new QueryClient();
+  client.setQueryData(ALL, [row(1), row(2), row(3)]);
+  client.setQueryData(BY_VENDEDOR, [row(1), row(2)]);
+  client.setQueryData(BY_CLIENTE, [row(3)]);
+  client.setQueryData(DETAIL, row(1));
+  return client;
+};
+
+const ids = (client: QueryClient, key: QueryKey) =>
+  client.getQueryData<{ id: number }[]>(key)?.map((item) => item.id);
+
+/** Borra la nota 1; `respond` decide el DELETE y ve la caché en pleno vuelo. */
+const runDelete = async (client: QueryClient, respond: () => void) => {
+  const original = v1_api.delete;
+  v1_api.delete = (async () => {
+    respond();
+    return { data: undefined };
+  }) as typeof v1_api.delete;
+  try {
+    const observer = new MutationObserver(client, deleteNotaCreditoMutationOptions(client));
+    await observer.mutate(1).catch(() => undefined);
+  } finally {
+    v1_api.delete = original;
+  }
+};
+
+test.describe("borrar una nota", () => {
+  test("sale de todas las variantes antes de que responda el servidor", async () => {
+    const client = seededClient();
+    let inFlight: unknown;
+    await runDelete(client, () => {
+      inFlight = [ids(client, ALL), ids(client, BY_VENDEDOR), ids(client, BY_CLIENTE)];
+    });
+    expect(inFlight).toEqual([[2, 3], [2], [3]]);
+    expect([ids(client, ALL), ids(client, BY_VENDEDOR)]).toEqual([[2, 3], [2]]);
+    for (const key of [ALL, BY_VENDEDOR, BY_CLIENTE]) {
+      expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+    }
+    // El detalle tiene otra llave: no se recorta.
+    expect(client.getQueryData(DETAIL)).toEqual(row(1));
+  });
+
+  test("si falla, vuelve a todas en su lugar y con todos sus campos", async () => {
+    const client = seededClient();
+    let removed = false;
+    await runDelete(client, () => {
+      removed = ids(client, ALL)?.includes(1) === false;
+      throw new AxiosError("500");
+    });
+    expect(removed).toBe(true);
+    expect(client.getQueryData(ALL)).toEqual([row(1), row(2), row(3)]);
+    expect(client.getQueryData(BY_VENDEDOR)).toEqual([row(1), row(2)]);
+    expect(client.getQueryData(BY_CLIENTE)).toEqual([row(3)]);
+    expect(client.getQueryState(BY_VENDEDOR)?.isInvalidated).toBe(true);
+  });
+
+  test("una variante que nunca cargó no se crea", async () => {
+    const client = seededClient();
+    const empty: QueryKey = ["credit-notes", "list", { cliente: 9 }];
+    client.getQueryCache().build(client, { queryKey: empty });
+    await runDelete(client, () => {
+      throw new AxiosError("500");
+    });
+    expect(client.getQueryData(empty)).toBeUndefined();
+  });
+});
+
+test("cancelar escribe el estatus en todas las variantes y conserva vendedor y moneda", async () => {
+  const client = seededClient();
+  const { action } = creditNoteCancelDialogContent(client, { id: 1, folio: "NC-1" });
+  // La respuesta de `cancelar/` no trae vendedor ni moneda, y otro total no debe pisar el de la fila.
+  await action.applyResult?.(client, {
+    id: 1,
+    folio: "NC-1",
+    estatus: "Cancelada",
+    motivo_cancelacion: "Duplicada",
+    total: "0.00",
+  } as never);
+
+  const cancelled = { ...row(1), estatus: "Cancelada", motivo_cancelacion: "Duplicada" };
+  expect(client.getQueryData(ALL)).toEqual([cancelled, row(2), row(3)]);
+  expect(client.getQueryData(BY_VENDEDOR)).toEqual([cancelled, row(2)]);
+  expect(client.getQueryData(BY_CLIENTE)).toEqual([row(3)]);
+});

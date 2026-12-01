@@ -1,10 +1,24 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  mutationOptions,
+  useMutation,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { deleteNotaCredito } from "../services/actions";
 import { parseNotaCreditoError } from "./useCreateNotaCredito";
-import type { NotaCredito } from "../interfaces/credit-note.interface";
+import type { NotaCreditoListRow } from "../interfaces/credit-note.interface";
 import { invalidateCreditNoteQueries } from "./invalidateCreditNoteQueries";
 import { logUnexpectedError } from "../utils/creditNoteErrors";
+
+/**
+ * Llave del borrado: el listado lee de la `MutationCache` qué notas tienen un
+ * borrado en vuelo (`usePendingRecordIds`; la variable es el id).
+ */
+export const deleteNotaCreditoMutationKey = ["eliminar-nota-credito"] as const;
+
+/** Todas las variantes del listado en caché (`["credit-notes", "list", filtros]`). */
+const LIST_VARIANTS = { queryKey: ["credit-notes", "list"] };
 
 /**
  * Elimina FÍSICAMENTE una nota de crédito en borrador
@@ -21,7 +35,9 @@ import { logUnexpectedError } from "../utils/creditNoteErrors";
  * Optimista de BORRADO (a diferencia de la cancelación, que marca la fila):
  * mismo patrón que cualquier `useDelete*` del proyecto — cancelar consultas en
  * vuelo, instantánea, quitar la fila, revertir en `onError`, invalidar en
- * `onSettled`.
+ * `onSettled`. El listado lleva sus filtros en la llave, así que todo se hace
+ * sobre TODAS sus variantes en caché (`getQueriesData`/`setQueriesData`, igual
+ * que `useDeleteCuentaPorPagar`). Una variante sin datos no se toca.
  *
  * Un borrador nunca modificó ningún saldo: `onSettled` refresca solo las notas
  * y el desglose de la factura, que las lista (`invalidateCreditNoteQueries`,
@@ -36,36 +52,23 @@ import { logUnexpectedError } from "../utils/creditNoteErrors";
  * no desenvuelve, dejando al usuario con un "Request failed with status code
  * 400" en vez del motivo real y de qué hacer al respecto.
  */
-/**
- * Llave del borrado: el listado lee de la `MutationCache` qué notas tienen un
- * borrado en vuelo (`usePendingRecordIds`; la variable es el id).
- */
-export const deleteNotaCreditoMutationKey = ["eliminar-nota-credito"] as const;
-
-export const useDeleteNotaCredito = () => {
-  const queryClient = useQueryClient();
-
-  return useMutation({
+export const deleteNotaCreditoMutationOptions = (queryClient: QueryClient) =>
+  mutationOptions({
     mutationKey: deleteNotaCreditoMutationKey,
     mutationFn: (id: number) => deleteNotaCredito(id),
     onMutate: async (id) => {
-      await queryClient.cancelQueries({ queryKey: ["credit-notes"] });
-      const previousNotas = queryClient.getQueryData<NotaCredito[]>([
-        "credit-notes",
-      ]);
+      await queryClient.cancelQueries(LIST_VARIANTS);
+      const snapshots = queryClient.getQueriesData<NotaCreditoListRow[]>(LIST_VARIANTS);
+      queryClient.setQueriesData<NotaCreditoListRow[]>(LIST_VARIANTS, (old) =>
+        old?.filter((nota) => nota.id !== id),
+      );
 
-      if (previousNotas) {
-        queryClient.setQueryData<NotaCredito[]>(["credit-notes"], (old) =>
-          old ? old.filter((nota) => nota.id !== id) : [],
-        );
-      }
-
-      return { previousNotas };
+      return { snapshots };
     },
     onError: (err, _id, context) => {
-      if (context?.previousNotas) {
-        queryClient.setQueryData(["credit-notes"], context.previousNotas);
-      }
+      context?.snapshots.forEach(([queryKey, data]) => {
+        queryClient.setQueryData(queryKey, data);
+      });
       logUnexpectedError(err);
       // Solo `messages` — no se cae a `parsed.formError`: cuando el parser no
       // extrae ningún mensaje, ese campo trae un genérico redactado para el ALTA
@@ -83,4 +86,9 @@ export const useDeleteNotaCredito = () => {
       toast.success("Borrador eliminado correctamente");
     },
   });
+
+/** Hook de `deleteNotaCreditoMutationOptions` (ahí el detalle). */
+export const useDeleteNotaCredito = () => {
+  const queryClient = useQueryClient();
+  return useMutation(deleteNotaCreditoMutationOptions(queryClient));
 };
