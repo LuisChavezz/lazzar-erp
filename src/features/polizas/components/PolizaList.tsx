@@ -281,8 +281,16 @@ export default function PolizaList() {
   // describe su efecto. Mientras la acción PROPIA está en vuelo no se decide: su
   // resultado también cambia el detalle, y la confirmación la cierra ella. Sin
   // detalle todavía (`undefined`) tampoco: no dice que la póliza no exista.
+  //
+  // Ni en la pasada de render en que se ABRE la confirmación: `useDialogRecord`
+  // toma su copia ajustando el estado en render, así que esa pasada (que React
+  // descarta y repite) aún trae la de la apertura anterior. Si fue de esta misma
+  // póliza, con otro estatus (se acaba de contabilizar), se leería como un cambio
+  // de otra sesión y la confirmación se cerraría sola al abrirse.
+  const [settledAction, setSettledAction] = useState(action);
+  if (settledAction !== action) setSettledAction(action);
   const staleAction =
-    action && dialogPoliza
+    action && action === settledAction && dialogPoliza
       ? getStaleRowDialogNotice({
           resource: `poliza-${action.type}`,
           targetId: action.poliza.id,

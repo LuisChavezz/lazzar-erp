@@ -240,6 +240,48 @@ test.describe("acciones que sí proceden", () => {
   });
 });
 
+test.describe("otra acción sobre la MISMA póliza, que ya cambió de estatus", () => {
+  // La apertura anterior deja su copia (Borrador) en `useDialogRecord` hasta que
+  // la nueva toma la suya: no debe contar como un cambio hecho por otra sesión.
+  test("contabilizar y luego cancelar: abre con el texto de la contrapóliza y la genera", async ({ page }) => {
+    await open(page);
+    await openSettled(page, "Contabilizar");
+    await confirm(page, "Contabilizar").click();
+    await expect(page.getByText("Póliza contabilizada correctamente")).toBeVisible();
+    await expect(dialogs(page)).toHaveCount(0);
+
+    await openDialog(page, "Cancelar póliza");
+    await expect(dialog(page)).toContainText("se generará una contrapóliza");
+    await page.waitForTimeout(100);
+    await submitCancel(page);
+    await expect(page.getByText("Se generó una contrapóliza que revierte el asiento.")).toBeVisible();
+    await expect(dialogs(page)).toHaveCount(0);
+    await expect(page.getByText(/La póliza ya está/)).toHaveCount(0);
+    await expect(row(page, DRAFT)).toContainText("Cancelada");
+    expect(await writes(page)).toEqual([
+      "post /finanzas/polizas/1/contabilizar/",
+      "post /finanzas/polizas/1/cancelar/",
+    ]);
+  });
+
+  for (const previous of ["Ver detalle", "Eliminar borrador"]) {
+    test(`«${previous}» y, ya contabilizada por otra sesión, «Cancelar póliza»`, async ({ page }) => {
+      await open(page);
+      await openSettled(page, previous);
+      await page.keyboard.press("Escape");
+      await expect(dialogs(page)).toHaveCount(0);
+      await setValues(page, 1, { estatus: "Contabilizada" });
+      await invalidate(page, "polizas");
+      await expect(row(page, DRAFT)).toContainText("Contabilizada");
+
+      await openDialog(page, "Cancelar póliza");
+      await page.waitForTimeout(100);
+      await expect(dialog(page)).toContainText("se generará una contrapóliza");
+      await expect(page.getByText(/La póliza (ya está|se contabilizó)/)).toHaveCount(0);
+    });
+  }
+});
+
 test.describe("sin respuesta del servidor", () => {
   test("contabilizar dice que no se pudo confirmar, nunca que falló, y relee cómo quedó", async ({ page }) => {
     await open(page, { mode: { post: "cut" } });
