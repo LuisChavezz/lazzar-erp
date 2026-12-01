@@ -1,8 +1,13 @@
+import { COBRO_REFERENCIA_LABELS } from "../constants/collectionStatus";
 import type { Cobro, CobroDetalle } from "../interfaces/collection.interface";
 
 /** Texto del cliente: su nombre resuelto, o `Cliente #N` si llega vacío. */
 export const getClienteLabel = (cobro: Pick<Cobro, "cliente" | "cliente_nombre">): string =>
   cobro.cliente_nombre || `Cliente #${cobro.cliente}`;
+
+/** Texto de `referencia` (un enum): su etiqueta o, si no se conoce, el valor crudo. */
+export const getReferenciaLabel = (cobro: Pick<Cobro, "referencia">): string =>
+  COBRO_REFERENCIA_LABELS[cobro.referencia] ?? cobro.referencia ?? "";
 
 /**
  * Factura de una línea: su folio, o `CxC #N` si no tiene. La misma regla en la

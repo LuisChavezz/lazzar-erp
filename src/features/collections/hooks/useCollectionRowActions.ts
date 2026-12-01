@@ -11,7 +11,7 @@ import type { CobroRow } from "../utils/collection.utils";
  */
 export interface CollectionRowActionsContextValue {
   /** Abre el detalle del cobro; el diálogo vive en `CollectionList`. */
-  onViewDetail: (cobro: CobroRow) => void;
+  onViewDetail: (id: number) => void;
   /** ¿Se ofrece "Timbrar REP" para este cobro a este usuario? (`canStampCobroRep`) */
   canStampRep: (cobro: CobroRow) => boolean;
   /** Abre la confirmación de timbrado; el diálogo vive en `CollectionList`. */
