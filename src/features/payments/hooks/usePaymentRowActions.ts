@@ -3,12 +3,11 @@
 import { createRowActionsContext } from "@/src/hooks/createRowActionsContext";
 import type { FinanceCancelState } from "@/src/utils/financeWrite";
 import { usePendingRecordIds } from "@/src/hooks/usePendingRecordIds";
-import type { Pago } from "../interfaces/payment.interface";
 import { cancelPagoMutationKey } from "../utils/pagoCancelAction";
 
 export interface PaymentRowActionsContextValue {
-  onViewDetail: (pago: Pago) => void;
-  onCancel: (pago: Pago) => void;
+  onViewDetail: (id: number) => void;
+  onCancel: (id: number) => void;
   /** Ids con una cancelación en vuelo (`usePendingPaymentIds`, calculado en la lista). */
   busyIds: number[];
   /**
