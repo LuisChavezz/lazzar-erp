@@ -60,6 +60,7 @@ export const InvoiceList = () => {
   const {
     invoices: allInvoices,
     isLoading: isLoadingOptions,
+    isFetching: isFetchingAll,
     isInitialError: isErrorOptions,
     refetch: refetchAll,
   } = useInvoices({ excludeDeleted: true });
@@ -188,7 +189,7 @@ export const InvoiceList = () => {
             searchPlaceholder="Buscar folio, pedido, cliente, vendedor o CFDI..."
             fillHeight
             onRefetch={refresh}
-            isRefetching={isFetching}
+            isRefetching={isFetching || isFetchingAll}
             actionButton={
               <div className="flex items-center gap-2 shrink-0">
                 <ListExportButtons
