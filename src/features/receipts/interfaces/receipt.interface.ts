@@ -82,7 +82,20 @@ export interface Receipt extends ReceiptCancellationFields {
   orden_compra_tipo_compra: TipoCompra | null;
 }
 
+/** `GET /compras/recepciones/filtros/`: solo los que tienen alguna recepción. */
+export interface ReceiptsFiltros {
+  /** Todos los pedidos ligados, no solo el principal de cada recepción. */
+  pedidos: { id: number; folio: string | null }[];
+  proveedores: { id: number; nombre: string | null }[];
+}
 
+/** `GET /compras/recepciones/resumen/`: recepciones por pestaña de WMS. */
+export interface ReceiptsResumen {
+  generado_en: string;
+  pendientes: number;
+  completas: number;
+  canceladas: number;
+}
 
 // ── Detalle de recepción ───────────────────────────────────────────────────────
 // Forma que devuelve GET /compras/recepciones/{id}/. Es un recurso DISTINTO del

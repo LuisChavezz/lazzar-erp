@@ -3,8 +3,11 @@ import { isNotFoundError } from "@/src/utils/drfWriteErrors";
 import { getReceiptDetail } from "../services/actions";
 import type { ReceiptDetail } from "../interfaces/receipt.interface";
 
+/** Prefijo de los detalles de recepción (lo invalida "Actualizar datos" de WMS). */
+export const RECEIPT_DETAIL_QUERY_KEY = ["receipt-detail"] as const;
+
 /** Llave del detalle de una recepción (la observan los diálogos de detalle). */
-export const receiptDetailQueryKey = (id: number | null) => ["receipt-detail", id] as const;
+export const receiptDetailQueryKey = (id: number | null) => [...RECEIPT_DETAIL_QUERY_KEY, id] as const;
 
 /**
  * Hook compartido para el detalle de una recepción
