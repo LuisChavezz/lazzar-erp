@@ -8,6 +8,7 @@ import { FormTextarea } from "@/src/components/FormTextarea";
 import { FormCancelButton, FormSubmitButton } from "@/src/components/FormButtons";
 import { Button } from "@/src/components/Button";
 import { Loader } from "@/src/components/Loader";
+import { LostResponseNotice } from "@/src/components/LostResponseNotice";
 import {
   InfoIcon,
   PlusIcon,
@@ -42,6 +43,7 @@ export default function PaymentForm({ onSuccess, submitLockRef }: PaymentFormPro
     lineKeys,
     serverBanner,
     dismissBanner,
+    lostResponse,
     getError,
     clearError,
     addLines,
@@ -477,9 +479,22 @@ export default function PaymentForm({ onSuccess, submitLockRef }: PaymentFormPro
             </div>
           </FormSection>
 
+          {lostResponse.isBlocked && (
+            <LostResponseNotice
+              id="pago-sin-respuesta-note"
+              subject="los pagos y las cuentas por pagar"
+              isChecking={lostResponse.isChecking}
+              onRetry={lostResponse.retry}
+            />
+          )}
           <div className="flex items-center justify-end gap-3">
             <FormCancelButton onClick={handleReset} disabled={isPending} />
-            <FormSubmitButton isPending={isPending} loadingLabel="Registrando...">
+            <FormSubmitButton
+              isPending={isPending}
+              disabled={lostResponse.isBlocked}
+              aria-describedby={lostResponse.isBlocked ? "pago-sin-respuesta-note" : undefined}
+              loadingLabel="Registrando..."
+            >
               Registrar pago
             </FormSubmitButton>
           </div>

@@ -3,6 +3,13 @@ import { getCuentasPorPagar } from "../services/actions";
 import type { CuentaPorPagar } from "@/src/features/accounts-payable/interfaces/accounts-payable.interface";
 import { CXP_ESTATUS_APLICABLES } from "../constants/paymentStatus";
 
+/** Llave y petición de las CxP de un proveedor: las comparten el hook y la relectura. */
+export const cuentasPorPagarQuery = (proveedorId: number | null) => ({
+  queryKey: ["cuentas-por-pagar", proveedorId] as const,
+  queryFn: () =>
+    getCuentasPorPagar({ proveedor: proveedorId as number, saldo_pendiente: true }),
+});
+
 /**
  * Cuentas por pagar APLICABLES de un proveedor — las que el selector del pago
  * ofrece como líneas.
@@ -26,12 +33,7 @@ export const useCuentasPorPagar = (proveedorId: number | null) => {
   const { data, isLoading, isError, error, refetch, isFetching } = useQuery<
     CuentaPorPagar[]
   >({
-    queryKey: ["cuentas-por-pagar", proveedorId],
-    queryFn: () =>
-      getCuentasPorPagar({
-        proveedor: proveedorId as number,
-        saldo_pendiente: true,
-      }),
+    ...cuentasPorPagarQuery(proveedorId),
     enabled: proveedorId !== null && proveedorId > 0,
     // Se descartan los estatus terminales que el servidor no puede excluir en
     // una sola llamada. `select` corre sobre la respuesta cacheada, así que el

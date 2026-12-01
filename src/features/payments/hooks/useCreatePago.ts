@@ -80,9 +80,9 @@ export function parsePagoError(error: unknown): ParsedPagoError {
  * todos sus filtros, las CxP, la cuenta bancaria y las pólizas. La respuesta del
  * alta no se escribe en la lista: no trae la moneda ni los folios de factura.
  *
- * Si la petición se corta sin respuesta, el pago pudo registrarse: avisa y relee
- * lo mismo. Esa promesa se DEVUELVE, así que la mutación (y con ella el
- * formulario y su diálogo) sigue ocupada hasta que termina la relectura.
+ * Si la petición se corta sin respuesta, el pago pudo registrarse: solo avisa.
+ * La relectura la espera el formulario, que no deja reintentar hasta que salga
+ * bien (`rereadPagoAfterLostResponse`, `useLostResponseCheck`).
  */
 export const useCreatePago = (
   onServerError?: (parsed: ParsedPagoError) => void,
@@ -104,12 +104,6 @@ export const useCreatePago = (
           ? parsed.messages.join("\n")
           : parsed.formError ?? "Error al registrar el pago";
       toast.error(toastMessage);
-      if (!parsed.unconfirmed) return;
-      return Promise.all([
-        refreshPagoEffects(queryClient),
-        // Las del selector no están en pantalla: la invalidación no las relee.
-        queryClient.refetchQueries({ queryKey: ["cuentas-por-pagar"], type: "inactive" }),
-      ]);
     },
   });
 };
