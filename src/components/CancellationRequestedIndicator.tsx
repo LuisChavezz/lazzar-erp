@@ -1,12 +1,12 @@
 import { ClockIcon } from "./Icons";
 
-/** Rótulo por defecto: el mismo para el CFDI de una factura y el REP de un cobro. */
+/** Rótulo por defecto: el del CFDI de una factura. */
 const DEFAULT_LABEL = "Cancelación pendiente de aceptar";
 
 /**
  * Reloj ámbar de una cancelación ante el SAT SOLICITADA y pendiente de que el
- * receptor la acepte (el CFDI de una factura, el REP de un cobro). El documento
- * sigue vigente hasta entonces, así que no es un estado obsoleto.
+ * receptor la acepte (el CFDI de una factura). El documento sigue vigente
+ * hasta entonces, así que no es un estado obsoleto.
  *
  * Ícono y no texto: va junto a un folio o un estado en columnas angostas, donde
  * el rótulo se recortaba a "Cancel…" y se confundía con "Cancelada". El rótulo
