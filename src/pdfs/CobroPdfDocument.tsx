@@ -21,6 +21,7 @@
 import { COBRO_REFERENCIA_LABELS } from "@/src/features/collections/constants/collectionStatus";
 import type { Cobro, CobroDetalle } from "@/src/features/collections/interfaces/collection.interface";
 import { cobroPdfDescriptor } from "@/src/features/collections/utils/cobroPdf";
+import { getCobroRepState } from "@/src/features/collections/utils/cobroRepState";
 import { resolveCobroMoneda } from "@/src/features/collections/utils/collection.utils";
 import { EMPTY_VALUE, textOrDash } from "@/src/utils/textOrDash";
 import {
@@ -71,9 +72,9 @@ export const CobroPdfDocument = ({ cobro, company }: CobroPdfDocumentProps) => {
     },
   ];
 
-  // Mismos estados que el CFDI de la factura: vigente o con la cancelación
-  // solicitada, cancelado (el backend mueve el UUID a `rep_cancelado_uuid`) o
-  // timbrado sin confirmar (`rep_pendiente`, aún sin UUID).
+  // El mismo estado que la pantalla (`getCobroRepState`), con las etiquetas del
+  // CFDI de la factura. Sin REP no hay tarjeta.
+  const repState = getCobroRepState(cobro);
   const rep = cobro.rep_uuid
     ? [
         { label: "Folio fiscal", value: cobro.rep_uuid },
@@ -83,14 +84,14 @@ export const CobroPdfDocument = ({ cobro, company }: CobroPdfDocumentProps) => {
           value: pdfCfdiState({ cancelado: false, cancelacionSolicitada: cobro.rep_cancelacion_solicitada }),
         },
       ]
-    : cobro.rep_cancelado_uuid
-      ? [
-          { label: "Folio fiscal (cancelado)", value: cobro.rep_cancelado_uuid },
-          { label: "Cancelado", value: pdfDateTime(cobro.rep_fecha_cancelacion) },
-          { label: "Estado del REP", value: CFDI_STATE_LABELS.cancelado },
-        ]
-      : cobro.rep_pendiente
-        ? [{ label: "Estado del REP", value: CFDI_STATE_LABELS.pendiente }]
+    : repState === "timbrado_pendiente"
+      ? [{ label: "Estado del REP", value: CFDI_STATE_LABELS.pendiente }]
+      : repState === "cancelado_sat"
+        ? [
+            { label: "Folio fiscal (cancelado)", value: textOrDash(cobro.rep_cancelado_uuid) },
+            { label: "Cancelado", value: pdfDateTime(cobro.rep_fecha_cancelacion) },
+            { label: "Estado del REP", value: CFDI_STATE_LABELS.cancelado },
+          ]
         : null;
 
   return (

@@ -40,10 +40,8 @@ import {
 } from "../utils/collection.utils";
 import { COBRO_REP_PENDING_MESSAGE, isCobroRepPending } from "../utils/cobroRepStamping";
 import { getCobroCancelBlockReason } from "../utils/cobroCancellation";
-import {
-  COBRO_REP_CANCELLATION_REQUESTED_HINT,
-  COBRO_REP_CANCELLATION_REQUESTED_LABEL,
-} from "../utils/cobroRepCancellation";
+import { COBRO_REP_CANCELLATION_REQUESTED_HINT } from "../utils/cobroRepCancellation";
+import { COBRO_REP_STATE_CONFIG, getCobroRepState } from "../utils/cobroRepState";
 import {
   COBRO_DRAFT_APPLY_UNAVAILABLE_CXC_MESSAGE,
   COBRO_DRAFT_APPLY_WITHOUT_LINES_MESSAGE,
@@ -120,6 +118,7 @@ export function CollectionDetailDialog({
   // Timbrado sin confirmar: la nota sustituye al botón (el backend rechaza
   // timbrar de nuevo mientras siga marcado).
   const repPending = isCobroRepPending(cobro);
+  const repState = getCobroRepState(cobro);
   // REP timbrado (UUID e id de Facturama): descargas con permiso, nota sin él.
   // Excluye a "Timbrar REP", que exige un cobro sin `rep_uuid`.
   const repHasFile = hasCobroRepFile(cobro);
@@ -337,28 +336,36 @@ export function CollectionDetailDialog({
           )}
           <div className="px-4 py-3 rounded-xl bg-slate-50 dark:bg-white/5">
             <InfoGrid>
+              <InfoField label="Estado">
+                <span
+                  title={
+                    repState === "cancelacion_solicitada"
+                      ? COBRO_REP_CANCELLATION_REQUESTED_HINT
+                      : undefined
+                  }
+                >
+                  <StatusBadge status={repState} config={COBRO_REP_STATE_CONFIG} />
+                </span>
+              </InfoField>
               <InfoField label="UUID">
                 <span className="font-mono text-[11px] break-all">{textOrDash(cobro.rep_uuid)}</span>
               </InfoField>
               <InfoField label="Fecha de timbrado">
                 {cobro.rep_fecha_timbrado ? formatShortDateTime(cobro.rep_fecha_timbrado) : "—"}
               </InfoField>
-              <InfoField label="Pendiente de confirmar">
-                {cobro.rep_pendiente ? (
-                  <span className="text-amber-600 dark:text-amber-400">Sí</span>
-                ) : (
-                  "No"
-                )}
-              </InfoField>
-              {cobro.rep_cancelacion_solicitada && (
-                <InfoField label="Cancelación">
-                  <span
-                    className="text-amber-600 dark:text-amber-400"
-                    title={COBRO_REP_CANCELLATION_REQUESTED_HINT}
-                  >
-                    {COBRO_REP_CANCELLATION_REQUESTED_LABEL}
-                  </span>
-                </InfoField>
+              {repState === "cancelado_sat" && (
+                <>
+                  <InfoField label="UUID cancelado">
+                    <span className="font-mono text-[11px] break-all">
+                      {textOrDash(cobro.rep_cancelado_uuid)}
+                    </span>
+                  </InfoField>
+                  <InfoField label="Fecha de cancelación">
+                    {cobro.rep_fecha_cancelacion
+                      ? formatShortDateTime(cobro.rep_fecha_cancelacion)
+                      : "—"}
+                  </InfoField>
+                </>
               )}
             </InfoGrid>
           </div>

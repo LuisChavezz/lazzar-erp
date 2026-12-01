@@ -7,7 +7,10 @@ import { useCobros } from "@/src/features/collections/hooks/useCobros";
 import { COBRO_ESTATUS_CONFIG } from "@/src/features/collections/constants/collectionStatus";
 import { CobroAmount } from "@/src/features/collections/components/CobroAmount";
 import { cobroLabel, resolveCobroMoneda } from "@/src/features/collections/utils/collection.utils";
-import { CobroRepState } from "@/src/features/collections/components/CobroRepState";
+import {
+  COBRO_REP_STATE_CONFIG,
+  getCobroRepState,
+} from "@/src/features/collections/utils/cobroRepState";
 import { getCxcCobros } from "../utils/cxcCobros";
 
 /**
@@ -66,7 +69,7 @@ export const AccountsReceivableCobrosSection = ({ cuentaId }: { cuentaId: number
                 <StatusBadge status={cobro.estatus} config={COBRO_ESTATUS_CONFIG} />
               </td>
               <td className="px-3 py-2 text-center">
-                <CobroRepState cobro={cobro} />
+                <StatusBadge status={getCobroRepState(cobro)} config={COBRO_REP_STATE_CONFIG} />
               </td>
             </tr>
           ))}

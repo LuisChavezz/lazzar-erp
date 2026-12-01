@@ -16,14 +16,10 @@ import { cobroLabel } from "./collection.utils";
 type CobroRepCancelState = Pick<Cobro, "rep_uuid" | "rep_facturama_id">;
 
 /**
- * Indicador de la cancelación del REP que espera la aceptación del receptor
- * (`rep_cancelacion_solicitada`): mismo texto que el de una factura en ese
- * estado. El REP sigue vigente hasta que la acepte y se resuelve volviendo a
- * cancelarlo; no es un estado obsoleto.
+ * Explicación de "Cancelación solicitada" (`title` del estado del REP en el
+ * detalle). El REP sigue vigente hasta que el receptor la acepte y se resuelve
+ * volviendo a cancelarlo.
  */
-export const COBRO_REP_CANCELLATION_REQUESTED_LABEL = "Cancelación pendiente de aceptar";
-
-/** Explicación del indicador (`title` en el listado y nota del detalle). */
 export const COBRO_REP_CANCELLATION_REQUESTED_HINT =
   "Se solicitó cancelar el REP ante el SAT; falta que el receptor la acepte.";
 

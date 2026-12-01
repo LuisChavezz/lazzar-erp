@@ -523,6 +523,10 @@ test.describe("PDF del cobro y archivo del REP", () => {
     expect(tarjeta({ rep_uuid: null, rep_facturama_id: "fm-rep", rep_pendiente: true })).toEqual({
       "Estado del REP": "Timbrado pendiente de confirmar",
     });
+    // Se canceló uno y el nuevo está sin confirmar: como en pantalla (EC-1005).
+    expect(
+      tarjeta({ rep_uuid: null, rep_facturama_id: null, rep_pendiente: true, rep_cancelado_uuid: "OLD-UUID" }),
+    ).toEqual({ "Estado del REP": "Timbrado pendiente de confirmar" });
     expect(tarjeta({ rep_uuid: null, rep_facturama_id: null })).toBeNull();
   });
 

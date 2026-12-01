@@ -16,7 +16,11 @@ import {
 import { cobroLabel, type CobroRow } from "../utils/collection.utils";
 import { useCollectionRowActionsContext } from "../hooks/useCollectionRowActions";
 import { CobroAmount } from "./CobroAmount";
-import { CobroRepState, getCobroRepStateLabel } from "./CobroRepState";
+import {
+  COBRO_REP_STATE_CONFIG,
+  getCobroRepState,
+  getCobroRepStateLabel,
+} from "../utils/cobroRepState";
 
 const columnHelper = createColumnHelper<CobroRow>();
 
@@ -172,9 +176,11 @@ export const getCollectionColumns = () =>
     columnHelper.accessor((row) => getCobroRepStateLabel(row), {
       id: "rep",
       header: "REP",
-      size: 100,
+      size: 190,
       meta: { label: "REP", align: "center" },
-      cell: (info) => <CobroRepState cobro={info.row.original} />,
+      cell: (info) => (
+        <StatusBadge status={getCobroRepState(info.row.original)} config={COBRO_REP_STATE_CONFIG} />
+      ),
     }),
   ] as ColumnDef<CobroRow>[];
 
