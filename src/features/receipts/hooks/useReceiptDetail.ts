@@ -13,8 +13,11 @@ export const receiptDetailQueryKey = (id: number | null) => [...RECEIPT_DETAIL_Q
  * Hook compartido para el detalle de una recepción
  * (`GET /compras/recepciones/{id}/`). Es intencionalmente genérico (no filtra
  * por `tipo_origen`): lo usan los diálogos de Compras y WMS y la inspección de
- * calidad. `enabled: id !== null && id > 0` mantiene la consulta deshabilitada
- * mientras no haya una recepción seleccionada (id = null).
+ * calidad. La consulta está apagada sin una recepción seleccionada (id = null)
+ * y, en un diálogo que conserva su id al cerrar, con `open` en `false`: apagada
+ * conserva lo cargado (el contenido no se vacía durante la animación de cierre)
+ * y no se relee al invalidar; queda vieja y se relee al reabrir. `open` es
+ * opcional: quien pone su id en `null` al cerrar no lo necesita.
  *
  * Pasa por `useGuardedQuery` (EC-856): un refetch fallido CONSERVA el detalle ya
  * cargado y avisa por toast, en vez de cambiar el diálogo a su estado de error
@@ -25,12 +28,12 @@ export const receiptDetailQueryKey = (id: number | null) => [...RECEIPT_DETAIL_Q
  * no se reintenta ni avisa por toast, y su detalle ya cargado se descarta
  * (`isNotFound`) en vez de seguir mostrándose con `puede_cancelar: true`.
  */
-export const useReceiptDetail = (id: number | null) => {
+export const useReceiptDetail = (id: number | null, open = true) => {
   const { data, isLoading, isInitialError, isDefinitiveError, error, refetch } = useGuardedQuery<ReceiptDetail>(
     {
       queryKey: receiptDetailQueryKey(id),
       queryFn: () => getReceiptDetail(id as number),
-      enabled: id !== null && id > 0,
+      enabled: open && id !== null && id > 0,
     },
     {
       toastId: "receipt-detail-refetch-error",

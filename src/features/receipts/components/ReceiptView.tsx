@@ -17,6 +17,7 @@ import {
   RECEIPT_DEFAULT_TAB,
   RECEIPT_TAB_PARAM,
   RECEIPTS_FILTROS_KEY,
+  RECEIPTS_KEY,
   RECEIPTS_RESUMEN_KEY,
   receiptsTabKey,
   type ReceiptTab,
@@ -66,6 +67,10 @@ export function ReceiptView() {
     else query.set(RECEIPT_TAB_PARAM, next);
     const search = query.toString();
     window.history.replaceState(null, "", search ? `${pathname}?${search}` : pathname);
+    // Los contadores y la lista que se abre se releen juntos: con solo uno al
+    // día, el contador no coincidiría con el total de la tabla.
+    void queryClient.invalidateQueries({ queryKey: RECEIPTS_RESUMEN_KEY });
+    void queryClient.invalidateQueries({ queryKey: receiptsTabKey(next) });
   };
 
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -83,14 +88,17 @@ export function ReceiptView() {
   const { data: session } = useSession();
   const canCreate = hasPermission("C-WMS-RECEPCIONES", session?.user);
 
-  // Un solo diálogo de detalle para las tres pestañas.
+  // Un solo diálogo de detalle para las tres pestañas. `open` va aparte del id
+  // para que el contenido no se vacíe durante la animación de cierre.
   const [detailId, setDetailId] = useState<number | null>(null);
+  const [isDetailOpen, setIsDetailOpen] = useState(false);
   // El detalle se relee al abrirlo: sin esto se serviría de caché hasta el
   // `staleTime` global (15 min), desfasado de la fila. Mientras llega, se ve lo
   // que hubiera en caché (como en Envíos).
   const handleViewDetail = (receiptId: number) => {
     void queryClient.invalidateQueries({ queryKey: receiptDetailQueryKey(receiptId) });
     setDetailId(receiptId);
+    setIsDetailOpen(true);
   };
 
   return (
@@ -103,7 +111,8 @@ export function ReceiptView() {
         onChange={setTab}
         isReady={resumen.hasLoaded}
         // `resumen/` falló sin haber cargado nunca: "—" en vez de "…" eterno.
-        // "Actualizar datos" lo vuelve a pedir; las tablas no dependen de él.
+        // "Reintentar" y "Actualizar datos" lo vuelven a pedir; las tablas no
+        // dependen de él.
         isUnavailable={resumen.isInitialError}
         tabs={[
           { key: "pendientes", label: "Pendientes", count: resumen.data?.pendientes ?? 0 },
@@ -144,13 +153,7 @@ export function ReceiptView() {
           )
         }
       />
-      <ReceiptDetailDialog
-        receiptId={detailId}
-        open={detailId !== null}
-        onOpenChange={(open) => {
-          if (!open) setDetailId(null);
-        }}
-      />
+      <ReceiptDetailDialog receiptId={detailId} open={isDetailOpen} onOpenChange={setIsDetailOpen} />
     </div>
   );
 }
@@ -187,18 +190,24 @@ function ReceiptsTable({
     <DataTable
       columns={columns}
       {...table.tableProps}
-      // La lista de esta pestaña, los contadores, las opciones de los filtros y
-      // los detalles; no las otras pestañas ni la lista completa de Calidad.
+      // Todo el prefijo y los detalles. Solo se pide lo que está en pantalla; las
+      // otras pestañas y la lista completa de Calidad quedan viejas y se piden
+      // al abrirlas.
       onRefetch={() =>
         Promise.all([
-          queryClient.invalidateQueries({ queryKey: receiptsTabKey(tab) }),
-          queryClient.invalidateQueries({ queryKey: RECEIPTS_RESUMEN_KEY }),
-          queryClient.invalidateQueries({ queryKey: RECEIPTS_FILTROS_KEY }),
+          queryClient.invalidateQueries({ queryKey: RECEIPTS_KEY }),
           queryClient.invalidateQueries({ queryKey: RECEIPT_DETAIL_QUERY_KEY }),
         ])
       }
+      // "Reintentar" también recupera los contadores y las opciones, que pudieron
+      // fallar con la lista.
+      onErrorRetry={() => {
+        table.tableProps.onErrorRetry();
+        void queryClient.invalidateQueries({ queryKey: RECEIPTS_RESUMEN_KEY });
+        void queryClient.invalidateQueries({ queryKey: RECEIPTS_FILTROS_KEY });
+      }}
       getRowId={(receipt) => String(receipt.id)}
-      searchPlaceholder="Buscar recepción, pedido, OC, OP, SM, proveedor, remisión o factura..."
+      searchPlaceholder="Pedido, remisión, factura, folio…"
       fillHeight
       emptyMessage={EMPTY_MESSAGE[tab]}
       errorTitle="Error al cargar recepciones"

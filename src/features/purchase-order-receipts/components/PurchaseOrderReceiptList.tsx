@@ -67,7 +67,7 @@ export const PurchaseOrderReceiptList = () => {
         onRefetch={() => queryClient.invalidateQueries({ queryKey: PURCHASE_ORDER_RECEIPTS_KEY })}
         // Identidad de la fila por registro, no por posición en la página.
         getRowId={(row) => String(row.id)}
-        searchPlaceholder="Buscar por folio, OC, pedido, proveedor, remisión o factura..."
+        searchPlaceholder="Pedido, remisión, factura, folio…"
         onVisibleColumnsChange={setVisibleColumns}
         actionButton={
           <div className="flex items-center gap-2 shrink-0">
