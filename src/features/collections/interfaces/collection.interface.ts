@@ -36,8 +36,8 @@ export interface CobroDetalle {
   /** FK al cobro padre, solo lectura. */
   cobro: number;
   /**
-   * FK a `CuentaPorCobrar`. Solo el id: folio de factura, moneda y saldo se
-   * resuelven contra el listado de CxC (ver `buildCxcIndex`).
+   * FK a `CuentaPorCobrar`. Solo el id: moneda, saldo y estatus se resuelven
+   * contra el listado de CxC (ver `buildCxcIndex`).
    */
   cxc: number;
   /** Decimal como string, 2 decimales. */
@@ -47,7 +47,8 @@ export interface CobroDetalle {
   /**
    * Factura de la CxC de la línea (EC-904). SOLO en listado y retrieve (no en
    * las respuestas de alta, aplicar o timbrar), por eso opcionales. Sin saldo:
-   * el de la CxC es el actual, no el del momento del cobro. Los lee el PDF.
+   * el de la CxC es el actual, no el del momento del cobro. Se muestran con
+   * `getLineaFacturaLabel`.
    */
   factura_id?: number;
   factura_folio?: string | null;

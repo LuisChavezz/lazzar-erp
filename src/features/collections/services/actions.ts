@@ -12,6 +12,7 @@ import type {
 } from "../interfaces/collection.interface";
 import { requiresTipoCambio } from "@/src/utils/tipoCambio";
 import type { CobroFormValues } from "../schemas/createCobro.schema";
+import { sortCobroLineas } from "../utils/cobroLabels";
 
 /**
  * Lista los cobros desde `GET /finanzas/cobros/`.
@@ -200,7 +201,7 @@ export function buildCobroPayload(values: CobroFormValues, estatus: CobroEstatus
  * Cobro ya guardado → cuerpo del PATCH que lo guarda TAL COMO ESTÁ con otro
  * `estatus` ("Aplicar" desde el detalle). Viaja completo, igual que desde el
  * formulario: cabecera, todas sus líneas (el backend las reemplaza por las
- * mismas) y `total_cobrado` derivado de ellas. `tipo_cambio` se omite: sin
+ * mismas, en el orden de `sortCobroLineas`) y `total_cobrado` derivado de ellas. `tipo_cambio` se omite: sin
  * cambiar de cuenta bancaria el backend conserva el guardado.
  */
 export function buildCobroPayloadFromCobro(cobro: Cobro, estatus: CobroEstatus): CreateCobroPayload {
@@ -214,7 +215,7 @@ export function buildCobroPayloadFromCobro(cobro: Cobro, estatus: CobroEstatus):
     total_cobrado: centavosAMoneda(sumImportesEnCentavos(cobro.cobro_detalles)),
     estatus,
     observaciones: cobro.observaciones,
-    cobro_detalles: cobro.cobro_detalles.map((line) => ({
+    cobro_detalles: sortCobroLineas(cobro.cobro_detalles).map((line) => ({
       cxc: line.cxc,
       importe_aplicado: line.importe_aplicado,
       observaciones: line.observaciones,

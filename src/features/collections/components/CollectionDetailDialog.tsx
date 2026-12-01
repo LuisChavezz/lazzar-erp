@@ -40,6 +40,7 @@ import {
 } from "../utils/collection.utils";
 import { COBRO_REP_PENDING_MESSAGE, isCobroRepPending } from "../utils/cobroRepStamping";
 import { getCobroCancelBlockReason } from "../utils/cobroCancellation";
+import { getLineaFacturaLabel, sortCobroLineas } from "../utils/cobroLabels";
 import { COBRO_REP_CANCELLATION_REQUESTED_HINT } from "../utils/cobroRepCancellation";
 import { COBRO_REP_STATE_CONFIG, getCobroRepState } from "../utils/cobroRepState";
 import {
@@ -376,7 +377,7 @@ export function CollectionDetailDialog({
           <SectionTitle>Facturas aplicadas</SectionTitle>
           {cxcUnavailable && (
             <p className="mb-2 text-xs text-amber-700 dark:text-amber-400">
-              No se pudieron cargar las cuentas por cobrar: se muestra solo el número de cada CxC.
+              No se pudieron cargar las cuentas por cobrar: no se muestran la moneda ni el saldo de cada factura.
             </p>
           )}
           {cobro.cobro_detalles.length === 0 ? (
@@ -393,7 +394,7 @@ export function CollectionDetailDialog({
                 </>
               }
             >
-              {cobro.cobro_detalles.map((linea) => {
+              {sortCobroLineas(cobro.cobro_detalles).map((linea) => {
                 const cxc = cxcIndex.get(linea.cxc);
                 const pending = !cxc && isLoadingCxc;
                 const lineMoneda = cxc?.moneda_codigo || null;
@@ -424,7 +425,7 @@ export function CollectionDetailDialog({
                             <title>{`Factura en ${lineMoneda}, distinta de la moneda del cobro (${moneda})`}</title>
                           </ExclamationTriangleIcon>
                         )}
-                        {cxc?.factura_folio ? cxc.factura_folio : `CxC #${linea.cxc}`}
+                        {getLineaFacturaLabel(linea)}
                       </span>
                     </td>
                     <td className="px-3 py-2 text-xs text-slate-600 dark:text-slate-300">

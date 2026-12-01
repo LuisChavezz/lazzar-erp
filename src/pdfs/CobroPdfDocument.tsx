@@ -11,8 +11,8 @@
  *   o con la cancelación solicitada ante el SAT); el UUID cancelado; o que el
  *   timbrado está pendiente de confirmar. El REP oficial se baja aparte; este
  *   PDF no lo sustituye.
- * - Facturas cobradas: folio de la factura (EC-904) e importe aplicado. SIN
- *   saldo: el de la CxC es el actual, no el del momento del cobro.
+ * - Facturas cobradas: folio de la factura (EC-904) e importe aplicado, en el
+ *   orden de la pantalla (`sortCobroLineas`). SIN saldo: el de la CxC es el actual, no el del momento del cobro.
  * - Total cobrado y observaciones.
  *
  * Un `Cancelado` lleva la marca "CANCELADO" (`cobroPdfDescriptor`). Nada se
@@ -21,6 +21,7 @@
 import { COBRO_REFERENCIA_LABELS } from "@/src/features/collections/constants/collectionStatus";
 import type { Cobro, CobroDetalle } from "@/src/features/collections/interfaces/collection.interface";
 import { cobroPdfDescriptor } from "@/src/features/collections/utils/cobroPdf";
+import { getLineaFacturaLabel, sortCobroLineas } from "@/src/features/collections/utils/cobroLabels";
 import { getCobroRepState } from "@/src/features/collections/utils/cobroRepState";
 import { resolveCobroMoneda } from "@/src/features/collections/utils/collection.utils";
 import { EMPTY_VALUE, textOrDash } from "@/src/utils/textOrDash";
@@ -44,7 +45,7 @@ type CobroPdfDocumentProps = {
 };
 
 export const CobroPdfDocument = ({ cobro, company }: CobroPdfDocumentProps) => {
-  const lineas = cobro.cobro_detalles ?? [];
+  const lineas = sortCobroLineas(cobro.cobro_detalles ?? []);
   const moneda = resolveCobroMoneda(cobro);
   const money = pdfMoney(moneda);
   const cliente = cobro.cliente_nombre?.trim() || EMPTY_VALUE;
@@ -54,7 +55,7 @@ export const CobroPdfDocument = ({ cobro, company }: CobroPdfDocumentProps) => {
       id: "factura",
       header: "Factura",
       flex: 3,
-      cell: (line) => <PdfCellText bold>{line.factura_folio?.trim() || `CxC #${line.cxc}`}</PdfCellText>,
+      cell: (line) => <PdfCellText bold>{getLineaFacturaLabel(line)}</PdfCellText>,
     },
     ...conditionalColumn(lineas, (line) => line.observaciones, {
       id: "observaciones",

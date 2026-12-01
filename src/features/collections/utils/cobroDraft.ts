@@ -4,6 +4,7 @@ import { hasPermission } from "@/src/utils/permissions";
 import { FINANCE_WRITE_PERMISSION } from "@/src/constants/financePermissions";
 import type { Cobro } from "../interfaces/collection.interface";
 import { COBRO_MONEDA_LOCAL, type CobroFormValues } from "../schemas/createCobro.schema";
+import { getLineaFacturaLabel, sortCobroLineas } from "./cobroLabels";
 import type { CobroRow } from "./collection.utils";
 
 /**
@@ -52,9 +53,9 @@ export const COBRO_DRAFT_INACTIVE_CLIENT_MESSAGE =
   "El cliente de este borrador está inactivo: reactívalo o cancela el borrador.";
 
 /**
- * Valores con que el formulario edita un borrador. Folio de factura, moneda y
- * saldo de cada línea se resuelven contra el listado completo de CxC; una CxC
- * que no aparezca queda con saldo 0 y `moneda_codigo` vacío, y el schema de
+ * Valores con que el formulario edita un borrador, con las líneas en el orden de
+ * `sortCobroLineas`: guardar las vuelve a crear así. Moneda y saldo de cada
+ * línea se resuelven contra el listado completo de CxC; una CxC que no aparezca queda con saldo 0 y `moneda_codigo` vacío, y el schema de
  * aplicar la señala como no encontrada. `moneda` es solo el respaldo mientras el catálogo de
  * cuentas no la resuelve: el formulario usa la de la cuenta elegida.
  */
@@ -73,13 +74,13 @@ export const cobroToFormValues = (
   referencia: cobro.referencia,
   referencia_operacion: cobro.referencia_operacion ?? "",
   observaciones: cobro.observaciones ?? "",
-  cobro_detalles: cobro.cobro_detalles.map((linea) => {
+  cobro_detalles: sortCobroLineas(cobro.cobro_detalles).map((linea) => {
     const cxc = cxcIndex.get(linea.cxc);
     return {
       cxc: linea.cxc,
       saldo: cxc?.saldo ?? "0.00",
       moneda_codigo: cxc?.moneda_codigo ?? "",
-      factura_folio: cxc?.factura_folio || `CxC #${linea.cxc}`,
+      factura_folio: getLineaFacturaLabel(linea),
       importe_aplicado: linea.importe_aplicado,
       observaciones: linea.observaciones ?? "",
     };

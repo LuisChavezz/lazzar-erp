@@ -23,8 +23,8 @@ export interface CobroRow extends Cobro {
  * Índice de CxC por id, armado UNA vez sobre el listado completo de
  * `useCuentasPorCobrar()` (sin parámetros: trae también las `Pagada` y
  * `Cancelada`, que es justo a donde apuntan las líneas de cobros ya aplicados).
- * Resuelve folio de factura, moneda y saldo de cada línea sin una petición por
- * renglón.
+ * Resuelve moneda, saldo y estatus de cada línea sin una petición por renglón
+ * (el folio de factura lo trae la línea).
  */
 export const buildCxcIndex = (cuentas: CuentaPorCobrar[]): Map<number, CuentaPorCobrar> =>
   new Map(cuentas.map((cuenta) => [cuenta.id, cuenta]));
