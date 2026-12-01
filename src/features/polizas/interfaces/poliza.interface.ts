@@ -184,6 +184,14 @@ export interface Poliza extends DocumentCancellationFields {
 }
 
 /**
+ * Fila del listado: la póliza más el nombre de su sucursal, que el backend no
+ * manda y la vista resuelve con las sucursales del usuario (o `Sucursal #N`).
+ */
+export interface PolizaListRow extends Poliza {
+  sucursal_nombre: string;
+}
+
+/**
  * Renglón del cuerpo de alta. NO lleva `poliza` (solo lectura en el serializer:
  * el padre se resuelve al anidar) ni `id`, ni los cinco FKs documentales
  * (`factura`, `factura_proveedor`, `pago`, `cobro`, `movimiento_bancario`), que

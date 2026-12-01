@@ -1,5 +1,6 @@
 import type { StatusBadgeConfigEntry } from "@/src/components/StatusBadge";
 import type { PolizaEstatus, PolizaTipo } from "../interfaces/poliza.interface";
+import type { PolizaCuadre } from "../utils/polizaLabels";
 
 /**
  * Presentación del `estatus` de la póliza. Las llaves son los valores CRUDOS del
@@ -23,6 +24,22 @@ export const POLIZA_ESTATUS_CONFIG: Record<PolizaEstatus, StatusBadgeConfigEntry
   Cancelada: {
     cls: "bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-400",
     dot: "bg-rose-500",
+  },
+};
+
+/** Presentación del cuadre (`getPolizaCuadre`). */
+export const POLIZA_CUADRE_CONFIG: Record<PolizaCuadre, StatusBadgeConfigEntry> = {
+  Cuadra: {
+    cls: "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400",
+    dot: "bg-emerald-500",
+  },
+  "No cuadra": {
+    cls: "bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-400",
+    dot: "bg-amber-500",
+  },
+  "Sin importes": {
+    cls: "bg-slate-50 text-slate-600 dark:bg-slate-500/10 dark:text-slate-400",
+    dot: "bg-slate-400",
   },
 };
 

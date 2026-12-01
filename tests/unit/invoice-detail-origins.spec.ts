@@ -47,6 +47,17 @@ test("desde cobros vuelve a su listado o, sin acceso, a Facturación (EC-1005)",
   ).toEqual(FACTURACION);
 });
 
+test("desde pólizas vuelve a su listado o, sin acceso, a Facturación (EC-1006)", () => {
+  expect(invoiceDetailHref(75, "polizas")).toBe("/finance/invoicing/75?from=polizas");
+  expect(resolveInvoiceBack({ from: "polizas" }, canOpenWith("R-CONTABILIDAD"))).toEqual({
+    href: "/finance/polizas",
+    label: "Volver a Pólizas",
+  });
+  expect(
+    resolveInvoiceBack({ from: "polizas" }, canOpenWith("R-CONTABILIDAD-FACTURACION")),
+  ).toEqual(FACTURACION);
+});
+
 test("sin origen o con uno desconocido vuelve a Facturación", () => {
   expect(resolveInvoiceBack({}, () => true)).toEqual(FACTURACION);
   expect(resolveInvoiceBack({ from: "https://example.com" }, () => true)).toEqual(FACTURACION);

@@ -1,5 +1,7 @@
 import { ColumnDef, createColumnHelper } from "@tanstack/react-table";
+import { createSucursalColumn } from "@/src/features/branches/components/sucursalColumn";
 import { type ActionMenuItem } from "@/src/components/ActionMenu";
+import { amountColumn } from "@/src/components/amountColumn";
 import { FolioActionMenu } from "@/src/components/FolioActionMenu";
 import { StatusBadge } from "@/src/components/StatusBadge";
 import { POLIZA_WRITE_PERMISSION_REASON } from "@/src/constants/financePermissions";
@@ -7,40 +9,44 @@ import { financeWriteBlock } from "@/src/utils/financeWrite";
 import type { HeaderFilterSpec } from "@/src/components/withHeaderFilters";
 import { BanIcon, CheckCircleIcon, DeleteIcon, ViewIcon } from "@/src/components/Icons";
 import { optionsFromConfig } from "@/src/utils/columnFilterOptions";
-import { formatMoneyValue } from "@/src/utils/formatCurrency";
-import { formatShortDate } from "@/src/utils/formatDate";
+import { formatShortCalendarDate } from "@/src/utils/formatDate";
 import {
+  POLIZA_CUADRE_CONFIG,
   POLIZA_ESTATUS_CONFIG,
   POLIZA_TIPO_CONFIG,
 } from "../constants/polizaStatus";
-import {
-  polizaEsEliminable,
-  polizaTieneImportes,
-} from "../schemas/poliza.schema";
-import type { Poliza } from "../interfaces/poliza.interface";
+import { polizaEsEliminable } from "../schemas/poliza.schema";
+import type { Poliza, PolizaListRow } from "../interfaces/poliza.interface";
 import { usePolizaRowActionsContext } from "../hooks/usePolizaRowActions";
+import {
+  getPolizaCuadre,
+  getPolizaLabel,
+  getPolizaOrigen,
+  getResponsableLabel,
+  type PolizaCuadre,
+} from "../utils/polizaLabels";
+import { PolizaOrigenLabel } from "./PolizaOrigenLabel";
 
-const columnHelper = createColumnHelper<Poliza>();
+const columnHelper = createColumnHelper<PolizaListRow>();
 
-/**
- * Importe de la tabla, SIN símbolo de moneda.
- *
- * `Poliza` no declara moneda ni tiene desde dónde derivarla (ver el encabezado
- * de `poliza.interface.ts`): moneda `null`, el número con dos decimales y
- * separadores es-MX, que es lo que el dato realmente dice.
- */
-const importe = (value: string): string => formatMoneyValue(value, null);
+/** Por qué no se puede contabilizar un borrador, según su cuadre; `null` si se puede. */
+const POST_BLOCK_REASONS: Record<PolizaCuadre, string | null> = {
+  Cuadra: null,
+  "No cuadra": "no cuadra",
+  "Sin importes": "sin importes",
+};
 
 /**
  * Celda del folio: ES el menú de la fila (`FolioActionMenu`, modo folio) y
- * debajo va su estatus. "Ver detalle" es siempre la primera acción. Callbacks y
+ * debajo va su cuadre. "Ver detalle" es siempre la primera acción. Callbacks y
  * "en vuelo" llegan por contexto (`PolizaRowActionsProvider`), así una acción no
  * remonta las celdas.
  */
 function PolizaFolioCell({ poliza }: { poliza: Poliza }) {
   const { onViewDetail, onContabilizar, onCancel, onDelete, busyIds, write, cancel } =
     usePolizaRowActionsContext();
-  const { id, estatus, cuadre_correcto, total_cargos, total_abonos } = poliza;
+  const { id, estatus } = poliza;
+  const cuadre = getPolizaCuadre(poliza);
   // Una fila con una acción en vuelo no ofrece otra: el estatus que decide las
   // opciones está por cambiar.
   const busy = busyIds.includes(id);
@@ -60,15 +66,10 @@ function PolizaFolioCell({ poliza }: { poliza: Poliza }) {
   //
   // La opción se ofrece aunque la póliza NO pueda contabilizarse, deshabilitada
   // con el motivo en la etiqueta: quien abre el menú tiene que poder ver que la
-  // acción existe y por qué no está disponible. Son DOS motivos: `cuadre_correcto`
-  // da `true` con CERO movimientos (0 == 0), así que sin la comprobación de
-  // importes una póliza vacía se contabilizaría —y ya no podría eliminarse—.
+  // acción existe y por qué no está disponible: no cuadra, o no tiene importes
+  // (una póliza vacía se contabilizaría y ya no podría eliminarse).
   if (estatus === "Borrador") {
-    const motivoBloqueo = !polizaTieneImportes(total_cargos, total_abonos)
-      ? "sin importes"
-      : !cuadre_correcto
-        ? "no cuadra"
-        : null;
+    const motivoBloqueo = POST_BLOCK_REASONS[cuadre];
 
     items.push({
       label: motivoBloqueo ? `Contabilizar (${motivoBloqueo})` : "Contabilizar",
@@ -107,135 +108,157 @@ function PolizaFolioCell({ poliza }: { poliza: Poliza }) {
 
   return (
     <FolioActionMenu
-      // `folio` es nullable en el modelo: se cae al `#id`, que siempre existe.
-      folio={poliza.folio || `#${id}`}
+      folio={getPolizaLabel(poliza)}
       items={items}
-      status={<StatusBadge status={estatus} config={POLIZA_ESTATUS_CONFIG} />}
+      accent
+      status={<StatusBadge status={cuadre} config={POLIZA_CUADRE_CONFIG} />}
     />
   );
 }
 
+/** Texto secundario en una sola línea, o «—». */
+const secondaryText = (value: string, maxWidth = "max-w-44") => (
+  <span
+    className={`block ${maxWidth} truncate text-[13px] text-slate-600 dark:text-slate-300`}
+    title={value || undefined}
+  >
+    {value || "—"}
+  </span>
+);
+
 /**
- * Columnas del listado de pólizas. No reciben nada: callbacks y "en vuelo"
- * llegan al menú por `PolizaRowActionsProvider`.
+ * Importe SIN símbolo: `Poliza` no declara moneda ni tiene desde dónde derivarla
+ * (ver el encabezado de `poliza.interface.ts`).
+ */
+const polizaAmountColumn = (id: "total_cargos" | "total_abonos", header: string) =>
+  amountColumn<PolizaListRow>({
+    id,
+    header,
+    getAmount: (row) => row[id],
+    getCurrency: () => null,
+    strong: true,
+  });
+
+/**
+ * Columnas del listado de pólizas, con el formato de Facturación. No reciben
+ * nada: callbacks y "en vuelo" llegan al menú por `PolizaRowActionsProvider`, así
+ * una acción no remonta las celdas.
+ *
+ * El accessor de un campo que puede ser `null` devuelve `""`: un `null` en la
+ * primera fila sacaría la columna de la búsqueda global (ver la nota de
+ * `getColumnCanGlobalFilter` en `DataTable`).
  *
  * Los diálogos de detalle, contabilización, cancelación y borrado se montan en
  * `PolizaList`, no aquí: una celda se desmonta al ordenar, filtrar o paginar —las
  * mutaciones cambian el `estatus`, que es uno de los filtros, y el borrado quita
  * la fila—.
  */
-export const getColumns = () => {
-  const columns = [
-    // `folio`, `fecha` y `concepto` son NULLABLE, y las tres se definen con un
-    // accessor de función que colapsa el nulo a `""` —en vez de
-    // `accessor("campo")`— por la trampa que documenta `DataTable.tsx`: el
-    // `getColumnCanGlobalFilter` por defecto de TanStack decide si una columna
-    // participa en la búsqueda mirando SOLO `flatRows[0]`, y como
-    // `typeof null === "object"` una primera fila con el campo nulo sacaba la
-    // columna de la búsqueda EN TODAS las filas. El `id` explícito conserva la
-    // visibilidad y el orden de columna que la tabla persiste.
-    columnHelper.accessor((row) => row.folio ?? "", {
-      id: "folio",
-      header: "Folio",
-      size: 170,
-      cell: (info) => <PolizaFolioCell poliza={info.row.original} />,
-    }),
+export const getColumns = () =>
+  [
+    // Fecha contable + origen + estatus en una sola celda.
     columnHelper.accessor((row) => row.fecha ?? "", {
       id: "fecha",
-      header: "Fecha",
+      header: "Fecha / Origen",
+      size: 250,
       cell: (info) => {
-        const value = info.getValue();
+        const poliza = info.row.original;
         return (
-          // `timeZone: "UTC"`: fecha-calendario "YYYY-MM-DD" — sin esto un
-          // navegador al oeste de Greenwich pinta el día anterior. Convención de
-          // finanzas (CxC/CxP/pólizas). El campo es nullable en el modelo.
-          <span className="whitespace-nowrap text-slate-500 dark:text-slate-400">
-            {value ? formatShortDate(value, { timeZone: "UTC" }) : "—"}
-          </span>
+          <div className="flex flex-col gap-0.5 text-[13px] leading-tight">
+            <span className="text-slate-700 dark:text-slate-200 tabular-nums">
+              {formatShortCalendarDate(poliza.fecha)}
+            </span>
+            <span className="flex items-center gap-1.5">
+              <PolizaOrigenLabel
+                poliza={poliza}
+                className="block max-w-36 truncate font-mono text-xs font-semibold"
+              />
+              <StatusBadge status={poliza.estatus} config={POLIZA_ESTATUS_CONFIG} />
+            </span>
+          </div>
         );
       },
     }),
+    // Folio (menú de la fila) con su cuadre debajo.
+    columnHelper.accessor((row) => getPolizaLabel(row), {
+      id: "folio",
+      header: "Póliza / Cuadre",
+      size: 170,
+      cell: (info) => <PolizaFolioCell poliza={info.row.original} />,
+    }),
+    // Ocultas: mantienen estatus, cuadre y origen en la búsqueda global.
+    columnHelper.accessor("estatus", {
+      header: "Estatus",
+      meta: { hiddenByDefault: true },
+      cell: (info) => <StatusBadge status={info.getValue()} config={POLIZA_ESTATUS_CONFIG} />,
+    }),
+    columnHelper.accessor((row) => getPolizaCuadre(row), {
+      id: "cuadre",
+      header: "Cuadre",
+      meta: { hiddenByDefault: true },
+      cell: (info) => <StatusBadge status={info.getValue()} config={POLIZA_CUADRE_CONFIG} />,
+    }),
+    columnHelper.accessor((row) => getPolizaOrigen(row).fullLabel, {
+      id: "origen",
+      header: "Origen",
+      meta: { hiddenByDefault: true },
+      cell: (info) => secondaryText(info.getValue()),
+    }),
     columnHelper.accessor("tipo", {
       header: "Tipo",
-      cell: (info) => (
-        <StatusBadge status={info.getValue()} config={POLIZA_TIPO_CONFIG} />
-      ),
+      size: 110,
+      cell: (info) => <StatusBadge status={info.getValue()} config={POLIZA_TIPO_CONFIG} />,
     }),
     columnHelper.accessor((row) => row.concepto ?? "", {
       id: "concepto",
       header: "Concepto",
-      cell: (info) => (
-        <span className="text-slate-500 dark:text-slate-400">
-          {info.getValue() || "—"}
-        </span>
-      ),
+      size: 240,
+      cell: (info) => secondaryText(info.getValue(), "max-w-56"),
     }),
-    columnHelper.accessor("total_cargos", {
-      header: "Cargos",
-      meta: { align: "right" },
-      cell: (info) => (
-        <div className="tabular-nums font-semibold text-slate-800 dark:text-white">
-          {importe(info.getValue())}
-        </div>
-      ),
+    columnHelper.accessor((row) => getResponsableLabel(row), {
+      id: "usuario_creacion_nombre",
+      header: "Responsable",
+      size: 180,
+      cell: (info) => secondaryText(info.getValue()),
     }),
-    columnHelper.accessor("total_abonos", {
-      header: "Abonos",
-      meta: { align: "right" },
-      cell: (info) => (
-        <div className="tabular-nums font-semibold text-slate-800 dark:text-white">
-          {importe(info.getValue())}
-        </div>
-      ),
-    }),
-    columnHelper.accessor("cuadre_correcto", {
-      header: "Cuadre",
-      cell: (info) =>
-        // Lo calcula el BACKEND con la misma regla (y la misma tolerancia de un
-        // centavo) que aplica al contabilizar, así que este indicador predice
-        // exactamente si la acción va a pasar. No se recalcula aquí sumando las
-        // líneas: sería una segunda definición que podría desincronizarse.
-        info.getValue() ? (
-          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-            <CheckCircleIcon className="w-3.5 h-3.5" aria-hidden="true" />
-            Cuadra
-          </span>
-        ) : (
-          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-600 dark:text-amber-400">
-            No cuadra
-          </span>
-        ),
-    }),
-  ] as ColumnDef<Poliza>[];
-
-  return columns;
-};
+    polizaAmountColumn("total_cargos", "Cargos"),
+    polizaAmountColumn("total_abonos", "Abonos"),
+    { ...createSucursalColumn<PolizaListRow>(), meta: { hiddenByDefault: true } },
+  ] as ColumnDef<PolizaListRow>[];
 
 /**
  * Filtros de encabezado (estilo Excel) de esta tabla, para `withHeaderFilters`.
- * - El folio filtra por `estatus` (su badge), con ficha "Estatus: …": el
- *   catálogo completo y, al final, cada valor desconocido de las filas, crudo.
- * - El tipo, del catálogo completo (`POLIZA_TIPO_CONFIG`, la misma lista del
- *   alta).
- * - La fecha filtra por mes; es nullable, así que las filas sin fecha tienen su
- *   opción al final.
- * - El cuadre, "Cuadra / No cuadra" (el mismo `cuadre_correcto` que decide si
- *   se puede contabilizar).
- * Concepto e importes no llevan filtro: son valores libres, los cubren la
- * búsqueda y el orden.
+ * Filtran en memoria lo que devolvió el servidor. Las fechas NO van aquí: son
+ * del servidor y viven solo en la barra (`DocumentListFilters`).
+ * - «Fecha / Origen» filtra por `estatus` (su badge) y «Póliza / Cuadre», por el
+ *   cuadre (sus tres estados): el catálogo completo y, al final, cada valor
+ *   desconocido de las filas, crudo.
+ * - El tipo, del catálogo completo (`POLIZA_TIPO_CONFIG`, la misma lista del alta).
+ * - El responsable compara el id crudo `usuario_creacion` y se rotula con su
+ *   nombre, así dos homónimos no se mezclan. Es en memoria porque el backend
+ *   ignora `?usuario_creacion=`. Es nullable: lleva la opción "Sin responsable".
  */
-export const POLIZA_HEADER_FILTERS: Partial<Record<string, HeaderFilterSpec<Poliza>>> = {
-  folio: {
+export const POLIZA_HEADER_FILTERS: Partial<Record<string, HeaderFilterSpec<PolizaListRow>>> = {
+  fecha: {
     type: "options",
     filterLabel: "estatus",
     get: (r) => r.estatus,
     options: optionsFromConfig(POLIZA_ESTATUS_CONFIG),
   },
-  fecha: { type: "month", get: (r) => r.fecha, emptyLabel: "Sin fecha" },
+  folio: {
+    type: "options",
+    filterLabel: "cuadre",
+    get: (r) => getPolizaCuadre(r),
+    options: optionsFromConfig(POLIZA_CUADRE_CONFIG),
+  },
   tipo: {
     type: "options",
     get: (r) => r.tipo,
     options: optionsFromConfig(POLIZA_TIPO_CONFIG),
   },
-  cuadre_correcto: { type: "boolean", get: (r) => r.cuadre_correcto, yes: "Cuadra", no: "No cuadra" },
+  usuario_creacion_nombre: {
+    type: "distinct",
+    get: (r) => r.usuario_creacion,
+    label: getResponsableLabel,
+    emptyOption: "Sin responsable",
+  },
 };

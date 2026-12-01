@@ -14,38 +14,31 @@ import {
 } from "@/src/components/DetailDialogPrimitives";
 import { ContabilidadIcon } from "@/src/components/Icons";
 import { formatMoneyValue, safeParseAmount } from "@/src/utils/formatCurrency";
-import { formatShortDate } from "@/src/utils/formatDate";
+import { formatShortCalendarDate } from "@/src/utils/formatDate";
 import {
+  POLIZA_CUADRE_CONFIG,
   POLIZA_ESTATUS_CONFIG,
   POLIZA_TIPO_CONFIG,
 } from "../constants/polizaStatus";
 import type { Branch } from "@/src/features/branches/interfaces/branch.interface";
-import type { Poliza } from "../interfaces/poliza.interface";
+import type { Poliza, PolizaDetalle } from "../interfaces/poliza.interface";
 import type { CostCenter } from "@/src/features/cost-centers/interfaces/cost-center.interface";
-import type { CuentaContable } from "@/src/features/chart-of-accounts/interfaces/chart-of-account.interface";
+import { getPolizaCuadre, getPolizaLabel, getResponsableLabel } from "../utils/polizaLabels";
+import { PolizaOrigenLabel } from "./PolizaOrigenLabel";
 import { PolizaPdfButton } from "./PolizaPdfButton";
 
 interface PolizaDetailDialogProps {
-  /**
-   * La póliza ya cargada por el listado — SIN fetch propio de la cabecera ni de
-   * los movimientos: `GET /finanzas/polizas/` y el retrieve comparten el mismo
-   * `PolizaSerializer`, y `poliza_detalles` viene anidado en ambos, igual que
-   * `total_cargos`, `total_abonos` y `cuadre_correcto`. Patrón de "sin consulta
-   * extra" (ver `CreditNoteDetailDialog`).
-   */
+  /** Abre con la fila y después es el detalle recién leído (`useDialogRecord`). */
   poliza: Poliza;
   /**
    * Catálogos ya cargados por el listado, para poner NOMBRE a los ids que el
-   * serializer no resuelve: `PolizaSerializer` no expone
-   * `cuenta_contable_codigo`/`_nombre`, `centro_costo_nombre` ni
-   * `sucursal_nombre` (a diferencia del detalle de CxC, que sí trae los dos
-   * primeros). Llegan por props —no por hooks propios— para no duplicar las
-   * consultas que la vista ya hizo.
+   * backend no resuelve: el centro de costo y la sucursal (las cuentas sí traen
+   * su código y su nombre). Llegan por props —no por hooks propios— para no
+   * duplicar las consultas que la vista ya hizo.
    *
    * Mientras un catálogo no ha llegado (o si el id no está en él) se muestra el
    * id en crudo: es un estado momentáneo y el número sigue identificando la fila.
    */
-  cuentasContables: CuentaContable[];
   centrosCosto: CostCenter[];
   branches: Branch[];
   open: boolean;
@@ -58,24 +51,35 @@ interface PolizaDetailDialogProps {
  */
 const importe = (value: string): string => formatMoneyValue(value, null);
 
+/**
+ * Cuenta de un movimiento, con el código y el nombre que trae la línea (EC-904):
+ * el catálogo solo tiene las cuentas activas que aceptan movimientos, y una
+ * póliza puede apuntar a otra. «—» si la línea perdió su cuenta.
+ */
+function CuentaContable({ linea }: { linea: PolizaDetalle }) {
+  const { cuenta_contable, cuenta_contable_codigo, cuenta_contable_nombre } = linea;
+  if (cuenta_contable === null) return <span className="font-mono text-xs">—</span>;
+  if (!cuenta_contable_codigo && !cuenta_contable_nombre) {
+    return <span className="font-mono text-xs">{`Cuenta #${cuenta_contable}`}</span>;
+  }
+  return (
+    <>
+      <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
+        {cuenta_contable_codigo}
+      </span>
+      <span className="mx-1.5 text-slate-300 dark:text-slate-600">·</span>
+      {cuenta_contable_nombre}
+    </>
+  );
+}
+
 export function PolizaDetailDialog({
   poliza,
-  cuentasContables,
   centrosCosto,
   branches,
   open,
   onOpenChange,
 }: PolizaDetailDialogProps) {
-  /**
-   * Nombre de una cuenta contable. Devuelve `null` cuando el catálogo todavía no
-   * llegó o cuando el id no está en él —lo segundo es esperable: el catálogo se
-   * pide filtrado a `acepta_movimientos=true`, y una póliza vieja puede apuntar a
-   * una cuenta que ya no acepta movimientos, o el propio campo puede venir nulo
-   * (`on_delete=SET_NULL`)—. La tabla cae entonces al id, que sí existe.
-   */
-  const cuentaDe = (id: number | null) =>
-    id === null ? undefined : cuentasContables.find((c) => c.id === id);
-
   const centroDe = (id: number | null) =>
     id === null ? undefined : centrosCosto.find((c) => c.id === id);
 
@@ -111,7 +115,7 @@ export function PolizaDetailDialog({
       title={
         <DialogHeader
           title="Detalle de la Póliza"
-          subtitle={poliza.folio || `#${poliza.id}`}
+          subtitle={getPolizaLabel(poliza)}
           statusColor="indigo"
           icon={ContabilidadIcon}
         />
@@ -127,7 +131,6 @@ export function PolizaDetailDialog({
             canceladoPor={poliza.cancelado_por_nombre}
           />
         )}
-        {/* Cabecera: sale del renglón que el listado ya cargó. */}
         <InfoTileGrid>
           <InfoTile label="Estatus">
             <StatusBadge status={poliza.estatus} config={POLIZA_ESTATUS_CONFIG} />
@@ -136,10 +139,13 @@ export function PolizaDetailDialog({
             <StatusBadge status={poliza.tipo} config={POLIZA_TIPO_CONFIG} />
           </InfoTile>
           <InfoTile label="Fecha contable">
-            {/* `timeZone: "UTC"`: fecha-calendario "YYYY-MM-DD". Esta pantalla no
-                la envía: la pone el backend al crear. Nullable en el modelo. */}
-            {poliza.fecha ? formatShortDate(poliza.fecha, { timeZone: "UTC" }) : "—"}
+            {/* El alta no la envía: la pone el backend. Nullable en el modelo. */}
+            {formatShortCalendarDate(poliza.fecha)}
           </InfoTile>
+          <InfoTile label="Origen">
+            <PolizaOrigenLabel poliza={poliza} withType />
+          </InfoTile>
+          <InfoTile label="Responsable">{getResponsableLabel(poliza) || "—"}</InfoTile>
           <InfoTile label="Sucursal">{nombreSucursal()}</InfoTile>
           <InfoTile label="Centro de costo">{nombreCentro(poliza.centro_costo)}</InfoTile>
           <InfoTile label="Consecutivo">
@@ -158,11 +164,7 @@ export function PolizaDetailDialog({
             <span className="tabular-nums">{importe(poliza.total_abonos)}</span>
           </InfoTile>
           <InfoTile label="Cuadre">
-            {poliza.cuadre_correcto ? (
-              <span className="text-emerald-600 dark:text-emerald-400">Cuadra</span>
-            ) : (
-              <span className="text-amber-600 dark:text-amber-400">No cuadra</span>
-            )}
+            <StatusBadge status={getPolizaCuadre(poliza)} config={POLIZA_CUADRE_CONFIG} />
           </InfoTile>
         </InfoTileGrid>
 
@@ -211,7 +213,6 @@ export function PolizaDetailDialog({
               }
             >
               {movimientos.map((mov) => {
-                const cuenta = cuentaDe(mov.cuenta_contable);
                 // `safeParseAmount` (la misma coerción del formateo) y NO
                 // `Number()` crudo: un importe no numérico debe leerse como cero
                 // en el ESTILO igual que en el TEXTO — con `Number()` daría `NaN`,
@@ -226,23 +227,7 @@ export function PolizaDetailDialog({
                     className="hover:bg-slate-50 dark:hover:bg-white/5 transition-colors align-top"
                   >
                     <td className="px-3 py-2 text-slate-700 dark:text-slate-200">
-                      {cuenta ? (
-                        <>
-                          <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
-                            {cuenta.codigo}
-                          </span>
-                          <span className="mx-1.5 text-slate-300 dark:text-slate-600">
-                            ·
-                          </span>
-                          {cuenta.nombre}
-                        </>
-                      ) : (
-                        <span className="font-mono text-xs">
-                          {mov.cuenta_contable === null
-                            ? "—"
-                            : `Cuenta #${mov.cuenta_contable}`}
-                        </span>
-                      )}
+                      <CuentaContable linea={mov} />
                     </td>
                     <td className="px-3 py-2 text-slate-600 dark:text-slate-300">
                       {nombreCentro(mov.centro_costo)}
