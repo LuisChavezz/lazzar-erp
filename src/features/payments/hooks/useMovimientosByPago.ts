@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
 import { getMovimientosByPago } from "../services/actions";
 import { MovimientoBancario } from "../interfaces/movimiento-bancario.interface";
 
@@ -12,18 +12,28 @@ import { MovimientoBancario } from "../interfaces/movimiento-bancario.interface"
  *
  * La clave incluye el id, así que cada pago cachea sus movimientos por separado
  * y cancelar (`pagoCancelAction`) puede invalidar exactamente el suyo.
+ *
+ * Se releen en cada apertura, igual que el pago (`pagoDetailOptions`): si no, un
+ * pago cancelado en otra sesión saldría junto a su movimiento aún `Pendiente`.
+ * Si esa relectura falla, se conservan los ya cargados y avisa un toast
+ * (`useGuardedQuery`).
  */
 export const useMovimientosByPago = (pagoId: number | null) => {
-  const { data, isLoading, isError, error } = useQuery<MovimientoBancario[]>({
-    queryKey: ["movimientos-por-pago", pagoId],
-    queryFn: () => getMovimientosByPago(pagoId as number),
-    enabled: pagoId !== null && pagoId > 0,
-  });
+  const { data, isLoading, isInitialError, error } = useGuardedQuery<MovimientoBancario[]>(
+    {
+      queryKey: ["movimientos-por-pago", pagoId],
+      queryFn: () => getMovimientosByPago(pagoId as number),
+      enabled: pagoId !== null && pagoId > 0,
+      staleTime: 0,
+      refetchOnMount: "always",
+    },
+    { toastId: "movimientos-por-pago-refetch-error" },
+  );
 
   return {
     movimientos: data ?? [],
     isLoading,
-    isError,
+    isInitialError,
     error,
   };
 };

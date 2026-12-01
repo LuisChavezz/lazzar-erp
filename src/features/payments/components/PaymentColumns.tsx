@@ -126,12 +126,14 @@ export const getColumns = () =>
         );
       },
     }),
-    // Como texto (`#277`) para que la búsqueda lo encuentre; se ordena por id.
+    // Como texto (`#277`) para que la búsqueda lo encuentre; se ordena por id y,
+    // como un número, el primer clic pone los más recientes arriba.
     columnHelper.accessor((row) => getPagoLabel(row), {
       id: "id",
       header: "Pago",
       size: 110,
       sortingFn: (a, b) => a.original.id - b.original.id,
+      sortDescFirst: true,
       cell: (info) => <PaymentIdCell pago={info.row.original} />,
     }),
     // Ocultas: mantienen el estatus y TODAS las facturas en la búsqueda global.

@@ -6,8 +6,8 @@ import { bundleForBrowser } from "./support/browserBundle";
  * del listado de pagos. Mismo arnés que `credit-note-list-queries.spec.ts`:
  * monta en Chromium la `PaymentList` REAL, con su hook, la barra, la tabla, el
  * detalle, la cancelación con motivo y la mutación de alta reales. Solo se
- * sustituyen las peticiones, la navegación de Next, el formulario de alta (queda
- * un botón que llama a `useCreatePago`), el botón del PDF y el archivo.
+ * sustituyen las peticiones, la navegación de Next, los catálogos del alta (su
+ * formulario es el real), el botón del PDF y el archivo.
  */
 
 const STUBS = {
@@ -40,22 +40,17 @@ const STUBS = {
     exports.getPago = function (id) { return window.__detail(id); };
     exports.cancelarPago = function (id, motivo) { return window.__cancel(id, motivo); };
     exports.createPago = function () { return window.__create(); };
-    exports.getMovimientosByPago = function () {
-      return Promise.resolve([{
-        id: 1, fecha: "2026-11-10", concepto: "Movimiento del pago", importe: "300.00",
-        tipo_movimiento: "Cargo", estatus: "Pendiente"
-      }]);
-    };
+    exports.getMovimientosByPago = function () { return window.__movimientos(); };
+    exports.getCuentasPorPagar = function () { return window.__cxps(); };
   `,
-  "@/src/features/payments/components/PaymentForm": `
-    var React = require("react");
-    var useCreatePago = require("@/src/features/payments/hooks/useCreatePago").useCreatePago;
-    exports.__esModule = true;
-    exports.default = function (props) {
-      var create = useCreatePago();
-      return React.createElement("button", {
-        onClick: function () { create.mutateAsync({}).then(props.onSuccess); }
-      }, "Guardar pago");
+  "@/src/features/suppliers/hooks/useSuppliers": `
+    var suppliers = [{ id: 8, nombre: "BETO" }];
+    exports.useSuppliers = function () { return { suppliers: suppliers, isLoading: false, isInitialError: false }; };
+  `,
+  "@/src/features/bank-accounts/hooks/useBankAccounts": `
+    var bankAccounts = [{ id: 3, alias: "BBVA", banco_nombre: "BBVA", moneda_codigo: "MXN", activo: true }];
+    exports.useBankAccounts = function () {
+      return { bankAccounts: bankAccounts, hasLoaded: true, isLoading: false, isError: false };
     };
   `,
   "@/src/features/payments/components/PagoPdfButton": `
@@ -92,9 +87,10 @@ const STUBS = {
 /**
  * Backend simulado: filtra por `proveedor` y fechas. `__mode[clave]` decide la
  * respuesta de cada petición (`"all"` sin filtros, el id del proveedor,
- * `"fechas"`, `"detail"`, `"cancel"` o `"create"`): `hold` la retiene hasta
- * `__release(clave)`, `fail` responde con error, `reject`, con un 400 por campo
- * y `missing`, con un 404. Una lista retenida responde con las filas de cuando
+ * `"fechas"`, `"detail"`, `"movimientos"`, `"cancel"` o `"create"`): `hold` la
+ * retiene hasta `__release(clave)`, `fail` responde con error, `reject`, con un
+ * 400 por campo, `missing`, con un 404 y `cut` aplica el cambio pero se corta
+ * sin respuesta. Una lista retenida responde con las filas de cuando
  * SALIÓ, como un servidor lento. `afterCancel` es el modo que toman todas las
  * lecturas en cuanto el servidor cancela. `__hidden[clave]` son los ids que esa
  * lista no trae. `cancelar/` y el alta responden sin moneda ni folios.
@@ -152,6 +148,10 @@ const HARNESS = `
     var mode = window.__mode[key];
     if (mode === "fail") return Promise.reject(new Error("500"));
     if (mode === "reject") return Promise.reject(httpError(400, rejection));
+    if (mode === "cut") {
+      answer();
+      return Promise.reject(new AxiosError("Network Error", "ERR_NETWORK"));
+    }
     if (mode === "missing") return Promise.reject(httpError(404, { detail: "No encontrado." }));
     if (mode !== "hold") return Promise.resolve(answer());
     return new Promise(function (resolve, reject) {
@@ -203,12 +203,31 @@ const HARNESS = `
       return withoutReadFields(rows.find(function (row) { return row.id === id; }));
     }, { estatus: "El documento ya está cancelado." });
   };
+  window.__movimientosEstatus = "Pendiente";
+  window.__movimientos = function () {
+    return respond("movimientos", function () {
+      return [{
+        id: 1, fecha: "2026-11-10", concepto: "Movimiento del pago", importe: "300.00",
+        tipo_movimiento: "Cargo", estatus: window.__movimientosEstatus
+      }];
+    });
+  };
+  window.__cxpReads = 0;
+  window.__cxps = function () {
+    window.__cxpReads += 1;
+    return Promise.resolve([{
+      id: 900, factura_proveedor_folio: "F-9", saldo: "500.00", moneda_codigo: "MXN",
+      estatus: "Pendiente", fecha_vencimiento: null
+    }]);
+  };
+  window.__creates = 0;
   window.__create = function () {
+    window.__creates += 1;
     return respond("create", function () {
       var created = pago(9, 8, "BETO");
       rows = [created].concat(rows);
       return withoutReadFields(created);
-    });
+    }, { proveedor: ["No es válido."] });
   };
   window.__setValues = function (id, values) {
     rows = rows.map(function (row) { return row.id === id ? Object.assign({}, row, values) : row; });
@@ -228,13 +247,16 @@ const HARNESS = `
         h(Query.QueryClientProvider, { client: window.__client }, h(List), h(Toaster)))));
 `;
 
-type Mode = Record<string, "ok" | "hold" | "fail" | "reject" | "missing">;
+type Mode = Record<string, "ok" | "hold" | "fail" | "reject" | "missing" | "cut">;
 interface HarnessWindow {
   __mode: Mode;
   __hidden: Record<string, number[]>;
   __requests: string[];
   __details: number[];
   __cancels: [number, string][];
+  __creates: number;
+  __cxpReads: number;
+  __movimientosEstatus: string;
   __exports: { name: string; text: string }[];
   __pdfs: { brand: string; title: string; rows: number }[];
   __setValues: (id: number, values: Record<string, unknown>) => void;
@@ -302,6 +324,8 @@ const state = (page: Page) =>
       exports: harness.__exports,
       pdfs: harness.__pdfs,
       cancels: harness.__cancels,
+      creates: harness.__creates,
+      cxpReads: harness.__cxpReads,
       details: harness.__details,
     };
   });
@@ -498,6 +522,14 @@ test.describe("filas y exportación", () => {
     await expect(row(page, 3)).toContainText("Sin factura");
   });
 
+  test("el primer clic en «Pago» pone los más recientes arriba", async ({ page }) => {
+    await open(page);
+    await expect(menu(page, 1)).toBeVisible();
+    await page.locator("th").getByText("Pago", { exact: true }).click();
+    const ids = page.locator("tbody").first().getByRole("button", { name: /^Ver acciones de/ });
+    await expect(ids).toHaveText([/#3/, /#2/, /#1/]);
+  });
+
   test("la búsqueda encuentra lo que está oculto", async ({ page }) => {
     await open(page);
     await expect(menu(page, 3)).toBeVisible();
@@ -561,8 +593,11 @@ test.describe("mientras carga otro filtro", () => {
     await expect(menu(page, 1)).toHaveCount(0);
     await search(page).fill("");
     await page.getByRole("button", { name: "+ Nuevo pago" }).click();
-    await expect(page.getByRole("dialog", { name: /Registrar Pago/ })).toBeVisible();
-    await page.keyboard.press("Escape");
+    const createDialog = page.getByRole("dialog", { name: /Registrar Pago/ });
+    await expect(createDialog).toBeVisible();
+    // Con el botón: Escape desde un `<select>` (el primer campo) no cierra (EC-922).
+    await createDialog.getByRole("button", { name: "Cerrar" }).last().click();
+    await expect(createDialog).toHaveCount(0);
 
     await release(page, "8");
     await expect(tableBody(page)).not.toHaveAttribute("inert");
@@ -659,6 +694,32 @@ for (const action of ["Ver detalle", "Cancelar pago"]) {
   });
 }
 
+test("un 404 también repite un filtro en su primera carga: el pago no reaparece", async ({ page }) => {
+  await open(page, { mode: { detail: "hold" } });
+  await chooseAction(page, 1, "Ver detalle");
+  await expect(dialog(page)).toHaveCount(1);
+  // Esta lectura salió antes de que el pago dejara de existir.
+  await setMode(page, { "7": "hold", detail: "missing" });
+  await changeUrl(page, "?proveedor=7");
+  await expect.poll(() => countRequests(page, P7)).toBe(1);
+  await hide(page, { all: [1], "7": [1] });
+  // La lectura de la apertura sigue retenida: se suelta y se repite con el 404.
+  await page.evaluate(() => {
+    const harness = window as unknown as HarnessWindow & { __waiting: Record<string, (() => void)[]> };
+    harness.__waiting.detail.splice(0).forEach((answer) => answer());
+  });
+  await expect
+    .poll(async () => {
+      await invalidate(page, "pago-detail");
+      return dialogs(page).count();
+    })
+    .toBe(0);
+  await expect.poll(() => countRequests(page, P7)).toBe(2);
+  await release(page, "7");
+  await expect(menu(page, 2)).toBeVisible();
+  await expect(menu(page, 1)).toHaveCount(0);
+});
+
 test.describe("detalle del pago", () => {
   test("abre con la fila, sin esperar su lectura, y muestra lo que esta traiga", async ({ page }) => {
     await open(page, { mode: { detail: "hold" } });
@@ -700,6 +761,49 @@ test.describe("detalle del pago", () => {
     await chooseAction(page, 2, "Ver detalle");
     await expect(dialogs(page)).toContainText("100.00");
     await expect(dialogs(page)).not.toContainText("$");
+  });
+});
+
+test.describe("movimientos del pago en el detalle", () => {
+  const openDetail = async (page: Page) => {
+    await chooseAction(page, 1, "Ver detalle");
+    await expect(dialog(page)).toContainText("Movimiento del pago");
+  };
+  const closeDetail = async (page: Page) => {
+    await page.keyboard.press("Escape");
+    await expect(dialogs(page)).toHaveCount(0);
+  };
+
+  test("se releen en cada apertura, igual que el pago", async ({ page }) => {
+    await open(page);
+    await openDetail(page);
+    await expect(dialog(page)).toContainText("Pendiente");
+    await closeDetail(page);
+    // Cancelado desde otra sesión.
+    await setValues(page, 1, { estatus: "Cancelado" });
+    await page.evaluate(() => {
+      (window as unknown as HarnessWindow).__movimientosEstatus = "Cancelado";
+    });
+    await openDetail(page);
+    await expect(dialog(page)).toContainText("Pago cancelado");
+    await expect(dialog(page)).not.toContainText("Pendiente");
+  });
+
+  test("si falla la relectura, quedan los cargados y avisa un toast", async ({ page }) => {
+    await open(page);
+    await openDetail(page);
+    await closeDetail(page);
+    await setMode(page, { movimientos: "fail" });
+    await openDetail(page);
+    await expect(page.getByText("Mostrando datos anteriores")).toBeVisible();
+    await expect(dialog(page)).toContainText("Movimiento del pago");
+    await expect(dialog(page)).not.toContainText("Error al cargar los movimientos");
+  });
+
+  test("si nunca cargaron, la sección muestra el error", async ({ page }) => {
+    await open(page, { mode: { movimientos: "fail" } });
+    await chooseAction(page, 1, "Ver detalle");
+    await expect(dialog(page)).toContainText("Error al cargar los movimientos");
   });
 });
 
@@ -795,9 +899,24 @@ test.describe("cancelar un pago", () => {
 });
 
 test.describe("registrar un pago", () => {
-  const create = async (page: Page) => {
+  const createDialog = (page: Page) => page.getByRole("dialog", { name: /Registrar Pago/ });
+  const submitButton = (page: Page) => createDialog(page).locator('button[type="submit"]');
+  /** Con el botón: Escape desde un `<select>` no cierra un diálogo (EC-922). */
+  const closeDialog = (page: Page) =>
+    createDialog(page).getByRole("button", { name: "Cerrar" }).last().click();
+  const fillForm = async (page: Page) => {
     await page.getByRole("button", { name: "+ Nuevo pago" }).click();
-    await page.getByRole("button", { name: "Guardar pago" }).click();
+    await createDialog(page).locator("select").nth(0).selectOption("8");
+    await createDialog(page).locator("select").nth(1).selectOption("3");
+    await page.getByRole("button", { name: "Agregar cuentas" }).click();
+    const picker = dialogs(page).last();
+    await picker.getByRole("button", { name: /F-9/ }).click();
+    await picker.getByRole("button", { name: "Confirmar selección" }).click();
+    await expect(createDialog(page)).toContainText("$500.00");
+  };
+  const create = async (page: Page) => {
+    await fillForm(page);
+    await submitButton(page).click();
     await expect(page.getByText("Pago registrado correctamente")).toBeVisible();
     await expect(dialogs(page)).toHaveCount(0);
   };
@@ -830,6 +949,69 @@ test.describe("registrar un pago", () => {
     await release(page, "all");
     await expect(menu(page, 9)).toBeVisible();
     expect(await cachedIds(page)).toEqual({ [ALL]: [9, 1, 2, 3] });
+  });
+
+  test("mientras se guarda, el diálogo no se cierra ni se envía otra vez", async ({ page }) => {
+    await open(page, { mode: { create: "hold" } });
+    await fillForm(page);
+    await createDialog(page)
+      .locator("form")
+      .evaluate((form: HTMLFormElement) => {
+        form.requestSubmit();
+        form.requestSubmit();
+      });
+    await expect.poll(async () => (await state(page)).creates).toBe(1);
+    await page.keyboard.press("Escape");
+    await expect(createDialog(page)).toBeVisible();
+    await closeDialog(page);
+    await expect(createDialog(page)).toBeVisible();
+    expect((await state(page)).creates).toBe(1);
+
+    await release(page, "create");
+    await expect(createDialog(page)).toHaveCount(0);
+    await expect(menu(page, 9)).toBeVisible();
+  });
+
+  test("con un error de validación, el diálogo se puede volver a cerrar", async ({ page }) => {
+    await open(page);
+    await page.getByRole("button", { name: "+ Nuevo pago" }).click();
+    await submitButton(page).click();
+    await expect(createDialog(page)).toContainText("El proveedor es requerido");
+    await closeDialog(page);
+    await expect(createDialog(page)).toHaveCount(0);
+  });
+
+  test("si se corta sin respuesta, avisa y relee pagos y CxP antes de dejar reintentar", async ({ page }) => {
+    await open(page);
+    await expect(menu(page, 1)).toBeVisible();
+    await fillForm(page);
+    const before = (await state(page)).cxpReads;
+    await setMode(page, { create: "cut", all: "hold" });
+    await submitButton(page).click();
+    await expect(createDialog(page)).toContainText("el pago pudo haberse registrado");
+    await expect(createDialog(page)).not.toContainText("No se registró ningún pago");
+    await expect.poll(() => countRequests(page, ALL)).toBe(2);
+    // La relectura sigue en curso: ni reintentar ni cerrar.
+    await expect(submitButton(page)).toBeDisabled();
+    await closeDialog(page);
+    await expect(createDialog(page)).toBeVisible();
+
+    await release(page, "all");
+    await expect(submitButton(page)).toBeEnabled();
+    expect((await state(page)).cxpReads).toBeGreaterThan(before);
+    await closeDialog(page);
+    await expect(createDialog(page)).toHaveCount(0);
+    await expect(menu(page, 9)).toBeVisible();
+    expect((await state(page)).creates).toBe(1);
+  });
+
+  test("un rechazo del backend sigue diciendo que no se registró nada y no relee", async ({ page }) => {
+    await open(page, { mode: { create: "reject" } });
+    await fillForm(page);
+    await submitButton(page).click();
+    await expect(createDialog(page)).toContainText("No se registró ningún pago");
+    expect(await countRequests(page, ALL)).toBe(1);
+    await expect(submitButton(page)).toBeEnabled();
   });
 
   test("desde la página 2 vuelve a la primera para mostrarlo", async ({ page }) => {

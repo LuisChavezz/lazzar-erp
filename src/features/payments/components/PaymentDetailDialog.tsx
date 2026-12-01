@@ -45,7 +45,7 @@ export function PaymentDetailDialog({
   open,
   onOpenChange,
 }: PaymentDetailDialogProps) {
-  const { movimientos, isLoading, isError, error } = useMovimientosByPago(pago.id);
+  const { movimientos, isLoading, isInitialError, error } = useMovimientosByPago(pago.id);
 
   // La moneda del pago es la de su cuenta bancaria (EC-904), que también es la
   // de sus movimientos. Los importes aplicados van en la misma, como en el PDF.
@@ -156,7 +156,7 @@ export function PaymentDetailDialog({
           {/* Los tres estados se resuelven DENTRO de la sección: el diálogo (y su
               cabecera, que ya tiene todos sus datos) nunca se desmonta por un
               fallo de esta consulta secundaria. */}
-          {isError ? (
+          {isInitialError ? (
             <ErrorState
               title="Error al cargar los movimientos"
               message={extractErrorMessage(error, "No se pudo cargar la información.")}
