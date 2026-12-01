@@ -376,6 +376,8 @@ export const getQualityDoneColumns = ({ onOpen }: { onOpen: (i: QualityInspectio
     }),
     doneHelper.display({
       id: "origen",
+      // "Orden de Producción" no cabe en el ancho por defecto (150).
+      size: 185,
       meta: { label: "Origen", serverSort: "origen_folio", serverFilter: "tipo_origen" },
       header: ({ column }) => <DoneFilterHeader column={column} title="Origen" filter="tipo_origen" />,
       cell: ({ row }) => <OrigenCell tipo={row.original.tipo_origen} origen={row.original.origen} />,

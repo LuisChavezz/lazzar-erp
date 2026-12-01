@@ -257,7 +257,7 @@ function DoneTab() {
           void queryClient.invalidateQueries({ queryKey: QUALITY_INSPECTIONS_RESUMEN_KEY });
         }}
         getRowId={(row) => String(row.id)}
-        searchPlaceholder="Buscar pedido, recepción, OC, inspector..."
+        searchPlaceholder="Pedido, folio, OC, OP, inspector…"
         fillHeight
         errorTitle="Error al cargar las inspecciones"
         loadingAriaLabel="Cargando inspecciones"
