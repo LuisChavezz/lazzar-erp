@@ -4,10 +4,10 @@ import { PrecheckError } from "@/src/hooks/useMutationLock";
 import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
 import { firstDrfFieldMessage } from "@/src/utils/firstDrfFieldMessage";
 import { deleteCobro } from "../services/actions";
-import type { Cobro } from "../interfaces/collection.interface";
 import { cobroLabel } from "../utils/collection.utils";
 import { isActionOutcomeUnknown } from "@/src/utils/actionOutcome";
 import { COBRO_DRAFT_NOT_DRAFT_MESSAGE } from "../utils/cobroDraft";
+import { refreshCobro, refreshCobroLists, removeCobroFromLists } from "./cobroQueryCache";
 import { useCobroAction } from "./useCobroAction";
 
 /** Candado de "Eliminar", ÚNICO por cobro. */
@@ -30,11 +30,13 @@ const deleteCobroDraftErrorMessage = (error: unknown): string =>
  *   DELETE: con folio se cancela, para no dejar un hueco en la serie. El
  *   backend ya no asigna folio a un borrador (lo hace al aplicar); la guarda
  *   queda por defensa, para borradores anteriores a ese cambio.
- * - Al terminar bien quita la fila del listado en caché (el detalle se cierra
- *   solo al desaparecer su fila) y relee el listado. Un borrador no movió
- *   saldos, banco ni póliza: no hay nada más que refrescar.
+ * - Al terminar bien llama PRIMERO a `onDeleted`, que cierra sus diálogos: si el
+ *   detalle siguiera abierto, su siguiente lectura daría `404` y diría que el
+ *   cobro "ya no existe". Después lo quita de todas las listas y las relee, sin
+ *   releer el detalle. Un borrador no movió saldos, banco ni póliza: no hay nada
+ *   más que refrescar.
  */
-export const useDeleteCobroDraft = (cobroId: number) => {
+export const useDeleteCobroDraft = (cobroId: number, onDeleted: (cobroId: number) => void) => {
   const queryClient = useQueryClient();
 
   const { trigger: remove, isRunning: isDeleting, isIdle } = useCobroAction({
@@ -50,16 +52,16 @@ export const useDeleteCobroDraft = (cobroId: number) => {
       await deleteCobro(cobroId);
       return { cobro: current };
     },
-    onSuccess: ({ cobro }) => {
-      queryClient.setQueriesData({ queryKey: ["cobros"] }, (rows: unknown) =>
-        Array.isArray(rows) ? (rows as Cobro[]).filter((row) => row.id !== cobro.id) : rows,
-      );
-      void queryClient.invalidateQueries({ queryKey: ["cobros"] });
+    resultFields: [],
+    onSuccess: async ({ cobro }) => {
+      onDeleted(cobroId);
+      await removeCobroFromLists(queryClient, cobroId);
+      void refreshCobroLists(queryClient);
       toast.success(`Borrador ${cobroLabel(cobro)} eliminado`);
     },
     errorMessage: deleteCobroDraftErrorMessage,
     onError: () => {
-      void queryClient.invalidateQueries({ queryKey: ["cobros"] });
+      void refreshCobro(queryClient, cobroId);
     },
   });
 

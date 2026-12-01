@@ -14,25 +14,36 @@ import { requiresTipoCambio } from "@/src/utils/tipoCambio";
 import type { CobroFormValues } from "../schemas/createCobro.schema";
 import { sortCobroLineas } from "../utils/cobroLabels";
 
+/** Filtros que el backend aplica al listado (fechas de cobro "AAAA-MM-DD"). */
+export interface CobroListParams {
+  fecha_inicio?: string;
+  fecha_fin?: string;
+  /** Id del cliente. */
+  cliente?: number;
+}
+
 /**
- * Lista los cobros desde `GET /finanzas/cobros/`.
+ * Lista los cobros (`GET /finanzas/cobros/`) con sus filtros de servidor.
+ * Responde un arreglo plano, sin paginar, del más reciente al más antiguo y ya
+ * acotado por empresa y sucursal; incluye los `Cancelado`. La búsqueda, el orden
+ * y la página son de `DataTable`, en memoria. No se manda `ordering` (pisa el
+ * desempate por `-id`) ni `sucursal`, `moneda`, `factura` o `cxc`, que el
+ * backend acepta pero no filtra.
  *
- * Va SIN parámetros a propósito: el endpoint acepta filtros de servidor
- * (`cliente`, `metodo_pago`, `estatus`, `cuenta_bancaria`, `referencia`, rango
- * de `fecha_cobro`) y `ordering`, pero `DataTable` busca y filtra en memoria
- * sobre el arreglo completo. `ordering` además se aplica DESPUÉS del orden
- * propio y pisa su desempate por `-id`. Se trae la lista entera —el backend ya
- * la acota por empresa— y una sola entrada de caché sirve a toda la pantalla.
+ * Como `queryFn` va envuelta (`() => getCobros(params)`): pasada directa
+ * recibiría el contexto de TanStack como si fueran los filtros.
  */
-export const getCobros = async (): Promise<Cobro[]> => {
-  const { data } = await v1_api.get<Cobro[]>("/finanzas/cobros/");
+export const getCobros = async (params: CobroListParams = {}): Promise<Cobro[]> => {
+  const { data } = await v1_api.get<Cobro[]>("/finanzas/cobros/", { params });
   return data;
 };
 
 /**
  * Retrieve de UN cobro (`GET /finanzas/cobros/{id}/`). Misma forma que cada
- * elemento del listado (`CobroSerializer`). Un cobro inactivo o de otra empresa
- * responde 404.
+ * elemento del listado (con los folios de factura, que las respuestas de las
+ * acciones no traen). De él sale el cobro de los diálogos
+ * (`cobroDetailOptions`). Un cobro inactivo, de otra empresa o de una sucursal
+ * que el usuario no ve responde 404.
  */
 export const getCobro = async (id: number): Promise<Cobro> => {
   const { data } = await v1_api.get<Cobro>(`/finanzas/cobros/${id}/`);

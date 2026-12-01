@@ -11,6 +11,7 @@ import {
 } from "../utils/cobroRepCancellation";
 import { cobroLabel } from "../utils/collection.utils";
 import type { SatCancelMotive } from "@/src/constants/satCancelMotives";
+import { COBRO_REP_FIELDS, refreshCobro } from "./cobroQueryCache";
 import { useCobroAction } from "./useCobroAction";
 
 /** Candado de la cancelación del REP, ÚNICO por cobro (ver `useCancelCobroRep`). */
@@ -29,8 +30,8 @@ export const cancelCobroRepMutationKey = (cobroId: number) => ["cancel-cobro-rep
  *   REP sigue vigente, el backend guardó `rep_cancelacion_solicitada` y el
  *   motivo (que queda fijo para el reintento) y `message` es su texto tal cual.
  *   El `400` no trae el cobro: `cobro` es un retrieve posterior, o falta si ese
- *   retrieve falló (entonces no se escribe el precheck, ya viejo, en el
- *   listado y queda la invalidación).
+ *   retrieve falló (entonces no se escribe el precheck, ya viejo, y queda la
+ *   relectura).
  */
 export type CancelCobroRepResult =
   | { outcome: "cancelled"; cobro: Cobro }
@@ -41,7 +42,7 @@ export type CancelCobroRepResult =
 /**
  * Cancela el REP de UN cobro ante el SAT (`POST /finanzas/cobros/{id}/cancelar-rep/`),
  * sobre el esqueleto compartido `useCobroAction` (candado por cobro, cobro
- * fresco, escritura en el listado):
+ * fresco, escritura de los campos del REP en las listas y el detalle):
  *
  * - Antes del POST pide el retrieve FRESCO (`getCobroRepCancelPrecheck`): si
  *   ya no tiene un REP cancelable, NO hace el POST; si el motivo SAT quedó fijo
@@ -50,10 +51,10 @@ export type CancelCobroRepResult =
  * - Manda el motivo SAT del diálogo (`motivo_sat`, EC-808) y el `motivo` que
  *   exige toda cancelación (EC-950): los dos obligatorios en el disparador
  *   (`cancelRep({ variables: { motivoSat, motivo }, ... })`).
- * - Al TERMINAR, con cualquier resultado, relee `["cobros"]`: es la única caché
- *   que pinta el REP (detalle y columna del listado de cobros, y la sección
- *   "Cobros" del detalle de CxC, que lee el mismo listado). Cancelar el REP no
- *   mueve saldos, banco ni póliza, así que no se invalida nada más.
+ * - Al TERMINAR, con cualquier resultado, relee las listas de cobros y el
+ *   detalle (`refreshCobro`): son las únicas cachés que pintan el REP (la sección
+ *   "Cobros" del detalle de CxC lee el listado sin filtros). Cancelar el REP no
+ *   mueve saldos, banco ni póliza, así que no se relee nada más.
  */
 export const useCancelCobroRep = (cobroId: number) => {
   const queryClient = useQueryClient();
@@ -73,11 +74,12 @@ export const useCancelCobroRep = (cobroId: number) => {
         const message = cancelacionPendienteMessage(error);
         if (!message) throw error;
         // El backend guardó la solicitud y el motivo: se relee el cobro para no
-        // escribir en el listado el precheck, anterior a ese cambio.
+        // escribir el precheck, anterior a ese cambio.
         const saved = await getCobro(cobroId).catch(() => undefined);
         return { outcome: "requested", cobro: saved, message };
       }
     },
+    resultFields: COBRO_REP_FIELDS,
     onSuccess: (result) => {
       if (result.outcome === "requested") {
         toastWarning(result.message);
@@ -93,7 +95,7 @@ export const useCancelCobroRep = (cobroId: number) => {
     },
     errorMessage: cancelCobroRepErrorMessage,
     onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: ["cobros"] });
+      void refreshCobro(queryClient, cobroId);
     },
   });
 

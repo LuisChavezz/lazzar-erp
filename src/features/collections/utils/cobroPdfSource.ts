@@ -5,9 +5,9 @@ import { getCobro } from "../services/actions";
 import { cobroPdfDescriptor } from "./cobroPdf";
 
 /**
- * Fuente del PDF de un cobro (EC-859). El diálogo pinta la fila del listado;
- * el PDF pide el retrieve FRESCO con el servicio, sin tocar `["cobros"]`
- * (regla de `renderedDocumentPdfSource`).
+ * Fuente del PDF de un cobro (EC-859). Pide el retrieve FRESCO con el
+ * servicio, sin tocar la consulta del diálogo (`cobroDetailOptions`; regla de
+ * `renderedDocumentPdfSource`).
  */
 export const cobroPdfSource = (options: {
   cobroId: number;

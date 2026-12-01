@@ -5,7 +5,13 @@ import { parseLineItemsDrfError, type ParsedLineItemsError } from "@/src/utils/p
 import { createCobro, updateCobro } from "../services/actions";
 import { cobroLabel } from "../utils/collection.utils";
 import { COBRO_DRAFT_INACTIVE_ACCOUNT_MESSAGE, COBRO_DRAFT_INACTIVE_CLIENT_MESSAGE } from "../utils/cobroDraft";
-import { invalidateCobroEffects, writeCobroToList } from "./cobroQueryCache";
+import {
+  COBRO_APPLY_FIELDS,
+  refreshCobro,
+  refreshCobroEffects,
+  refreshCobroLists,
+  writeCobroResult,
+} from "./cobroQueryCache";
 import type { CreateCobroPayload } from "../interfaces/collection.interface";
 
 /** Campos de cabecera que el backend puede señalar en un `400`. */
@@ -112,49 +118,55 @@ export function parseCobroError(
   return parsed;
 }
 
-/** Guardado de un cobro: alta (`cobroId` ausente) o edición de un borrador. */
-interface SaveCobroVariables {
-  payload: CreateCobroPayload;
-  /** Borrador a editar (`PATCH`); sin él, alta (`POST`). */
-  cobroId?: number;
-}
+/** Llave del guardado: la del borrador que se edita o, en un alta, sin id. */
+export const saveCobroMutationKey = (cobroId: number | null) => ["save-cobro", cobroId] as const;
 
 /**
- * Mutación de alta de cobro y de edición de un borrador. `onServerError` recibe
- * el error ya normalizado.
+ * Mutación de alta de cobro (sin `cobroId`, `POST`) y de edición de un borrador
+ * (`PATCH`). `onServerError` recibe el error ya normalizado.
  *
- * - Un `Borrador` (alta o edición) no mueve nada: solo cambia el listado de
- *   cobros (y la sección "Cobros" del detalle de CxC, que lo lee del mismo
- *   caché), así que solo se invalida `["cobros"]`.
+ * - Un `Borrador` (alta o edición) no mueve nada: solo cambian las listas de
+ *   cobros (la sección "Cobros" del detalle de CxC lee una de ellas) y, al
+ *   editar, su detalle.
  * - Al aplicarse (alta `Aplicado` o PATCH con `estatus: "Aplicado"`), el cobro
  *   baja el saldo de cada CxC (y su estatus), sube el saldo de la cuenta
  *   bancaria, crea un movimiento bancario, puede generar póliza y mueve el
- *   `cobrado_pct` de la trazabilidad del pedido. Se invalida por PREFIJO todo lo
- *   que muestra esos datos (`invalidateCobroEffects`).
+ *   `cobrado_pct` de la trazabilidad del pedido. Se relee todo lo que muestra
+ *   esos datos (`refreshCobroEffects`).
  *
- * La respuesta del PATCH se escribe en el listado antes del refetch, para que
- * el detalle refleje el borrador vigente aunque el refetch tarde o falle. Tras
- * un error de edición se relee el listado: un 400 puede deberse a que el cobro
- * dejó de ser Borrador en otra pestaña.
+ * La respuesta no trae los folios de factura y, al editar, pueden cambiar el
+ * cliente, la fecha y las líneas: no se escribe, se relee. Solo si el PATCH
+ * APLICÓ el cobro se escriben antes `estatus` y `folio`, para que no siga
+ * ofreciendo las acciones de un borrador si la relectura falla. Tras un error de
+ * edición también se relee: un 400 puede deberse a que el cobro dejó de ser
+ * Borrador en otra pestaña.
  */
-export const useSaveCobro = (onServerError?: (parsed: ParsedCobroError) => void) => {
+export const useSaveCobro = (
+  cobroId: number | undefined,
+  onServerError?: (parsed: ParsedCobroError) => void,
+) => {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: ({ payload, cobroId }: SaveCobroVariables) =>
+    mutationKey: saveCobroMutationKey(cobroId ?? null),
+    mutationFn: (payload: CreateCobroPayload) =>
       cobroId === undefined ? createCobro(payload) : updateCobro(cobroId, payload),
-    onSuccess: (cobro, { cobroId }) => {
+    onSuccess: async (cobro) => {
       const label = cobroLabel(cobro);
-      if (cobroId !== undefined) writeCobroToList(queryClient, cobro);
       if (cobro.estatus === "Aplicado") {
-        invalidateCobroEffects(queryClient);
+        if (cobroId !== undefined) {
+          await writeCobroResult(queryClient, cobroId, cobro, COBRO_APPLY_FIELDS);
+        }
+        void refreshCobroEffects(queryClient, cobroId);
         toast.success(cobroId === undefined ? `Cobro ${label} registrado` : `Cobro ${label} aplicado`);
       } else {
-        void queryClient.invalidateQueries({ queryKey: ["cobros"] });
+        void (cobroId === undefined
+          ? refreshCobroLists(queryClient)
+          : refreshCobro(queryClient, cobroId));
         toast.success(`Borrador ${label} guardado`);
       }
     },
-    onError: (error, { payload, cobroId }) => {
+    onError: (error, payload) => {
       const isUpdate = cobroId !== undefined;
       const parsed = parseCobroError(
         error,
@@ -162,7 +174,7 @@ export const useSaveCobro = (onServerError?: (parsed: ParsedCobroError) => void)
         { isUpdate },
       );
       onServerError?.(parsed);
-      if (isUpdate) void queryClient.invalidateQueries({ queryKey: ["cobros"] });
+      if (cobroId !== undefined) void refreshCobro(queryClient, cobroId);
       // Un error de líneas o de saldo puede deberse a saldos que cambiaron por
       // debajo (otro cobro sobre la misma CxC): se vuelven a pedir las CxC para
       // que las líneas muestren y validen contra el saldo vigente.

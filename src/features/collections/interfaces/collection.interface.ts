@@ -7,8 +7,8 @@ import type { DocumentCancellationFields } from "@/src/features/document-cancell
  * backend — no traducir.
  *
  * El listado es un ARREGLO PLANO (la app `finanzas` no declara paginación) y
- * usa el MISMO serializer que el retrieve, líneas anidadas incluidas: por eso el
- * detalle se arma con el renglón ya cargado, sin fetch propio. El backend solo
+ * usa el MISMO serializer que el retrieve, líneas anidadas incluidas. Las
+ * respuestas de escritura usan otro, sin los folios de factura. El backend solo
  * devuelve cobros con `activo=True` de la empresa del usuario, e INCLUYE los
  * `Cancelado`. Los decimales llegan como string ("1160.00").
  *

@@ -3,6 +3,7 @@ import toast from "react-hot-toast";
 import { stampCobroRep } from "../services/actions";
 import type { Cobro } from "../interfaces/collection.interface";
 import { cobroLabel } from "../utils/collection.utils";
+import { COBRO_REP_FIELDS, refreshCobro } from "./cobroQueryCache";
 import { useCobroAction } from "./useCobroAction";
 import {
   COBRO_REP_PENDING_MESSAGE,
@@ -32,11 +33,11 @@ export type StampCobroRepResult =
  *   COBRO (`useMutationLock`).
  * - Antes del POST pide el retrieve FRESCO del cobro: si ya trae `rep_uuid`,
  *   `rep_pendiente` o dejó de ser un `Aplicado` activo, NO hace el POST.
- * - El cobro del precheck y el de la respuesta 200 se escriben en el listado en
- *   caché (`writeCobroToList`).
- * - Al TERMINAR, con cualquier resultado, refresca el listado de cobros: un 400
+ * - De la respuesta 200 solo se escriben los campos del REP, en las listas y en
+ *   el detalle.
+ * - Al TERMINAR, con cualquier resultado, relee las listas y el detalle: un 400
  *   por falla de Facturama también deja `rep_pendiente` guardado. El REP no
- *   toca saldos, banco ni póliza, así que no se invalida nada más.
+ *   toca saldos, banco ni póliza, así que no se relee nada más.
  */
 export const useStampCobroRep = (cobroId: number) => {
   const queryClient = useQueryClient();
@@ -48,6 +49,7 @@ export const useStampCobroRep = (cobroId: number) => {
       if (!isCobroRepStampable(current)) return { outcome: "not-stampable", cobro: current };
       return { outcome: "stamped", cobro: await stampCobroRep(cobroId) };
     },
+    resultFields: COBRO_REP_FIELDS,
     onSuccess: ({ outcome, cobro }) => {
       const label = cobroLabel(cobro);
       if (outcome === "not-stampable") {
@@ -66,7 +68,7 @@ export const useStampCobroRep = (cobroId: number) => {
     },
     errorMessage: stampCobroRepErrorMessage,
     onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: ["cobros"] });
+      void refreshCobro(queryClient, cobroId);
     },
   });
 

@@ -48,13 +48,17 @@ export const cobroLabel = (cobro: Pick<Cobro, "id" | "folio">): string => cobro.
 export const resolveCobroMoneda = (cobro: Pick<Cobro, "cuenta_bancaria_moneda_codigo">): string | null =>
   cobro.cuenta_bancaria_moneda_codigo || null;
 
-/** Mapea los cobros a filas de tabla con su moneda resuelta (ver `resolveCobroMoneda`). */
-export const mapCobrosToRows = (cobros: Cobro[]): CobroRow[] =>
-  cobros.map((cobro) => ({
-    ...cobro,
-    moneda_codigo: resolveCobroMoneda(cobro),
-    cuenta_bancaria_activa: cobro.cuenta_bancaria_activo,
-  }));
+/**
+ * Fila de un cobro, con su moneda resuelta (ver `resolveCobroMoneda`). Se deriva
+ * al final, del cobro ya elegido: `useDialogRecord` combina la fila con el
+ * detalle, y estos dos campos, que el detalle no trae, quedarían con los de la
+ * fila.
+ */
+export const toCobroRow = (cobro: Cobro): CobroRow => ({
+  ...cobro,
+  moneda_codigo: resolveCobroMoneda(cobro),
+  cuenta_bancaria_activa: cobro.cuenta_bancaria_activo,
+});
 
 /**
  * ¿La línea está en otra moneda que el cobro? Solo con AMBAS monedas conocidas

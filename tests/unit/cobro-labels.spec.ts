@@ -7,7 +7,7 @@ import {
   getCobroFacturas,
   getCobroFacturasText,
 } from "@/src/features/collections/utils/cobroLabels";
-import { mapCobrosToRows } from "@/src/features/collections/utils/collection.utils";
+import { toCobroRow } from "@/src/features/collections/utils/collection.utils";
 import { cobroLinea as linea, cobroRow } from "./support/cobroFixture";
 
 /** EC-1005: el rótulo y el orden de las facturas de un cobro. */
@@ -56,7 +56,7 @@ test("un cobro sin líneas no tiene facturas", () => {
 test("editar y aplicar un borrador reenvían las líneas en ese orden: el backend las vuelve a crear", () => {
   const cobro = cobroRow({ estatus: "Borrador", cobro_detalles: desordenadas() });
   expect(buildCobroPayloadFromCobro(cobro, "Aplicado").cobro_detalles.map((line) => line.cxc)).toEqual([1, 2, 3]);
-  const values = cobroToFormValues(mapCobrosToRows([cobro])[0], new Map());
+  const values = cobroToFormValues(toCobroRow(cobro), new Map());
   expect(values.cobro_detalles.map((line) => line.factura_folio)).toEqual(["A", "B", "C"]);
 });
 

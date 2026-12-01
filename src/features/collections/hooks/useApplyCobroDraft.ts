@@ -5,7 +5,7 @@ import { buildCobroPayloadFromCobro, updateCobro } from "../services/actions";
 import { cobroLabel } from "../utils/collection.utils";
 import { isActionOutcomeUnknown } from "@/src/utils/actionOutcome";
 import { COBRO_DRAFT_APPLY_WITHOUT_LINES_MESSAGE, COBRO_DRAFT_NOT_DRAFT_MESSAGE } from "../utils/cobroDraft";
-import { invalidateCobroEffects } from "./cobroQueryCache";
+import { COBRO_APPLY_FIELDS, refreshCobro, refreshCobroEffects } from "./cobroQueryCache";
 import { parseCobroError } from "./useSaveCobro";
 import { useCobroAction } from "./useCobroAction";
 
@@ -37,9 +37,9 @@ const applyCobroErrorMessage = (error: unknown): string => {
  *   PATCH y avisa el motivo.
  * - El payload sale del cobro fresco (`buildCobroPayloadFromCobro`), no de la
  *   fila: aplica exactamente lo que está guardado.
- * - Al terminar bien refresca todo lo que mueve un cobro aplicado. Ante un error
- *   se releen el listado de cobros y las CxC (saldos que cambiaron por debajo);
- *   sin respuesta, todo el conjunto.
+ * - Al terminar bien escribe `estatus` y `folio` y relee todo lo que mueve un
+ *   cobro aplicado. Ante un error se releen el cobro (listas y detalle) y las CxC
+ *   (saldos que cambiaron por debajo); sin respuesta, todo el conjunto.
  */
 export const useApplyCobroDraft = (cobroId: number) => {
   const queryClient = useQueryClient();
@@ -52,17 +52,18 @@ export const useApplyCobroDraft = (cobroId: number) => {
       if (current.cobro_detalles.length === 0) throw new PrecheckError(COBRO_DRAFT_APPLY_WITHOUT_LINES_MESSAGE);
       return { cobro: await updateCobro(cobroId, buildCobroPayloadFromCobro(current, "Aplicado")) };
     },
+    resultFields: COBRO_APPLY_FIELDS,
     onSuccess: ({ cobro }) => {
-      invalidateCobroEffects(queryClient);
+      void refreshCobroEffects(queryClient, cobroId);
       toast.success(`Cobro ${cobroLabel(cobro)} aplicado`);
     },
     errorMessage: applyCobroErrorMessage,
     onError: (outcomeUnknown) => {
       if (outcomeUnknown) {
-        invalidateCobroEffects(queryClient);
+        void refreshCobroEffects(queryClient, cobroId);
         return;
       }
-      void queryClient.invalidateQueries({ queryKey: ["cobros"] });
+      void refreshCobro(queryClient, cobroId);
       void queryClient.invalidateQueries({ queryKey: ["accounts-receivable"] });
     },
   });

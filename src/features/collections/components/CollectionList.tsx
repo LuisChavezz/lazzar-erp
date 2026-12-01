@@ -1,13 +1,16 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useIsFetching, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "next-auth/react";
+import toast from "react-hot-toast";
 import { DataTable } from "@/src/components/DataTable";
 import { Button } from "@/src/components/Button";
 import { MainDialog } from "@/src/components/MainDialog";
 import { DialogHeader } from "@/src/components/DialogHeader";
 import { ReceiptIcon } from "@/src/components/Icons";
 import { DIALOG_WIDTH_SECTIONED_FORM } from "@/src/constants/dialogWidths";
+import { useDialogRecord } from "@/src/hooks/useDialogRecord";
 import { hasPermission } from "@/src/utils/permissions";
 import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
 import { withHeaderFilters } from "@/src/components/withHeaderFilters";
@@ -17,6 +20,13 @@ import { CreateCobroForm } from "./CreateCobroForm";
 import { CobroRepStampDialog } from "./CobroRepStampDialog";
 import { CobroRepCancelDialog } from "./CobroRepCancelDialog";
 import { FINANCE_WRITE_PERMISSION } from "@/src/constants/financePermissions";
+import {
+  COBRO_DIALOG_TOAST_ID,
+  cobroDetailKey,
+  cobroDetailOptions,
+} from "../hooks/cobroDetailOptions";
+import { refreshCobroLists } from "../hooks/cobroQueryCache";
+import { useCobroWritePending } from "../hooks/useCobroWritePending";
 import { CollectionRowActionsProvider } from "../hooks/useCollectionRowActions";
 import { canStampCobroRep } from "../utils/cobroRepStamping";
 import { canOfferCobroCancel } from "../utils/cobroCancellation";
@@ -27,10 +37,15 @@ import { CobroDraftApplyDialog } from "./CobroDraftApplyDialog";
 import { CobroDraftDeleteDialog } from "./CobroDraftDeleteDialog";
 import { canManageCobroDraft, isDeletableCobroDraft } from "../utils/cobroDraft";
 import { useCobros } from "../hooks/useCobros";
-import { mapCobrosToRows, type CobroRow } from "../utils/collection.utils";
+import { cobroLabel, toCobroRow, type CobroRow } from "../utils/collection.utils";
+
+/** Confirmaciones y formularios sobre UN cobro; a lo más uno abierto. */
+type CobroActionType = "stamp-rep" | "cancel-rep" | "cancel" | "edit" | "apply" | "delete";
 
 export function CollectionList() {
-  const { cobros, isLoading, isFetching, isInitialError, error, refetch } = useCobros();
+  const queryClient = useQueryClient();
+  const { cobros, dataUpdatedAt, isLoading, isFetching, isInitialError, error, refetch } =
+    useCobros();
   // Ver la lista exige `R-CONTABILIDAD-CXC` o `R-CONTABILIDAD` (lo aplica `proxy.ts`); registrar un
   // cobro exige además el permiso que valida el backend. `hasPermission` deja
   // pasar a `role === "admin"`.
@@ -44,35 +59,67 @@ export function CollectionList() {
 
   // La moneda de cada cobro (la de su cuenta bancaria, que llega con el cobro)
   // se resuelve UNA vez aquí, no en cada celda.
-  const rows = mapCobrosToRows(cobros);
+  const rows = cobros.map(toCobroRow);
 
   // Estado de los diálogos en la VISTA, no en la celda: una celda se desmonta al
   // ordenar, filtrar o paginar, y el estatus del cobro (uno de los filtros)
-  // cambia al cancelar; los diálogos de acción viven aquí, con su id objetivo.
+  // cambia con sus acciones. La acción se abre desde el detalle, que queda
+  // debajo; "Timbrar REP", también desde el menú de la fila.
   const [openDetailId, setOpenDetailId] = useState<number | null>(null);
-  // Timbrar el REP: se abre desde el detalle o desde el menú de la fila. El id
-  // vive aquí y el diálogo toma su copia al abrir (`useDialogSession`), porque
-  // la fila se relee tras timbrar.
-  const [stampRepId, setStampRepId] = useState<number | null>(null);
-  const stampRepCobro = stampRepId !== null ? rows.find((row) => row.id === stampRepId) ?? null : null;
-  // Cancelar el REP: solo desde el detalle. El diálogo toma su copia al abrir,
-  // porque la fila se relee sin `rep_uuid` tras cancelar.
-  const [cancelRepId, setCancelRepId] = useState<number | null>(null);
-  const cancelRepCobro = cancelRepId !== null ? rows.find((row) => row.id === cancelRepId) ?? null : null;
-  // Cancelar: solo desde el detalle. El diálogo toma su copia al abrir, así que
-  // sigue coherente aunque la fila pase a `Cancelado` y salga de un filtro.
-  const [cancelId, setCancelId] = useState<number | null>(null);
-  const cancelCobro = cancelId !== null ? rows.find((row) => row.id === cancelId) ?? null : null;
-  // Editar un borrador: solo desde el detalle. El diálogo toma su copia al abrir
-  // y no la suelta aunque la fila se relea (o pase a `Aplicado`) mientras edita.
-  const [editId, setEditId] = useState<number | null>(null);
-  const editCobro = editId !== null ? rows.find((row) => row.id === editId) ?? null : null;
-  // Aplicar y eliminar un borrador: solo desde el detalle; cada diálogo toma su
-  // copia al abrir (la fila cambia de estatus o desaparece al terminar).
-  const [applyId, setApplyId] = useState<number | null>(null);
-  const applyCobro = applyId !== null ? rows.find((row) => row.id === applyId) ?? null : null;
-  const [deleteId, setDeleteId] = useState<number | null>(null);
-  const deleteCobro = deleteId !== null ? rows.find((row) => row.id === deleteId) ?? null : null;
+  const [action, setAction] = useState<{ type: CobroActionType; id: number } | null>(null);
+
+  // El cobro del diálogo abierto. Su estado sale de su detalle
+  // (`cobroDetailOptions`); la fila solo lo abre al instante. Va el `Cobro` tal
+  // cual, y lo derivado se calcula después (ver `toCobroRow`).
+  const dialogId = openDetailId ?? action?.id ?? null;
+  const { record, isGone } = useDialogRecord(dialogId, {
+    options: cobroDetailOptions(dialogId),
+    row: cobros.find((cobro) => cobro.id === dialogId),
+    rowUpdatedAt: dataUpdatedAt,
+    toastId: COBRO_DIALOG_TOAST_ID,
+  });
+  const dialogCobro = record ? toCobroRow(record) : null;
+  const detailCobro = openDetailId !== null ? dialogCobro : null;
+
+  /** Cierra todos los diálogos de un cobro que ya no existe. */
+  const closeDialogsOf = (id: number) => {
+    setOpenDetailId((current) => (current === id ? null : current));
+    setAction((current) => (current?.id === id ? null : current));
+  };
+
+  // Los diálogos solo se cierran solos con un `404` de la lectura de esta
+  // apertura o al eliminar el borrador (`onDeleted`); que las listas no traigan
+  // el cobro no dice que ya no exista. Con una escritura en curso, el `404`
+  // espera: cerrar perdería el formulario o escondería su resultado. Al terminar
+  // se relee, y decide esa lectura. Se ajusta en RENDER (estado derivado) y no en
+  // un efecto, que dispararía `react-hooks/set-state-in-effect`.
+  const isWriting = useCobroWritePending(dialogId);
+  const isRereading = useIsFetching({ queryKey: cobroDetailKey(dialogId), exact: true }) > 0;
+  const [goneCobro, setGoneCobro] = useState<{ label: string } | null>(null);
+  if (isGone && !isWriting && !isRereading && dialogId !== null) {
+    setGoneCobro({ label: cobroLabel(record ?? { id: dialogId, folio: null }) });
+    closeDialogsOf(dialogId);
+  }
+  // Se dice por qué se cerró, y la fila sale de las listas.
+  useEffect(() => {
+    if (!goneCobro) return;
+    toast.error(`El cobro ${goneCobro.label} ya no existe o no tienes acceso a él.`, {
+      id: "cobro-gone",
+    });
+    void refreshCobroLists(queryClient);
+  }, [goneCobro, queryClient]);
+
+  /** Props comunes del diálogo de una acción; cada uno toma su copia al abrir. */
+  const actionDialogProps = (type: CobroActionType) => {
+    const open = action?.type === type;
+    return {
+      cobro: open ? dialogCobro : null,
+      open,
+      onOpenChange: (next: boolean) => {
+        if (!next) setAction((current) => (current?.type === type ? null : current));
+      },
+    };
+  };
 
   // Columnas estáticas; las opciones de los filtros se arman con el listado
   // completo.
@@ -84,22 +131,12 @@ export function CollectionList() {
   const rowActions = {
     onViewDetail: (cobro: CobroRow) => setOpenDetailId(cobro.id),
     canStampRep: (cobro: CobroRow) => canStampCobroRep(cobro, session?.user),
-    onStampRep: setStampRepId,
+    onStampRep: (id: number) => setAction({ type: "stamp-rep", id }),
   };
 
-  // El cobro abierto se busca en el arreglo ya cargado: listado y retrieve
-  // comparten `CobroSerializer`, líneas incluidas. Al refrescarse la lista el
-  // diálogo muestra la versión vigente del renglón.
-  const detailCobro =
-    openDetailId !== null ? rows.find((row) => row.id === openDetailId) ?? null : null;
-
-  // El id no puede sobrevivir a la desaparición de su renglón: un refetch
-  // posterior que lo devolviera reabriría el diálogo solo. Se ajusta en RENDER
-  // (estado derivado), no en un efecto. Mientras la lista aún no carga no hay
-  // renglones y tampoco hay id abierto, así que no interfiere.
-  if (openDetailId !== null && detailCobro === null) {
-    setOpenDetailId(null);
-  }
+  const openAction = (type: CobroActionType) => {
+    if (openDetailId !== null) setAction({ type, id: openDetailId });
+  };
 
   // Acciones de borrador del detalle: un borrador sin folio se ELIMINA (no deja
   // hueco en la serie); con folio, o aplicado, se cancela.
@@ -170,71 +207,30 @@ export function CollectionList() {
             if (!open) setOpenDetailId(null);
           }}
           onStampRep={
-            canStampCobroRep(detailCobro, session?.user) ? () => setStampRepId(detailCobro.id) : undefined
+            canStampCobroRep(detailCobro, session?.user) ? () => openAction("stamp-rep") : undefined
           }
           onCancelRep={
-            canCancelCobroRep(detailCobro, session?.user) ? () => setCancelRepId(detailCobro.id) : undefined
+            canCancelCobroRep(detailCobro, session?.user) ? () => openAction("cancel-rep") : undefined
           }
           onCancel={
             canOfferCobroCancel(detailCobro, session?.user) && !isDeletableDraft
-              ? () => setCancelId(detailCobro.id)
+              ? () => openAction("cancel")
               : undefined
           }
-          onEdit={canManageDraft ? () => setEditId(detailCobro.id) : undefined}
-          onApply={canManageDraft ? () => setApplyId(detailCobro.id) : undefined}
-          onDelete={canManageDraft && isDeletableDraft ? () => setDeleteId(detailCobro.id) : undefined}
+          onEdit={canManageDraft ? () => openAction("edit") : undefined}
+          onApply={canManageDraft ? () => openAction("apply") : undefined}
+          onDelete={canManageDraft && isDeletableDraft ? () => openAction("delete") : undefined}
         />
       )}
 
-      {/* Montado siempre: la copia de `useDialogSession` sobrevive a la
-          animación de cierre y a que la fila se relea o desaparezca. */}
-      <CobroRepStampDialog
-        cobro={stampRepCobro}
-        open={stampRepId !== null}
-        onOpenChange={(open) => {
-          if (!open) setStampRepId(null);
-        }}
-      />
-
-      <CobroRepCancelDialog
-        cobro={cancelRepCobro}
-        open={cancelRepId !== null}
-        onOpenChange={(open) => {
-          if (!open) setCancelRepId(null);
-        }}
-      />
-
-      <CobroDraftEditDialog
-        cobro={editCobro}
-        open={editId !== null}
-        onOpenChange={(open) => {
-          if (!open) setEditId(null);
-        }}
-      />
-
-      <CobroDraftApplyDialog
-        cobro={applyCobro}
-        open={applyId !== null}
-        onOpenChange={(open) => {
-          if (!open) setApplyId(null);
-        }}
-      />
-
-      <CobroDraftDeleteDialog
-        cobro={deleteCobro}
-        open={deleteId !== null}
-        onOpenChange={(open) => {
-          if (!open) setDeleteId(null);
-        }}
-      />
-
-      <CollectionCancelDialog
-        cobro={cancelCobro}
-        open={cancelId !== null}
-        onOpenChange={(open) => {
-          if (!open) setCancelId(null);
-        }}
-      />
+      {/* Montados siempre: la copia de `useDialogSession` sobrevive a la
+          animación de cierre y a que el cobro se relea o desaparezca. */}
+      <CobroRepStampDialog {...actionDialogProps("stamp-rep")} />
+      <CobroRepCancelDialog {...actionDialogProps("cancel-rep")} />
+      <CobroDraftEditDialog {...actionDialogProps("edit")} />
+      <CobroDraftApplyDialog {...actionDialogProps("apply")} />
+      <CobroDraftDeleteDialog {...actionDialogProps("delete")} onDeleted={closeDialogsOf} />
+      <CollectionCancelDialog {...actionDialogProps("cancel")} />
     </CollectionRowActionsProvider>
   );
 }

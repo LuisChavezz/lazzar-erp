@@ -259,7 +259,10 @@ export function useCreateCobroForm({
   const lineKeyCounter = useRef(initialLineCount);
   const [lineKeys, setLineKeys] = useState<number[]>(() => Array.from({ length: initialLineCount }, (_, i) => i));
 
-  const { mutateAsync: saveCobroMutation, isPending: isSaving } = useSaveCobro(applyServerError);
+  const { mutateAsync: saveCobroMutation, isPending: isSaving } = useSaveCobro(
+    draft?.id,
+    applyServerError,
+  );
 
   // Errores `cobro_detalles.<i>._form` que puso el bloqueo de aplicar (EC-928),
   // con su texto: se quitan solos cuando la línea vuelve a admitir el cobro (ver
@@ -320,7 +323,7 @@ export function useCreateCobroForm({
       setSubmittingEstatus(meta.estatus);
 
       try {
-        await saveCobroMutation({ payload: buildCobroPayload(parsed.data, meta.estatus), cobroId: draft?.id });
+        await saveCobroMutation(buildCobroPayload(parsed.data, meta.estatus));
         // eslint-disable-next-line @typescript-eslint/no-use-before-define -- resetAll usa form (declarado abajo); binding no primitivo, ver CLAUDE.md (EC-701)
         if (!isEdit) resetAll();
         onSuccess?.();

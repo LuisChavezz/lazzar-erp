@@ -56,12 +56,11 @@ import { CobroPdfButton } from "./CobroPdfButton";
 
 interface CollectionDetailDialogProps {
   /**
-   * El cobro ya cargado por el listado — sin fetch propio: `GET
-   * /finanzas/cobros/` y el retrieve comparten el mismo `CobroSerializer`, con
-   * `cobro_detalles` anidado en ambos. La moneda del cobro llega ya resuelta en
-   * la fila (`CobroRow.moneda_codigo`); lo que el renglón NO trae (folio de factura,
-   * moneda y saldo de cada CxC) se resuelve contra el listado de CxC, una sola
-   * consulta.
+   * El cobro, con sus líneas. Lo lee `CollectionList` de su detalle
+   * (`useDialogRecord`), que lo abre al instante con su fila; este diálogo no
+   * hace fetch del cobro. La moneda llega ya resuelta
+   * (`CobroRow.moneda_codigo`); la moneda, el saldo y el estatus de cada CxC se
+   * resuelven contra el listado de CxC, una sola consulta.
    */
   cobro: CobroRow;
   open: boolean;
