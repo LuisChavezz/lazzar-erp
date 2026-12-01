@@ -167,10 +167,9 @@ export const saveCobroMutationKey = (cobroId: number | null) => ["save-cobro", c
  * edición también se relee: un 400 puede deberse a que el cobro dejó de ser
  * Borrador en otra pestaña.
  *
- * Si la petición se corta sin respuesta, el cobro pudo guardarse: avisa y relee
- * todo lo que habría movido. Esa promesa se DEVUELVE, así que la mutación (y con
- * ella el formulario y su diálogo) sigue ocupada hasta que termina la relectura:
- * no se puede reintentar antes.
+ * Si la petición se corta sin respuesta, el cobro pudo guardarse: solo avisa. La
+ * relectura la espera el formulario, que no deja reintentar hasta que salga bien
+ * (`rereadCobroAfterLostResponse`, `useLostResponseCheck`).
  */
 export const useSaveCobro = (
   cobroId: number | undefined,
@@ -207,8 +206,7 @@ export const useSaveCobro = (
       onServerError?.(parsed);
       if (parsed.unconfirmed) {
         toast.error(parsed.messages[0]);
-        // Incluye las CxC del formulario, de donde salen los saldos de las líneas.
-        return refreshCobroEffects(queryClient, cobroId);
+        return;
       }
       if (cobroId !== undefined) void refreshCobro(queryClient, cobroId);
       // Un error de líneas o de saldo puede deberse a saldos que cambiaron por

@@ -7,7 +7,10 @@ import {
   patchRowById,
   pickPresentFields,
 } from "@/src/utils/cachedRows";
+import { rereadQueries } from "@/src/utils/rereadQueries";
 import type { Cobro } from "../interfaces/collection.interface";
+import { getCobros } from "../services/actions";
+import { cobrableCxcsQuery } from "./useCobrableCxcs";
 import { cobroDetailKey } from "./cobroDetailOptions";
 
 /**
@@ -139,6 +142,26 @@ export const refreshCobroEffects = async (queryClient: QueryClient, cobroId?: nu
     ].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
     invalidatePedidoProgress(queryClient),
   ]);
+};
+
+/**
+ * Tras guardar un cobro y quedarse sin respuesta: lee los cobros y las CxC del
+ * formulario (de ahí salen los saldos de sus líneas) y RECHAZA si alguna lectura
+ * falla. Lo demás se relee aparte, con cualquier resultado.
+ */
+export const rereadCobroAfterLostResponse = async (
+  queryClient: QueryClient,
+  { cobroId, cliente, monedaId }: { cobroId?: number; cliente: number; monedaId?: number },
+) => {
+  const cxcs = cobrableCxcsQuery(cliente, monedaId);
+  try {
+    await rereadQueries(queryClient, [
+      { queryKey: ["cobros", "list", {}], read: () => getCobros() },
+      { queryKey: cxcs.queryKey, read: cxcs.queryFn },
+    ]);
+  } finally {
+    void refreshCobroEffects(queryClient, cobroId);
+  }
 };
 
 /**

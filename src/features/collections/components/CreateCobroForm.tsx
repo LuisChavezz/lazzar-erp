@@ -9,6 +9,7 @@ import { FormTextarea } from "@/src/components/FormTextarea";
 import { FormCancelButton, FormSecondaryButton, FormSubmitButton } from "@/src/components/FormButtons";
 import { Button } from "@/src/components/Button";
 import { Loader } from "@/src/components/Loader";
+import { LostResponseNotice } from "@/src/components/LostResponseNotice";
 import { DeleteIcon, InfoIcon, PlusIcon, RejectIcon } from "@/src/components/Icons";
 import { FormSection } from "@/src/components/FormSection";
 import { COMPACT_FIELD_CLS } from "@/src/constants/formStyles";
@@ -65,6 +66,7 @@ export function CreateCobroForm({ onSuccess, draft, onCancel, submitLockRef }: C
     lineKeys,
     serverBanner,
     dismissBanner,
+    lostResponse,
     getError,
     clearError,
     addLines,
@@ -89,13 +91,18 @@ export function CreateCobroForm({ onSuccess, draft, onCancel, submitLockRef }: C
   // permiso para leer alguno de los dos catálogos (EC-734) tampoco se puede
   // elegir, así que el envío queda bloqueado con el mismo motivo.
   const isBlocked =
-    isClienteInactivo || isCuentaInactiva || customersBlockReason !== null || bankAccountsBlockReason !== null;
+    isClienteInactivo ||
+    isCuentaInactiva ||
+    customersBlockReason !== null ||
+    bankAccountsBlockReason !== null ||
+    lostResponse.isBlocked;
   const blockedNoteIds =
     [
       isClienteInactivo && "cobro-cliente-inactivo-note",
       customersBlockReason && "cobro-cliente-permiso-note",
       isCuentaInactiva && "cobro-cuenta-inactiva-note",
       bankAccountsBlockReason && "cobro-cuenta-permiso-note",
+      lostResponse.isBlocked && "cobro-sin-respuesta-note",
     ]
       .filter(Boolean)
       .join(" ") || undefined;
@@ -516,6 +523,14 @@ export function CreateCobroForm({ onSuccess, draft, onCancel, submitLockRef }: C
             >
               {applyBlockReason}
             </p>
+          )}
+          {lostResponse.isBlocked && (
+            <LostResponseNotice
+              id="cobro-sin-respuesta-note"
+              subject="los cobros y las cuentas por cobrar"
+              isChecking={lostResponse.isChecking}
+              onRetry={lostResponse.retry}
+            />
           )}
           <div className="flex flex-wrap items-center justify-end gap-3 pt-1">
             {/* En edición cierra sin guardar; en el alta limpia el formulario. */}

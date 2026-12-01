@@ -1118,6 +1118,76 @@ test.describe("registrar un cobro", () => {
     });
   }
 
+  const recheck = (page: Page) => createDialog(page).getByRole("button", { name: "Volver a consultar" });
+  const draftButton = (page: Page) =>
+    createDialog(page).getByRole("button", { name: "Guardar como borrador" });
+
+  for (const failing of ["all", "cxc"]) {
+    test(`si falla la relectura (${failing}), no se puede reintentar hasta «Volver a consultar»`, async ({ page }) => {
+      await open(page);
+      await expect(menu(page, 1)).toBeVisible();
+      await fillForm(page);
+      await setMode(page, { create: "cut", [failing]: "fail" });
+      await submitButton(page).click();
+      await expect(recheck(page)).toBeVisible();
+      await expect(createDialog(page)).toContainText("el cobro pudo haberse registrado");
+      await expect(submitButton(page)).toBeDisabled();
+      await expect(draftButton(page)).toBeDisabled();
+      // Ni por otra vía que no sea el botón, ni al descartar el aviso.
+      await createDialog(page).getByRole("button", { name: "Descartar aviso" }).click();
+      await createDialog(page)
+        .locator("form")
+        .evaluate((form: HTMLFormElement) => form.requestSubmit());
+      await expect(recheck(page)).toBeVisible();
+
+      // Sigue fallando: sigue bloqueado.
+      const before = (await state(page)).cxcReads;
+      await recheck(page).click();
+      await expect.poll(async () => (await state(page)).cxcReads).toBeGreaterThan(before);
+      await expect(recheck(page)).toBeEnabled();
+      await expect(submitButton(page)).toBeDisabled();
+
+      await setMode(page, {});
+      await recheck(page).click();
+      await expect(recheck(page)).toHaveCount(0);
+      await expect(submitButton(page)).toBeEnabled();
+      await expect(draftButton(page)).toBeEnabled();
+      expect(await writesOf(page, "create")).toHaveLength(1);
+    });
+  }
+
+  test("sin conexión tampoco se puede reintentar; al volver, «Volver a consultar» lo permite", async ({ page, context }) => {
+    await open(page);
+    await expect(menu(page, 1)).toBeVisible();
+    await fillForm(page);
+    await setMode(page, { create: "hold", all: "cut", cxc: "cut" });
+    await submitButton(page).click();
+    await expect.poll(async () => (await writesOf(page, "create")).length).toBe(1);
+    // La conexión se cae con la petición en curso (sin ella, ni siquiera saldría).
+    await context.setOffline(true);
+    await release(page, "create", 504);
+    await expect(recheck(page)).toBeVisible();
+    await expect(submitButton(page)).toBeDisabled();
+
+    await setMode(page, {});
+    await context.setOffline(false);
+    // Que la conexión vuelva no basta: lo decide la consulta.
+    await expect(submitButton(page)).toBeDisabled();
+    await recheck(page).click();
+    await expect(submitButton(page)).toBeEnabled();
+    expect(await writesOf(page, "create")).toHaveLength(1);
+  });
+
+  test("el bloqueo no impide cerrar el formulario", async ({ page }) => {
+    await open(page);
+    await fillForm(page);
+    await setMode(page, { create: "cut", cxc: "fail" });
+    await submitButton(page).click();
+    await expect(recheck(page)).toBeVisible();
+    await closeDialog(page);
+    await expect(createDialog(page)).toHaveCount(0);
+  });
+
   test("un rechazo del backend sigue diciendo que no se registró nada y no relee", async ({ page }) => {
     await open(page, { mode: { create: "reject" } });
     await fillForm(page);
