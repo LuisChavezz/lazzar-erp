@@ -87,7 +87,7 @@ const STUBS = {
 /**
  * Backend simulado: filtra por `proveedor` y fechas. `__mode[clave]` decide la
  * respuesta de cada petición (`"all"` sin filtros, el id del proveedor,
- * `"fechas"`, `"detail"`, `"movimientos"`, `"cancel"` o `"create"`): `hold` la
+ * `"fechas"`, `"detail"`, `"movimientos"`, `"cxp"`, `"cancel"` o `"create"`): `hold` la
  * retiene hasta `__release(clave)`, `fail` responde con error, `reject`, con un
  * 400 por campo, `missing`, con un 404 y `cut` aplica el cambio pero se corta
  * sin respuesta. Una lista retenida responde con las filas de cuando
@@ -155,8 +155,8 @@ const HARNESS = `
     if (mode === "missing") return Promise.reject(httpError(404, { detail: "No encontrado." }));
     if (mode !== "hold") return Promise.resolve(answer());
     return new Promise(function (resolve, reject) {
-      (window.__waiting[key] = window.__waiting[key] || []).push(function (fails) {
-        fails ? reject(new Error("500")) : resolve(answer());
+      (window.__waiting[key] = window.__waiting[key] || []).push(function (status) {
+        status ? reject(httpError(status, {})) : resolve(answer());
       });
     });
   };
@@ -215,10 +215,12 @@ const HARNESS = `
   window.__cxpReads = 0;
   window.__cxps = function () {
     window.__cxpReads += 1;
-    return Promise.resolve([{
-      id: 900, factura_proveedor_folio: "F-9", saldo: "500.00", moneda_codigo: "MXN",
-      estatus: "Pendiente", fecha_vencimiento: null
-    }]);
+    return respond("cxp", function () {
+      return [{
+        id: 900, factura_proveedor_folio: "F-9", saldo: "500.00", moneda_codigo: "MXN",
+        estatus: "Pendiente", fecha_vencimiento: null
+      }];
+    });
   };
   window.__creates = 0;
   window.__create = function () {
@@ -232,10 +234,10 @@ const HARNESS = `
   window.__setValues = function (id, values) {
     rows = rows.map(function (row) { return row.id === id ? Object.assign({}, row, values) : row; });
   };
-  // Responde a todas las peticiones retenidas de esa clave.
-  window.__release = function (key) {
+  // Responde a todas las peticiones retenidas de esa clave; con status, con ese error.
+  window.__release = function (key, status) {
     window.__mode[key] = "ok";
-    (window.__waiting[key] || []).splice(0).forEach(function (answer) { answer(); });
+    (window.__waiting[key] || []).splice(0).forEach(function (answer) { answer(status); });
   };
   window.__client = new Query.QueryClient({
     defaultOptions: { queries: { staleTime: 900000, retryDelay: 1, refetchOnWindowFocus: false } }
@@ -260,7 +262,7 @@ interface HarnessWindow {
   __exports: { name: string; text: string }[];
   __pdfs: { brand: string; title: string; rows: number }[];
   __setValues: (id: number, values: Record<string, unknown>) => void;
-  __release: (key: string) => void;
+  __release: (key: string, status?: number) => void;
   __client: {
     invalidateQueries: (filters: { queryKey: string[] }) => Promise<void>;
     getQueriesData: (filters: { queryKey: string[] }) => [unknown[], { id: number }[] | undefined][];
@@ -353,8 +355,11 @@ const forgetRequests = (page: Page) =>
   page.evaluate(() => {
     (window as unknown as HarnessWindow).__requests = [];
   });
-const release = (page: Page, key: string) =>
-  page.evaluate((k) => (window as unknown as HarnessWindow).__release(k), key);
+const release = (page: Page, key: string, status?: number) =>
+  page.evaluate(
+    ([k, s]) => (window as unknown as HarnessWindow).__release(k as string, s as number | undefined),
+    [key, status] as const,
+  );
 const invalidate = (page: Page, key: string) =>
   page.evaluate(
     (k) => (window as unknown as HarnessWindow).__client.invalidateQueries({ queryKey: [k] }),
@@ -1002,6 +1007,62 @@ test.describe("registrar un pago", () => {
     await closeDialog(page);
     await expect(createDialog(page)).toHaveCount(0);
     await expect(menu(page, 9)).toBeVisible();
+    expect((await state(page)).creates).toBe(1);
+  });
+
+  const recheck = (page: Page) =>
+    createDialog(page).getByRole("button", { name: "Volver a consultar" });
+
+  for (const failing of ["all", "cxp"]) {
+    test(`si falla la relectura (${failing}), no se puede reintentar hasta «Volver a consultar»`, async ({ page }) => {
+      await open(page);
+      await expect(menu(page, 1)).toBeVisible();
+      await fillForm(page);
+      await setMode(page, { create: "cut", [failing]: "fail" });
+      await submitButton(page).click();
+      await expect(recheck(page)).toBeVisible();
+      await expect(createDialog(page)).toContainText("el pago pudo haberse registrado");
+      await expect(submitButton(page)).toBeDisabled();
+      // Ni por otra vía que no sea el botón.
+      await createDialog(page)
+        .locator("form")
+        .evaluate((form: HTMLFormElement) => form.requestSubmit());
+      await expect(recheck(page)).toBeVisible();
+
+      // Sigue fallando: sigue bloqueado.
+      const before = (await state(page)).cxpReads;
+      await recheck(page).click();
+      await expect.poll(async () => (await state(page)).cxpReads).toBeGreaterThan(before);
+      await expect(recheck(page)).toBeEnabled();
+      await expect(submitButton(page)).toBeDisabled();
+
+      await setMode(page, {});
+      await recheck(page).click();
+      await expect(recheck(page)).toHaveCount(0);
+      await expect(submitButton(page)).toBeEnabled();
+      expect((await state(page)).creates).toBe(1);
+    });
+  }
+
+  test("sin conexión tampoco se puede reintentar; al volver, «Volver a consultar» lo permite", async ({ page, context }) => {
+    await open(page);
+    await expect(menu(page, 1)).toBeVisible();
+    await fillForm(page);
+    await setMode(page, { create: "hold", all: "cut", cxp: "cut" });
+    await submitButton(page).click();
+    await expect.poll(async () => (await state(page)).creates).toBe(1);
+    // La conexión se cae con la petición en curso (sin ella, ni siquiera saldría).
+    await context.setOffline(true);
+    await release(page, "create", 504);
+    await expect(recheck(page)).toBeVisible();
+    await expect(submitButton(page)).toBeDisabled();
+
+    await setMode(page, {});
+    await context.setOffline(false);
+    // Que la conexión vuelva no basta: lo decide la consulta.
+    await expect(submitButton(page)).toBeDisabled();
+    await recheck(page).click();
+    await expect(submitButton(page)).toBeEnabled();
     expect((await state(page)).creates).toBe(1);
   });
 

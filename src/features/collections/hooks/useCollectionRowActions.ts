@@ -1,7 +1,7 @@
 "use client";
 
 import { createRowActionsContext } from "@/src/hooks/createRowActionsContext";
-import type { CobroRow } from "../utils/collection.utils";
+import type { Cobro } from "../interfaces/collection.interface";
 
 /**
  * Acciones de fila del listado de cobros. Llegan por contexto y no por
@@ -11,9 +11,9 @@ import type { CobroRow } from "../utils/collection.utils";
  */
 export interface CollectionRowActionsContextValue {
   /** Abre el detalle del cobro; el diálogo vive en `CollectionList`. */
-  onViewDetail: (cobro: CobroRow) => void;
+  onViewDetail: (id: number) => void;
   /** ¿Se ofrece "Timbrar REP" para este cobro a este usuario? (`canStampCobroRep`) */
-  canStampRep: (cobro: CobroRow) => boolean;
+  canStampRep: (cobro: Cobro) => boolean;
   /** Abre la confirmación de timbrado; el diálogo vive en `CollectionList`. */
   onStampRep: (id: number) => void;
 }

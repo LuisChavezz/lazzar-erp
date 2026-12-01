@@ -44,8 +44,13 @@ const REP_FIELDS = {
   rep_facturama_id: REP_FACTURAMA_ID,
   rep_fecha_timbrado: "2026-10-22T12:00:00-06:00",
   rep_pendiente: false,
+  // Sin una cancelación a medias, el motivo SAT se puede elegir.
+  rep_cancelacion_solicitada: false,
+  rep_cancelacion_motivo: null,
+  rep_cancelacion_en_curso_desde: null,
 };
 const NO_REP_FIELDS = { rep_uuid: null, rep_facturama_id: null, rep_fecha_timbrado: null, rep_pendiente: false };
+const MOTIVO = "[E2E] Se timbró de más";
 
 const REQUESTED_MESSAGE = "[E2E] El receptor debe aceptar la cancelación ante el SAT; vuelve a cancelar cuando la acepte.";
 const REP_ERROR_MESSAGE = "[E2E] El SAT no canceló el REP (estatus: rejected).";
@@ -54,7 +59,7 @@ const UNCONFIRMED_MESSAGE =
 
 /** `GET /finanzas/cobros/` (el listado). */
 const esListado = (url: URL) => url.pathname.endsWith("/finanzas/cobros/");
-/** `GET /finanzas/cobros/{id}/` (el retrieve del precheck). */
+/** `GET /finanzas/cobros/{id}/` (el retrieve: el detalle y la lectura previa). */
 const esRetrieve = (url: URL) => /\/finanzas\/cobros\/\d+\/$/.test(url.pathname);
 /** `POST /finanzas/cobros/{id}/cancelar-rep/`. */
 const esCancelarRep = (url: URL) => /\/finanzas\/cobros\/\d+\/cancelar-rep\/$/.test(url.pathname);
@@ -87,6 +92,8 @@ test("Cobros — cancelar el REP (requested, error rep, corte de red y éxito)",
   // Id del cobro al que se le pone el REP (el primero del listado) y si la
   // cancelación simulada ya terminó bien (desde entonces se lee sin REP).
   let cobroId: number | null = null;
+  /** Cómo lo nombra la pantalla: su folio o, si no tiene, `#id`. */
+  let etiqueta = "";
   let cancelado = false;
   // Último cobro objetivo leído del backend: base de la respuesta 200 simulada.
   let ultimoLeido: Record<string, unknown> = {};
@@ -101,6 +108,7 @@ test("Cobros — cancelar el REP (requested, error rep, corte de red y éxito)",
     const cobros = (await response.json()) as Record<string, unknown>[];
     if (cobros[0]) {
       cobroId ??= cobros[0].id as number;
+      etiqueta ||= cobros[0].folio ? String(cobros[0].folio) : `#${cobroId}`;
       const objetivo = cobros.find((c) => c.id === cobroId);
       if (objetivo) conRep(objetivo);
     }
@@ -119,8 +127,10 @@ test("Cobros — cancelar el REP (requested, error rep, corte de red y éxito)",
 
   let modo: "requested" | "rep" | "red" | "ok" = "requested";
   const enviados: string[] = [];
+  const cuerpos: unknown[] = [];
   await page.route(esCancelarRep, async (route: Route) => {
     enviados.push(modo);
+    cuerpos.push(route.request().postDataJSON());
     if (modo === "requested") {
       return route.fulfill({ status: 400, json: { cancelacion_pendiente: [REQUESTED_MESSAGE] } });
     }
@@ -143,10 +153,15 @@ test("Cobros — cancelar el REP (requested, error rep, corte de red y éxito)",
   // toasts; sin esto el rol no se encuentra aunque el toast se vea.
   const toast = (texto: string) => page.getByRole("status", { includeHidden: true }).filter({ hasText: texto });
 
-  /** Abre la confirmación, confirma y espera a que el diálogo se cierre solo. */
+  /**
+   * Abre la confirmación, elige el motivo SAT y escribe el motivo (los dos son
+   * obligatorios), confirma y espera a que el diálogo se cierre solo.
+   */
   const cancelarRep = async () => {
     await botonCancelarRep.first().click();
     await expect(confirmacion).toBeVisible();
+    await confirmacion.locator("select").selectOption("02");
+    await confirmacion.getByRole("textbox").fill(MOTIVO);
     await confirmacion.getByRole("button", { name: "Cancelar REP" }).click();
     await expect(confirmacion).toBeHidden();
   };
@@ -171,7 +186,8 @@ test("Cobros — cancelar el REP (requested, error rep, corte de red y éxito)",
   await runStep("Paso 1 · El REP timbrado ofrece Cancelar REP en el detalle", async () => {
     await page.goto(RUTA);
     expect(new URL(page.url()).pathname, `el proxy rebotó ${RUTA}`).toBe(RUTA);
-    await page.locator("tbody tr").first().getByRole("button", { name: /^Ver acciones del cobro/ }).click();
+    await expect.poll(() => etiqueta).not.toBe("");
+    await page.getByRole("button", { name: `Ver acciones de ${etiqueta}`, exact: true }).click();
     // Solo "Ver detalle" en el menú: Cancelar REP no es acción de fila.
     await expect(page.getByRole("menuitem", { name: /Cancelar REP/ })).toHaveCount(0);
     await page.getByRole("menuitem", { name: "Ver detalle" }).click();
@@ -210,19 +226,20 @@ test("Cobros — cancelar el REP (requested, error rep, corte de red y éxito)",
   await runStep("Paso 5 · Un 200 limpia el REP en el detalle y en el listado", async () => {
     modo = "ok";
     await cancelarRep();
-    await expect(toast(`REP del cobro #${cobroId} cancelado ante el SAT`)).toBeVisible();
+    await expect(toast(`REP del cobro ${etiqueta} cancelado ante el SAT`)).toBeVisible();
     await expect(page.getByText(REP_UUID)).toHaveCount(0);
     await expect(botonCancelarRep).toHaveCount(0);
     await shot(page, "cobro-rep-cancel-03-cancelado.png");
     await page.keyboard.press("Escape");
-    // Por el nombre exacto de su botón de acciones: un texto como `#12` también
-    // casaría con otras filas.
+    // Por el nombre exacto de su botón de acciones: el folio como texto podría
+    // casar con otra fila.
     const fila = page.locator("tbody tr").filter({
-      has: page.getByRole("button", { name: `Ver acciones del cobro #${cobroId}`, exact: true }),
+      has: page.getByRole("button", { name: `Ver acciones de ${etiqueta}`, exact: true }),
     });
     await expect(fila).toHaveCount(1);
     await expect(fila).not.toContainText("Timbrado");
     expect(enviados).toEqual(["requested", "rep", "red", "ok"]);
+    expect(cuerpos).toEqual(enviados.map(() => ({ motivo: MOTIVO, motivo_sat: "02" })));
   });
 
   await page.unrouteAll({ behavior: "wait" });

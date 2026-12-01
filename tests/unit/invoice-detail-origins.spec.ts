@@ -36,6 +36,17 @@ test("sin acceso a notas de crédito vuelve a Facturación", () => {
   ).toEqual(FACTURACION);
 });
 
+test("desde cobros vuelve a su listado o, sin acceso, a Facturación (EC-1005)", () => {
+  expect(invoiceDetailHref(75, "collections")).toBe("/finance/invoicing/75?from=collections");
+  expect(resolveInvoiceBack({ from: "collections" }, canOpenWith("R-CONTABILIDAD-CXC"))).toEqual({
+    href: "/finance/collections",
+    label: "Volver a Cobros",
+  });
+  expect(
+    resolveInvoiceBack({ from: "collections" }, canOpenWith("R-CONTABILIDAD-FACTURACION")),
+  ).toEqual(FACTURACION);
+});
+
 test("sin origen o con uno desconocido vuelve a Facturación", () => {
   expect(resolveInvoiceBack({}, () => true)).toEqual(FACTURACION);
   expect(resolveInvoiceBack({ from: "https://example.com" }, () => true)).toEqual(FACTURACION);

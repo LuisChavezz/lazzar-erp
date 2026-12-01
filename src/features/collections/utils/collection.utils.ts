@@ -4,7 +4,7 @@ import { formatKpiCurrencyAmount } from "@/src/utils/kpiFormat";
 import type { Cobro } from "../interfaces/collection.interface";
 
 /**
- * Renglón del listado: el cobro tal cual más el CÓDIGO de su moneda ya resuelto
+ * El cobro de los diálogos: el cobro tal cual más el CÓDIGO de su moneda ya resuelto
  * (el de su cuenta bancaria; `moneda` del cobro es solo la FK). Ambos datos de
  * la cuenta llegan con el cobro (EC-746), sin pedir `cuentas-bancarias/`.
  */
@@ -23,8 +23,8 @@ export interface CobroRow extends Cobro {
  * Índice de CxC por id, armado UNA vez sobre el listado completo de
  * `useCuentasPorCobrar()` (sin parámetros: trae también las `Pagada` y
  * `Cancelada`, que es justo a donde apuntan las líneas de cobros ya aplicados).
- * Resuelve folio de factura, moneda y saldo de cada línea sin una petición por
- * renglón.
+ * Resuelve moneda, saldo y estatus de cada línea sin una petición por renglón
+ * (el folio de factura lo trae la línea).
  */
 export const buildCxcIndex = (cuentas: CuentaPorCobrar[]): Map<number, CuentaPorCobrar> =>
   new Map(cuentas.map((cuenta) => [cuenta.id, cuenta]));
@@ -48,13 +48,17 @@ export const cobroLabel = (cobro: Pick<Cobro, "id" | "folio">): string => cobro.
 export const resolveCobroMoneda = (cobro: Pick<Cobro, "cuenta_bancaria_moneda_codigo">): string | null =>
   cobro.cuenta_bancaria_moneda_codigo || null;
 
-/** Mapea los cobros a filas de tabla con su moneda resuelta (ver `resolveCobroMoneda`). */
-export const mapCobrosToRows = (cobros: Cobro[]): CobroRow[] =>
-  cobros.map((cobro) => ({
-    ...cobro,
-    moneda_codigo: resolveCobroMoneda(cobro),
-    cuenta_bancaria_activa: cobro.cuenta_bancaria_activo,
-  }));
+/**
+ * El cobro de un diálogo, con su moneda resuelta (ver `resolveCobroMoneda`). Se deriva
+ * al final, del cobro ya elegido: `useDialogRecord` combina la fila con el
+ * detalle, y estos dos campos, que el detalle no trae, quedarían con los de la
+ * fila.
+ */
+export const toCobroRow = (cobro: Cobro): CobroRow => ({
+  ...cobro,
+  moneda_codigo: resolveCobroMoneda(cobro),
+  cuenta_bancaria_activa: cobro.cuenta_bancaria_activo,
+});
 
 /**
  * ¿La línea está en otra moneda que el cobro? Solo con AMBAS monedas conocidas

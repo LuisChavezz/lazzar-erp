@@ -7,8 +7,8 @@ import type { DocumentCancellationFields } from "@/src/features/document-cancell
  * backend — no traducir.
  *
  * El listado es un ARREGLO PLANO (la app `finanzas` no declara paginación) y
- * usa el MISMO serializer que el retrieve, líneas anidadas incluidas: por eso el
- * detalle se arma con el renglón ya cargado, sin fetch propio. El backend solo
+ * usa el MISMO serializer que el retrieve, líneas anidadas incluidas. Las
+ * respuestas de escritura usan otro, sin los folios de factura. El backend solo
  * devuelve cobros con `activo=True` de la empresa del usuario, e INCLUYE los
  * `Cancelado`. Los decimales llegan como string ("1160.00").
  *
@@ -36,8 +36,8 @@ export interface CobroDetalle {
   /** FK al cobro padre, solo lectura. */
   cobro: number;
   /**
-   * FK a `CuentaPorCobrar`. Solo el id: folio de factura, moneda y saldo se
-   * resuelven contra el listado de CxC (ver `buildCxcIndex`).
+   * FK a `CuentaPorCobrar`. Solo el id: moneda, saldo y estatus se resuelven
+   * contra el listado de CxC (ver `buildCxcIndex`).
    */
   cxc: number;
   /** Decimal como string, 2 decimales. */
@@ -47,7 +47,8 @@ export interface CobroDetalle {
   /**
    * Factura de la CxC de la línea (EC-904). SOLO en listado y retrieve (no en
    * las respuestas de alta, aplicar o timbrar), por eso opcionales. Sin saldo:
-   * el de la CxC es el actual, no el del momento del cobro. Los lee el PDF.
+   * el de la CxC es el actual, no el del momento del cobro. Se muestran con
+   * `getLineaFacturaLabel`.
    */
   factura_id?: number;
   factura_folio?: string | null;

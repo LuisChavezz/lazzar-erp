@@ -4,8 +4,15 @@ import { AxiosError } from "axios";
 import { parseLineItemsDrfError, type ParsedLineItemsError } from "@/src/utils/parseLineItemsDrfError";
 import { createCobro, updateCobro } from "../services/actions";
 import { cobroLabel } from "../utils/collection.utils";
+import { isActionOutcomeUnknown } from "@/src/utils/actionOutcome";
 import { COBRO_DRAFT_INACTIVE_ACCOUNT_MESSAGE, COBRO_DRAFT_INACTIVE_CLIENT_MESSAGE } from "../utils/cobroDraft";
-import { invalidateCobroEffects, writeCobroToList } from "./cobroQueryCache";
+import {
+  COBRO_APPLY_FIELDS,
+  refreshCobro,
+  refreshCobroEffects,
+  refreshCobroLists,
+  writeCobroResult,
+} from "./cobroQueryCache";
 import type { CreateCobroPayload } from "../interfaces/collection.interface";
 
 /** Campos de cabecera que el backend puede señalar en un `400`. */
@@ -57,8 +64,22 @@ const DOES_NOT_EXIST_RE = /objeto no existe|does not exist/i;
 /** "La CxC 15 …" / "… de la CxC 15." / "CxC 15 no encontrada." → 15. */
 const CXC_ID_IN_MESSAGE_RE = /\bCxC (\d+)\b/;
 
-/** Error de alta de cobro normalizado (ver `ParsedLineItemsError`). */
-export type ParsedCobroError = ParsedLineItemsError<CobroHeaderErrorField>;
+/** Error de alta o edición de un cobro, normalizado (ver `ParsedLineItemsError`). */
+export interface ParsedCobroError extends ParsedLineItemsError<CobroHeaderErrorField> {
+  /**
+   * El backend no respondió (`isActionOutcomeUnknown`): el cobro pudo haberse
+   * guardado. NO se puede afirmar que no se guardó nada.
+   */
+  unconfirmed?: boolean;
+}
+
+/** Aviso de un alta sin respuesta: repetirla podría registrar el cobro dos veces. */
+export const COBRO_CREATE_UNCONFIRMED_MESSAGE =
+  "No se recibió respuesta del servidor: el cobro pudo haberse registrado. Cierra este formulario y revisa la lista de cobros y el saldo de las cuentas por cobrar antes de volver a intentarlo.";
+
+/** Lo mismo al editar: repetirla no duplica, pero el borrador pudo cambiar o aplicarse. */
+export const COBRO_UPDATE_UNCONFIRMED_MESSAGE =
+  "No se recibió respuesta del servidor: los cambios del cobro pudieron haberse guardado. Cierra este formulario y revisa el cobro antes de volver a intentarlo.";
 
 /**
  * Normaliza el error de `POST /finanzas/cobros/` o de `PATCH
@@ -73,7 +94,8 @@ export type ParsedCobroError = ParsedLineItemsError<CobroHeaderErrorField>;
  *
  *  - un `cliente` o `cuenta_bancaria` que "no existe" (el serializer solo
  *    acepta activos, así que un borrador cuyo cliente o cuenta se desactivó
- *    llega así) se explica con el aviso de inactivo en vez del texto de DRF.
+ *    llega así) se explica con el aviso de inactivo en vez del texto de DRF;
+ *  - un corte sin respuesta se marca `unconfirmed`, con su aviso.
  *
  * `cxcIds` son los `cxc` enviados, en el orden de las líneas. `isUpdate` solo
  * cambia el texto genérico.
@@ -83,6 +105,16 @@ export function parseCobroError(
   cxcIds: readonly number[],
   { isUpdate = false }: { isUpdate?: boolean } = {},
 ): ParsedCobroError {
+  if (isActionOutcomeUnknown(error)) {
+    const message = isUpdate ? COBRO_UPDATE_UNCONFIRMED_MESSAGE : COBRO_CREATE_UNCONFIRMED_MESSAGE;
+    return {
+      unconfirmed: true,
+      formError: message,
+      fieldErrors: {},
+      lineErrors: {},
+      messages: [message],
+    };
+  }
   const verb = isUpdate ? "guardar" : "registrar";
   const parsed = parseLineItemsDrfError(error, {
     linesKey: "cobro_detalles",
@@ -112,49 +144,59 @@ export function parseCobroError(
   return parsed;
 }
 
-/** Guardado de un cobro: alta (`cobroId` ausente) o edición de un borrador. */
-interface SaveCobroVariables {
-  payload: CreateCobroPayload;
-  /** Borrador a editar (`PATCH`); sin él, alta (`POST`). */
-  cobroId?: number;
-}
+/** Llave del guardado: la del borrador que se edita o, en un alta, sin id. */
+export const saveCobroMutationKey = (cobroId: number | null) => ["save-cobro", cobroId] as const;
 
 /**
- * Mutación de alta de cobro y de edición de un borrador. `onServerError` recibe
- * el error ya normalizado.
+ * Mutación de alta de cobro (sin `cobroId`, `POST`) y de edición de un borrador
+ * (`PATCH`). `onServerError` recibe el error ya normalizado.
  *
- * - Un `Borrador` (alta o edición) no mueve nada: solo cambia el listado de
- *   cobros (y la sección "Cobros" del detalle de CxC, que lo lee del mismo
- *   caché), así que solo se invalida `["cobros"]`.
+ * - Un `Borrador` (alta o edición) no mueve nada: solo cambian las listas de
+ *   cobros (la sección "Cobros" del detalle de CxC lee una de ellas) y, al
+ *   editar, su detalle.
  * - Al aplicarse (alta `Aplicado` o PATCH con `estatus: "Aplicado"`), el cobro
  *   baja el saldo de cada CxC (y su estatus), sube el saldo de la cuenta
  *   bancaria, crea un movimiento bancario, puede generar póliza y mueve el
- *   `cobrado_pct` de la trazabilidad del pedido. Se invalida por PREFIJO todo lo
- *   que muestra esos datos (`invalidateCobroEffects`).
+ *   `cobrado_pct` de la trazabilidad del pedido. Se relee todo lo que muestra
+ *   esos datos (`refreshCobroEffects`).
  *
- * La respuesta del PATCH se escribe en el listado antes del refetch, para que
- * el detalle refleje el borrador vigente aunque el refetch tarde o falle. Tras
- * un error de edición se relee el listado: un 400 puede deberse a que el cobro
- * dejó de ser Borrador en otra pestaña.
+ * La respuesta no trae los folios de factura y, al editar, pueden cambiar el
+ * cliente, la fecha y las líneas: no se escribe, se relee. Solo si el PATCH
+ * APLICÓ el cobro se escriben antes `estatus` y `folio`, para que no siga
+ * ofreciendo las acciones de un borrador si la relectura falla. Tras un error de
+ * edición también se relee: un 400 puede deberse a que el cobro dejó de ser
+ * Borrador en otra pestaña.
+ *
+ * Si la petición se corta sin respuesta, el cobro pudo guardarse: solo avisa. La
+ * relectura la espera el formulario, que no deja reintentar hasta que salga bien
+ * (`rereadCobroAfterLostResponse`, `useLostResponseCheck`).
  */
-export const useSaveCobro = (onServerError?: (parsed: ParsedCobroError) => void) => {
+export const useSaveCobro = (
+  cobroId: number | undefined,
+  onServerError?: (parsed: ParsedCobroError) => void,
+) => {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: ({ payload, cobroId }: SaveCobroVariables) =>
+    mutationKey: saveCobroMutationKey(cobroId ?? null),
+    mutationFn: (payload: CreateCobroPayload) =>
       cobroId === undefined ? createCobro(payload) : updateCobro(cobroId, payload),
-    onSuccess: (cobro, { cobroId }) => {
+    onSuccess: async (cobro) => {
       const label = cobroLabel(cobro);
-      if (cobroId !== undefined) writeCobroToList(queryClient, cobro);
       if (cobro.estatus === "Aplicado") {
-        invalidateCobroEffects(queryClient);
+        if (cobroId !== undefined) {
+          await writeCobroResult(queryClient, cobroId, cobro, COBRO_APPLY_FIELDS);
+        }
+        void refreshCobroEffects(queryClient, cobroId);
         toast.success(cobroId === undefined ? `Cobro ${label} registrado` : `Cobro ${label} aplicado`);
       } else {
-        void queryClient.invalidateQueries({ queryKey: ["cobros"] });
+        void (cobroId === undefined
+          ? refreshCobroLists(queryClient)
+          : refreshCobro(queryClient, cobroId));
         toast.success(`Borrador ${label} guardado`);
       }
     },
-    onError: (error, { payload, cobroId }) => {
+    onError: (error, payload) => {
       const isUpdate = cobroId !== undefined;
       const parsed = parseCobroError(
         error,
@@ -162,7 +204,11 @@ export const useSaveCobro = (onServerError?: (parsed: ParsedCobroError) => void)
         { isUpdate },
       );
       onServerError?.(parsed);
-      if (isUpdate) void queryClient.invalidateQueries({ queryKey: ["cobros"] });
+      if (parsed.unconfirmed) {
+        toast.error(parsed.messages[0]);
+        return;
+      }
+      if (cobroId !== undefined) void refreshCobro(queryClient, cobroId);
       // Un error de líneas o de saldo puede deberse a saldos que cambiaron por
       // debajo (otro cobro sobre la misma CxC): se vuelven a pedir las CxC para
       // que las líneas muestren y validen contra el saldo vigente.

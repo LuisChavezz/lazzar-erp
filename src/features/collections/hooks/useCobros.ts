@@ -1,29 +1,50 @@
+import { keepPreviousData } from "@tanstack/react-query";
 import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
-import { getCobros } from "../services/actions";
+import { retryUnlessClientError } from "@/src/utils/retryUnlessClientError";
+import { getCobros, type CobroListParams } from "../services/actions";
 import type { Cobro } from "../interfaces/collection.interface";
 
 /**
- * Listado de cobros. La respuesta es un arreglo plano (sin paginación), así que
- * el hook expone la lista completa y `DataTable` busca, filtra y pagina en
- * memoria.
+ * Listado de cobros, con sus filtros de servidor ya validados
+ * (`COLLECTIONS_TABLE`). Mismo molde que `usePagos`: llave
+ * `["cobros", "list", filtros]`, también sin filtros (`{}`), así que la lista sin
+ * filtrar, las opciones de los filtros y la sección "Cobros" del detalle de CxC
+ * comparten UNA consulta. Las mutaciones releen el prefijo `["cobros"]`
+ * (`refreshCobroLists`).
  *
- * No expone el `isError` crudo: `isInitialError` solo es `true` si la consulta
- * NUNCA cargó; un refetch fallido conserva los cobros y avisa por toast
- * (`useGuardedQuery`).
+ * Mientras llega un filtro nuevo se conservan las filas del anterior, con
+ * `isPlaceholderData` en `true` y `hasLoaded` en `false`: esas filas NO son las
+ * del filtro vigente. Un 4xx (un filtro que el backend rechaza) no se
+ * reintenta. No expone el `isError` crudo (ver `useGuardedQuery`).
  */
-export const useCobros = () => {
-  const { data, isLoading, isFetching, isInitialError, error, refetch } = useGuardedQuery<Cobro[]>(
+export const useCobros = (params: CobroListParams = {}) => {
+  const {
+    data,
+    dataUpdatedAt,
+    hasLoaded,
+    isLoading,
+    isFetching,
+    isPlaceholderData,
+    isInitialError,
+    error,
+    refetch,
+  } = useGuardedQuery<Cobro[]>(
     {
-      queryKey: ["cobros"],
-      queryFn: () => getCobros(),
+      queryKey: ["cobros", "list", params],
+      queryFn: () => getCobros(params),
+      placeholderData: keepPreviousData,
+      retry: retryUnlessClientError,
     },
     { toastId: "cobros-refetch-error" },
   );
 
   return {
     cobros: data ?? [],
+    dataUpdatedAt,
+    hasLoaded,
     isLoading,
     isFetching,
+    isPlaceholderData,
     isInitialError,
     error,
     refetch,

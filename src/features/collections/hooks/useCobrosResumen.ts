@@ -9,7 +9,7 @@ import type { CobrosResumen } from "../interfaces/collection.interface";
  * que exige `R-CONTABILIDAD` y trae datos de otras secciones.
  *
  * Devuelve el `data` crudo: el consumidor distingue "aún no cargó" de "cargó".
- * Se invalida con los efectos de un cobro (`invalidateCobroEffects`).
+ * Se invalida con los efectos de un cobro (`refreshCobroEffects`).
  */
 export const useCobrosResumen = () => {
   const { data, isLoading, isInitialError } = useGuardedQuery<CobrosResumen>(

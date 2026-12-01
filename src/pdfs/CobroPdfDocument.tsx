@@ -11,8 +11,8 @@
  *   o con la cancelación solicitada ante el SAT); el UUID cancelado; o que el
  *   timbrado está pendiente de confirmar. El REP oficial se baja aparte; este
  *   PDF no lo sustituye.
- * - Facturas cobradas: folio de la factura (EC-904) e importe aplicado. SIN
- *   saldo: el de la CxC es el actual, no el del momento del cobro.
+ * - Facturas cobradas: folio de la factura (EC-904) e importe aplicado, en el
+ *   orden de la pantalla (`sortCobroLineas`). SIN saldo: el de la CxC es el actual, no el del momento del cobro.
  * - Total cobrado y observaciones.
  *
  * Un `Cancelado` lleva la marca "CANCELADO" (`cobroPdfDescriptor`). Nada se
@@ -21,6 +21,8 @@
 import { COBRO_REFERENCIA_LABELS } from "@/src/features/collections/constants/collectionStatus";
 import type { Cobro, CobroDetalle } from "@/src/features/collections/interfaces/collection.interface";
 import { cobroPdfDescriptor } from "@/src/features/collections/utils/cobroPdf";
+import { getLineaFacturaLabel, sortCobroLineas } from "@/src/features/collections/utils/cobroLabels";
+import { getCobroRepState } from "@/src/features/collections/utils/cobroRepState";
 import { resolveCobroMoneda } from "@/src/features/collections/utils/collection.utils";
 import { EMPTY_VALUE, textOrDash } from "@/src/utils/textOrDash";
 import {
@@ -43,7 +45,7 @@ type CobroPdfDocumentProps = {
 };
 
 export const CobroPdfDocument = ({ cobro, company }: CobroPdfDocumentProps) => {
-  const lineas = cobro.cobro_detalles ?? [];
+  const lineas = sortCobroLineas(cobro.cobro_detalles ?? []);
   const moneda = resolveCobroMoneda(cobro);
   const money = pdfMoney(moneda);
   const cliente = cobro.cliente_nombre?.trim() || EMPTY_VALUE;
@@ -53,7 +55,7 @@ export const CobroPdfDocument = ({ cobro, company }: CobroPdfDocumentProps) => {
       id: "factura",
       header: "Factura",
       flex: 3,
-      cell: (line) => <PdfCellText bold>{line.factura_folio?.trim() || `CxC #${line.cxc}`}</PdfCellText>,
+      cell: (line) => <PdfCellText bold>{getLineaFacturaLabel(line)}</PdfCellText>,
     },
     ...conditionalColumn(lineas, (line) => line.observaciones, {
       id: "observaciones",
@@ -71,9 +73,9 @@ export const CobroPdfDocument = ({ cobro, company }: CobroPdfDocumentProps) => {
     },
   ];
 
-  // Mismos estados que el CFDI de la factura: vigente o con la cancelación
-  // solicitada, cancelado (el backend mueve el UUID a `rep_cancelado_uuid`) o
-  // timbrado sin confirmar (`rep_pendiente`, aún sin UUID).
+  // El mismo estado que la pantalla (`getCobroRepState`), con las etiquetas del
+  // CFDI de la factura. Sin REP no hay tarjeta.
+  const repState = getCobroRepState(cobro);
   const rep = cobro.rep_uuid
     ? [
         { label: "Folio fiscal", value: cobro.rep_uuid },
@@ -83,14 +85,14 @@ export const CobroPdfDocument = ({ cobro, company }: CobroPdfDocumentProps) => {
           value: pdfCfdiState({ cancelado: false, cancelacionSolicitada: cobro.rep_cancelacion_solicitada }),
         },
       ]
-    : cobro.rep_cancelado_uuid
-      ? [
-          { label: "Folio fiscal (cancelado)", value: cobro.rep_cancelado_uuid },
-          { label: "Cancelado", value: pdfDateTime(cobro.rep_fecha_cancelacion) },
-          { label: "Estado del REP", value: CFDI_STATE_LABELS.cancelado },
-        ]
-      : cobro.rep_pendiente
-        ? [{ label: "Estado del REP", value: CFDI_STATE_LABELS.pendiente }]
+    : repState === "timbrado_pendiente"
+      ? [{ label: "Estado del REP", value: CFDI_STATE_LABELS.pendiente }]
+      : repState === "cancelado_sat"
+        ? [
+            { label: "Folio fiscal (cancelado)", value: textOrDash(cobro.rep_cancelado_uuid) },
+            { label: "Cancelado", value: pdfDateTime(cobro.rep_fecha_cancelacion) },
+            { label: "Estado del REP", value: CFDI_STATE_LABELS.cancelado },
+          ]
         : null;
 
   return (

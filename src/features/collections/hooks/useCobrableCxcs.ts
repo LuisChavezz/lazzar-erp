@@ -1,6 +1,5 @@
 import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
 import { getCuentasPorCobrar } from "@/src/features/accounts-receivable/services/actions";
-import type { CuentaPorCobrar } from "@/src/features/accounts-receivable/interfaces/accounts-receivable.interface";
 
 /**
  * Estatus que admiten un cobro. `saldo_pendiente=true` también devuelve las
@@ -8,6 +7,15 @@ import type { CuentaPorCobrar } from "@/src/features/accounts-receivable/interfa
  * aquí; el filtro de servidor admite un solo estatus por llamada.
  */
 const ESTATUS_COBRABLES = new Set<string>(["Pendiente", "Parcial"]);
+
+/** Llave y petición de las CxC de un cobro: las comparten el hook y la relectura. */
+export const cobrableCxcsQuery = (clienteId: number, monedaId: number | undefined) => {
+  const params = { cliente: clienteId, saldo_pendiente: true, moneda: monedaId ?? 0 };
+  return {
+    queryKey: ["accounts-receivable", params] as const,
+    queryFn: () => getCuentasPorCobrar(params),
+  };
+};
 
 interface CobrableCxcsParams {
   clienteId: number;
@@ -35,11 +43,9 @@ interface CobrableCxcsParams {
  * agregadas: una CxC que falta en él se da por liquidada (`saldoFor`).
  */
 export const useCobrableCxcs = ({ clienteId, moneda }: CobrableCxcsParams) => {
-  const params = { cliente: clienteId, saldo_pendiente: true, moneda: moneda?.id ?? 0 };
-  const { data, isLoading, isInitialError, hasLoaded } = useGuardedQuery<CuentaPorCobrar[]>(
+  const { data, isLoading, isInitialError, hasLoaded } = useGuardedQuery(
     {
-      queryKey: ["accounts-receivable", params],
-      queryFn: () => getCuentasPorCobrar(params),
+      ...cobrableCxcsQuery(clienteId, moneda?.id),
       enabled: clienteId > 0 && moneda !== null,
       refetchOnMount: "always",
     },

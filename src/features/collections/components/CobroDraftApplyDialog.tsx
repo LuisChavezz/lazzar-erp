@@ -1,19 +1,21 @@
 "use client";
 
+import { useState } from "react";
 import { useDialogSession } from "@/src/hooks/useDialogSession";
 import { plural } from "@/src/utils/plural";
 import { useApplyCobroDraft } from "../hooks/useApplyCobroDraft";
-import { cobroLabel, formatCobroAmount, type CobroRow } from "../utils/collection.utils";
+import { COBRO_APPLY_CHANGED_MESSAGE } from "../utils/cobroDraft";
+import { getLineaFacturaLabel, sortCobroLineas } from "../utils/cobroLabels";
+import {
+  cobroLabel,
+  formatCobroAmount,
+  toCobroRow,
+  type CobroRow,
+} from "../utils/collection.utils";
 import { CobroActionConfirmDialog } from "./CobroActionConfirmDialog";
 
-/** Lo mínimo para aplicar y describir el borrador. */
-export type CobroDraftApplyTarget = Pick<
-  CobroRow,
-  "id" | "folio" | "total_cobrado" | "moneda_codigo" | "cobro_detalles"
->;
-
 interface CobroDraftApplyDialogProps {
-  cobro: CobroDraftApplyTarget | null;
+  cobro: CobroRow | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
@@ -24,11 +26,20 @@ interface CobroDraftApplyDialogProps {
  * es la copia tomada al ABRIR (`useDialogSession`): al aplicarse la fila cambia
  * de estatus y el texto debe seguir hablando del mismo cobro mientras se cierra.
  *
+ * Si al confirmar el borrador ya no es ese (cambió el total, la cuenta o las
+ * líneas), el hook no hace el PATCH (`needs-confirmation`): el diálogo sigue
+ * abierto con los datos actuales y pide confirmar de nuevo. Esa segunda
+ * confirmación se compara con lo que muestra ahora. El cobro fresco es estado de
+ * ESTA apertura (lleva el `session.id`), como en `CobroRepCancelDialog`.
+ *
  * El ciclo de cierre es el de `CobroActionConfirmDialog`.
  */
 export function CobroDraftApplyDialog({ cobro, open, onOpenChange }: CobroDraftApplyDialogProps) {
   const session = useDialogSession(open, cobro);
-  const target = session.snapshot;
+  // Cobro fresco de ESTA apertura cuando hubo que reconfirmar (`needs-confirmation`).
+  const [fresh, setFresh] = useState<{ sessionId: number; cobro: CobroRow } | null>(null);
+  const changed = fresh !== null && fresh.sessionId === session.id ? fresh.cobro : null;
+  const target = changed ?? session.snapshot;
   const { apply, isApplying, isIdle } = useApplyCobroDraft(target?.id ?? 0);
 
   const lineCount = target?.cobro_detalles.length ?? 0;
@@ -37,7 +48,7 @@ export function CobroDraftApplyDialog({ cobro, open, onOpenChange }: CobroDraftA
     ? [formatCobroAmount(target.total_cobrado, target.moneda_codigo), target.moneda_codigo].filter(Boolean).join(" ")
     : "";
   const description = target
-    ? `El cobro ${cobroLabel(target)} se aplicará por ${amount} contra ${lineCount} ${plural(lineCount, "cuenta por cobrar", "cuentas por cobrar")}: baja su saldo, suma a la cuenta bancaria, registra el movimiento bancario y, con la contabilidad activa, genera la póliza. Después ya no se podrá editar; para corregirlo habrá que cancelarlo.`
+    ? `${changed ? `${COBRO_APPLY_CHANGED_MESSAGE} ` : ""}El cobro ${cobroLabel(target)} se aplicará por ${amount} contra ${lineCount} ${plural(lineCount, "cuenta por cobrar", "cuentas por cobrar")}: baja su saldo, suma a la cuenta bancaria, registra el movimiento bancario y, con la contabilidad activa, genera la póliza. Después ya no se podrá editar; para corregirlo habrá que cancelarlo.`
     : "";
 
   return (
@@ -49,9 +60,45 @@ export function CobroDraftApplyDialog({ cobro, open, onOpenChange }: CobroDraftA
       confirmText="Aplicar cobro"
       busyText="Aplicando…"
       confirmColor="green"
-      run={target ? apply : null}
+      run={
+        target
+          ? (options) => {
+              const sessionId = session.id;
+              apply({
+                variables: { confirmed: target },
+                // Sin PATCH el diálogo sigue abierto con los datos actuales; con
+                // cualquier otro resultado se cierra como siempre.
+                onSettled: (result) =>
+                  result?.outcome === "needs-confirmation"
+                    ? setFresh({ sessionId, cobro: toCobroRow(result.cobro) })
+                    : options.onSettled?.(),
+              });
+            }
+          : null
+      }
       isRunning={isApplying}
       isIdle={isIdle}
-    />
+    >
+      {changed && (
+        <div
+          role="status"
+          className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300"
+        >
+          <p>
+            Cuenta bancaria: {changed.cuenta_bancaria_alias || `Cuenta #${changed.cuenta_bancaria}`}
+          </p>
+          <ul className="mt-1 space-y-0.5">
+            {sortCobroLineas(changed.cobro_detalles).map((linea) => (
+              <li key={linea.id} className="flex justify-between gap-3">
+                <span className="font-mono">{getLineaFacturaLabel(linea)}</span>
+                <span className="tabular-nums">
+                  {formatCobroAmount(linea.importe_aplicado, changed.moneda_codigo)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </CobroActionConfirmDialog>
   );
 }

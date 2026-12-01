@@ -19,7 +19,7 @@ import type { CuentaPorCobrarDetail } from "../interfaces/accounts-receivable-de
  * prefijo es exactamente el que invalida la mutación de "Registrar CxC"
  * (`useRegisterPendingInvoice`), y refrescar el detalle abierto no tiene nada
  * que ver con haber dado de alta OTRA cuenta. La invalidan los cobros
- * (`invalidateCobroEffects`), que sí mueven su saldo.
+ * (`refreshCobroEffects`), que sí mueven su saldo.
  *
  * **El 404 es un error DEFINITIVO** (`isDefinitiveError` de `useGuardedQuery`):
  * no se reintenta, no avisa por toast y no conserva lo ya cargado. El backend lo

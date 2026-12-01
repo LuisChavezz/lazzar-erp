@@ -40,10 +40,9 @@ import {
 } from "../utils/collection.utils";
 import { COBRO_REP_PENDING_MESSAGE, isCobroRepPending } from "../utils/cobroRepStamping";
 import { getCobroCancelBlockReason } from "../utils/cobroCancellation";
-import {
-  COBRO_REP_CANCELLATION_REQUESTED_HINT,
-  COBRO_REP_CANCELLATION_REQUESTED_LABEL,
-} from "../utils/cobroRepCancellation";
+import { getLineaFacturaLabel, sortCobroLineas } from "../utils/cobroLabels";
+import { COBRO_REP_CANCELLATION_REQUESTED_HINT } from "../utils/cobroRepCancellation";
+import { COBRO_REP_STATE_CONFIG, getCobroRepState } from "../utils/cobroRepState";
 import {
   COBRO_DRAFT_APPLY_UNAVAILABLE_CXC_MESSAGE,
   COBRO_DRAFT_APPLY_WITHOUT_LINES_MESSAGE,
@@ -57,12 +56,11 @@ import { CobroPdfButton } from "./CobroPdfButton";
 
 interface CollectionDetailDialogProps {
   /**
-   * El cobro ya cargado por el listado — sin fetch propio: `GET
-   * /finanzas/cobros/` y el retrieve comparten el mismo `CobroSerializer`, con
-   * `cobro_detalles` anidado en ambos. La moneda del cobro llega ya resuelta en
-   * la fila (`CobroRow.moneda_codigo`); lo que el renglón NO trae (folio de factura,
-   * moneda y saldo de cada CxC) se resuelve contra el listado de CxC, una sola
-   * consulta.
+   * El cobro, con sus líneas. Lo lee `CollectionList` de su detalle
+   * (`useDialogRecord`), que lo abre al instante con su fila; este diálogo no
+   * hace fetch del cobro. La moneda llega ya resuelta
+   * (`CobroRow.moneda_codigo`); la moneda, el saldo y el estatus de cada CxC se
+   * resuelven contra el listado de CxC, una sola consulta.
    */
   cobro: CobroRow;
   open: boolean;
@@ -120,6 +118,7 @@ export function CollectionDetailDialog({
   // Timbrado sin confirmar: la nota sustituye al botón (el backend rechaza
   // timbrar de nuevo mientras siga marcado).
   const repPending = isCobroRepPending(cobro);
+  const repState = getCobroRepState(cobro);
   // REP timbrado (UUID e id de Facturama): descargas con permiso, nota sin él.
   // Excluye a "Timbrar REP", que exige un cobro sin `rep_uuid`.
   const repHasFile = hasCobroRepFile(cobro);
@@ -337,28 +336,36 @@ export function CollectionDetailDialog({
           )}
           <div className="px-4 py-3 rounded-xl bg-slate-50 dark:bg-white/5">
             <InfoGrid>
+              <InfoField label="Estado">
+                <span
+                  title={
+                    repState === "cancelacion_solicitada"
+                      ? COBRO_REP_CANCELLATION_REQUESTED_HINT
+                      : undefined
+                  }
+                >
+                  <StatusBadge status={repState} config={COBRO_REP_STATE_CONFIG} />
+                </span>
+              </InfoField>
               <InfoField label="UUID">
                 <span className="font-mono text-[11px] break-all">{textOrDash(cobro.rep_uuid)}</span>
               </InfoField>
               <InfoField label="Fecha de timbrado">
                 {cobro.rep_fecha_timbrado ? formatShortDateTime(cobro.rep_fecha_timbrado) : "—"}
               </InfoField>
-              <InfoField label="Pendiente de confirmar">
-                {cobro.rep_pendiente ? (
-                  <span className="text-amber-600 dark:text-amber-400">Sí</span>
-                ) : (
-                  "No"
-                )}
-              </InfoField>
-              {cobro.rep_cancelacion_solicitada && (
-                <InfoField label="Cancelación">
-                  <span
-                    className="text-amber-600 dark:text-amber-400"
-                    title={COBRO_REP_CANCELLATION_REQUESTED_HINT}
-                  >
-                    {COBRO_REP_CANCELLATION_REQUESTED_LABEL}
-                  </span>
-                </InfoField>
+              {repState === "cancelado_sat" && (
+                <>
+                  <InfoField label="UUID cancelado">
+                    <span className="font-mono text-[11px] break-all">
+                      {textOrDash(cobro.rep_cancelado_uuid)}
+                    </span>
+                  </InfoField>
+                  <InfoField label="Fecha de cancelación">
+                    {cobro.rep_fecha_cancelacion
+                      ? formatShortDateTime(cobro.rep_fecha_cancelacion)
+                      : "—"}
+                  </InfoField>
+                </>
               )}
             </InfoGrid>
           </div>
@@ -369,7 +376,7 @@ export function CollectionDetailDialog({
           <SectionTitle>Facturas aplicadas</SectionTitle>
           {cxcUnavailable && (
             <p className="mb-2 text-xs text-amber-700 dark:text-amber-400">
-              No se pudieron cargar las cuentas por cobrar: se muestra solo el número de cada CxC.
+              No se pudieron cargar las cuentas por cobrar: no se muestran la moneda ni el saldo de cada factura.
             </p>
           )}
           {cobro.cobro_detalles.length === 0 ? (
@@ -386,7 +393,7 @@ export function CollectionDetailDialog({
                 </>
               }
             >
-              {cobro.cobro_detalles.map((linea) => {
+              {sortCobroLineas(cobro.cobro_detalles).map((linea) => {
                 const cxc = cxcIndex.get(linea.cxc);
                 const pending = !cxc && isLoadingCxc;
                 const lineMoneda = cxc?.moneda_codigo || null;
@@ -417,7 +424,7 @@ export function CollectionDetailDialog({
                             <title>{`Factura en ${lineMoneda}, distinta de la moneda del cobro (${moneda})`}</title>
                           </ExclamationTriangleIcon>
                         )}
-                        {cxc?.factura_folio ? cxc.factura_folio : `CxC #${linea.cxc}`}
+                        {getLineaFacturaLabel(linea)}
                       </span>
                     </td>
                     <td className="px-3 py-2 text-xs text-slate-600 dark:text-slate-300">

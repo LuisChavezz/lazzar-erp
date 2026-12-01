@@ -13,6 +13,8 @@ interface CobroDraftDeleteDialogProps {
   cobro: CobroDraftDeleteTarget | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** El borrador ya se eliminó: cierra también su detalle (ver `useDeleteCobroDraft`). */
+  onDeleted: (cobroId: number) => void;
 }
 
 /**
@@ -23,10 +25,15 @@ interface CobroDraftDeleteDialogProps {
  *
  * El ciclo de cierre es el de `CobroActionConfirmDialog`.
  */
-export function CobroDraftDeleteDialog({ cobro, open, onOpenChange }: CobroDraftDeleteDialogProps) {
+export function CobroDraftDeleteDialog({
+  cobro,
+  open,
+  onOpenChange,
+  onDeleted,
+}: CobroDraftDeleteDialogProps) {
   const session = useDialogSession(open, cobro);
   const target = session.snapshot;
-  const { remove, isDeleting, isIdle } = useDeleteCobroDraft(target?.id ?? 0);
+  const { remove, isDeleting, isIdle } = useDeleteCobroDraft(target?.id ?? 0, onDeleted);
 
   return (
     <CobroActionConfirmDialog

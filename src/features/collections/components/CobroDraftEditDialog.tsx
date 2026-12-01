@@ -9,13 +9,20 @@ import { ReceiptIcon } from "@/src/components/Icons";
 import { DIALOG_WIDTH_SECTIONED_FORM } from "@/src/constants/dialogWidths";
 import { Loader } from "@/src/components/Loader";
 import { useDialogSession } from "@/src/hooks/useDialogSession";
+import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
+import { isNotFoundError } from "@/src/utils/drfWriteErrors";
 import { useCuentasPorCobrar } from "@/src/features/accounts-receivable/hooks/useCuentasPorCobrar";
-import { buildCxcIndex, cobroLabel, type CobroRow } from "../utils/collection.utils";
-import { cobroBankAccountLabel, cobroToFormValues } from "../utils/cobroDraft";
+import { COBRO_DIALOG_TOAST_ID, cobroDetailOptions } from "../hooks/cobroDetailOptions";
+import { buildCxcIndex, cobroLabel, toCobroRow, type CobroRow } from "../utils/collection.utils";
+import {
+  COBRO_DRAFT_NOT_DRAFT_MESSAGE,
+  cobroBankAccountLabel,
+  cobroToFormValues,
+} from "../utils/cobroDraft";
 import { CreateCobroForm } from "./CreateCobroForm";
 
 interface CobroDraftEditDialogProps {
-  /** El borrador a editar (la fila del listado), o `null` cerrado. */
+  /** El borrador a editar, o `null` cerrado. */
   cobro: CobroRow | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -26,16 +33,17 @@ interface CobroDraftEditDialogProps {
  * el borrador ("Guardar borrador" o "Aplicar cobro", ambos por PATCH con el
  * cobro completo).
  *
- * El borrador es la copia tomada al ABRIR (`useDialogSession`): un refetch del
- * listado mientras se edita no pisa lo capturado, y el contenido sobrevive a la
- * animación de cierre aunque la fila pase a `Aplicado`. Cada apertura monta un
- * formulario nuevo (`key`).
+ * La copia tomada al ABRIR (`useDialogSession`) solo lo nombra: el título
+ * sobrevive así a la animación de cierre. Lo que se edita es una lectura FRESCA
+ * del borrador (`DraftLoader`): guardar reemplaza TODAS sus líneas, y con las de
+ * una fila vieja se perdería lo que se guardó en otra sesión. Una relectura
+ * mientras se edita no pisa lo capturado, y cada apertura monta un formulario
+ * nuevo (`key`).
  *
- * Folio de factura, moneda y saldo de cada línea salen del listado completo de
- * CxC (la misma entrada de caché que el detalle): el formulario espera a que
- * cargue, porque sin él las líneas no tendrían contra qué validarse. Ese listado
- * se pide solo con el diálogo ABIERTO (`DraftLoader`): `CollectionList` monta
- * este componente siempre.
+ * Moneda y saldo de cada línea salen del listado completo de CxC (la misma
+ * entrada de caché que el detalle): el formulario espera a que cargue, porque
+ * sin él las líneas no tendrían contra qué validarse. Las dos consultas se piden
+ * solo con el diálogo ABIERTO: `CollectionList` monta este componente siempre.
  */
 export function CobroDraftEditDialog({ cobro, open, onOpenChange }: CobroDraftEditDialogProps) {
   const session = useDialogSession(open, cobro);
@@ -65,40 +73,79 @@ export function CobroDraftEditDialog({ cobro, open, onOpenChange }: CobroDraftEd
       maxWidth={DIALOG_WIDTH_SECTIONED_FORM}
     >
       {open && draft && (
-        <DraftLoader key={session.id} cobro={draft} onDone={close} submitLockRef={submitLockRef} />
+        <DraftLoader key={session.id} cobroId={draft.id} onDone={close} submitLockRef={submitLockRef} />
       )}
     </MainDialog>
   );
 }
 
-/** Espera el listado de CxC (pedido solo aquí, con el diálogo abierto) y monta el formulario. */
+/** Espera el borrador fresco y el listado de CxC, y monta el formulario. */
 function DraftLoader({
-  cobro,
+  cobroId,
   onDone,
   submitLockRef,
 }: {
-  cobro: CobroRow;
+  cobroId: number;
   onDone: () => void;
   submitLockRef: RefObject<boolean>;
 }) {
   const { cuentas, hasLoaded, isError } = useCuentasPorCobrar();
+  const { data, dataUpdatedAt, errorUpdatedAt, isFetchedAfterMount } = useGuardedQuery(
+    cobroDetailOptions(cobroId),
+    { toastId: COBRO_DIALOG_TOAST_ID, isDefinitiveError: isNotFoundError },
+  );
+  // La lectura de ESTA apertura terminó mal. En caché puede quedar una anterior,
+  // que no sirve para editar.
+  const readFailed = isFetchedAfterMount && errorUpdatedAt > dataUpdatedAt;
+  // Se queda con la primera: si una relectura falla después, el formulario sigue.
+  const [draft, setDraft] = useState<CobroRow | null>(null);
+  if (draft === null && data && isFetchedAfterMount && !readFailed) setDraft(toCobroRow(data));
 
-  if (!hasLoaded) {
-    return isError ? (
-      <div className="rounded-xl border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20 p-6 text-center">
-        <p className="text-sm font-semibold text-red-600 dark:text-red-400">
-          No se pudieron cargar las cuentas por cobrar
-        </p>
-        <p className="text-xs text-red-500 dark:text-red-300 mt-1">
-          Sin ellas no se pueden mostrar las líneas del borrador. Intenta abrirlo de nuevo.
-        </p>
-      </div>
-    ) : (
-      <Loader className="py-12" title="Cargando borrador" message="Cargando cuentas por cobrar..." />
+  if (draft === null && readFailed) {
+    return (
+      <LoadError
+        title="No se pudo cargar el borrador"
+        message="Para editarlo hacen falta sus datos actuales. Intenta abrirlo de nuevo."
+      />
+    );
+  }
+  // Otra sesión lo aplicó o lo canceló: guardar respondería `400`.
+  if (draft !== null && draft.estatus !== "Borrador") {
+    return (
+      <LoadError
+        title={COBRO_DRAFT_NOT_DRAFT_MESSAGE}
+        message="Cierra esta ventana para ver sus datos actuales."
+      />
+    );
+  }
+  if (!hasLoaded && isError) {
+    return (
+      <LoadError
+        title="No se pudieron cargar las cuentas por cobrar"
+        message="Sin ellas no se pueden mostrar las líneas del borrador. Intenta abrirlo de nuevo."
+      />
+    );
+  }
+  if (draft === null || !hasLoaded) {
+    return (
+      <Loader
+        className="py-12"
+        title="Cargando borrador"
+        message="Cargando sus datos y las cuentas por cobrar..."
+      />
     );
   }
 
-  return <DraftForm cobro={cobro} cuentas={cuentas} onDone={onDone} submitLockRef={submitLockRef} />;
+  return <DraftForm cobro={draft} cuentas={cuentas} onDone={onDone} submitLockRef={submitLockRef} />;
+}
+
+function LoadError({ title, message }: { title: string; message: string }) {
+  return (
+    <div className="rounded-xl border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20 p-6 text-center">
+      <p className="text-sm font-semibold text-red-600 dark:text-red-400">{title}</p>
+      <p className="text-xs text-red-500 dark:text-red-300 mt-1">{message}</p>
+    </div>
+  );
 }
 
 /**

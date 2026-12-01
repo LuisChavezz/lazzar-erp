@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent, RefObject } from "react";
 import { useForm, useStore } from "@tanstack/react-form";
+import { useQueryClient } from "@tanstack/react-query";
 import { useSession } from "next-auth/react";
 import {
   FINANCE_READ_PERMISSION,
@@ -11,7 +12,9 @@ import {
 } from "@/src/constants/financePermissions";
 import { financeReadBlockReason, getFinanceReadState } from "@/src/utils/financeRead";
 import { useLineItemsFormErrors } from "@/src/hooks/useLineItemsFormErrors";
+import { useLostResponseCheck } from "@/src/hooks/useLostResponseCheck";
 import { runWithSubmitLock } from "@/src/utils/actionLocks";
+import { isActionOutcomeUnknown } from "@/src/utils/actionOutcome";
 import { useAccountingCustomers } from "@/src/features/accounting-customers/hooks/useAccountingCustomers";
 import type { AccountingCustomer } from "@/src/features/accounting-customers/interfaces/accounting-customer.interface";
 import { useBankAccounts } from "@/src/features/bank-accounts/hooks/useBankAccounts";
@@ -27,7 +30,8 @@ import type { CobroEstatus } from "../interfaces/collection.interface";
 import { useCobrableCxcs } from "./useCobrableCxcs";
 import { getCxcApplyBlockReason, summarizeApplyBlockReasons } from "../utils/cxcCobroEligibility";
 import { buildCobroPayload } from "../services/actions";
-import { useSaveCobro } from "./useSaveCobro";
+import { rereadCobroAfterLostResponse } from "./cobroQueryCache";
+import { useSaveCobro, type ParsedCobroError } from "./useSaveCobro";
 import {
   COBRO_DRAFT_INACTIVE_ACCOUNT_MESSAGE,
   COBRO_DRAFT_INACTIVE_CLIENT_MESSAGE,
@@ -259,7 +263,19 @@ export function useCreateCobroForm({
   const lineKeyCounter = useRef(initialLineCount);
   const [lineKeys, setLineKeys] = useState<number[]>(() => Array.from({ length: initialLineCount }, (_, i) => i));
 
-  const { mutateAsync: saveCobroMutation, isPending: isSaving } = useSaveCobro(applyServerError);
+  // Sin respuesta, no se puede volver a enviar hasta releer cobros y CxC.
+  const queryClient = useQueryClient();
+  const lostResponse = useLostResponseCheck();
+
+  // Sin confirmar el resultado, el banner no puede decir que no se guardó nada.
+  const handleServerError = (parsed: ParsedCobroError) => {
+    if (parsed.unconfirmed) setServerBanner(parsed.formError ?? null);
+    else applyServerError(parsed);
+  };
+  const { mutateAsync: saveCobroMutation, isPending: isSaving } = useSaveCobro(
+    draft?.id,
+    handleServerError,
+  );
 
   // Errores `cobro_detalles.<i>._form` que puso el bloqueo de aplicar (EC-928),
   // con su texto: se quitan solos cuando la línea vuelve a admitir el cobro (ver
@@ -320,13 +336,24 @@ export function useCreateCobroForm({
       setSubmittingEstatus(meta.estatus);
 
       try {
-        await saveCobroMutation({ payload: buildCobroPayload(parsed.data, meta.estatus), cobroId: draft?.id });
+        await saveCobroMutation(buildCobroPayload(parsed.data, meta.estatus));
         // eslint-disable-next-line @typescript-eslint/no-use-before-define -- resetAll usa form (declarado abajo); binding no primitivo, ver CLAUDE.md (EC-701)
         if (!isEdit) resetAll();
         onSuccess?.();
-      } catch {
+      } catch (error) {
         // Ya repartido en `handleServerError` y avisado por toast; se captura
-        // para que el rechazo no escape del `void form.handleSubmit()`.
+        // para que el rechazo no escape del `void form.handleSubmit()`. Sin
+        // respuesta, el envío sigue ocupado hasta que termina la relectura.
+        if (isActionOutcomeUnknown(error)) {
+          const account = bankAccounts.find((item) => item.id === parsed.data.cuenta_bancaria);
+          await lostResponse.check(() =>
+            rereadCobroAfterLostResponse(queryClient, {
+              cobroId: draft?.id,
+              cliente: parsed.data.cliente,
+              monedaId: account?.moneda,
+            }),
+          );
+        }
       } finally {
         setSubmittingEstatus(null);
       }
@@ -478,6 +505,8 @@ export function useCreateCobroForm({
 
   // ── Submit / reset ────────────────────────────────────────────────────────
   const submitWith = (estatus: CobroSubmitMeta["estatus"]) => {
+    // Los botones ya están deshabilitados; cubre un envío por otra vía.
+    if (lostResponse.isBlocked) return;
     void runWithSubmitLock(submitLockRef, () => form.handleSubmit({ estatus, withFreshSaldos, lineApplyBlockReason }));
   };
 
@@ -517,6 +546,7 @@ export function useCreateCobroForm({
     lineKeys,
     serverBanner,
     dismissBanner: () => setServerBanner(null),
+    lostResponse,
     getError,
     clearError,
     addLines,

@@ -5,7 +5,7 @@ import { PrecheckError, toPrecheckError, useMutationLock } from "@/src/hooks/use
 import { getCobro } from "../services/actions";
 import type { Cobro } from "../interfaces/collection.interface";
 import { isActionOutcomeUnknown } from "@/src/utils/actionOutcome";
-import { writeCobroToList } from "./cobroQueryCache";
+import { writeCobroRead, writeCobroResult } from "./cobroQueryCache";
 
 /**
  * Al terminar la acción, con cualquier resultado: recibe el resultado, o
@@ -29,15 +29,20 @@ interface CobroActionConfig<TResult extends { cobro?: Cobro }, TVariables> {
   mutationKey: QueryKey;
   cobroId: number;
   /**
-   * La acción, con el cobro FRESCO del precheck (ya escrito en el listado).
-   * Decide con él (lanza `PrecheckError` para detenerse con un motivo) y hace la
-   * petición. Devuelve el cobro vigente, que se escribe en el listado al
-   * terminar; sin `cobro` (no se sabe cuál es el vigente) no escribe nada y el
-   * listado queda a cargo de la invalidación de `onSettled`.
+   * La acción, con el cobro FRESCO del precheck (su estado ya está en las
+   * listas y en el detalle). Decide con él (lanza `PrecheckError` para detenerse
+   * con un motivo) y hace la petición. Devuelve el cobro vigente, del que se
+   * escriben los `resultFields` al terminar; sin `cobro` (no se sabe cuál es el
+   * vigente) no escribe nada y todo queda a cargo de la relectura.
    * `variables`: lo que el diálogo pasó al disparar (`undefined` sin variables).
    */
   run: (current: Cobro, variables: TVariables) => Promise<TResult>;
-  onSuccess: (result: TResult) => void;
+  /**
+   * Los campos de estado que cambia ESTA acción, lo único que se escribe de su
+   * respuesta (no trae los folios de factura: ver `writeCobroResult`).
+   */
+  resultFields: readonly (keyof Cobro & string)[];
+  onSuccess: (result: TResult) => void | Promise<void>;
   /** Mensaje de un error que no es del precheck (lo que respondió el backend). */
   errorMessage: (error: unknown) => string;
   /**
@@ -53,8 +58,8 @@ interface CobroActionConfig<TResult extends { cobro?: Cobro }, TVariables> {
 /**
  * Esqueleto común de una acción irreversible sobre UN cobro (timbrar el REP,
  * cancelar): candado por cobro, retrieve FRESCO del cobro antes de la petición
- * (su fallo se reporta como `PrecheckError`), escritura del cobro vigente en el
- * listado en caché y el disparador que respeta el candado. Cada hook conserva
+ * (su fallo se reporta como `PrecheckError`), escritura del estado vigente en
+ * las listas y el detalle en caché y el disparador que respeta el candado. Cada hook conserva
  * sus reglas, su endpoint, sus mensajes y sus invalidaciones. Una acción que
  * necesita datos del diálogo (el motivo SAT de cancelar el REP) los declara en
  * `TVariables` y el disparador los exige.
@@ -63,6 +68,7 @@ export const useCobroAction = <TResult extends { cobro?: Cobro }, TVariables = v
   mutationKey,
   cobroId,
   run,
+  resultFields,
   onSuccess,
   errorMessage,
   onError,
@@ -80,12 +86,12 @@ export const useCobroAction = <TResult extends { cobro?: Cobro }, TVariables = v
       } catch (error) {
         throw toPrecheckError(error, "No se pudo consultar el cobro.");
       }
-      writeCobroToList(queryClient, current);
+      writeCobroRead(queryClient, current);
       return run(current, variables);
     },
-    onSuccess: (result) => {
-      if (result.cobro) writeCobroToList(queryClient, result.cobro);
-      onSuccess(result);
+    onSuccess: async (result) => {
+      if (result.cobro) await writeCobroResult(queryClient, cobroId, result.cobro, resultFields);
+      await onSuccess(result);
     },
     onError: (error) => {
       toast.error(error instanceof PrecheckError ? error.message : errorMessage(error));

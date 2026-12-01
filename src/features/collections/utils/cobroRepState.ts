@@ -1,0 +1,81 @@
+import type { StatusBadgeConfigEntry } from "@/src/components/StatusBadge";
+import type { Cobro } from "../interfaces/collection.interface";
+
+/**
+ * Estado del REP (complemento de pago) de un cobro, UNO solo por cobro. No es
+ * su estatus: un cobro `Cancelado` antiguo puede conservar su REP vigente.
+ *
+ * `sin_rep` no significa que falte timbrarlo: el cobro no dice si sus facturas
+ * son PPD ni si están timbradas.
+ */
+export type CobroRepState =
+  | "timbrado"
+  | "cancelacion_solicitada"
+  | "timbrado_pendiente"
+  | "cancelado_sat"
+  | "sin_rep";
+
+/**
+ * Estado del REP, con esta precedencia:
+ *
+ * 1. Con UUID y la cancelación solicitada → falta que el receptor la acepte.
+ * 2. Con UUID → timbrado. El de un REP vuelto a timbrar gana al cancelado antes.
+ * 3. `rep_pendiente` → timbrado sin confirmar en Facturama.
+ * 4. `rep_cancelado_uuid` → cancelado ante el SAT (el backend quita `rep_uuid`).
+ * 5. Nada de lo anterior → sin REP.
+ *
+ * `rep_cancelacion_en_curso_desde` no cambia el estado: es un intento de
+ * cancelación en curso o sin respuesta.
+ */
+export const getCobroRepState = (
+  cobro: Pick<
+    Cobro,
+    "rep_uuid" | "rep_pendiente" | "rep_cancelacion_solicitada" | "rep_cancelado_uuid"
+  >,
+): CobroRepState => {
+  if (cobro.rep_uuid) {
+    return cobro.rep_cancelacion_solicitada ? "cancelacion_solicitada" : "timbrado";
+  }
+  if (cobro.rep_pendiente) return "timbrado_pendiente";
+  return cobro.rep_cancelado_uuid ? "cancelado_sat" : "sin_rep";
+};
+
+/**
+ * Rótulo y colores de cada estado: los mismos que la columna «CFDI» de
+ * facturas. La celda, la búsqueda, el filtro y la exportación usan este texto.
+ * "Sin REP" va en gris: no es un aviso.
+ */
+export const COBRO_REP_STATE_CONFIG: Record<
+  CobroRepState,
+  StatusBadgeConfigEntry & { label: string }
+> = {
+  timbrado: {
+    label: "Timbrado",
+    cls: "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400",
+    dot: "bg-emerald-500",
+  },
+  timbrado_pendiente: {
+    label: "Timbrado pendiente",
+    cls: "bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-400",
+    dot: "bg-amber-500",
+  },
+  cancelacion_solicitada: {
+    label: "Cancelación solicitada",
+    cls: "bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-400",
+    dot: "bg-amber-500",
+  },
+  cancelado_sat: {
+    label: "Cancelado ante el SAT",
+    cls: "bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-400",
+    dot: "bg-red-500",
+  },
+  sin_rep: {
+    label: "Sin REP",
+    cls: "bg-slate-100 text-slate-600 dark:bg-slate-500/15 dark:text-slate-300",
+    dot: "bg-slate-400",
+  },
+};
+
+/** Rótulo del estado del REP de un cobro. */
+export const getCobroRepStateLabel = (cobro: Parameters<typeof getCobroRepState>[0]): string =>
+  COBRO_REP_STATE_CONFIG[getCobroRepState(cobro)].label;

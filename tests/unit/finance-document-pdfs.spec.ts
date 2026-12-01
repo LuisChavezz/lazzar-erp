@@ -523,7 +523,21 @@ test.describe("PDF del cobro y archivo del REP", () => {
     expect(tarjeta({ rep_uuid: null, rep_facturama_id: "fm-rep", rep_pendiente: true })).toEqual({
       "Estado del REP": "Timbrado pendiente de confirmar",
     });
+    // Se canceló uno y el nuevo está sin confirmar: como en pantalla (EC-1005).
+    expect(
+      tarjeta({ rep_uuid: null, rep_facturama_id: null, rep_pendiente: true, rep_cancelado_uuid: "OLD-UUID" }),
+    ).toEqual({ "Estado del REP": "Timbrado pendiente de confirmar" });
     expect(tarjeta({ rep_uuid: null, rep_facturama_id: null })).toBeNull();
+  });
+
+  test("las facturas van por id de línea, como en pantalla, y sin folio como `CxC #N` (EC-1005)", () => {
+    const cobro_detalles = [
+      cobroLinea({ id: 62, cxc: 30, factura_folio: null }),
+      cobroLinea({ id: 60, cxc: 28, factura_folio: "F-1" }),
+      cobroLinea({ id: 61, cxc: 29, factura_folio: "F-2" }),
+    ];
+    const doc = read(CobroPdfDocument({ cobro: cobro({ cobro_detalles }), company: COMPANY }), "FACTURAS COBRADAS");
+    expect(doc.cells.map((cells) => cells.Factura)).toEqual(["F-1", "F-2", "CxC #30"]);
   });
 
   test("la sucursal sale de sucursal_nombre; un Borrador sin líneas (null) imprime «—» (EC-866)", () => {

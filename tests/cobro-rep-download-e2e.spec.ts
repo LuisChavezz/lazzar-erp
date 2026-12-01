@@ -11,9 +11,10 @@ import path from "node:path";
  * `guarded-query-e2e.spec.ts`.
  *
  * Es una prueba de SOLO LECTURA y no necesita un REP timbrado de verdad:
- *  - El GET del listado de cobros se intercepta y al PRIMER cobro se le ponen
- *    `rep_uuid` y `rep_facturama_id` falsos (REP "timbrado"), de modo que el
- *    detalle ofrece las descargas.
+ *  - El GET del listado de cobros y el retrieve del PRIMER cobro (del que sale el
+ *    detalle, EC-1005) se interceptan y se les ponen `rep_uuid` y
+ *    `rep_facturama_id` falsos (REP "timbrado"), de modo que el detalle ofrece
+ *    las descargas.
  *  - El passthrough `facturama/cfdi/{pdf|xml}/issued/{id}/` responde lo que pida
  *    cada paso (archivo base64, 403 o 502): nunca sale a Facturama.
  * Ninguna otra petición se toca.
@@ -39,9 +40,18 @@ const SHOTS = "tests/screenshots";
 const RUTA = "/finance/collections";
 const REP_UUID = "E2E00000-0000-4000-8000-0000000EC545";
 const REP_FACTURAMA_ID = "e2e-ec545";
+const REP_FIELDS = {
+  rep_uuid: REP_UUID,
+  rep_facturama_id: REP_FACTURAMA_ID,
+  rep_fecha_timbrado: "2026-10-21T12:00:00-06:00",
+  rep_pendiente: false,
+  rep_cancelacion_solicitada: false,
+};
 
 /** `GET /finanzas/cobros/` (el listado; el retrieve lleva el id en la ruta). */
 const esListado = (url: URL) => url.pathname.endsWith("/finanzas/cobros/");
+/** `GET /finanzas/cobros/{id}/` (el retrieve, del que sale el detalle). */
+const esRetrieve = (url: URL) => /\/finanzas\/cobros\/\d+\/$/.test(url.pathname);
 /** `GET /finanzas/facturama/cfdi/{formato}/issued/{id}/`. */
 const esPassthrough = (url: URL) => /\/finanzas\/facturama\/cfdi\/(pdf|xml)\/issued\/[^/]+\/$/.test(url.pathname);
 
@@ -73,7 +83,10 @@ test("Cobros — descarga del REP (PDF, XML, 403 y 502)", async ({ page }) => {
   fs.mkdirSync(SHOTS, { recursive: true });
 
   // ── Intercepciones ────────────────────────────────────────────────────────
-  // El listado pasa al backend y se le pone el REP al primer cobro.
+  // El listado y el retrieve pasan al backend y se le pone el REP al primer cobro.
+  let cobroId: number | null = null;
+  /** Cómo lo nombra la pantalla: su folio o, si no tiene, `#id`. */
+  let etiqueta = "";
   let archivoRep = "";
   await page.route(esListado, async (route: Route) => {
     if (route.request().method() !== "GET") return route.fallback();
@@ -82,14 +95,21 @@ test("Cobros — descarga del REP (PDF, XML, 403 y 502)", async ({ page }) => {
     if (cobros[0]) {
       // Nombre esperado (EC-859): `REP-<folio>`; un cobro aplicado siempre tiene folio.
       archivoRep = cobros[0].folio ? `REP-${String(cobros[0].folio)}` : `REP-ID${String(cobros[0].id)}`;
-      Object.assign(cobros[0], {
-        rep_uuid: REP_UUID,
-        rep_facturama_id: REP_FACTURAMA_ID,
-        rep_fecha_timbrado: "2026-10-21T12:00:00-06:00",
-        rep_pendiente: false,
-      });
+      etiqueta = cobros[0].folio ? String(cobros[0].folio) : `#${String(cobros[0].id)}`;
+      cobroId = cobros[0].id as number;
+      Object.assign(cobros[0], REP_FIELDS);
     }
     return route.fulfill({ response, json: cobros });
+  });
+
+  await page.route(esRetrieve, async (route: Route) => {
+    const url = new URL(route.request().url());
+    if (route.request().method() !== "GET" || !url.pathname.endsWith(`/finanzas/cobros/${cobroId}/`)) {
+      return route.fallback();
+    }
+    const response = await route.fetch();
+    const cobro = (await response.json()) as Record<string, unknown>;
+    return route.fulfill({ response, json: Object.assign(cobro, REP_FIELDS) });
   });
 
   // El passthrough responde según `modo`; cada handler resuelve en el acto.
@@ -145,9 +165,14 @@ test("Cobros — descarga del REP (PDF, XML, 403 y 502)", async ({ page }) => {
   await runStep("Paso 1 · El REP timbrado ofrece Descargar PDF y Descargar XML", async () => {
     await page.goto(RUTA);
     expect(new URL(page.url()).pathname, `el proxy rebotó ${RUTA}`).toBe(RUTA);
-    // El `#id` de la fila abre su menú de acciones; el detalle sale de su opción.
-    await page.locator("tbody tr").first().getByRole("button", { name: /^Ver acciones del cobro/ }).click();
+    // El folio de la fila abre su menú de acciones; el detalle sale de su opción.
+    await expect.poll(() => etiqueta).not.toBe("");
+    await page.getByRole("button", { name: `Ver acciones de ${etiqueta}`, exact: true }).click();
+    const retrieve = page.waitForResponse((response) => esRetrieve(new URL(response.url())));
     await page.getByRole("menuitem", { name: "Ver detalle" }).click();
+    // El detalle abre con la fila y después muestra el retrieve, también con REP.
+    await (await retrieve).finished();
+    await page.waitForTimeout(500);
     await expect(page.getByText(REP_UUID)).toBeVisible();
     await expect(botonPdf).toBeVisible();
     await expect(botonXml).toBeVisible();

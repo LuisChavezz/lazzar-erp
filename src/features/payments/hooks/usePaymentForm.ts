@@ -3,8 +3,11 @@
 import { useMemo, useRef, useState } from "react";
 import type { FormEvent, RefObject } from "react";
 import { useForm } from "@tanstack/react-form";
+import { useQueryClient } from "@tanstack/react-query";
 import { useLineItemsFormErrors } from "@/src/hooks/useLineItemsFormErrors";
+import { useLostResponseCheck } from "@/src/hooks/useLostResponseCheck";
 import { runWithSubmitLock } from "@/src/utils/actionLocks";
+import { isActionOutcomeUnknown } from "@/src/utils/actionOutcome";
 import { useSuppliers } from "@/src/features/suppliers/hooks/useSuppliers";
 import { useBankAccounts } from "@/src/features/bank-accounts/hooks/useBankAccounts";
 import {
@@ -14,6 +17,7 @@ import {
   type PagoLineFormValues,
 } from "../schemas/payment.schema";
 import { buildPagoPayload } from "../utils/buildPagoPayload";
+import { rereadPagoAfterLostResponse } from "./refreshPagoLists";
 import { useCreatePago, type ParsedPagoError } from "./useCreatePago";
 import type { CuentaPorPagar } from "@/src/features/accounts-payable/interfaces/accounts-payable.interface";
 
@@ -122,6 +126,10 @@ export function usePaymentForm({
     return items;
   }, [supplierOptions.length, bankAccountOptions.length]);
 
+  // Sin respuesta, no se puede volver a enviar hasta releer pagos y CxP.
+  const queryClient = useQueryClient();
+  const lostResponse = useLostResponseCheck();
+
   // Sin confirmar el resultado, el banner no puede decir que no se registró nada.
   const handleServerError = (parsed: ParsedPagoError) => {
     if (parsed.unconfirmed) setServerBanner(parsed.formError ?? null);
@@ -159,11 +167,17 @@ export function usePaymentForm({
         clearErrors();
         setServerBanner(null);
         onSuccess?.();
-      } catch {
+      } catch (error) {
         // El error ya se repartió en `handleServerError` (banner + errores por
         // campo/línea) y el toast salió desde la mutación. Se captura aquí a
         // propósito: sin este `catch`, el rechazo de `mutateAsync` escaparía por
-        // el `void form.handleSubmit()` como unhandled rejection.
+        // el `void form.handleSubmit()` como unhandled rejection. Sin respuesta,
+        // el envío sigue ocupado hasta que termina la relectura.
+        if (isActionOutcomeUnknown(error)) {
+          await lostResponse.check(() =>
+            rereadPagoAfterLostResponse(queryClient, parsed.data.proveedor),
+          );
+        }
       } finally {
         setIsSubmitting(false);
       }
@@ -213,6 +227,8 @@ export function usePaymentForm({
   const handleFormSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     event.stopPropagation();
+    // El botón ya está deshabilitado; cubre un envío por otra vía.
+    if (lostResponse.isBlocked) return;
     void runWithSubmitLock(submitLockRef, () => form.handleSubmit());
   };
 
@@ -235,6 +251,7 @@ export function usePaymentForm({
     lineKeys,
     serverBanner,
     dismissBanner: () => setServerBanner(null),
+    lostResponse,
     getError,
     clearError,
     addLines,
