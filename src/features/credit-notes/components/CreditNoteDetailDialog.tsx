@@ -42,13 +42,14 @@ import {
 } from "../utils/creditNoteStamping";
 import { CreditNoteStampDialog } from "./CreditNoteStampDialog";
 import { CreditNoteCfdiReconcileDialog } from "./CreditNoteCfdiReconcileDialog";
+import { CreditNoteDialogDescription } from "./CreditNoteDialogDescription";
 import { CreditNotePdfActions } from "./CreditNotePdfActions";
 
 interface CreditNoteDetailDialogProps {
   /**
-   * La nota ya cargada por el listado — sin fetch propio de la cabecera ni de
-   * las líneas: `GET /finanzas/notas-credito/` y el retrieve comparten el mismo
-   * `NotaCreditoSerializer`, y `nota_credito_detalles` viene anidado en ambos.
+   * La nota, con `nota_credito_detalles` anidado. La lee el listado
+   * (`useCreditNoteDialogNota`), que la abre al instante con su fila; este
+   * diálogo no la pide.
    */
   nota: NotaCredito;
   open: boolean;
@@ -103,6 +104,9 @@ export function CreditNoteDetailDialog({
       title={<CreditNoteDialogTitle label={nota.folio || `#${nota.id}`} />}
       headerAction={<CreditNotePdfActions nota={nota} />}
     >
+      <CreditNoteDialogDescription>
+        Datos, CFDI y conceptos de la nota de crédito.
+      </CreditNoteDialogDescription>
       {isDraft && onEmitir && (
         <CreditNoteEmitPanel
           notaId={nota.id}
@@ -280,10 +284,8 @@ export function CreditNoteDetailBody({ nota }: { nota: NotaCredito }) {
    *  1. La línea de la nota solo expone `factura_detalle` como id. "Concepto
    *     #47" no le dice nada a nadie: el nombre del producto y lo que se facturó
    *     originalmente viven en `factura_detalles`.
-   *  2. `NotaCredito` no tiene campo de moneda. Sin la factura, los importes
-   *     tendrían que pintarse sin símbolo (como hace el listado, que no puede
-   *     permitirse una consulta por fila). Aquí `moneda_nombre` —el
-   *     `codigo_iso` de la moneda de la factura— llega gratis con la misma
+   *  2. La moneda es la de la factura. El listado y el retrieve de la nota ya
+   *     traen su `moneda_nombre`, pero este detalle la sigue tomando de la
    *     consulta que ya hacía falta por (1).
    *
    *  3. La regla de "Timbrar" depende de su timbre y de si está cancelada.
@@ -340,7 +342,7 @@ export function CreditNoteDetailBody({ nota }: { nota: NotaCredito }) {
             canceladoPor={nota.cancelado_por_nombre}
           />
         )}
-        {/* Cabecera en mosaicos: sale del renglón que el listado ya cargó. */}
+        {/* Cabecera en mosaicos. */}
         <InfoTileGrid>
           <InfoTile label="Estatus">
             <StatusBadge status={nota.estatus} config={NOTA_CREDITO_ESTATUS_CONFIG} />

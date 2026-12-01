@@ -60,13 +60,19 @@ export const InvoiceList = () => {
   const {
     invoices: allInvoices,
     isLoading: isLoadingOptions,
+    isFetching: isFetchingAll,
     isInitialError: isErrorOptions,
     refetch: refetchAll,
   } = useInvoices({ excludeDeleted: true });
   const optionsError = isErrorOptions ? OPTIONS_ERROR : undefined;
-  // "Actualizar datos" y "Reintentar" recuperan también el listado completo si
-  // nunca cargó. Sin filtros es la misma consulta: basta con `refetch`.
+  // Sin filtros, la lista completa es la misma consulta: basta con `refetch`.
+  // Con filtros, "Actualizar datos" también la relee (de ella salen las opciones
+  // y lo que se ve al limpiar los filtros). "Reintentar" solo si nunca cargó.
   const refresh = () => {
+    void refetch();
+    if (hasActiveFilters) void refetchAll();
+  };
+  const retry = () => {
     void refetch();
     if (isErrorOptions && hasActiveFilters) void refetchAll();
   };
@@ -183,7 +189,7 @@ export const InvoiceList = () => {
             searchPlaceholder="Buscar folio, pedido, cliente, vendedor o CFDI..."
             fillHeight
             onRefetch={refresh}
-            isRefetching={isFetching}
+            isRefetching={isFetching || isFetchingAll}
             actionButton={
               <div className="flex items-center gap-2 shrink-0">
                 <ListExportButtons
@@ -207,7 +213,7 @@ export const InvoiceList = () => {
             isError={isInitialError}
             errorTitle="Error al cargar las facturas"
             errorMessage={listErrorMessage(error, "No se pudo cargar la información.")}
-            onErrorRetry={refresh}
+            onErrorRetry={retry}
             loadingAriaLabel="Cargando facturas"
           />
         </div>

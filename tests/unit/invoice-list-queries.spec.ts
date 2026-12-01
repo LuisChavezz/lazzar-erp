@@ -287,6 +287,35 @@ test.describe("consultas del listado de facturas", () => {
     expect((await state(page)).requests).toEqual(["8", "all"]);
   });
 
+  test("con un filtro, Actualizar datos también relee la lista completa", async ({ page }) => {
+    await open(page, { search: "?vendedor=8" });
+    await expect(folio(page, "F-3")).toBeVisible();
+    await expect(vendedor(page).locator("option")).toHaveText(["Todos los vendedores", "Ana", "Beto"]);
+    await forgetRequests(page);
+    await page.getByRole("button", { name: "Actualizar datos" }).click();
+    await expect.poll(async () => (await state(page)).requests).toEqual(["8", "all"]);
+
+    // Al limpiar los filtros se ve esa lista, sin otra petición.
+    await page.getByRole("button", { name: "Limpiar filtros" }).click();
+    await expect(folio(page, "F-1")).toBeVisible();
+    expect((await state(page)).requests).toEqual(["8", "all"]);
+  });
+
+  test("Actualizar datos muestra progreso hasta que terminan las dos listas", async ({ page }) => {
+    const refresh = page.getByRole("button", { name: "Actualizar datos" });
+    await open(page, { search: "?vendedor=8" });
+    await expect(folio(page, "F-3")).toBeVisible();
+    await expect(refresh).toBeEnabled();
+    await setMode(page, { all: "hold" });
+    await forgetRequests(page);
+    await refresh.click();
+    await expect.poll(async () => (await state(page)).requests).toEqual(["8", "all"]);
+    await page.waitForTimeout(300);
+    await expect(refresh).toBeDisabled();
+    await release(page, "all");
+    await expect(refresh).toBeEnabled();
+  });
+
   test("si fallan las dos, Reintentar recupera las dos", async ({ page }) => {
     await open(page, { search: "?vendedor=8", mode: { all: "fail", "8": "fail" } });
     await expect(page.getByText("Error al cargar las facturas")).toBeVisible();

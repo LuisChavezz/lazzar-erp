@@ -6,6 +6,7 @@ import { formatMoneyValueOrDash } from "@/src/utils/formatCurrency";
 import { formatShortDate } from "@/src/utils/formatDate";
 import { useCuentasPorCobrar } from "@/src/features/accounts-receivable/hooks/useCuentasPorCobrar";
 import type { CuentaPorCobrar } from "@/src/features/accounts-receivable/interfaces/accounts-receivable.interface";
+import { CreditNoteDialogDescription } from "./CreditNoteDialogDescription";
 import {
   getCreditNoteCxcEligibility,
   getCreditNoteCxcSelectionBlockReason,
@@ -155,6 +156,9 @@ export function InvoiceSelectorDialog({
       maxWidth="640px"
       showCloseButton={false}
     >
+      <CreditNoteDialogDescription>
+        Elige la factura a la que se aplicará la nota de crédito.
+      </CreditNoteDialogDescription>
       {/* Se remonta al reabrir para reiniciar la selección tentativa. */}
       {open && (
         <InvoiceSelectorContent

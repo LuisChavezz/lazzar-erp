@@ -6,6 +6,7 @@ import { ErrorState } from "@/src/components/ErrorState";
 import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
 import { useNotaCreditoDetail } from "../hooks/useNotaCreditoDetail";
 import { CreditNoteDetailBody, CreditNoteDialogTitle } from "./CreditNoteDetailDialog";
+import { CreditNoteDialogDescription } from "./CreditNoteDialogDescription";
 import { CreditNotePdfActions } from "./CreditNotePdfActions";
 
 interface CreditNoteDetailByIdDialogProps {
@@ -44,6 +45,9 @@ export function CreditNoteDetailByIdDialog({
       // Solo con la nota cargada: sin ella no hay folio ni estatus que describir.
       headerAction={nota ? <CreditNotePdfActions nota={nota} /> : undefined}
     >
+      <CreditNoteDialogDescription>
+        Datos, CFDI y conceptos de la nota de crédito.
+      </CreditNoteDialogDescription>
       {nota ? (
         <CreditNoteDetailBody nota={nota} />
       ) : isLoading ? (

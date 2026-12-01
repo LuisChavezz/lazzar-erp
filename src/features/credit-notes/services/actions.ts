@@ -5,28 +5,42 @@ import type {
   EmitirNotaCreditoPayload,
   NotaCredito,
   NotaCreditoCfdiReconcileResponse,
+  NotaCreditoListRow,
 } from "../interfaces/credit-note.interface";
 
+/** Filtros que el backend aplica al listado (fechas de emisión "AAAA-MM-DD"). */
+export interface NotaCreditoListParams {
+  fecha_inicio?: string;
+  fecha_fin?: string;
+  /** Id del cliente. */
+  cliente?: number;
+  /** Id del vendedor: el mismo que trae la fila en `vendedor` (EC-1016). */
+  vendedor?: number;
+}
+
 /**
- * Lista las notas de crédito desde `GET /finanzas/notas-credito/`.
+ * Lista las notas de crédito (`GET /finanzas/notas-credito/`) con sus filtros de
+ * servidor. Responde un arreglo plano, sin paginar, ya acotado por la empresa y
+ * las sucursales del usuario: la búsqueda, el orden y la página son de
+ * `DataTable`, en memoria.
  *
- * Va SIN parámetros a propósito: el endpoint acepta filtros de servidor
- * (`cliente`, `estatus`, `folio`, `factura`, `motivo`, rango de `fecha_emision`,
- * `ordering`) pero `DataTable` filtra y busca en memoria sobre el arreglo
- * completo y no expone un puente hacia parámetros de servidor. Se trae la lista
- * entera —el backend ya la acota por `factura__empresa`— y una sola entrada de
- * caché sirve a toda la pantalla, igual que en `pagos` y `banks`.
+ * Como `queryFn` va envuelta (`() => getNotasCredito(params)`): pasada directa
+ * recibiría el contexto de TanStack como si fueran los filtros.
  */
-export const getNotasCredito = async (): Promise<NotaCredito[]> => {
-  const { data } = await v1_api.get<NotaCredito[]>("/finanzas/notas-credito/");
+export const getNotasCredito = async (
+  params: NotaCreditoListParams = {},
+): Promise<NotaCreditoListRow[]> => {
+  const { data } = await v1_api.get<NotaCreditoListRow[]>("/finanzas/notas-credito/", {
+    params,
+  });
   return data;
 };
 
 /**
- * UNA nota de crédito (`GET /finanzas/notas-credito/{id}/`), con el mismo
- * `NotaCreditoSerializer` que el listado (líneas incluidas). Para quien solo
- * tiene el id —la página de detalle de factura—; el listado sigue abriendo el
- * detalle con su propia fila.
+ * UNA nota de crédito (`GET /finanzas/notas-credito/{id}/`): lo mismo que la
+ * fila del listado (líneas incluidas) SIN `vendedor` ni `vendedor_nombre`. Para
+ * quien solo tiene el id —la página de detalle de factura—; el listado sigue
+ * abriendo el detalle con su propia fila.
  */
 export const getNotaCredito = async (id: number): Promise<NotaCredito> => {
   const { data } = await v1_api.get<NotaCredito>(`/finanzas/notas-credito/${id}/`);
@@ -130,7 +144,7 @@ export const deleteNotaCredito = async (id: number): Promise<void> => {
  * `POST /finanzas/notas-credito/{id}/timbrar/`.
  *
  * El backend no lee el cuerpo (se manda `{}`, como sus tests). Responde 200 con
- * la nota completa (`cfdi_uuid`, `cfdi_fecha_timbrado`…). No cambia estatus,
+ * la nota (`cfdi_uuid`, `cfdi_fecha_timbrado`…), sin los campos del retrieve. No cambia estatus,
  * saldos ni pólizas. Los rechazos llegan como 400 con la clave `cfdi` (ya
  * timbrada, pendiente, factura sin timbrar, datos fiscales, Facturama) o
  * `estatus` (no `Emitida`); un timeout deja la nota con `cfdi_pendiente`. Tope

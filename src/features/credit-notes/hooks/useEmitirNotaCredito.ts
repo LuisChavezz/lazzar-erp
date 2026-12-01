@@ -27,6 +27,7 @@ import { isNotFoundError } from "@/src/utils/drfWriteErrors";
 import { fetchFreshInvoice } from "@/src/features/invoicing/hooks/invoiceActionMutation";
 import type { Invoice } from "@/src/features/invoicing/interfaces/invoice.interface";
 import { getInvoiceEmitPrecheckReason } from "../utils/creditNoteStamping";
+import { writeNotaCreditoActionResult } from "../utils/creditNoteDetailCache";
 import { fetchFreshNotaCredito } from "./fetchFreshNotaCredito";
 
 /** Qué nota se emite: su id y cómo nombrarla en los avisos (folio o `#id`). */
@@ -181,7 +182,8 @@ export const useEmitirNotaCredito = ({
       if (blockReason) throw new PrecheckError(blockReason);
       return emitirNotaCredito(id);
     },
-    onSuccess: () => {
+    onSuccess: async (nota) => {
+      await writeNotaCreditoActionResult(queryClient, nota);
       toast.success("Nota de crédito emitida correctamente");
     },
     // Asíncrono: si el backend reporta la nota `Emitida`, su timbre se lee de la

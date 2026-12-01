@@ -14,8 +14,8 @@ import type { InvoiceDetailQuery } from "@/src/features/invoicing/constants/invo
  * resuelven por prefijo.
  *
  * A esta ruta enlazan el listado de facturas (`?from=invoicing`), "Documentos
- * relacionados" del detalle de pedido (`?from=order&pedido=…`), la búsqueda
- * global (sin `from`) y las parcialidades entre sí (conservan el origen). La
+ * relacionados" del detalle de pedido (`?from=order&pedido=…`), el listado de
+ * notas de crédito (`?from=credit-notes`), la búsqueda global (sin `from`) y las parcialidades entre sí (conservan el origen). La
  * hoja activa ("Factura" o "Seguimiento") va en `?sheet=`.
  */
 export default async function InvoiceDetailPage({
