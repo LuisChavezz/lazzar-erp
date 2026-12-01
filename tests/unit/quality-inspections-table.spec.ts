@@ -12,6 +12,8 @@ import {
   fetchAllQualityInspections,
   qualityFiltrosParams,
 } from "@/src/features/quality-inspections/utils/qualityInspectionsCriteria";
+import { qualityListHref, readQualityListParam } from "@/src/features/quality-inspections/utils/qualityListQuery";
+import { resolveBack } from "@/src/features/orders/components/PedidoDetailContent";
 import { pedidoProveedorApiParams } from "@/src/features/receipts/utils/receiptsApiParams";
 import { limitOffsetAdapter } from "@/src/utils/serverListAdapters";
 import { readServerTableState, serverTableRequest } from "@/src/utils/serverTableParams";
@@ -140,6 +142,44 @@ test.describe("exportación", () => {
       expect(requests.every((params) => params.ordering === `${ordering},-id`)).toBe(true);
       expect(ids).toHaveLength(450);
     }
+  });
+});
+
+test.describe('"Volver a Calidad" (`?lista=`)', () => {
+  const back = (lista: string | string[] | undefined, canOpen = true) =>
+    resolveBack("quality", { lista }, () => canOpen).href;
+
+  test("conserva la pestaña, los filtros, la búsqueda, el orden y la página", () => {
+    const view =
+      "tab=inspeccionadas&fecha_desde=2026-11-01&fecha_hasta=2026-11-30&pedido=sin_pedido&proveedor=4&estado=anulada" +
+      "&con_rechazos=false&inspector=5&search=a%26tab%3Dx%23y&ordering=-pedido_folio&page=2&page_size=50";
+    const read = readQualityListParam(view);
+    expect(Object.fromEntries(new URLSearchParams(read))).toEqual(
+      Object.fromEntries(new URLSearchParams(view)),
+    );
+    // Validar lo ya validado no cambia nada: es lo que hace el pedido al volver.
+    expect(readQualityListParam(read)).toBe(read);
+    expect(back(read)).toBe(qualityListHref(read));
+    expect(back([read, "estado=aprobada"])).toBe(qualityListHref(read));
+  });
+
+  test("lo inválido, lo ajeno o la falta del parámetro quedan en /wms/quality-inspections", () => {
+    const invalid = [
+      undefined,
+      "",
+      [],
+      "tab=pendientes&page=1&ordering=-fecha",
+      "tab=otra&estado=Anulada&inspector=-1&page=-1&ordering=id&con_pedido=false",
+      "https://evil.test/?x=1",
+      "//evil.test",
+      "fecha_desde=2026-12-01&fecha_hasta=2026-11-01",
+    ];
+    for (const lista of invalid) expect(back(lista)).toBe("/wms/quality-inspections");
+    expect(back("tab=inspeccionadas&redirect=//evil.test")).toBe("/wms/quality-inspections?tab=inspeccionadas");
+  });
+
+  test("sin acceso a Calidad vuelve al inicio", () => {
+    expect(back("tab=inspeccionadas", false)).toBe("/");
   });
 });
 

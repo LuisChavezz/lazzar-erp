@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { resolveBack } from "@/src/features/orders/components/PedidoDetailContent";
 import { bundleForBrowser } from "./support/browserBundle";
 
 /**
@@ -585,7 +586,38 @@ test("solo con R-WMS-RECEPCIONES, los pedidos no son enlaces, tampoco en el men�
 test("con acceso a pedidos, el folio y los del menú «+N» enlazan con su origen", async ({ page }) => {
   const user = { id: "2", role: "user", permissions: ["R-WMS-RECEPCIONES", "R-WMS-PEDIDOS"] };
   await open(page, { search: "?tab=inspeccionadas", user });
-  await expect(page.getByRole("link", { name: "P-90" }).first()).toHaveAttribute("href", "/orders/90?from=quality");
+  const href = (id: number) => `/orders/${id}?from=quality&lista=tab%3Dinspeccionadas`;
+  await expect(page.getByRole("link", { name: "P-90" }).first()).toHaveAttribute("href", href(90));
   await button(page, "Ver los 2 pedidos").first().click();
-  await expect(page.getByRole("menuitem", { name: "P-91" })).toHaveAttribute("href", "/orders/91?from=quality");
+  await expect(page.getByRole("menuitem", { name: "P-91" })).toHaveAttribute("href", href(91));
+
+  // Sin nada que conservar, el enlace es el de siempre.
+  await page.goto(`${ORIGIN}/wms/quality-inspections`);
+  await expect(page.getByRole("link", { name: "P-90" }).first()).toHaveAttribute("href", "/orders/90?from=quality");
+});
+
+test("los enlaces al pedido llevan la vista validada, y «Volver a Calidad» regresa a ella", async ({ page }) => {
+  const view = "tab=inspeccionadas&estado=aprobada&search=RC&ordering=-estado&page_size=50";
+  await open(page, { search: `?${view}&inspector=x&redirect=//evil.test` });
+  const link = page.getByRole("link", { name: "P-90" }).first();
+  await expect(link).toBeVisible();
+  const backOf = async (href: string | null) => {
+    const query = Object.fromEntries(new URL(href!, ORIGIN).searchParams);
+    return resolveBack(query.from, query, () => true);
+  };
+  const back = await backOf(await link.getAttribute("href"));
+  expect(back.label).toBe("Volver a Calidad");
+  const target = new URL(back.href, ORIGIN);
+  expect(target.pathname).toBe("/wms/quality-inspections");
+  expect(Object.fromEntries(target.searchParams)).toEqual(Object.fromEntries(new URLSearchParams(view)));
+
+  await button(page, "Ver los 2 pedidos").first().click();
+  expect(await backOf(await page.getByRole("menuitem", { name: "P-91" }).getAttribute("href"))).toEqual(back);
+
+  // El enlace de regreso abre la misma vista, con la misma consulta.
+  await page.goto(`${ORIGIN}${back.href}`);
+  await expect(row(page, "RC-47")).toBeVisible();
+  expect(await requests(page)).toContain(
+    'lista {"estado":"aprobada","search":"RC","ordering":"-estado,-id","limit":50,"offset":0}',
+  );
 });

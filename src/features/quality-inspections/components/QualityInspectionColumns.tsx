@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { useSearchParams } from "next/navigation";
 import { createColumnHelper, type Column, type ColumnDef } from "@tanstack/react-table";
 import { ColumnHeaderDateRangeFilter } from "@/src/components/ColumnHeaderDateRangeFilter";
 import { FilterHeader, useColumnServerFilter, type ColumnFilterOption } from "@/src/components/ColumnHeaderFilter";
@@ -12,6 +13,7 @@ import { formatLocalDate } from "@/src/utils/formatDate";
 import { SIN_PEDIDO, SIN_PROVEEDOR } from "@/src/features/receipts/constants/receiptsTables";
 import { QUALITY_TIPO_LABEL, QUALITY_TIPO_ORIGEN_CFG } from "../constants/qualityResultado";
 import { useQualityInspectionsFiltros } from "../hooks/useQualityInspectionsTable";
+import { QUALITY_LIST_PARAM, readQualityListParam } from "../utils/qualityListQuery";
 import { useQualityFilterMemory } from "./QualityFilterMemory";
 import Link from "next/link";
 import { DropdownMenu } from "@radix-ui/themes";
@@ -93,11 +95,21 @@ export const toQualityDoneRow = (inspection: QualityInspection): QualityDoneRow 
 const miles = (n: number) => n.toLocaleString("es-MX", { maximumFractionDigits: 2 });
 
 /**
+ * Parámetros del enlace al pedido con la vista actual, para que "Volver"
+ * regrese a ella. La lee de la URL y no de las columnas, como en Recepciones.
+ */
+const useQualityPedidoQuery = (): Record<string, string> | undefined => {
+  const listQuery = readQualityListParam(useSearchParams().toString());
+  return listQuery ? { [QUALITY_LIST_PARAM]: listQuery } : undefined;
+};
+
+/**
  * Un pedido del menú "+N". Sin acceso a `/orders` (o mientras carga la sesión)
  * es texto deshabilitado, no un enlace: la regla de `AccessiblePedidoFolio`.
  */
 function PedidoMenuItem({ pedido, isPrincipal }: { pedido: QualityPedidoRef; isPrincipal: boolean }) {
   const { canOpen } = useRouteAccess();
+  const query = useQualityPedidoQuery();
   const className =
     "flex items-center justify-between gap-3 rounded-lg px-2 py-1.5 font-mono text-sm font-semibold text-slate-700 dark:text-slate-200";
   const content = (
@@ -118,7 +130,7 @@ function PedidoMenuItem({ pedido, isPrincipal }: { pedido: QualityPedidoRef; isP
   return (
     <DropdownMenu.Item asChild>
       <Link
-        href={pedidoDetailHref(pedido.id, "quality")}
+        href={pedidoDetailHref(pedido.id, "quality", query)}
         className={`${className} hover:bg-sky-50 dark:hover:bg-white/5 hover:text-sky-600 cursor-pointer`}
       >
         {content}
@@ -132,6 +144,7 @@ function PedidoMenuItem({ pedido, isPrincipal }: { pedido: QualityPedidoRef; isP
  * El permiso de Calidad no abre `/orders`: sin acceso, el folio es texto.
  */
 const PedidoCell = ({ pedidos }: { pedidos: QualityPedidoRef[] }) => {
+  const query = useQualityPedidoQuery();
   if (pedidos.length === 0) return <span className="text-xs text-slate-400" title="El origen no está ligado a un pedido">Sin pedido</span>;
   const [principal, ...resto] = pedidos;
   return (
@@ -140,6 +153,7 @@ const PedidoCell = ({ pedidos }: { pedidos: QualityPedidoRef[] }) => {
         pedidoId={principal.id}
         folio={principal.folio}
         from="quality"
+        query={query}
         tone="muted"
         className="font-mono text-sm font-semibold text-slate-700 dark:text-slate-200"
         textClassName="font-mono text-sm font-semibold text-slate-700 dark:text-slate-200"
