@@ -27,6 +27,8 @@ export const useUpdateBankAccount = (setError?: SetBankAccountError) => {
       queryClient.invalidateQueries({ queryKey: ["bank-accounts"] });
       // La moneda de la cuenta va embebida en los cobros y en su resumen (EC-746).
       void invalidateCobroBankAccountData(queryClient);
+      // Cada pago también muestra la moneda y el alias de su cuenta (EC-904).
+      queryClient.invalidateQueries({ queryKey: ["pagos"] });
       // El resumen repite alias, número y saldo de la cuenta: si se quedara con
       // la copia anterior, el diálogo abierto mostraría datos ya editados.
       queryClient.invalidateQueries({

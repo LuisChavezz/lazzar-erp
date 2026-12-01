@@ -22,18 +22,24 @@ export const getCuentasPorPagar = async (
   return data;
 };
 
+/** Filtros que el backend aplica al listado (fechas de pago "AAAA-MM-DD"). */
+export interface PagoListParams {
+  fecha_inicio?: string;
+  fecha_fin?: string;
+  /** Id del proveedor. */
+  proveedor?: number;
+}
+
 /**
- * Lista los pagos desde `GET /finanzas/pagos/`.
+ * Lista los pagos (`GET /finanzas/pagos/`) con sus filtros de servidor. Responde
+ * un arreglo plano, sin paginar y ya acotado por empresa: la búsqueda, el orden
+ * y la página son de `DataTable`, en memoria.
  *
- * Va SIN parámetros a propósito: el endpoint acepta filtros de servidor
- * (`proveedor`, `metodo_pago`, `estatus`, `cuenta_bancaria`, `referencia`,
- * rango de `fecha_pago`, `ordering`) pero `DataTable` filtra y busca en memoria
- * sobre el arreglo completo y no expone un puente hacia parámetros de servidor.
- * Se trae la lista entera —el backend ya la acota por empresa— y una sola
- * entrada de caché sirve a toda la pantalla, igual que en `banks`.
+ * Como `queryFn` va envuelta (`() => getPagos(params)`): pasada directa
+ * recibiría el contexto de TanStack como si fueran los filtros.
  */
-export const getPagos = async (): Promise<Pago[]> => {
-  const { data } = await v1_api.get<Pago[]>("/finanzas/pagos/");
+export const getPagos = async (params: PagoListParams = {}): Promise<Pago[]> => {
+  const { data } = await v1_api.get<Pago[]>("/finanzas/pagos/", { params });
   return data;
 };
 
@@ -55,7 +61,8 @@ export const createPago = async (payload: CreatePagoPayload): Promise<Pago> => {
  *
  * El backend revierte los saldos de las CxP aplicadas, marca el movimiento
  * bancario como `Cancelado` y deja el pago en `estatus: "Cancelado"`. Devuelve
- * 200 con el documento y los datos de la cancelación. Exige el motivo
+ * 200 con el documento y los datos de la cancelación, SIN la moneda ni los
+ * folios de factura: nunca reemplaza a una fila del listado. Exige el motivo
  * (nucleo-erp#1356, EC-950) y `CANCELAR-FIN-PAGOS`; un pago ya cancelado
  * responde `400 estatus`. La UI solo ofrece la acción sobre pagos `Aplicado`.
  */
@@ -80,10 +87,11 @@ export const getMovimientosByPago = async (
 };
 
 /**
- * Detalle de un pago (`GET /finanzas/pagos/{id}/`), con la moneda de su cuenta
- * y el folio de la factura de cada línea (EC-904). Lo usa el PDF (EC-859) para
- * leerlo FRESCO; el diálogo sigue con la fila del listado. Otra empresa o un
- * pago dado de baja responden 404.
+ * Detalle de un pago (`GET /finanzas/pagos/{id}/`): lo mismo que la fila del
+ * listado, con la moneda de su cuenta y el folio de la factura de cada línea
+ * (EC-904). De él sale el pago de los diálogos (`pagoDetailOptions`), y el PDF
+ * (EC-859) lo pide aparte para leerlo FRESCO. Otra empresa o un pago dado de
+ * baja responden 404.
  */
 export const getPago = async (id: number): Promise<Pago> => {
   const { data } = await v1_api.get<Pago>(`/finanzas/pagos/${id}/`);

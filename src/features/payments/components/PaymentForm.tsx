@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type RefObject } from "react";
 import { useStore } from "@tanstack/react-form";
 import { FormInput } from "@/src/components/FormInput";
 import { FormSelect } from "@/src/components/FormSelect";
@@ -26,9 +26,11 @@ import { COMPACT_FIELD_CLS } from "@/src/constants/formStyles";
 
 interface PaymentFormProps {
   onSuccess: () => void;
+  /** Candado del envío, del diálogo (ver `usePaymentForm`). */
+  submitLockRef: RefObject<boolean>;
 }
 
-export default function PaymentForm({ onSuccess }: PaymentFormProps) {
+export default function PaymentForm({ onSuccess, submitLockRef }: PaymentFormProps) {
   const {
     form,
     isPending,
@@ -47,7 +49,7 @@ export default function PaymentForm({ onSuccess }: PaymentFormProps) {
     handleProveedorChange,
     handleFormSubmit,
     handleReset,
-  } = usePaymentForm({ onSuccess });
+  } = usePaymentForm({ onSuccess, submitLockRef });
 
   const [isPickerOpen, setIsPickerOpen] = useState(false);
 

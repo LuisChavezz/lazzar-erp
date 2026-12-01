@@ -10,13 +10,14 @@
  *   proveedores no lo registra, y los helpers de tipo de cambio de la factura
  *   lo darían por faltante.
  * - Facturas pagadas: folio de la factura de proveedor (EC-904) e importe
- *   aplicado, sin saldo.
+ *   aplicado, sin saldo, en el orden de la pantalla (`sortPagoLineas`).
  * - Total pagado y observaciones.
  *
  * El pago no tiene folio: el PDF muestra `#id` y el archivo es `PAG-ID<id>`.
  * Un `Cancelado` lleva la marca "CANCELADO". Nada se recalcula.
  */
 import type { Pago, PagoDetalle } from "@/src/features/payments/interfaces/payment.interface";
+import { getLineaFacturaLabel, sortPagoLineas } from "@/src/features/payments/utils/pagoLabels";
 import { pagoPdfDescriptor } from "@/src/features/payments/utils/pagoPdf";
 import { EMPTY_VALUE, textOrDash } from "@/src/utils/textOrDash";
 import {
@@ -39,7 +40,7 @@ type PagoPdfDocumentProps = {
 };
 
 export const PagoPdfDocument = ({ pago, company }: PagoPdfDocumentProps) => {
-  const lineas = pago.pago_detalles ?? [];
+  const lineas = sortPagoLineas(pago.pago_detalles ?? []);
   const money = pdfMoney(pago.moneda_nombre);
   const proveedor = pago.proveedor_nombre?.trim() || EMPTY_VALUE;
 
@@ -48,7 +49,7 @@ export const PagoPdfDocument = ({ pago, company }: PagoPdfDocumentProps) => {
       id: "factura",
       header: "Factura de proveedor",
       flex: 3,
-      cell: (line) => <PdfCellText bold>{line.factura_proveedor_folio?.trim() || `CxP #${line.cxp}`}</PdfCellText>,
+      cell: (line) => <PdfCellText bold>{getLineaFacturaLabel(line)}</PdfCellText>,
     },
     ...conditionalColumn(lineas, (line) => line.observaciones, {
       id: "observaciones",

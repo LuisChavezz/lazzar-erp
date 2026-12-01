@@ -598,6 +598,16 @@ test.describe("PDF del pago a proveedor", () => {
     expect(JSON.stringify(doc.card("DATOS DEL PAGO"))).not.toContain("Tipo de cambio");
   });
 
+  test("las facturas van por id de línea, como en pantalla, y sin folio como `CxP #N` (EC-1004)", () => {
+    const pago_detalles = [
+      pagoLinea({ id: 17, cxp: 42, factura_proveedor_folio: null }),
+      pagoLinea({ id: 15, cxp: 40, factura_proveedor_folio: "A-1" }),
+      pagoLinea({ id: 16, cxp: 41, factura_proveedor_folio: "B-2" }),
+    ];
+    const doc = read(PagoPdfDocument({ pago: pago({ pago_detalles }), company: COMPANY }), "FACTURAS PAGADAS");
+    expect(doc.cells.map((cells) => cells["Factura de proveedor"])).toEqual(["A-1", "B-2", "CxP #42"]);
+  });
+
   test("la sucursal sale de sucursal_nombre; sin sucursal (null) imprime «—» (EC-866)", () => {
     const datos = (overrides: Partial<Pago>) =>
       read(PagoPdfDocument({ pago: pago(overrides), company: COMPANY }), "FACTURAS PAGADAS").card("DATOS DEL PAGO");

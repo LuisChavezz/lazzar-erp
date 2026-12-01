@@ -1,23 +1,20 @@
 import { ColumnDef, createColumnHelper } from "@tanstack/react-table";
 import { createSucursalColumn, sucursalHeaderFilter } from "@/src/features/branches/components/sucursalColumn";
 import { type ActionMenuItem } from "@/src/components/ActionMenu";
+import { amountColumn } from "@/src/components/amountColumn";
 import { FolioActionMenu } from "@/src/components/FolioActionMenu";
 import { StatusBadge } from "@/src/components/StatusBadge";
 import { financeWriteBlock } from "@/src/utils/financeWrite";
 import type { HeaderFilterSpec } from "@/src/components/withHeaderFilters";
 import { BanIcon, ViewIcon } from "@/src/components/Icons";
 import { optionsFromConfig } from "@/src/utils/columnFilterOptions";
-import { formatAmountNoCurrency } from "@/src/utils/formatCurrency";
-import { formatShortDate } from "@/src/utils/formatDate";
+import { formatShortCalendarDate } from "@/src/utils/formatDate";
 import { METODO_PAGO_CONFIG, PAGO_ESTATUS_CONFIG } from "../constants/paymentStatus";
 import type { Pago } from "../interfaces/payment.interface";
 import { usePaymentRowActionsContext } from "../hooks/usePaymentRowActions";
+import { getPagoFacturaLabels, getPagoLabel, getProveedorLabel } from "../utils/pagoLabels";
 
 const columnHelper = createColumnHelper<Pago>();
-
-/** Texto del proveedor: su nombre resuelto, o `Proveedor #N` si llega vacío. */
-const getProveedorLabel = (pago: Pago): string =>
-  pago.proveedor_nombre || `Proveedor #${pago.proveedor}`;
 
 /**
  * Rótulo de la cuenta bancaria en el filtro de encabezado: su alias, o
@@ -29,141 +26,208 @@ const getCuentaLabel = (pago: Pago): string =>
 
 /**
  * Celda del identificador: el pago NO tiene folio propio en el contrato, así que
- * su `#id` ES el menú de la fila (`FolioActionMenu`, modo folio) y debajo va su
- * estatus. "Ver detalle" es siempre la primera acción. Callbacks y "en vuelo"
- * llegan por contexto (`PaymentRowActionsProvider`).
+ * su `#id` ES el menú de la fila (`FolioActionMenu`, modo folio). "Ver detalle"
+ * es siempre la primera acción. Callbacks y "en vuelo" llegan por contexto
+ * (`PaymentRowActionsProvider`).
  */
 function PaymentIdCell({ pago }: { pago: Pago }) {
   const { onViewDetail, onCancel, busyIds, cancel } = usePaymentRowActionsContext();
   const items: ActionMenuItem[] = [
-    { label: "Ver detalle", icon: ViewIcon, onSelect: () => onViewDetail(pago) },
+    { label: "Ver detalle", icon: ViewIcon, onSelect: () => onViewDetail(pago.id) },
   ];
-  // "Cancelar" solo sobre pagos APLICADOS: cancelar uno ya cancelado es un no-op
-  // en el backend, y sobre un `Borrador` (que esta UI no crea pero podría leer)
-  // no habría nada que revertir. Sin permiso de escritura se muestra
-  // deshabilitado con su motivo (convención de los flujos de Finanzas).
+  // "Cancelar" solo sobre pagos APLICADOS: uno ya cancelado responde `400`, y
+  // sobre un `Borrador` (que esta UI no crea pero podría leer) no habría nada
+  // que revertir. Sin permiso se muestra deshabilitado con su motivo
+  // (convención de los flujos de Finanzas).
   if (pago.estatus === "Aplicado") {
     const cancelBlock = financeWriteBlock(cancel, cancel.reason);
     items.push({
       label: "Cancelar pago",
       icon: BanIcon,
-      onSelect: () => onCancel(pago),
+      onSelect: () => onCancel(pago.id),
       disabled: cancelBlock.disabled || busyIds.includes(pago.id),
       description: cancelBlock.description,
     });
   }
-  return (
-    <FolioActionMenu
-      folio={`#${pago.id}`}
-      items={items}
-      status={<StatusBadge status={pago.estatus} config={PAGO_ESTATUS_CONFIG} />}
-    />
-  );
+  return <FolioActionMenu folio={getPagoLabel(pago)} items={items} accent />;
 }
 
 /**
- * Columnas del listado de pagos. No reciben nada: callbacks y "en vuelo" llegan
- * al menú por `PaymentRowActionsProvider`, así una acción no remonta las celdas.
+ * Factura de proveedor del pago: la primera y, si hay más, "+N" con las demás en
+ * su `title`. Es TEXTO y no un enlace: la factura de proveedor no tiene página
+ * propia.
+ */
+function PagoFacturas({ pago }: { pago: Pago }) {
+  const [principal, ...otras] = getPagoFacturaLabels(pago);
+  if (principal === undefined) {
+    return <span className="text-xs text-slate-400 whitespace-nowrap">Sin factura</span>;
+  }
+  return (
+    <>
+      <span
+        className="block max-w-36 truncate font-mono text-xs font-semibold text-slate-600 dark:text-slate-300"
+        title={principal}
+      >
+        {principal}
+      </span>
+      {otras.length > 0 && (
+        <span
+          className="shrink-0 rounded-full bg-slate-100 dark:bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 dark:text-slate-300"
+          title={otras.join(", ")}
+        >
+          +{otras.length}
+        </span>
+      )}
+    </>
+  );
+}
+
+/** Texto secundario en una sola línea, o «—». */
+const secondaryText = (value: string) => (
+  <span
+    className="block max-w-44 truncate text-[13px] text-slate-600 dark:text-slate-300"
+    title={value || undefined}
+  >
+    {value || "—"}
+  </span>
+);
+
+/**
+ * Columnas del listado de pagos, con el formato de Facturación. No reciben nada:
+ * callbacks y "en vuelo" llegan al menú por `PaymentRowActionsProvider`, así una
+ * acción no remonta las celdas.
  *
- * El documento NO tiene folio propio en el contrato (`Pago` no expone uno), así
- * que el identificador visible es el `id`.
+ * El accessor de un campo que puede ser `null` devuelve `""`: un `null` en la
+ * primera fila sacaría la columna de la búsqueda global (ver la nota de
+ * `getColumnCanGlobalFilter` en `DataTable`).
  *
  * Los diálogos de detalle y de cancelación se montan en `PaymentList`, no aquí:
  * una celda se desmonta al ordenar, filtrar o paginar —y cancelar cambia el
  * `estatus`, que es justo uno de los filtros—.
  */
-export const getColumns = () => {
-  const columns = [
-    columnHelper.accessor("id", {
+export const getColumns = () =>
+  [
+    // Fecha de pago + factura de proveedor + estatus en una sola celda.
+    columnHelper.accessor("fecha_pago", {
+      header: "Fecha / Factura",
+      size: 250,
+      cell: (info) => {
+        const pago = info.row.original;
+        return (
+          <div className="flex flex-col gap-0.5 text-[13px] leading-tight">
+            <span className="text-slate-700 dark:text-slate-200 tabular-nums">
+              {formatShortCalendarDate(pago.fecha_pago)}
+            </span>
+            <span className="flex items-center gap-1.5">
+              <PagoFacturas pago={pago} />
+              <StatusBadge status={pago.estatus} config={PAGO_ESTATUS_CONFIG} />
+            </span>
+          </div>
+        );
+      },
+    }),
+    // Como texto (`#277`) para que la búsqueda lo encuentre; se ordena por id y,
+    // como un número, el primer clic pone los más recientes arriba.
+    columnHelper.accessor((row) => getPagoLabel(row), {
+      id: "id",
       header: "Pago",
-      size: 150,
+      size: 110,
+      sortingFn: (a, b) => a.original.id - b.original.id,
+      sortDescFirst: true,
       cell: (info) => <PaymentIdCell pago={info.row.original} />,
     }),
-    // Mismo texto en la celda, la búsqueda y la opción del filtro.
+    // Ocultas: mantienen el estatus y TODAS las facturas en la búsqueda global.
+    columnHelper.accessor("estatus", {
+      header: "Estatus",
+      meta: { hiddenByDefault: true },
+      cell: (info) => <StatusBadge status={info.getValue()} config={PAGO_ESTATUS_CONFIG} />,
+    }),
+    columnHelper.accessor((row) => getPagoFacturaLabels(row).join(", "), {
+      id: "facturas",
+      header: "Facturas",
+      meta: { hiddenByDefault: true },
+      cell: (info) => secondaryText(info.getValue()),
+    }),
     columnHelper.accessor((row) => getProveedorLabel(row), {
       id: "proveedor_nombre",
       header: "Proveedor",
+      size: 200,
       cell: (info) => (
-        <span className="font-medium text-slate-600 dark:text-slate-300">{info.getValue()}</span>
-      ),
-    }),
-    columnHelper.accessor("fecha_pago", {
-      header: "Fecha de pago",
-      cell: (info) => (
-        // `timeZone: "UTC"`: fecha-calendario "YYYY-MM-DD" — sin esto un
-        // navegador al oeste de Greenwich pinta el día anterior. Convención de
-        // finanzas (CxC/CxP/pólizas).
-        <span className="whitespace-nowrap text-slate-500 dark:text-slate-400">
-          {formatShortDate(info.getValue(), { timeZone: "UTC" })}
+        <span
+          className="block max-w-[16rem] truncate text-[13px] font-medium text-slate-700 dark:text-slate-200"
+          title={info.getValue()}
+        >
+          {info.getValue()}
         </span>
       ),
     }),
     // «—» solo en un pago sin líneas (EC-874).
-    createSucursalColumn<Pago>(),
+    {
+      ...createSucursalColumn<Pago>({ size: 140 }),
+      cell: (info) => secondaryText(info.getValue<string>()),
+    },
     // Una cuenta SIN alias es un dato real, no un nombre sin resolver: la celda
     // pinta «—» y la búsqueda no indexa un texto inventado (`Cuenta #N`).
     columnHelper.accessor((row) => row.cuenta_bancaria_alias ?? "", {
       id: "cuenta_bancaria_alias",
-      header: "Cuenta bancaria",
-      cell: (info) => (
-        <span className="text-slate-500 dark:text-slate-400">{info.getValue() || "—"}</span>
-      ),
+      header: "Cuenta",
+      size: 185,
+      cell: (info) => secondaryText(info.getValue()),
     }),
     columnHelper.accessor("metodo_pago", {
       header: "Método",
-      cell: (info) => (
-        <span className="text-slate-500 dark:text-slate-400">{info.getValue()}</span>
-      ),
+      size: 130,
+      cell: (info) => secondaryText(info.getValue()),
     }),
-    columnHelper.accessor("referencia", {
+    // En la moneda de la cuenta bancaria (EC-904); sin ella, sin símbolo.
+    amountColumn<Pago>({
+      id: "total_pagado",
+      header: "Total",
+      getAmount: (row) => row.total_pagado,
+      getCurrency: (row) => row.moneda_nombre,
+      strong: true,
+    }),
+    columnHelper.accessor((row) => row.referencia ?? "", {
+      id: "referencia",
       header: "Referencia",
-      cell: (info) => (
-        <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
-          {info.getValue() || "—"}
-        </span>
-      ),
+      meta: { hiddenByDefault: true },
+      cell: (info) => secondaryText(info.getValue()),
     }),
-    columnHelper.accessor("total_pagado", {
-      header: "Total pagado",
-      meta: { align: "right" },
-      cell: (info) => (
-        // El pago no expone moneda propia: la divisa vive en la factura de cada
-        // CxP aplicada, y el renglón no trae con qué resolverla. Se pinta sin
-        // símbolo y con 2 decimales: un "$" afirmaría pesos.
-        <div className="tabular-nums font-semibold text-slate-800 dark:text-white">
-          {formatAmountNoCurrency(info.getValue())}
-        </div>
-      ),
+    columnHelper.accessor((row) => row.referencia_operacion ?? "", {
+      id: "referencia_operacion",
+      header: "Referencia de operación",
+      meta: { hiddenByDefault: true },
+      cell: (info) => secondaryText(info.getValue()),
+    }),
+    columnHelper.accessor((row) => row.moneda_nombre ?? "", {
+      id: "moneda_nombre",
+      header: "Moneda",
+      meta: { hiddenByDefault: true },
+      cell: (info) => secondaryText(info.getValue()),
     }),
   ] as ColumnDef<Pago>[];
 
-  return columns;
-};
-
 /**
  * Filtros de encabezado (estilo Excel) de esta tabla, para `withHeaderFilters`.
- * - El `#id` filtra por `estatus` (su badge), con ficha "Estatus: …": el
- *   catálogo completo y, al final, cada valor desconocido de las filas, crudo.
+ * Filtran en memoria lo que devolvió el servidor. Las fechas y el proveedor NO
+ * van aquí: son del servidor y viven solo en la barra (`DocumentListFilters`).
+ * - «Fecha / Factura» filtra por `estatus` (su badge), con ficha "Estatus: …":
+ *   el catálogo completo y, al final, cada valor desconocido de las filas, crudo.
  * - El método, del catálogo completo (`METODO_PAGO_CONFIG`, la misma lista del
  *   alta), con ficha "Método de pago: …".
- * - Proveedor y cuenta bancaria son FK de catálogo: sus opciones salen de las filas,
- *   comparan contra el id crudo y se rotulan con el nombre o alias (o
- *   `Proveedor #N` / `Cuenta #N`), así dos homónimos no se mezclan. Ambos FK son
- *   obligatorios en el modelo, así que no hay opción "Sin proveedor" ni "Sin cuenta".
+ * - La cuenta bancaria es un FK de catálogo: sus opciones salen de las filas,
+ *   comparan contra el id crudo y se rotulan con el alias (o `Cuenta #N`), así
+ *   dos homónimas no se mezclan. El FK es obligatorio: no hay opción "Sin cuenta".
  * - La sucursal (EC-866): `sucursalHeaderFilter`, por id con el nombre que
  *   trae la fila; es nullable, así que lleva la opción "Sin sucursal".
- * - La fecha de pago filtra por mes. Referencia y total no llevan filtro: son
- *   valores libres, los cubren la búsqueda y el orden.
  */
 export const PAYMENT_HEADER_FILTERS: Partial<Record<string, HeaderFilterSpec<Pago>>> = {
-  id: {
+  fecha_pago: {
     type: "options",
     filterLabel: "estatus",
     get: (r) => r.estatus,
     options: optionsFromConfig(PAGO_ESTATUS_CONFIG),
   },
-  proveedor_nombre: { type: "distinct", get: (r) => r.proveedor, label: getProveedorLabel, searchable: true },
-  fecha_pago: { type: "month", get: (r) => r.fecha_pago },
   sucursal_nombre: sucursalHeaderFilter<Pago>(),
   cuenta_bancaria_alias: { type: "distinct", get: (r) => r.cuenta_bancaria, label: getCuentaLabel },
   metodo_pago: {

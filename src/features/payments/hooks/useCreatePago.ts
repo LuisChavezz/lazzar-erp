@@ -1,7 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
+import { isActionOutcomeUnknown } from "@/src/utils/actionOutcome";
 import { parseLineItemsDrfError, type ParsedLineItemsError } from "@/src/utils/parseLineItemsDrfError";
 import { createPago } from "../services/actions";
+import { refreshPagoEffects } from "./refreshPagoLists";
 
 /** Campos de cabecera que el backend puede señalar en un `400`. */
 export type PagoHeaderErrorField =
@@ -22,7 +24,17 @@ export type PagoHeaderErrorField =
  * "todo o nada", errores de cabecera (incluido el cuadre en `total_pagado`) y
  * errores por línea indexados por posición.
  */
-export type ParsedPagoError = ParsedLineItemsError<PagoHeaderErrorField>;
+export interface ParsedPagoError extends ParsedLineItemsError<PagoHeaderErrorField> {
+  /**
+   * El backend no respondió (`isActionOutcomeUnknown`): el pago pudo haberse
+   * registrado. NO se puede afirmar que no se guardó nada.
+   */
+  unconfirmed?: boolean;
+}
+
+/** Aviso de un alta sin respuesta: repetirla podría registrar el pago dos veces. */
+export const PAGO_CREATE_UNCONFIRMED_MESSAGE =
+  "No se recibió respuesta del servidor: el pago pudo haberse registrado. Cierra este formulario y revisa la lista de pagos y el saldo de las cuentas por pagar antes de volver a intentarlo.";
 
 const HEADER_FIELDS: PagoHeaderErrorField[] = [
   "proveedor",
@@ -42,6 +54,15 @@ const HEADER_FIELDS: PagoHeaderErrorField[] = [
  * un string suelto va al banner.
  */
 export function parsePagoError(error: unknown): ParsedPagoError {
+  if (isActionOutcomeUnknown(error)) {
+    return {
+      unconfirmed: true,
+      formError: PAGO_CREATE_UNCONFIRMED_MESSAGE,
+      fieldErrors: {},
+      lineErrors: {},
+      messages: [PAGO_CREATE_UNCONFIRMED_MESSAGE],
+    };
+  }
   return parseLineItemsDrfError(error, {
     linesKey: "pago_detalles",
     headerFields: HEADER_FIELDS,
@@ -55,9 +76,13 @@ export function parsePagoError(error: unknown): ParsedPagoError {
  * que el formulario lo reparta entre el banner de "todo o nada", los campos de
  * cabecera y las líneas.
  *
- * Invalida `["pagos"]` (el listado) y `["cuentas-por-pagar"]` por PREFIJO: al
- * aplicarse, el pago baja el saldo de cada CxP y puede marcarlas `Pagada`, así
- * que las listas por proveedor que el selector haya cacheado quedan obsoletas.
+ * Relee todo lo que mueve un pago aplicado (`refreshPagoEffects`): el listado con
+ * todos sus filtros, las CxP, la cuenta bancaria y las pólizas. La respuesta del
+ * alta no se escribe en la lista: no trae la moneda ni los folios de factura.
+ *
+ * Si la petición se corta sin respuesta, el pago pudo registrarse: avisa y relee
+ * lo mismo. Esa promesa se DEVUELVE, así que la mutación (y con ella el
+ * formulario y su diálogo) sigue ocupada hasta que termina la relectura.
  */
 export const useCreatePago = (
   onServerError?: (parsed: ParsedPagoError) => void,
@@ -67,8 +92,7 @@ export const useCreatePago = (
   return useMutation({
     mutationFn: createPago,
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["pagos"] });
-      queryClient.invalidateQueries({ queryKey: ["cuentas-por-pagar"] });
+      void refreshPagoEffects(queryClient);
       toast.success("Pago registrado correctamente");
     },
     onError: (error) => {
@@ -80,6 +104,12 @@ export const useCreatePago = (
           ? parsed.messages.join("\n")
           : parsed.formError ?? "Error al registrar el pago";
       toast.error(toastMessage);
+      if (!parsed.unconfirmed) return;
+      return Promise.all([
+        refreshPagoEffects(queryClient),
+        // Las del selector no están en pantalla: la invalidación no las relee.
+        queryClient.refetchQueries({ queryKey: ["cuentas-por-pagar"], type: "inactive" }),
+      ]);
     },
   });
 };

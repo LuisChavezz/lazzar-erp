@@ -38,7 +38,8 @@ export interface PagoDetalle {
   /**
    * Folio de la factura de proveedor de la CxP (EC-904). SOLO en listado y
    * retrieve (no en las respuestas de alta o cancelar), por eso opcional; `null`
-   * si la factura no tiene folio. Lo lee el PDF.
+   * si la factura no tiene folio (`getLineaFacturaLabel`). La línea no trae el
+   * id de la factura.
    */
   factura_proveedor_folio?: string | null;
 }

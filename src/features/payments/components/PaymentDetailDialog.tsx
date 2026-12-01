@@ -16,7 +16,7 @@ import {
 } from "@/src/components/DetailDialogPrimitives";
 import { ReceiptIcon } from "@/src/components/Icons";
 import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
-import { formatAmountNoCurrency } from "@/src/utils/formatCurrency";
+import { formatMoneyValueOrDash } from "@/src/utils/formatCurrency";
 import { formatShortDate } from "@/src/utils/formatDate";
 import {
   MOVIMIENTO_ESTATUS_CONFIG,
@@ -25,15 +25,15 @@ import {
 import { PAGO_ESTATUS_CONFIG } from "../constants/paymentStatus";
 import { useMovimientosByPago } from "../hooks/useMovimientosByPago";
 import type { Pago } from "../interfaces/payment.interface";
+import { getLineaFacturaLabel, getPagoLabel, sortPagoLineas } from "../utils/pagoLabels";
 import { PagoPdfButton } from "./PagoPdfButton";
 
 interface PaymentDetailDialogProps {
   /**
-   * El pago ya cargado por el listado — sin fetch propio de la cabecera ni de
-   * las líneas: `GET /finanzas/pagos/` y el retrieve comparten el mismo
-   * `PagoSerializer`, y `pago_detalles` viene anidado en ambos. Lo único que el
-   * listado NO trae son los movimientos bancarios, que sí llevan su consulta
-   * aparte (ver `useMovimientosByPago`).
+   * El pago, con sus líneas. Lo lee `PaymentList` de su detalle
+   * (`useDialogRecord`), que lo abre al instante con su fila; este diálogo no
+   * hace fetch de la cabecera ni de las líneas. Los movimientos bancarios sí
+   * llevan su consulta aparte (ver `useMovimientosByPago`).
    */
   pago: Pago;
   open: boolean;
@@ -45,14 +45,12 @@ export function PaymentDetailDialog({
   open,
   onOpenChange,
 }: PaymentDetailDialogProps) {
-  const { movimientos, isLoading, isError, error } = useMovimientosByPago(pago.id);
+  const { movimientos, isLoading, isInitialError, error } = useMovimientosByPago(pago.id);
 
-  // El pago no expone moneda propia: la divisa es la de las CxP aplicadas, que
-  // el alta obliga a ser una sola (candado de moneda en `CxpSelectorDialog`).
-  // Aquí no está disponible desde el renglón, así que los importes van sin
-  // símbolo y con 2 decimales (un "$" afirmaría pesos) — la moneda concreta se
-  // ve en el detalle de cada CxP en su propio módulo.
-  const money = (value: string) => formatAmountNoCurrency(value);
+  // La moneda del pago es la de su cuenta bancaria (EC-904), que también es la
+  // de sus movimientos. Los importes aplicados van en la misma, como en el PDF.
+  // Sin ella, sin símbolo (un "$" afirmaría pesos).
+  const money = (value: string) => formatMoneyValueOrDash(value, pago.moneda_nombre || null);
 
   return (
     <MainDialog
@@ -63,7 +61,7 @@ export function PaymentDetailDialog({
       title={
         <DialogHeader
           title="Detalle del Pago"
-          subtitle={`#${pago.id}`}
+          subtitle={getPagoLabel(pago)}
           statusColor="emerald"
           icon={ReceiptIcon}
         />
@@ -79,7 +77,6 @@ export function PaymentDetailDialog({
             canceladoPor={pago.cancelado_por_nombre}
           />
         )}
-        {/* Cabecera: sale del renglón que el listado ya cargó. */}
         <InfoTileGrid>
           <InfoTile label="Estatus">
             <StatusBadge status={pago.estatus} config={PAGO_ESTATUS_CONFIG} />
@@ -88,6 +85,7 @@ export function PaymentDetailDialog({
           <InfoTile label="Total pagado">
             <span className="tabular-nums">{money(pago.total_pagado)}</span>
           </InfoTile>
+          <InfoTile label="Moneda">{textOrDash(pago.moneda_nombre)}</InfoTile>
           <InfoTile label="Fecha de pago">
             {/* `timeZone: "UTC"`: fecha-calendario "YYYY-MM-DD". Sin esto un
                 navegador al oeste de Greenwich pinta el día anterior. */}
@@ -111,28 +109,34 @@ export function PaymentDetailDialog({
           </div>
         )}
 
-        {/* ── Cuentas por pagar aplicadas ─────────────────────────────── */}
+        {/* ── Facturas pagadas ────────────────────────────────────────── */}
         <div>
-          <SectionTitle>Cuentas por pagar aplicadas</SectionTitle>
+          <SectionTitle>Facturas pagadas</SectionTitle>
           {pago.pago_detalles.length === 0 ? (
-            <EmptyLines>Este pago no tiene cuentas aplicadas.</EmptyLines>
+            <EmptyLines>Este pago no tiene facturas aplicadas.</EmptyLines>
           ) : (
             <LineItemsTable
               head={
                 <>
-                  <th className="px-3 py-2 font-medium">Cuenta por pagar</th>
+                  <th className="px-3 py-2 font-medium">Factura de proveedor</th>
                   <th className="px-3 py-2 font-medium text-right">Importe aplicado</th>
                   <th className="px-3 py-2 font-medium">Observaciones</th>
                 </>
               }
             >
-              {pago.pago_detalles.map((linea) => (
+              {sortPagoLineas(pago.pago_detalles).map((linea) => (
                 <tr
                   key={linea.id}
                   className="hover:bg-slate-50 dark:hover:bg-white/5 transition-colors"
                 >
+                  {/* Con folio, la CxP va debajo; sin folio, el rótulo ya es la CxP. */}
                   <td className="px-3 py-2 font-mono text-xs text-slate-700 dark:text-slate-200">
-                    {`CxP #${linea.cxp}`}
+                    {getLineaFacturaLabel(linea)}
+                    {linea.factura_proveedor_folio?.trim() && (
+                      <span className="block text-slate-500 dark:text-slate-400">
+                        {`CxP #${linea.cxp}`}
+                      </span>
+                    )}
                   </td>
                   <td className="px-3 py-2 text-right tabular-nums font-semibold text-slate-800 dark:text-white">
                     {money(linea.importe_aplicado)}
@@ -152,7 +156,7 @@ export function PaymentDetailDialog({
           {/* Los tres estados se resuelven DENTRO de la sección: el diálogo (y su
               cabecera, que ya tiene todos sus datos) nunca se desmonta por un
               fallo de esta consulta secundaria. */}
-          {isError ? (
+          {isInitialError ? (
             <ErrorState
               title="Error al cargar los movimientos"
               message={extractErrorMessage(error, "No se pudo cargar la información.")}
