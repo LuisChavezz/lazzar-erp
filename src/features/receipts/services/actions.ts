@@ -70,8 +70,8 @@ export type CancelledReceipt = Pick<Receipt, "id" | "folio" | "estatus"> & Recei
 /**
  * Cancela una recepción (`POST /compras/recepciones/{id}/cancelar/`, EC-925).
  * Responde la forma PLANA de `RecepcionSerializer` (como el listado, sin
- * `detalles` ni `puede_cancelar`), no la del retrieve: por eso quien la llama
- * invalida el detalle en vez de escribir esta respuesta en su caché.
+ * `detalles` ni `puede_cancelar`), no la del retrieve: en caché solo se
+ * escriben los campos de la cancelación (`writeCancelledReceipt`).
  */
 export const cancelReceipt = async ({
   id,

@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { QueryClient } from "@tanstack/react-query";
+import { qualityRevertAction } from "@/src/features/quality-inspections/utils/qualityRevertAction";
 import { getReceiptColumns } from "@/src/features/receipts/components/ReceiptColumns";
 import {
   parseReceiptTab,
@@ -12,7 +13,8 @@ import {
   type ReceiptTab,
 } from "@/src/features/receipts/constants/receiptsTables";
 import { receiptsApiParams } from "@/src/features/receipts/utils/receiptsApiParams";
-import { patchCachedRowById } from "@/src/utils/cachedRows";
+import { writeCancelledReceipt } from "@/src/features/receipts/utils/receiptCacheWrites";
+import { readReceiptsListParam, receiptsListHref } from "@/src/features/receipts/utils/receiptsListQuery";
 import { limitOffsetAdapter } from "@/src/utils/serverListAdapters";
 import {
   readServerTableState,
@@ -198,11 +200,13 @@ test.describe("caché", () => {
       filtros: queryClient.getQueryData(RECEIPTS_FILTROS_KEY),
       regreso: queryClient.getQueryData(regresoKey),
     };
-    // Igual que `qualityRevertAction`.
-    await patchCachedRowById<{ id: number; estatus: number }>(queryClient, ["receipts"], 40, (row) => ({
-      ...row,
-      estatus: 4,
-    }));
+    await qualityRevertAction({ id: 7, recepcion: 40, recepcion_folio: "RC-1" }).applyResult(queryClient, {
+      calidad_inspeccion: { id: 7, estado: "anulada" } as never,
+      recepcion_estatus: 4,
+      orden_compra_estatus: null,
+      movimiento_id: null,
+      movimiento_inventario_id: null,
+    });
     expect(queryClient.getQueryData(["receipts"])).toEqual([{ id: 40, estatus: 4 }]);
     expect(queryClient.getQueryData(pageKey("completas"))).toMatchObject({
       count: 2,
@@ -213,5 +217,94 @@ test.describe("caché", () => {
       filtros: queryClient.getQueryData(RECEIPTS_FILTROS_KEY),
       regreso: queryClient.getQueryData(regresoKey),
     }).toEqual(before);
+  });
+
+  test("cancelar escribe solo los campos de la cancelación en WMS, Calidad, Compras y el detalle", async () => {
+    const queryClient = new QueryClient();
+    const row = { id: 40, estatus: 4, piezas_recibidas: 3, pedidos: [{ id: 9, folio: "P-9" }] };
+    const other = { id: 41, estatus: 4, piezas_recibidas: 5 };
+    const comprasKey = ["purchase-order-receipts", "list", { limit: 20, offset: 0 }];
+    const page = { count: 2, next: null, previous: null, results: [row, other] };
+    queryClient.setQueryData(["receipts"], [row, other]);
+    queryClient.setQueryData(pageKey("pendientes"), page);
+    queryClient.setQueryData(comprasKey, page);
+    queryClient.setQueryData(RECEIPTS_RESUMEN_KEY, { pendientes: 2, completas: 0, canceladas: 0 });
+    queryClient.setQueryData(["receipt-detail", 40], {
+      id: 40,
+      estatus: 4,
+      estatus_label: "En calidad",
+      detalles: [{ id: 1 }],
+      puede_cancelar: true,
+    });
+    const fields = {
+      estatus: 6,
+      motivo_cancelacion: "Duplicada",
+      fecha_cancelacion: "2026-12-01T10:00:00-06:00",
+      cancelado_por: 4,
+      cancelado_por_nombre: "Ana López",
+    };
+    // `RecepcionSerializer`: forma plana, sin los calculados de la fila.
+    await writeCancelledReceipt(queryClient, 40, { id: 40, folio: "RC-1", remision: "X", ...fields } as never);
+
+    const cancelled = { ...row, ...fields };
+    expect(queryClient.getQueryData(["receipts"])).toEqual([cancelled, other]);
+    expect(queryClient.getQueryData(pageKey("pendientes"))).toEqual({ ...page, results: [cancelled, other] });
+    expect(queryClient.getQueryData(comprasKey)).toEqual({ ...page, results: [cancelled, other] });
+    expect(queryClient.getQueryData(RECEIPTS_RESUMEN_KEY)).toEqual({ pendientes: 2, completas: 0, canceladas: 0 });
+    expect(queryClient.getQueryData(["receipt-detail", 40])).toEqual({
+      id: 40,
+      ...fields,
+      estatus_label: "Cancelada",
+      detalles: [{ id: 1 }],
+      puede_cancelar: true,
+    });
+  });
+
+  test("cancelar no escribe ni lanza con una respuesta vacía, de otra recepción o sin sus campos", async () => {
+    for (const result of [undefined, null, "", {}, { id: 41, estatus: 6 }, { id: 40 }]) {
+      const queryClient = seeded();
+      const before = queryClient.getQueryData(pageKey("completas"));
+      await writeCancelledReceipt(queryClient, 40, result as never);
+      expect(queryClient.getQueryData(pageKey("completas"))).toBe(before);
+      expect(queryClient.getQueryData(["receipts"])).toEqual([{ id: 40, estatus: 5 }]);
+    }
+  });
+});
+
+test.describe('"Volver a Recepciones" (`?lista=`)', () => {
+  test("conserva la pestaña y el estado de las tres tablas", () => {
+    const view =
+      "tab=completas&co_estatus=5&co_pedido=sin_pedido&co_ordering=-folio&co_page=2&co_page_size=50" +
+      "&pe_search=RC&ca_proveedor=4";
+    const read = readReceiptsListParam(view);
+    expect(Object.fromEntries(new URLSearchParams(read))).toEqual(
+      Object.fromEntries(new URLSearchParams(view)),
+    );
+    // Validar lo ya validado no cambia nada: es lo que hace el pedido al volver.
+    expect(readReceiptsListParam(read)).toBe(read);
+    expect(readReceiptsListParam([view, "tab=canceladas"])).toBe(read);
+    expect(receiptsListHref(read)).toBe(`/wms/receipts?${read}`);
+  });
+
+  test("lo inválido y lo ajeno se descartan: queda /wms/receipts", () => {
+    const invalid = [
+      undefined,
+      "",
+      [],
+      "tab=pendientes&pe_page=1",
+      "tab=otra&pe_estatus=6&co_estatus=4&ca_estatus=6&pe_page=-1&pe_ordering=usuario&pe_con_pedido=false",
+      "https://evil.test/?x=1",
+      "//evil.test",
+      "#/otra&from=home&next=//evil.test&search=RC&estatus=1",
+      "pe_fecha_desde=2026-12-01&pe_fecha_hasta=2026-11-01",
+    ];
+    for (const raw of invalid) expect(receiptsListHref(readReceiptsListParam(raw))).toBe("/wms/receipts");
+    // Lo válido se conserva aunque venga con algo inválido, y nada sale de la query.
+    expect(receiptsListHref(readReceiptsListParam("tab=canceladas&ca_page=2&redirect=//evil.test"))).toBe(
+      "/wms/receipts?tab=canceladas&ca_page=2",
+    );
+    expect(receiptsListHref(readReceiptsListParam("pe_search=a%26tab%3Dcompletas%23x"))).toBe(
+      "/wms/receipts?pe_search=a%26tab%3Dcompletas%23x",
+    );
   });
 });

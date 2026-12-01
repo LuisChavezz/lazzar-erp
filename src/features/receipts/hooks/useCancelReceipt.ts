@@ -7,6 +7,7 @@ import { PURCHASE_ORDER_RECEIPTS_KEY } from "@/src/features/purchase-order-recei
 import { QUALITY_INSPECTION_ONBOARDING_KEY } from "@/src/features/quality-inspections/hooks/useQualityInspectionOnboarding";
 import { REFLECTIVE_ORDER_DETAIL_KEY } from "@/src/features/reflective-orders/hooks/useReflectiveOrderDetail";
 import { cancelReceipt } from "../services/actions";
+import { writeCancelledReceipt } from "../utils/receiptCacheWrites";
 import { classifyReceiptCancelError } from "../utils/receiptCancelErrors";
 
 /** Lock por recepción: el doble envío lo frena la propia mutación. */
@@ -63,8 +64,9 @@ interface UseCancelReceiptOptions {
  * Cancela una recepción (`POST /compras/recepciones/{id}/cancelar/`, EC-925).
  *
  * La respuesta es la forma plana de `RecepcionSerializer`, no la del retrieve:
- * no se escribe en `["receipt-detail", id]`; se invalida y el diálogo la relee
- * (ya con `motivo_cancelacion`, fecha, usuario y `puede_cancelar: false`).
+ * de ella solo se escriben en caché los campos de la cancelación, en las filas
+ * y en el detalle (`writeCancelledReceipt`), y después se invalida. El detalle
+ * releído trae además `puede_cancelar: false`.
  *
  * Errores (`classifyReceiptCancelError`): `motivo` bajo el campo; cualquier
  * otro, toast con el mensaje del backend tal cual. Si la recepción ya no se
@@ -78,7 +80,8 @@ export const useCancelReceipt = (receiptId: number, { onMotivoError }: UseCancel
   return useMutation({
     mutationKey: cancelReceiptMutationKey(receiptId),
     mutationFn: (motivo: string) => cancelReceipt({ id: receiptId, motivo }),
-    onSuccess: () => {
+    onSuccess: async (result) => {
+      await writeCancelledReceipt(queryClient, receiptId, result);
       invalidateAfterCancel(queryClient);
       toast.success("Recepción cancelada correctamente");
     },
