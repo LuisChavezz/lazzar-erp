@@ -30,6 +30,7 @@ const linea = (overrides: Partial<ReceiptDetailLine> = {}): ReceiptDetailLine =>
   producto_codigo: null,
   producto_cod_proscai: null,
   producto_variante_talla: "CH",
+  producto_variante_color: "AZUL",
   ubicacion: null,
   ubicacion_nombre: null,
   lote: null,

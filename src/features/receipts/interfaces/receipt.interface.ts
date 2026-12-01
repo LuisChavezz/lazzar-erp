@@ -129,6 +129,9 @@ export interface ReceiptDetailLine {
   // Nombre de la talla de la variante (EC-879); null sin variante (materia
   // prima) o sin talla.
   producto_variante_talla: string | null;
+  // Nombre del color, con la misma regla (EC-990). Talla y color también vienen
+  // en una muestra, que no tiene `producto_variante`.
+  producto_variante_color: string | null;
   ubicacion: number | null;
   // Ubicación resuelta por el backend (`str(ubicacion)`); null sin ubicación.
   ubicacion_nombre: string | null;

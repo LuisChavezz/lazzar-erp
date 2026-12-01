@@ -6,7 +6,6 @@ import { FormTextarea } from "@/src/components/FormTextarea";
 import { FormCancelButton, FormSubmitButton } from "@/src/components/FormButtons";
 import { sanitizeDecimalInput } from "@/src/utils/decimal";
 import { useQualityInspectionForm } from "../hooks/useQualityInspectionForm";
-import type { ReceptionLineVariant } from "../hooks/useReceptionLineVariants";
 import { QUALITY_RESULTADO_OPTIONS } from "../constants/qualityResultado";
 import {
   formatQuantity,
@@ -24,12 +23,7 @@ import type {
 interface QualityInspectionFormProps {
   reception: QualityPendingReception;
   inspectores: QualityInspector[];
-  /**
-   * Variante por renglón (`recepcion_detalle` → estado de su variante). Solo
-   * trae entradas en recepciones de OP; en OC el renglón no tiene variante.
-   */
-  lineVariants: Map<number, ReceptionLineVariant>;
-  /** SKU, código y talla por renglón (`recepcion_detalle`), del detalle de la recepción. */
+  /** SKU, código, talla y color por renglón (`recepcion_detalle`), del detalle de la recepción. */
   lineInfo: Map<number, QualityLineInfo>;
   /** `C-WMS-RECEPCIONES` (EC-947): sin él se puede revisar el formulario, pero no enviarlo. */
   canSubmit: boolean;
@@ -42,6 +36,7 @@ export interface QualityLineInfo {
   sku: string | null;
   codigo: string | null;
   talla: string | null;
+  color: string | null;
 }
 
 /** "12.00" → "12"; "12.50" → "12.5": se lee mejor y el schema lo acepta igual. */
@@ -61,23 +56,26 @@ const inspectorLabel =(inspector: QualityInspector) => {
   return inspector.numero_empleado ? `${inspector.numero_empleado} — ${nombre}` : nombre;
 };
 
-function VariantCaption({ state }: { state: ReceptionLineVariant | undefined }) {
-  if (!state) return null;
-  if (state.isLoading) {
-    return <p className="text-[11px] text-slate-400">Cargando talla y color…</p>;
-  }
-  if (state.isError || !state.variant) {
+/**
+ * Talla, color y SKU del renglón. Sin ninguno (materia prima, PT sin SKU) no
+ * pinta nada. Solo en OP, donde todo renglón es una prenda, uno que no aparece
+ * en el detalle de la recepción se marca como error.
+ */
+function VariantCaption({ info, isOp }: { info: QualityLineInfo | undefined; isOp: boolean }) {
+  if (!info) {
+    if (!isOp) return null;
     return (
       <p className="text-[11px] text-amber-600 dark:text-amber-400">
         No se pudo cargar la talla y el color de este renglón
       </p>
     );
   }
-  const { talla_nombre, color_nombre, sku } = state.variant;
+  const { talla, color, sku } = info;
+  if (!talla && !color && !sku) return null;
   return (
     <p className="text-[11px] text-slate-500 dark:text-slate-400">
-      Talla <span className="font-semibold text-slate-700 dark:text-slate-200">{talla_nombre || "—"}</span>
-      {" · "}Color <span className="font-semibold text-slate-700 dark:text-slate-200">{color_nombre || "—"}</span>
+      Talla <span className="font-semibold text-slate-700 dark:text-slate-200">{talla || "—"}</span>
+      {" · "}Color <span className="font-semibold text-slate-700 dark:text-slate-200">{color || "—"}</span>
       {sku ? <span className="font-mono"> · {sku}</span> : null}
     </p>
   );
@@ -86,7 +84,6 @@ function VariantCaption({ state }: { state: ReceptionLineVariant | undefined }) 
 export function QualityInspectionForm({
   reception,
   inspectores,
-  lineVariants,
   lineInfo,
   canSubmit,
   onSuccess,
@@ -273,7 +270,7 @@ export function QualityInspectionForm({
                             {source?.producto_nombre}
                           </p>
                           <div className="pl-4">
-                            <VariantCaption state={lineVariants.get(line.recepcion_detalle)} />
+                            <VariantCaption info={info} isOp={reception.tipo_origen === "OP"} />
                           </div>
                         </div>
 

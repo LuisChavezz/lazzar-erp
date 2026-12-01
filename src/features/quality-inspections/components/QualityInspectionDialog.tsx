@@ -11,7 +11,6 @@ import { ShieldCheckIcon } from "@/src/components/Icons";
 import { useReceiptDetail } from "@/src/features/receipts/hooks/useReceiptDetail";
 import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
 import { formatLocalDate } from "@/src/utils/formatDate";
-import { useReceptionLineVariants } from "../hooks/useReceptionLineVariants";
 import { CREATE_QUALITY_INSPECTION_MUTATION_KEY } from "../hooks/useCreateQualityInspection";
 import { QUALITY_TIPO_ORIGEN_CFG } from "../constants/qualityResultado";
 import { QualityInspectionForm } from "./QualityInspectionForm";
@@ -19,7 +18,6 @@ import type {
   QualityInspector,
   QualityPendingReception,
 } from "../interfaces/quality-inspection.interface";
-import type { ReceptionLineVariant } from "../hooks/useReceptionLineVariants";
 
 interface QualityInspectionDialogProps {
   /** Recepción a inspeccionar. `null` = diálogo cerrado (sin consultas). */
@@ -34,10 +32,11 @@ interface QualityInspectionDialogProps {
  *
  * Los renglones y sus cantidades salen del onboarding de Calidad (la fila del
  * listado): son exactamente los que el POST exige. Al abrirse, el diálogo pide
- * además el detalle de la recepción (GET /compras/recepciones/{id}/) solo para
- * lo que el onboarding no trae: el nombre del almacén y, en OP y en OC de
- * producto terminado por SKU, la variante de cada renglón. Ambos se cruzan por el PK de `RecepcionDetalle`, que es el `id`
- * del renglón en los dos endpoints (y el `recepcion_detalle` del POST).
+ * además el detalle de la recepción (GET /compras/recepciones/{id}/), su única
+ * petición, por lo que el onboarding no trae: SKU, código, talla y color de cada
+ * renglón (también de una muestra). Se cruzan por el PK de `RecepcionDetalle`,
+ * que es el `id` del renglón en los dos endpoints (y el `recepcion_detalle` del
+ * POST).
  */
 export function QualityInspectionDialog({
   reception,
@@ -56,34 +55,6 @@ export function QualityInspectionDialog({
   // Un 404 es definitivo en `useReceiptDetail` (EC-925); aquí se sigue
   // mostrando como error de carga, igual que antes.
   const isError = isInitialError || isNotFound;
-
-  const isOp = reception?.tipo_origen === "OP";
-  const variantIdByLine = new Map(
-    (detail?.detalles ?? []).map((line) => [line.id, line.producto_variante]),
-  );
-  // OP y también OC: una recepción de OC de producto terminado comprada por SKU
-  // trae la variante de cada renglón (el backend la copia del renglón de la OC,
-  // EC-684). En materia prima vienen todas `null` y no se pide nada.
-  const variants = useReceptionLineVariants([...variantIdByLine.values()]);
-
-  // `recepcion_detalle` → estado de su variante. Un renglón SIN variante
-  // (`producto_variante` null) no lleva entrada: no hay talla ni color que
-  // mostrar y no es un error. Solo en OP, donde todo renglón tiene variante, un
-  // renglón que no aparece en el detalle (cruce roto) se marca como error.
-  const lineVariants = new Map<number, ReceptionLineVariant>();
-  if (reception && detail) {
-    for (const line of reception.detalle) {
-      if (!variantIdByLine.has(line.id)) {
-        if (isOp) {
-          lineVariants.set(line.id, { isLoading: false, isError: true, variant: undefined });
-        }
-        continue;
-      }
-      const variantId = variantIdByLine.get(line.id);
-      const state = variantId ? variants.get(variantId) : undefined;
-      if (state) lineVariants.set(line.id, state);
-    }
-  }
 
   // Mientras el POST está en curso el diálogo NO se cierra por ninguna vía
   // (Escape y la X pasan por `onOpenChange`; el clic fuera ya lo bloquea
@@ -155,12 +126,16 @@ export function QualityInspectionDialog({
               key={reception.id}
               reception={reception}
               inspectores={inspectores}
-              lineVariants={lineVariants}
               lineInfo={
                 new Map(
                   (detail.detalles ?? []).map((l) => [
                     l.id,
-                    { sku: l.producto_variante_sku ?? null, codigo: l.producto_codigo ?? null, talla: l.producto_variante_talla },
+                    {
+                      sku: l.producto_variante_sku ?? null,
+                      codigo: l.producto_codigo ?? null,
+                      talla: l.producto_variante_talla,
+                      color: l.producto_variante_color,
+                    },
                   ]),
                 )
               }
