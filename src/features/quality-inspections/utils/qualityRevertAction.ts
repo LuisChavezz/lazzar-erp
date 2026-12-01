@@ -5,8 +5,9 @@ import { mergeCachedRecord, patchCachedRowById, pickPresentFields } from "@/src/
 import { getReceiptEstatusLabel } from "@/src/features/receipts/constants/receiptStatus";
 import { receiptDetailQueryKey } from "@/src/features/receipts/hooks/useReceiptDetail";
 import { writePurchaseOrderStatus } from "@/src/features/purchase-orders/utils/purchaseOrderStatusCache";
-import { QUALITY_INSPECTION_AFFECTED_QUERY_KEYS } from "../hooks/useCreateQualityInspection";
+import { QUALITY_INSPECTIONS_KEY } from "../constants/qualityInspectionsTable";
 import { revertQualityInspection } from "../services/actions";
+import { refreshAfterQualityRevert } from "./qualityCacheUpdates";
 import type {
   QualityInspection,
   RevertQualityInspectionResponse,
@@ -81,7 +82,7 @@ const applyRevertResult = async (
 ) => {
   const values = pickPresentFields<QualityInspection>(result?.calidad_inspeccion, REVERT_FIELDS);
   if (values.estado !== undefined) {
-    await patchCachedRowById<QualityInspection>(queryClient, ["quality-inspections"], inspectionId, (row) => ({
+    await patchCachedRowById<QualityInspection>(queryClient, QUALITY_INSPECTIONS_KEY, inspectionId, (row) => ({
       ...row,
       ...values,
     }));
@@ -100,19 +101,6 @@ const applyRevertResult = async (
     await writePurchaseOrderStatus(queryClient, { id: ordenCompraId, estatus: result.orden_compra_estatus }, [
       "estatus",
     ]);
-  }
-};
-
-/**
- * Lo mismo que cambia al inspeccionar (`QUALITY_INSPECTION_AFFECTED_QUERY_KEYS`:
- * bandeja, recepciones, OC/OP y onboarding de surtido); la mutación compartida
- * invalida además existencias y la bitácora. Sin esperar los refetch, como
- * `invalidateAfterWmsCancellation`: el diálogo cierra en cuanto responde el
- * backend y se escribe la caché.
- */
-const refreshAfterQualityRevert = (queryClient: QueryClient) => {
-  for (const queryKey of QUALITY_INSPECTION_AFFECTED_QUERY_KEYS) {
-    void queryClient.invalidateQueries({ queryKey });
   }
 };
 
