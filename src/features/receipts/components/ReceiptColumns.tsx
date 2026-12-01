@@ -1,5 +1,7 @@
 "use client";
 
+import type { ComponentProps } from "react";
+import { useSearchParams } from "next/navigation";
 import { createColumnHelper, type Column, type ColumnDef } from "@tanstack/react-table";
 import { ColumnHeaderDateRangeFilter } from "@/src/components/ColumnHeaderDateRangeFilter";
 import { FilterHeader, type ColumnFilterOption } from "@/src/components/ColumnHeaderFilter";
@@ -22,6 +24,7 @@ import {
   receiptInspeccionLabel,
   receiptPedidosText,
 } from "../utils/receiptInspeccion";
+import { readReceiptsListParam, RECEIPTS_LIST_PARAM } from "../utils/receiptsListQuery";
 import { exportNum } from "@/src/utils/listExport";
 import { PedidoFolioLink } from "@/src/features/orders/components/PedidoFolioLink";
 import { ReceiptStatusTracker } from "./ReceiptStatusTracker";
@@ -110,6 +113,22 @@ function CatalogoHeader({
       searchable={{ placeholder: `Buscar ${catalogo}…` }}
       isLoading={isLoading}
       isError={isInitialError}
+    />
+  );
+}
+
+/**
+ * Enlace al pedido que lleva la vista actual de Recepciones, para que "Volver"
+ * regrese a ella. La lee de la URL y no de las columnas: si cambiaran con cada
+ * filtro, se remontarían los encabezados y sus menús.
+ */
+function ReceiptPedidoLink(props: Omit<ComponentProps<typeof PedidoFolioLink>, "from" | "query">) {
+  const listQuery = readReceiptsListParam(useSearchParams().toString());
+  return (
+    <PedidoFolioLink
+      {...props}
+      from="receipts"
+      query={listQuery ? { [RECEIPTS_LIST_PARAM]: listQuery } : undefined}
     />
   );
 }
@@ -207,10 +226,9 @@ export const getReceiptColumns = ({
         const [principal, ...otros] = pedidos;
         return (
           <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-            <PedidoFolioLink
+            <ReceiptPedidoLink
               pedidoId={principal.id}
               folio={principal.folio}
-              from="receipts"
               className="font-mono text-[13px] font-semibold text-slate-700 dark:text-slate-200"
             />
             {otros.length > 0 && (
