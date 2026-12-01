@@ -106,7 +106,9 @@ function PedidoMenuItem({ pedido, isPrincipal }: { pedido: QualityPedidoRef; isP
   );
   if (!canOpen(pedidoDetailPath(pedido.id))) {
     return (
-      <DropdownMenu.Item disabled className={className}>
+      // `!`: el gris de Radix para lo deshabilitado apenas se lee, y aquí el
+      // folio es información.
+      <DropdownMenu.Item disabled className={`${className} text-slate-600! dark:text-slate-300!`}>
         {content}
       </DropdownMenu.Item>
     );
