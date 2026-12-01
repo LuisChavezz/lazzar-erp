@@ -5,8 +5,9 @@ import { getPago } from "../services/actions";
 import { pagoPdfDescriptor } from "./pagoPdf";
 
 /**
- * Fuente del PDF de un pago (EC-859). El diálogo pinta la fila del listado; el
- * PDF pide el retrieve FRESCO con el servicio, sin tocar `["pagos"]` (regla de
+ * Fuente del PDF de un pago (EC-859). El diálogo lee el pago de
+ * `["pago-detail", id]` (`useDialogRecord`); el PDF pide el suyo FRESCO con el
+ * servicio, sin tocar esa llave ni `["pagos"]` (regla de
  * `renderedDocumentPdfSource`).
  */
 export const pagoPdfSource = (options: {

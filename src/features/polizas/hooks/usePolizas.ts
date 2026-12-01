@@ -6,7 +6,7 @@ import type { Poliza } from "../interfaces/poliza.interface";
 /**
  * Listado de pólizas. La respuesta es un arreglo plano (sin paginación), así que
  * el hook expone la lista completa y `DataTable` se encarga de buscar, filtrar y
- * paginar en memoria. Mismo molde que `usePagos` y `useNotasCredito`.
+ * paginar en memoria, sin filtros de servidor.
  *
  * `hasLoaded` distingue una carga inicial fallida (mostrar el estado de error de
  * la tabla) de un refetch fallido con datos en caché (un toast y conservar la
