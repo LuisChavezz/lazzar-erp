@@ -58,10 +58,9 @@ export function QualityInspectionView() {
   const recepciones = data?.recepciones_pendientes ?? [];
   const inspectores = data?.inspectores ?? [];
 
-  // Ver la bandeja exige `R-WMS-CALIDAD` (regla de ruta, solo de interfaz).
+  // Ver Calidad exige `R-WMS-RECEPCIONES` (regla de ruta y backend, EC-990).
   // Registrar la inspección (liberar calidad) exige `C-WMS-RECEPCIONES`: es lo
-  // que mete la mercancía al inventario y el backend lo valida desde
-  // nucleo-erp#1353 (403 sin él).
+  // que mete la mercancía al inventario (403 sin él).
   const { data: session } = useSession();
   const canSubmit = hasPermission("C-WMS-RECEPCIONES", session?.user);
   // Revertir calidad (EC-947): solo admin de empresa o superusuario, que es

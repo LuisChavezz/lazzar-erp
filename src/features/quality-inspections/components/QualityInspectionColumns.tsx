@@ -8,8 +8,9 @@ import { formatLocalDate } from "@/src/utils/formatDate";
 import { QUALITY_TIPO_ORIGEN_CFG } from "../constants/qualityResultado";
 import Link from "next/link";
 import { DropdownMenu } from "@radix-ui/themes";
-import { pedidoDetailHref } from "@/src/features/orders/constants/pedidoDetailOrigins";
-import { PedidoFolioLink } from "@/src/features/orders/components/PedidoFolioLink";
+import { useRouteAccess } from "@/src/hooks/useRouteAccess";
+import { pedidoDetailHref, pedidoDetailPath } from "@/src/features/orders/constants/pedidoDetailOrigins";
+import { AccessiblePedidoFolio } from "@/src/features/orders/components/AccessiblePedidoFolio";
 import type { QualityInspection, QualityPedidoRef, QualityPendingReception } from "../interfaces/quality-inspection.interface";
 
 /**
@@ -52,14 +53,56 @@ export interface QualityDoneRow {
 
 const miles = (n: number) => n.toLocaleString("es-MX", { maximumFractionDigits: 2 });
 
+/**
+ * Un pedido del menú "+N". Sin acceso a `/orders` (o mientras carga la sesión)
+ * es texto deshabilitado, no un enlace: la regla de `AccessiblePedidoFolio`.
+ */
+function PedidoMenuItem({ pedido, isPrincipal }: { pedido: QualityPedidoRef; isPrincipal: boolean }) {
+  const { canOpen } = useRouteAccess();
+  const className =
+    "flex items-center justify-between gap-3 rounded-lg px-2 py-1.5 font-mono text-sm font-semibold text-slate-700 dark:text-slate-200";
+  const content = (
+    <>
+      {pedido.folio ?? `#${pedido.id}`}
+      {isPrincipal && <span className="font-sans text-[10px] font-normal text-slate-400">principal</span>}
+    </>
+  );
+  if (!canOpen(pedidoDetailPath(pedido.id))) {
+    return (
+      <DropdownMenu.Item disabled className={className}>
+        {content}
+      </DropdownMenu.Item>
+    );
+  }
+  return (
+    <DropdownMenu.Item asChild>
+      <Link
+        href={pedidoDetailHref(pedido.id, "quality")}
+        className={`${className} hover:bg-sky-50 dark:hover:bg-white/5 hover:text-sky-600 cursor-pointer`}
+      >
+        {content}
+      </Link>
+    </DropdownMenu.Item>
+  );
+}
 
-/** Pedido(s) maestro(s): el principal enlazado al 360°; los demás, como "+N". */
+/**
+ * Pedido(s) maestro(s): el principal enlazado al 360° y los demás, como "+N".
+ * El permiso de Calidad no abre `/orders`: sin acceso, el folio es texto.
+ */
 const PedidoCell = ({ pedidos }: { pedidos: QualityPedidoRef[] }) => {
   if (pedidos.length === 0) return <span className="text-xs text-slate-400" title="El origen no está ligado a un pedido">Sin pedido</span>;
   const [principal, ...resto] = pedidos;
   return (
     <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-      <PedidoFolioLink pedidoId={principal.id} folio={principal.folio} from="quality" className="font-mono text-sm font-semibold text-slate-700 dark:text-slate-200" />
+      <AccessiblePedidoFolio
+        pedidoId={principal.id}
+        folio={principal.folio}
+        from="quality"
+        tone="muted"
+        className="font-mono text-sm font-semibold text-slate-700 dark:text-slate-200"
+        textClassName="font-mono text-sm font-semibold text-slate-700 dark:text-slate-200"
+      />
       {resto.length > 0 && (
         // No modal: ver `ActionMenu` (radix-ui/primitives#3317).
         <DropdownMenu.Root modal={false}>
@@ -81,15 +124,7 @@ const PedidoCell = ({ pedidos }: { pedidos: QualityPedidoRef[] }) => {
               Pedidos de esta recepción
             </DropdownMenu.Label>
             {pedidos.map((p, i) => (
-              <DropdownMenu.Item key={p.id} asChild>
-                <Link
-                  href={pedidoDetailHref(p.id, "quality")}
-                  className="flex items-center justify-between gap-3 rounded-lg px-2 py-1.5 font-mono text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-white/5 hover:text-sky-600 cursor-pointer"
-                >
-                  {p.folio ?? `#${p.id}`}
-                  {i === 0 && <span className="font-sans text-[10px] font-normal text-slate-400">principal</span>}
-                </Link>
-              </DropdownMenu.Item>
+              <PedidoMenuItem key={p.id} pedido={p} isPrincipal={i === 0} />
             ))}
           </DropdownMenu.Content>
         </DropdownMenu.Root>

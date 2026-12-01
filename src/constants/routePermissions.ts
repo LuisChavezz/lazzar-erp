@@ -121,9 +121,10 @@ export const routePermissions: Array<{
   { prefix: "/wms/orders", permission: "R-WMS-PEDIDOS" },
   { prefix: "/wms/stock", permission: "R-WMS-EXISTENCIAS" },
   { prefix: "/wms/receipts", permission: "R-WMS-RECEPCIONES" },
-  // Ver la bandeja es solo control de UI. Registrar la inspección exige además
-  // `C-WMS-RECEPCIONES` (en la vista), que el backend sí valida (EC-947).
-  { prefix: "/wms/quality-inspections", permission: "R-WMS-CALIDAD" },
+  // Calidad usa el código de Recepciones: el backend lo exige para leer las
+  // inspecciones (EC-990). Registrar exige además `C-WMS-RECEPCIONES` (en la
+  // vista), que el backend también valida (EC-947).
+  { prefix: "/wms/quality-inspections", permission: "R-WMS-RECEPCIONES" },
   // Devoluciones a proveedor (EC-951): el backend exige `R-WMS-RECEPCIONES` para
   // leer y `C-WMS-RECEPCIONES` para crear o cancelar (en la vista).
   { prefix: "/wms/supplier-returns", permission: "R-WMS-RECEPCIONES" },
