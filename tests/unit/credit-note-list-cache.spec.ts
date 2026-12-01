@@ -39,19 +39,35 @@ const seededClient = () => {
 const ids = (client: QueryClient, key: QueryKey) =>
   client.getQueryData<{ id: number }[]>(key)?.map((item) => item.id);
 
-/** Borra la nota 1; `respond` decide el DELETE y ve la caché en pleno vuelo. */
-const runDelete = async (client: QueryClient, respond: () => void) => {
+const withDelete = async (respond: (url: string) => unknown, run: () => Promise<unknown>) => {
   const original = v1_api.delete;
-  v1_api.delete = (async () => {
-    respond();
+  v1_api.delete = (async (url: string) => {
+    await respond(url);
     return { data: undefined };
   }) as typeof v1_api.delete;
   try {
-    const observer = new MutationObserver(client, deleteNotaCreditoMutationOptions(client));
-    await observer.mutate(1).catch(() => undefined);
+    await run();
   } finally {
     v1_api.delete = original;
   }
+};
+
+const startDelete = (client: QueryClient, id: number) =>
+  new MutationObserver(client, deleteNotaCreditoMutationOptions(client))
+    .mutate(id)
+    .catch(() => undefined);
+
+/** Borra la nota 1; `respond` decide el DELETE y ve la caché en pleno vuelo. */
+const runDelete = (client: QueryClient, respond: () => void) =>
+  withDelete(respond, () => startDelete(client, 1));
+
+/** Una promesa que se resuelve desde fuera. */
+const deferred = <T,>() => {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
 };
 
 test.describe("borrar una nota", () => {
@@ -82,6 +98,70 @@ test.describe("borrar una nota", () => {
     expect(client.getQueryData(BY_VENDEDOR)).toEqual([row(1), row(2)]);
     expect(client.getQueryData(BY_CLIENTE)).toEqual([row(3)]);
     expect(client.getQueryState(BY_VENDEDOR)?.isInvalidated).toBe(true);
+  });
+
+  test("si el primer borrado falla después de otro exitoso, solo vuelve su nota, en su lugar", async () => {
+    const client = seededClient();
+    const firstDelete = deferred<void>();
+    await withDelete(
+      async (url) => {
+        if (!url.endsWith("/2/")) return;
+        await firstDelete.promise;
+        throw new AxiosError("500");
+      },
+      async () => {
+        const failing = startDelete(client, 2);
+        await expect.poll(() => ids(client, ALL)).toEqual([1, 3]);
+        await startDelete(client, 1);
+        expect(ids(client, ALL)).toEqual([3]);
+        // Mientras tanto la lista se releyó, y trae una nota nueva al final.
+        client.setQueryData(ALL, [row(3), row(4)]);
+        firstDelete.resolve();
+        await failing;
+      },
+    );
+    // La nota 1, ya borrada, no reaparece; la 2 vuelve antes de la 3.
+    expect(client.getQueryData(ALL)).toEqual([row(2), row(3), row(4)]);
+    expect(ids(client, BY_VENDEDOR)).toEqual([2]);
+    expect(ids(client, BY_CLIENTE)).toEqual([3]);
+  });
+
+  test("si falla, vuelve después de las que iban antes y no se repite donde ya está", async () => {
+    const client = seededClient();
+    await withDelete(
+      () => {
+        client.setQueryData(ALL, [row(9), row(1), row(3)]);
+        client.setQueryData(BY_VENDEDOR, [row(2), row(1)]);
+        throw new AxiosError("500");
+      },
+      () => startDelete(client, 2),
+    );
+    expect(ids(client, ALL)).toEqual([9, 1, 2, 3]);
+    expect(ids(client, BY_VENDEDOR)).toEqual([2, 1]);
+  });
+
+  test("no cancela la primera carga de otra variante y, al llegar, le quita la nota borrada", async () => {
+    const client = seededClient();
+    const loading: QueryKey = ["credit-notes", "list", { vendedor: 7 }];
+    const response = deferred<unknown>();
+    const load = client.fetchQuery({ queryKey: loading, queryFn: () => response.promise });
+    await runDelete(client, () => {
+      expect(client.getQueryState(loading)?.fetchStatus).toBe("fetching");
+    });
+    expect(client.getQueryState(loading)?.fetchStatus).toBe("fetching");
+    // El servidor la leyó antes del borrado y responde después.
+    response.resolve([row(1), row(2)]);
+    await load;
+    await expect.poll(() => ids(client, loading)).toEqual([2]);
+  });
+
+  test("tampoco queda en una variante que cargó durante el borrado", async () => {
+    const client = seededClient();
+    const loaded: QueryKey = ["credit-notes", "list", { vendedor: 7 }];
+    await runDelete(client, () => {
+      client.setQueryData(loaded, [row(1), row(2)]);
+    });
+    expect(ids(client, loaded)).toEqual([2]);
   });
 
   test("una variante que nunca cargó no se crea", async () => {

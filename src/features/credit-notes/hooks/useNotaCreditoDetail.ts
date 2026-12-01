@@ -1,6 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery } from "@tanstack/react-query";
 import { getNotaCredito } from "../services/actions";
-import type { NotaCredito } from "../interfaces/credit-note.interface";
 
 /**
  * Una nota de crédito por id. Llave en su propio namespace
@@ -15,8 +14,8 @@ import type { NotaCredito } from "../interfaces/credit-note.interface";
  * que la siguiente apertura NO pinte un instante el estatus viejo mientras
  * refresca: siempre arranca en carga.
  */
-export const useNotaCreditoDetail = (id: number | null) =>
-  useQuery<NotaCredito>({
+export const notaCreditoDetailOptions = (id: number | null) =>
+  queryOptions({
     queryKey: ["credit-note-detail", id],
     queryFn: () => getNotaCredito(id as number),
     enabled: id !== null && id > 0,
@@ -24,3 +23,7 @@ export const useNotaCreditoDetail = (id: number | null) =>
     gcTime: 0,
     refetchOnMount: "always",
   });
+
+/** Hook de `notaCreditoDetailOptions`, para quien solo tiene el id. */
+export const useNotaCreditoDetail = (id: number | null) =>
+  useQuery(notaCreditoDetailOptions(id));

@@ -42,14 +42,14 @@ import {
 } from "../utils/creditNoteStamping";
 import { CreditNoteStampDialog } from "./CreditNoteStampDialog";
 import { CreditNoteCfdiReconcileDialog } from "./CreditNoteCfdiReconcileDialog";
+import { CreditNoteDialogDescription } from "./CreditNoteDialogDescription";
 import { CreditNotePdfActions } from "./CreditNotePdfActions";
 
 interface CreditNoteDetailDialogProps {
   /**
-   * La nota ya cargada por el listado — sin fetch propio de la cabecera ni de
-   * las líneas: la fila trae todo lo del retrieve, con `nota_credito_detalles`
-   * anidado. No son la misma forma: la fila suma el vendedor
-   * (`NotaCreditoListRow`), que este detalle no muestra.
+   * La nota, con `nota_credito_detalles` anidado. La lee el listado
+   * (`useCreditNoteDialogNota`), que la abre al instante con su fila; este
+   * diálogo no la pide.
    */
   nota: NotaCredito;
   open: boolean;
@@ -104,6 +104,9 @@ export function CreditNoteDetailDialog({
       title={<CreditNoteDialogTitle label={nota.folio || `#${nota.id}`} />}
       headerAction={<CreditNotePdfActions nota={nota} />}
     >
+      <CreditNoteDialogDescription>
+        Datos, CFDI y conceptos de la nota de crédito.
+      </CreditNoteDialogDescription>
       {isDraft && onEmitir && (
         <CreditNoteEmitPanel
           notaId={nota.id}
@@ -339,7 +342,7 @@ export function CreditNoteDetailBody({ nota }: { nota: NotaCredito }) {
             canceladoPor={nota.cancelado_por_nombre}
           />
         )}
-        {/* Cabecera en mosaicos: sale del renglón que el listado ya cargó. */}
+        {/* Cabecera en mosaicos. */}
         <InfoTileGrid>
           <InfoTile label="Estatus">
             <StatusBadge status={nota.estatus} config={NOTA_CREDITO_ESTATUS_CONFIG} />

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { CancelReasonDialogFor } from "@/src/features/document-cancellation/components/CancelReasonDialog";
 import { creditNoteCancelDialogContent } from "../utils/creditNoteCancelAction";
@@ -14,6 +14,7 @@ import { MainDialog } from "@/src/components/MainDialog";
 import { DialogHeader } from "@/src/components/DialogHeader";
 import { ConfirmDialog } from "@/src/components/ConfirmDialog";
 import { withHeaderFilters } from "@/src/components/withHeaderFilters";
+import { useDialogSession } from "@/src/hooks/useDialogSession";
 import { useListExport } from "@/src/hooks/useListExport";
 import { useUrlFilters } from "@/src/hooks/useUrlFilters";
 import { buildDistinctFilterOptions } from "@/src/utils/columnFilterOptions";
@@ -29,13 +30,15 @@ import {
 import { CREDIT_NOTES_TABLE } from "../constants/creditNotesTable";
 import type { NotaCreditoListRow } from "../interfaces/credit-note.interface";
 import { CREDIT_NOTE_EXPORT_COLUMNS } from "../utils/creditNoteExport";
-import { getClienteLabel } from "../utils/creditNoteLabels";
+import { getClienteLabel, getNotaLabel } from "../utils/creditNoteLabels";
 import { getCreditNoteColumns, getCreditNoteHeaderFilters } from "./CreditNoteColumns";
 import { CreditNoteRowActionsProvider } from "../hooks/useCreditNoteRowActions";
 import { CreditNoteDetailDialog } from "./CreditNoteDetailDialog";
+import { CreditNoteDialogDescription } from "./CreditNoteDialogDescription";
 import CreditNoteForm from "./CreditNoteForm";
 import { useRowActionLock } from "@/src/hooks/useRowActionLock";
 import { usePendingRecordIds } from "@/src/hooks/usePendingRecordIds";
+import { useCreditNoteDialogNota } from "../hooks/useCreditNoteDialogNota";
 import { useNotasCredito } from "../hooks/useNotasCredito";
 import {
   emitirNotaCreditoMutationKey,
@@ -69,6 +72,7 @@ export default function CreditNoteList() {
     useUrlFilters(CREDIT_NOTES_TABLE);
   const {
     notasCredito,
+    dataUpdatedAt,
     hasLoaded,
     isLoading,
     isFetching,
@@ -78,37 +82,25 @@ export default function CreditNoteList() {
     refetch,
   } = useNotasCredito(filters);
   // El listado COMPLETO (sin filtros, la misma consulta de arriba). De él salen
-  // las opciones de los filtros, que así no se reducen al filtrar, y las notas
-  // de los diálogos que el filtro vigente no trae (`findNota`).
+  // las opciones de los filtros, que así no se reducen al filtrar.
   const {
     notasCredito: allNotas,
-    hasLoaded: hasLoadedAll,
     isLoading: isLoadingOptions,
     isInitialError: isErrorOptions,
     refetch: refetchAll,
   } = useNotasCredito();
   const optionsError = isErrorOptions ? OPTIONS_ERROR : undefined;
-  // "Actualizar datos" y "Reintentar" recuperan también el listado completo si
-  // nunca cargó. Sin filtros es la misma consulta: basta con `refetch`.
+  // Sin filtros, la lista completa es la misma consulta: basta con `refetch`.
+  // Con filtros, "Actualizar datos" también la relee (de ella salen las opciones
+  // y lo que se ve al limpiar los filtros). "Reintentar" solo si nunca cargó.
   const refresh = () => {
+    void refetch();
+    if (hasActiveFilters) void refetchAll();
+  };
+  const retry = () => {
     void refetch();
     if (isErrorOptions && hasActiveFilters) void refetchAll();
   };
-  /**
-   * Una nota de las listas: primero la filtrada, que es la que refresca
-   * "Actualizar datos", y luego la completa, que la conserva si el filtro cambia
-   * o falla con un diálogo abierto.
-   */
-  const findListedNota = (id: number): NotaCreditoListRow | undefined =>
-    notasCredito.find((nota) => nota.id === id) ?? allNotas.find((nota) => nota.id === id);
-  /**
-   * La nota con la que se abrió el último diálogo, como estaba al abrirlo. Es el
-   * último recurso de `findNota`: si la lista completa no cargó (o es vieja) y el
-   * filtro vigente no trae la nota, el diálogo abierto conserva sus datos.
-   */
-  const [openedNota, setOpenedNota] = useState<NotaCreditoListRow | null>(null);
-  const findNota = (id: number): NotaCreditoListRow | undefined =>
-    findListedNota(id) ?? (openedNota?.id === id ? openedNota : undefined);
   // `mutateAsync` y no `mutate`: el candado se libera sobre la PROMESA de cada
   // llamada (ver `useRowActionLock`). Los callbacks que se pasan a `mutate` solo
   // corren para la ÚLTIMA llamada del observer, así que con dos notas en vuelo el
@@ -140,8 +132,7 @@ export default function CreditNoteList() {
    * Cuando el backend reporta la nota de vuelta en `Borrador`
    * (`getEmitRejectedDraftDetail`), se abre su detalle con el motivo y "Emitir"
    * para reintentar. Vive aquí, junto a `openDetailId`, por la misma razón que
-   * el resto de los diálogos: el detalle se resuelve con `findNota`, así que
-   * sobrevive al refetch y a cualquier filtro.
+   * el resto de los diálogos: sobrevive al refetch y a cualquier filtro.
    */
   const [emitRejection, setEmitRejection] = useState<{ id: number; message: string } | null>(
     null,
@@ -157,24 +148,53 @@ export default function CreditNoteList() {
   });
   const [emitTargetId, setEmitTargetId] = useState<number | null>(null);
   const [cancelTargetId, setCancelTargetId] = useState<number | null>(null);
-  /**
-   * El borrado guarda un OBJETO, no solo el id, a diferencia de las otras dos
-   * confirmaciones.
-   *
-   * Su mutación es optimista y el borrado es FÍSICO: `onMutate` quita la fila del
-   * caché en cuanto se confirma. Un diálogo que dependiera del renglón —para su
-   * etiqueta o para seguir montado— se quedaría sin datos y desaparecería a media
-   * mutación, sin alcanzar a pintar "Eliminando..." y sin nada que mostrar si el
-   * DELETE falla y el optimista revierte. Emitir y cancelar no tienen el problema
-   * porque ahí el renglón sobrevive, solo cambia de estatus.
-   *
-   * Se captura al ABRIR lo único que el diálogo necesita, igual que
-   * `PaymentList` arma su `cancelTargetLabel` sin volver a consultar la lista.
-   */
-  const [deleteTarget, setDeleteTarget] = useState<{
-    id: number;
-    etiqueta: string;
-  } | null>(null);
+  const [deleteTargetId, setDeleteTargetId] = useState<number | null>(null);
+
+  // La nota del diálogo abierto (detalle, emisión o cancelación; la emisión se
+  // abre también desde el detalle de la MISMA nota). Su estado sale de
+  // `["credit-note-detail", id]`; la fila solo la abre al instante.
+  const dialogId = openDetailId ?? emitTargetId ?? cancelTargetId;
+  const { nota: dialogNota, isGone } = useCreditNoteDialogNota(dialogId, {
+    row: notasCredito.find((nota) => nota.id === dialogId),
+    updatedAt: dataUpdatedAt,
+  });
+  /** La nota del diálogo abierto o, si no es esa, su fila. */
+  const findNota = (id: number) =>
+    dialogNota?.id === id ? dialogNota : notasCredito.find((nota) => nota.id === id);
+  /** Etiqueta legible de una nota: su folio si lo tiene, si no el `#id`. */
+  const etiqueta = (id: number | null) =>
+    id === null ? "" : getNotaLabel(findNota(id) ?? { id, folio: null });
+
+  // Cómo se llama la nota en cada confirmación, fijo desde que se abre. En el
+  // borrado, además, la fila sale de la caché en cuanto se confirma.
+  const emitSession = useDialogSession(emitTargetId !== null, etiqueta(emitTargetId));
+  const deleteSession = useDialogSession(deleteTargetId !== null, etiqueta(deleteTargetId));
+
+  /** Cierra los diálogos de una nota que ya no existe. */
+  const closeDialogsOf = (id: number) => {
+    const clear = (current: number | null) => (current === id ? null : current);
+    setOpenDetailId(clear);
+    setEmitTargetId(clear);
+    setCancelTargetId(clear);
+    setEmitRejection((current) => (current?.id === id ? null : current));
+  };
+  // Los diálogos solo se cierran solos si el servidor confirma que la nota ya no
+  // existe: un `404` de su lectura (aquí) o su borrado (abajo). Que las listas no
+  // la traigan no lo dice. Se ajusta en RENDER (estado derivado) y no en un
+  // efecto, que dispararía `react-hooks/set-state-in-effect`.
+  const [goneNota, setGoneNota] = useState<{ label: string } | null>(null);
+  if (isGone && dialogId !== null) {
+    setGoneNota({ label: etiqueta(dialogId) });
+    closeDialogsOf(dialogId);
+  }
+  // Se dice por qué se cerró, y la fila sale de las listas.
+  useEffect(() => {
+    if (!goneNota) return;
+    toast.error(`La nota ${goneNota.label} ya no existe o no tienes acceso a ella.`, {
+      id: "credit-note-gone",
+    });
+    void queryClient.invalidateQueries({ queryKey: ["credit-notes"] });
+  }, [goneNota, queryClient]);
 
   // Un candado POR ACCIÓN, cada uno con las notas que tiene en vuelo (ver
   // `useRowActionLock`). Emitir MUEVE el saldo de la cuenta por cobrar: dos
@@ -197,13 +217,7 @@ export default function CreditNoteList() {
   const emittingIds = usePendingRecordIds(emitirNotaCreditoMutationKey);
   const deletingIds = usePendingRecordIds(deleteNotaCreditoMutationKey);
 
-  /** Etiqueta legible de una nota: su folio si lo tiene, si no el `#id`. */
-  const etiqueta = (id: number) => findNota(id)?.folio || `#${id}`;
-
-  const handleViewDetail = (id: number) => {
-    setOpenedNota(findNota(id) ?? null);
-    setOpenDetailId(id);
-  };
+  const handleViewDetail = (id: number) => setOpenDetailId(id);
   const closeDetail = () => {
     setOpenDetailId(null);
     setEmitRejection(null);
@@ -233,7 +247,6 @@ export default function CreditNoteList() {
       toast.error(TOTAL_CERO_MESSAGE);
       return;
     }
-    setOpenedNota(nota ?? null);
     setEmitTargetId(id);
   };
   // El menú ya deshabilita "Cancelar nota" con CFDI timbrado o pendiente; se
@@ -246,12 +259,11 @@ export default function CreditNoteList() {
       toast.error(blockReason);
       return;
     }
-    setOpenedNota(nota ?? null);
     setCancelTargetId(id);
   };
   const handleDelete = (id: number) => {
     if (!guardFinanceWrite(write, CREDIT_NOTE_WRITE_PERMISSION_REASON)) return;
-    setDeleteTarget({ id, etiqueta: etiqueta(id) });
+    setDeleteTargetId(id);
   };
 
   // Callbacks del menú de fila: llegan por contexto, no por las columnas (ver
@@ -289,35 +301,14 @@ export default function CreditNoteList() {
     summary: (rows) => `${rows.length} nota${rows.length === 1 ? "" : "s"} de crédito`,
   });
 
-  // El detalle se alimenta de la fila que esta vista ya tiene (trae todo lo del
-  // retrieve, líneas incluidas), sin otra consulta.
-  const detailNota = openDetailId === null ? undefined : findNota(openDetailId);
-
-  // Detalle, emisión y cancelación sobreviven a que su nota salga de la lista
-  // FILTRADA y a que una de las dos consultas esté cargando o falle: eso no dice
-  // que la nota ya no exista (ver `findNota`).
-  //
-  // Solo se cierran si AMBAS listas cargaron y ninguna la trae: confirmar
-  // mandaría la petición a una nota inexistente. Se ajusta en RENDER (patrón de
-  // estado derivado de React: re-render inmediato sin pintar) y no en un efecto,
-  // que dispararía `react-hooks/set-state-in-effect`.
-  //
-  // El BORRADO queda FUERA de esta comprobación a propósito: su propio optimista
-  // hace desaparecer la fila, así que la guarda se cumpliría siempre y cerraría
-  // el diálogo justo al confirmar. No lo necesita — no consulta la lista para
-  // nada (ver `deleteTarget`) y al terminar la petición se cierra igual.
-  const isGone = (id: number | null): boolean =>
-    id !== null && hasLoaded && hasLoadedAll && findListedNota(id) === undefined;
-  if (isGone(openDetailId)) closeDetail();
-  if (isGone(emitTargetId)) setEmitTargetId(null);
-  if (isGone(cancelTargetId)) setCancelTargetId(null);
+  const detailNota = openDetailId === null ? undefined : dialogNota;
 
   // Factura de la nota a emitir, FRESCA mientras su confirmación está abierta,
   // solo para AVISAR si aún no está timbrada (no bloquea: fuera de la empresa de
   // Facturama las facturas nunca tienen UUID). Eliminada o con timbrado pendiente
   // no se avisa aquí: el precheck de `useEmitirNotaCredito` la detiene con su
   // motivo exacto.
-  const emitTargetNota = emitTargetId === null ? undefined : findNota(emitTargetId);
+  const emitTargetNota = emitTargetId === null ? undefined : dialogNota;
   const { data: emitTargetInvoice } = useInvoiceRetrieveFresh(emitTargetNota?.factura ?? null);
   const emitUnstampedWarning =
     emitTargetInvoice && getInvoiceEmitPrecheckReason(null, emitTargetInvoice) === null
@@ -367,11 +358,13 @@ export default function CreditNoteList() {
         hasActiveFilters={hasActiveFilters}
         onClear={clearFilters}
       />
-      {/* Alto FIJO: la página hace scroll. Atenuada mientras aún muestra las
-          filas del filtro anterior. */}
+      {/* Alto FIJO: la página hace scroll. Atenuada e `inert` mientras aún
+          muestra las filas del filtro anterior: ya no se actualizan, así que no
+          se actúa sobre ellas. */}
       <div
         className={`h-[44rem] flex flex-col transition-opacity${isPlaceholderData ? " opacity-60" : ""}`}
         aria-busy={isPlaceholderData}
+        inert={isPlaceholderData || undefined}
       >
         <DataTable
           ref={tableRef}
@@ -391,7 +384,7 @@ export default function CreditNoteList() {
           isError={isInitialError}
           errorTitle="Error al cargar las notas de crédito"
           errorMessage={listErrorMessage(error, "No se pudo cargar la información.")}
-          onErrorRetry={refresh}
+          onErrorRetry={retry}
           loadingAriaLabel="Cargando notas de crédito"
           getRowId={(row) => String(row.id)}
           // Sin permiso de escritura no hay alta: el botón se oculta.
@@ -429,6 +422,9 @@ export default function CreditNoteList() {
                     </Button>
                   }
                 >
+                  <CreditNoteDialogDescription>
+                    Captura una nota de crédito y guárdala como borrador o emítela.
+                  </CreditNoteDialogDescription>
                   {/* Se monta solo mientras el diálogo está abierto: así los catálogos
                       de sus selectores se piden bajo demanda y cada alta arranca
                       limpia. */}
@@ -469,7 +465,7 @@ export default function CreditNoteList() {
             emittingIds.includes(emitTargetId),
           )}
           title="Emitir Nota de Crédito"
-          description={`¿Deseas emitir la nota ${etiqueta(emitTargetId)}? Su total se descontará del saldo por cobrar de la factura ligada y podrá marcarla como pagada. Después de emitirla ya no podrá eliminarse. ${CREDIT_NOTE_EMIT_STAMP_WARNING}${emitUnstampedWarning ? ` ${emitUnstampedWarning}` : ""}`}
+          description={`¿Deseas emitir la nota ${emitSession.snapshot}? Su total se descontará del saldo por cobrar de la factura ligada y podrá marcarla como pagada. Después de emitirla ya no podrá eliminarse. ${CREDIT_NOTE_EMIT_STAMP_WARNING}${emitUnstampedWarning ? ` ${emitUnstampedWarning}` : ""}`}
           confirmText={
             emitLock.isPending(emitTargetId) || emittingIds.includes(emitTargetId)
               ? "Emitiendo..."
@@ -491,7 +487,7 @@ export default function CreditNoteList() {
           onConfirm={() => {
             const id = emitTargetId;
             if (!emitLock.acquire(id)) return;
-            emitirNotaAsync({ id, label: etiqueta(id) })
+            emitirNotaAsync({ id, label: emitSession.snapshot })
               .then(() => {
                 setEmitRejection((current) => (current?.id === id ? null : current));
               })
@@ -521,36 +517,35 @@ export default function CreditNoteList() {
         }}
       />
 
-      {deleteTarget !== null && (
+      {deleteTargetId !== null && (
         <ConfirmDialog
           open={true}
           // En vuelo queda abierta y bloqueada (`guardClose`).
           {...deleteLock.guardClose(
-            deleteTarget.id,
-            () => setDeleteTarget(null),
-            deletingIds.includes(deleteTarget.id),
+            deleteTargetId,
+            () => setDeleteTargetId(null),
+            deletingIds.includes(deleteTargetId),
           )}
           title="Eliminar Borrador"
           // El borrado del backend es FÍSICO, no baja lógica: se dice sin rodeos.
           // Solo se ofrece sobre borradores, que nunca tocaron ningún saldo.
-          // La etiqueta viene del objetivo capturado al abrir, no de la lista: la
-          // fila ya no está ahí mientras la mutación corre.
-          description={`¿Deseas eliminar el borrador ${deleteTarget.etiqueta}? Se borrará de forma PERMANENTE y no podrá recuperarse. Si prefieres conservar el rastro del documento, cancélalo en vez de eliminarlo.`}
+          description={`¿Deseas eliminar el borrador ${deleteSession.snapshot}? Se borrará de forma PERMANENTE y no podrá recuperarse. Si prefieres conservar el rastro del documento, cancélalo en vez de eliminarlo.`}
           confirmText={
-            deleteLock.isPending(deleteTarget.id) || deletingIds.includes(deleteTarget.id)
+            deleteLock.isPending(deleteTargetId) || deletingIds.includes(deleteTargetId)
               ? "Eliminando..."
               : "Eliminar permanentemente"
           }
           cancelText="Volver"
           closeOnConfirm={false}
           onConfirm={() => {
-            const id = deleteTarget.id;
+            const id = deleteTargetId;
             if (!deleteLock.acquire(id)) return;
             deleteNotaAsync(id)
+              .then(() => closeDialogsOf(id))
               .catch(() => {})
               .finally(() => {
                 deleteLock.release(id);
-                setDeleteTarget((current) => (current?.id === id ? null : current));
+                setDeleteTargetId((current) => (current === id ? null : current));
               });
           }}
           confirmColor="red"

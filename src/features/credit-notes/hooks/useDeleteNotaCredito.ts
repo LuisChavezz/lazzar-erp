@@ -3,6 +3,7 @@ import {
   useMutation,
   useQueryClient,
   type QueryClient,
+  type QueryKey,
 } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { deleteNotaCredito } from "../services/actions";
@@ -20,6 +21,31 @@ export const deleteNotaCreditoMutationKey = ["eliminar-nota-credito"] as const;
 /** Todas las variantes del listado en caché (`["credit-notes", "list", filtros]`). */
 const LIST_VARIANTS = { queryKey: ["credit-notes", "list"] };
 
+/** Lo que hace falta para devolver la nota a una variante: ella y los ids que iban antes. */
+interface RemovedRow {
+  queryKey: QueryKey;
+  nota: NotaCreditoListRow;
+  previousIds: ReadonlySet<number>;
+}
+
+/** Filas sin la nota, o `undefined` (no escribir) si no la traen. */
+const withoutNota = (rows: NotaCreditoListRow[] | undefined, id: number) =>
+  rows?.some((row) => row.id === id) ? rows.filter((row) => row.id !== id) : undefined;
+
+/**
+ * Filas con la nota de vuelta tras la última de las que iban antes de ella: las
+ * demás pudieron cambiar mientras tanto. `undefined` (no escribir) si la
+ * variante no cargó o ya la trae.
+ */
+const withRestoredNota = (
+  rows: NotaCreditoListRow[] | undefined,
+  { nota, previousIds }: RemovedRow,
+) => {
+  if (!rows || rows.some((row) => row.id === nota.id)) return undefined;
+  const index = rows.findLastIndex((row) => previousIds.has(row.id)) + 1;
+  return [...rows.slice(0, index), nota, ...rows.slice(index)];
+};
+
 /**
  * Elimina FÍSICAMENTE una nota de crédito en borrador
  * (`DELETE /finanzas/notas-credito/{id}/`).
@@ -34,10 +60,14 @@ const LIST_VARIANTS = { queryKey: ["credit-notes", "list"] };
  *
  * Optimista de BORRADO (a diferencia de la cancelación, que marca la fila):
  * mismo patrón que cualquier `useDelete*` del proyecto — cancelar consultas en
- * vuelo, instantánea, quitar la fila, revertir en `onError`, invalidar en
- * `onSettled`. El listado lleva sus filtros en la llave, así que todo se hace
- * sobre TODAS sus variantes en caché (`getQueriesData`/`setQueriesData`, igual
- * que `useDeleteCuentaPorPagar`). Una variante sin datos no se toca.
+ * vuelo, quitar la fila, revertir en `onError`, invalidar en `onSettled`—, pero
+ * sobre TODAS las variantes en caché (el listado lleva sus filtros en la llave)
+ * y con dos diferencias:
+ * - No cancela la PRIMERA carga de una variante (un filtro recién elegido): se
+ *   quedaría sin cargar hasta que respondiera el DELETE. Como esa carga pudo
+ *   leer la nota antes de que se borrara, tras el éxito también se le quita.
+ * - Si falla, devuelve SOLO esta nota, a su lugar y donde falte. Reponer la
+ *   lista entera desharía lo que otra acción cambió mientras tanto.
  *
  * Un borrador nunca modificó ningún saldo: `onSettled` refresca solo las notas
  * y el desglose de la factura, que las lista (`invalidateCreditNoteQueries`,
@@ -57,17 +87,29 @@ export const deleteNotaCreditoMutationOptions = (queryClient: QueryClient) =>
     mutationKey: deleteNotaCreditoMutationKey,
     mutationFn: (id: number) => deleteNotaCredito(id),
     onMutate: async (id) => {
-      await queryClient.cancelQueries(LIST_VARIANTS);
-      const snapshots = queryClient.getQueriesData<NotaCreditoListRow[]>(LIST_VARIANTS);
+      await queryClient.cancelQueries({
+        ...LIST_VARIANTS,
+        predicate: (query) => query.state.data !== undefined,
+      });
+      const removed: RemovedRow[] = [];
+      for (const [queryKey, rows = []] of
+        queryClient.getQueriesData<NotaCreditoListRow[]>(LIST_VARIANTS)) {
+        const index = rows.findIndex((row) => row.id === id);
+        if (index === -1) continue;
+        const previousIds = new Set(rows.slice(0, index).map((row) => row.id));
+        removed.push({ queryKey, nota: rows[index], previousIds });
+      }
       queryClient.setQueriesData<NotaCreditoListRow[]>(LIST_VARIANTS, (old) =>
-        old?.filter((nota) => nota.id !== id),
+        withoutNota(old, id),
       );
 
-      return { snapshots };
+      return { removed };
     },
     onError: (err, _id, context) => {
-      context?.snapshots.forEach(([queryKey, data]) => {
-        queryClient.setQueryData(queryKey, data);
+      context?.removed.forEach((removedRow) => {
+        queryClient.setQueryData<NotaCreditoListRow[]>(removedRow.queryKey, (old) =>
+          withRestoredNota(old, removedRow),
+        );
       });
       logUnexpectedError(err);
       // Solo `messages` — no se cae a `parsed.formError`: cuando el parser no
@@ -82,7 +124,20 @@ export const deleteNotaCreditoMutationOptions = (queryClient: QueryClient) =>
       );
     },
     onSettled: () => invalidateCreditNoteQueries(queryClient, "document"),
-    onSuccess: () => {
+    onSuccess: (_data, id) => {
+      // Las variantes que cargaron durante el DELETE pudieron traerla, y las que
+      // siguen en su primera carga aún pueden: `invalidateQueries` no reinicia
+      // una carga sin datos.
+      queryClient.setQueriesData<NotaCreditoListRow[]>(LIST_VARIANTS, (old) =>
+        withoutNota(old, id),
+      );
+      for (const { queryKey, state, promise } of
+        queryClient.getQueryCache().findAll(LIST_VARIANTS)) {
+        if (state.data !== undefined) continue;
+        const removeWhenLoaded = () =>
+          queryClient.setQueryData<NotaCreditoListRow[]>(queryKey, (old) => withoutNota(old, id));
+        promise?.then(removeWhenLoaded, () => undefined);
+      }
       toast.success("Borrador eliminado correctamente");
     },
   });

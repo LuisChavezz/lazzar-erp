@@ -5,6 +5,7 @@ import { MultiSelectPickerDialogContent } from "@/src/components/MultiSelectPick
 import { formatMoneyValueOrDash, formatQuantityValue } from "@/src/utils/formatCurrency";
 import { useInvoiceDetail } from "@/src/features/invoicing/hooks/useInvoiceDetail";
 import type { InvoiceDetail } from "@/src/features/invoicing/interfaces/invoice.interface";
+import { CreditNoteDialogDescription } from "./CreditNoteDialogDescription";
 
 interface InvoiceLinesSelectorDialogProps {
   open: boolean;
@@ -133,6 +134,9 @@ export function InvoiceLinesSelectorDialog({
       maxWidth="640px"
       showCloseButton={false}
     >
+      <CreditNoteDialogDescription>
+        Elige los conceptos de la factura que se acreditan.
+      </CreditNoteDialogDescription>
       {/* Se remonta al reabrir para reiniciar la selección tentativa. */}
       {open && (
         <InvoiceLinesSelectorContent

@@ -19,6 +19,7 @@ import type { NotaCreditoListRow } from "../interfaces/credit-note.interface";
 export const useNotasCredito = (params: NotaCreditoListParams = {}) => {
   const {
     data,
+    dataUpdatedAt,
     hasLoaded,
     isLoading,
     isFetching,
@@ -38,6 +39,7 @@ export const useNotasCredito = (params: NotaCreditoListParams = {}) => {
 
   return {
     notasCredito: data ?? [],
+    dataUpdatedAt,
     hasLoaded,
     isLoading,
     isFetching,

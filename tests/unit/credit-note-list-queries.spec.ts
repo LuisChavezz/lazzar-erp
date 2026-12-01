@@ -7,6 +7,10 @@ import { bundleForBrowser } from "./support/browserBundle";
  * Chromium la `CreditNoteList` REAL, con su hook, la barra, la tabla y las
  * confirmaciones reales. Solo se sustituyen las peticiones, la navegación de
  * Next, el formulario de alta, el contenido del detalle y el PDF.
+ *
+ * Los diálogos leen la nota de `["credit-note-detail", id]` y solo se cierran si
+ * el servidor confirma que ya no existe: aquí se prueban con las listas viejas,
+ * en carga o con error.
  */
 
 const STUBS = {
@@ -37,10 +41,17 @@ const STUBS = {
   "@/src/features/credit-notes/services/actions": `
     exports.getNotasCredito = function (params) { return window.__request(params || {}); };
     exports.deleteNotaCredito = function (id) { return window.__delete(id); };
+    exports.getNotaCredito = function (id) { return window.__detail(id); };
+    exports.emitirNotaCredito = function (id) { return window.__emit(id); };
   `,
-  "@/src/features/invoicing/services/actions": "",
+  "@/src/features/invoicing/services/actions": `
+    exports.getInvoiceDetail = function (id) {
+      return Promise.resolve({ id: id, folio: "F-" + id, activo: true, estatus: "Emitida" });
+    };
+  `,
   "@/src/features/invoicing/hooks/useInvoiceRetrieveFresh": `
     exports.useInvoiceRetrieveFresh = function () { return { data: undefined }; };
+    exports.invoiceRetrieveFreshOptions = function (id) { return { queryKey: ["invoice-detail", id] }; };
   `,
   "@/src/features/credit-notes/components/CreditNoteForm": `
     exports.__esModule = true; exports.default = function () { return null; };
@@ -48,7 +59,11 @@ const STUBS = {
   "@/src/features/credit-notes/components/CreditNoteDetailDialog": `
     var React = require("react");
     exports.CreditNoteDetailDialog = function (props) {
-      return React.createElement("div", { role: "dialog" }, "Detalle de " + props.nota.folio);
+      var nota = props.nota;
+      return React.createElement("div", { role: "dialog" },
+        "Detalle de " + nota.folio + " · " + nota.estatus + " · " + nota.vendedor_nombre,
+        nota.estatus === "Borrador"
+          && React.createElement("button", { onClick: props.onEmitir }, "Emitir desde el detalle"));
     };
   `,
   "@/src/features/auth/components/SessionRecoveryProvider": `
@@ -68,10 +83,11 @@ const STUBS = {
 
 /**
  * Backend simulado: filtra por `vendedor`. `__mode[clave]` decide la respuesta
- * de cada petición (`"all"` sin filtros, el id del vendedor o `"delete"`):
- * `hold` la retiene hasta `__release(clave)`, `fail` responde con error y
- * `reject`, con un 400 por campo. `__hidden[clave]` son los ids que esa lista no
- * trae.
+ * de cada petición (`"all"` sin filtros, el id del vendedor, `"delete"` o
+ * `"detail"`): `hold` la retiene hasta `__release(clave)`, `fail` responde con
+ * error, `reject`, con un 400 por campo y `missing`, con un 404.
+ * `__hidden[clave]` son los ids que esa lista no trae. El detalle no trae el
+ * vendedor, como el backend.
  */
 const HARNESS = `
   var React = window.__modules[0];
@@ -97,12 +113,17 @@ const HARNESS = `
   window.__exports = [];
   window.__requests = [];
   window.__waiting = {};
-  window.__hidden = {};
+  window.__hidden = window.__initialHidden || {};
   var respond = function (key, answer) {
     if (window.__mode[key] === "fail") return Promise.reject(new Error("500"));
     if (window.__mode[key] === "reject") {
       return Promise.reject(new AxiosError("400", "ERR_BAD_REQUEST", undefined, undefined, {
         status: 400, data: { vendedor: "Debe ser un entero válido." }
+      }));
+    }
+    if (window.__mode[key] === "missing") {
+      return Promise.reject(new AxiosError("404", "ERR_BAD_REQUEST", undefined, undefined, {
+        status: 404, data: { detail: "No encontrado." }
       }));
     }
     if (window.__mode[key] !== "hold") return Promise.resolve(answer());
@@ -125,6 +146,25 @@ const HARNESS = `
       rows = rows.filter(function (row) { return row.id !== id; });
     });
   };
+  window.__details = [];
+  window.__detail = function (id) {
+    window.__details.push(id);
+    return respond("detail", function () {
+      var row = Object.assign({}, rows.find(function (item) { return item.id === id; }));
+      delete row.vendedor;
+      delete row.vendedor_nombre;
+      return row;
+    });
+  };
+  window.__emit = function (id) {
+    rows = rows.map(function (row) {
+      return row.id === id ? Object.assign({}, row, { estatus: "Emitida" }) : row;
+    });
+    return Promise.resolve(rows.find(function (row) { return row.id === id; }));
+  };
+  window.__rename = function (id, folio) {
+    rows = rows.map(function (row) { return row.id === id ? Object.assign({}, row, { folio: folio }) : row; });
+  };
   window.__release = function (key, fails) { window.__mode[key] = "ok"; window.__waiting[key](fails); };
   window.__client = new Query.QueryClient({
     defaultOptions: { queries: { staleTime: 900000, retryDelay: 1, refetchOnWindowFocus: false } }
@@ -136,15 +176,18 @@ const HARNESS = `
         h(Query.QueryClientProvider, { client: window.__client }, h(List), h(Toaster)))));
 `;
 
-type Mode = Record<string, "ok" | "hold" | "fail" | "reject">;
+type Mode = Record<string, "ok" | "hold" | "fail" | "reject" | "missing">;
 interface HarnessWindow {
   __mode: Mode;
   __hidden: Record<string, number[]>;
   __requests: string[];
+  __details: number[];
+  __rename: (id: number, folio: string) => void;
   __exports: string[];
   __release: (key: string, fails?: boolean) => void;
   __client: {
     invalidateQueries: (filters: { queryKey: string[] }) => Promise<void>;
+    setQueryData: (key: unknown[], data: unknown, options: { updatedAt: number }) => void;
     getQueriesData: (filters: { queryKey: string[] }) => [unknown, { id: number }[] | undefined][];
   };
 }
@@ -195,6 +238,11 @@ const hide = (page: Page, hidden: Record<string, number[]>) =>
   page.evaluate((next) => {
     (window as unknown as HarnessWindow).__hidden = next;
   }, hidden);
+/** Como `hide`, pero desde la primera carga. */
+const hideOnLoad = (page: Page, hidden: Record<string, number[]>) =>
+  page.addInitScript((value) => {
+    (window as unknown as { __initialHidden: unknown }).__initialHidden = value;
+  }, hidden);
 const forgetRequests = (page: Page) =>
   page.evaluate(() => {
     (window as unknown as HarnessWindow).__requests = [];
@@ -223,6 +271,22 @@ const cachedIds = (page: Page) =>
 /** La URL cambia sin tocar la barra (un diálogo modal la cubre), como con Atrás. */
 const changeUrl = (page: Page, search: string) =>
   page.evaluate((next) => history.replaceState(null, "", next), search);
+
+/** Invalida el detalle del diálogo, como una mutación. */
+const invalidateDetail = (page: Page) =>
+  page.evaluate(() =>
+    (window as unknown as HarnessWindow).__client.invalidateQueries({ queryKey: ["credit-note-detail"] }),
+  );
+/** Deja una lectura de hace un minuto en caché, como las acciones (`fetchFreshNotaCredito`). */
+const cacheOldDetail = (page: Page, estatus: string) =>
+  page.evaluate((value) => {
+    (window as unknown as HarnessWindow).__client.setQueryData(
+      ["credit-note-detail", 1],
+      { id: 1, folio: "NC-1", estatus: value },
+      { updatedAt: Date.now() - 60_000 },
+    );
+  }, estatus);
+const tableBox = (page: Page) => page.locator(".h-\\[44rem\\]");
 
 const csv = (page: Page) => page.getByRole("button", { name: "Exportar notas de crédito a Excel" });
 const pdf = (page: Page) => page.getByRole("button", { name: "Exportar notas de crédito a PDF" });
@@ -327,6 +391,34 @@ test.describe("consultas del listado de notas de crédito", () => {
     await expect(vendedor(page).locator("option")).toHaveText(["Todos los vendedores", "Ana", "Beto"]);
   });
 
+  test("con un filtro, Actualizar datos también relee la lista completa", async ({ page }) => {
+    await hideOnLoad(page, { all: [1] });
+    await open(page, { search: "?vendedor=7" });
+    await expect(folio(page, "NC-1")).toBeVisible();
+    expect(await cachedIds(page)).toEqual({ all: [2, 3], "7": [1, 2] });
+
+    await hide(page, {});
+    await forgetRequests(page);
+    await page.getByRole("button", { name: "Actualizar datos" }).click();
+    await expect.poll(async () => (await state(page)).requests).toEqual(["7", "all"]);
+    await expect.poll(() => cachedIds(page)).toEqual({ all: [1, 2, 3], "7": [1, 2] });
+
+    // Al limpiar los filtros, la nota que se acaba de ver sigue ahí.
+    await page.getByRole("button", { name: "Limpiar filtros" }).click();
+    await expect(folio(page, "NC-3")).toBeVisible();
+    await expect(folio(page, "NC-1")).toBeVisible();
+  });
+
+  test("si falla un filtro, Reintentar solo repite lo que falló", async ({ page }) => {
+    await open(page, { search: "?vendedor=8", mode: { "8": "fail" } });
+    await expect(page.getByText("Error al cargar las notas de crédito")).toBeVisible();
+    await setMode(page, {});
+    await forgetRequests(page);
+    await page.getByRole("button", { name: "Reintentar" }).click();
+    await expect(folio(page, "NC-3")).toBeVisible();
+    expect((await state(page)).requests).toEqual(["8"]);
+  });
+
   test("si una actualización falla, quedan las filas y se pueden exportar", async ({ page }) => {
     await open(page);
     await expect(folio(page, "NC-3")).toBeVisible();
@@ -369,9 +461,46 @@ test.describe("borrar un borrador con un filtro puesto", () => {
   });
 });
 
+test.describe("borrar mientras carga otro filtro", () => {
+  test("las filas del filtro anterior no admiten acciones", async ({ page }) => {
+    await open(page);
+    await expect(folio(page, "NC-1")).toBeVisible();
+    await expect(tableBox(page)).not.toHaveAttribute("inert");
+    await setMode(page, { "8": "hold" });
+    await vendedor(page).selectOption("8");
+    await expect(tableBox(page)).toHaveAttribute("inert");
+    await expect(folio(page, "NC-1").click({ timeout: 500 })).rejects.toThrow();
+
+    await release(page, "8");
+    await expect(tableBox(page)).not.toHaveAttribute("inert");
+    await folio(page, "NC-3").click();
+    await expect(page.getByRole("menuitem", { name: "Ver detalle" })).toBeVisible();
+  });
+
+  test("el borrado no detiene la primera carga del filtro", async ({ page }) => {
+    await open(page);
+    await expect(folio(page, "NC-1")).toBeVisible();
+    await setMode(page, { "8": "hold", delete: "hold" });
+    // La confirmación ya estaba abierta cuando cambió el filtro.
+    await chooseAction(page, "NC-1", "Eliminar borrador");
+    await changeUrl(page, "?vendedor=8");
+    await page.getByRole("button", { name: "Eliminar permanentemente" }).click();
+    await expect(page.getByRole("button", { name: "Eliminando..." })).toBeVisible();
+
+    // El DELETE sigue en vuelo, pero el filtro sí carga.
+    await release(page, "8");
+    await expect(folio(page, "NC-1")).toHaveCount(0);
+    await expect(folio(page, "NC-3")).toHaveCount(1);
+    expect(await cachedIds(page)).toEqual({ all: [2, 3], "8": [3] });
+
+    await release(page, "delete");
+    await expect(page.getByText("Borrador eliminado correctamente")).toBeVisible();
+  });
+});
+
 // El texto del diálogo nombra la nota, así que también prueba que conserva sus datos.
-const dialog = (page: Page) =>
-  page.locator('[role="dialog"], [role="alertdialog"]').filter({ hasText: "NC-1" });
+const dialogs = (page: Page) => page.locator('[role="dialog"], [role="alertdialog"]');
+const dialog = (page: Page) => dialogs(page).filter({ hasText: "NC-1" });
 
 for (const action of ["Ver detalle", "Emitir nota", "Cancelar nota"]) {
   test.describe(`diálogo de «${action}»`, () => {
@@ -400,20 +529,14 @@ for (const action of ["Ver detalle", "Emitir nota", "Cancelar nota"]) {
       await expect(dialog(page)).toHaveCount(1);
     });
 
-    test("sigue abierto con la lista completa desactualizada", async ({ page }) => {
-      // La lista completa es anterior a la nota; la filtrada sí la trae.
+    test("sigue abierto aunque las dos listas carguen sin ella", async ({ page }) => {
+      await hideOnLoad(page, { all: [1] });
       await open(page, { search: "?vendedor=7" });
       await expect(folio(page, "NC-1")).toBeVisible();
-      await hide(page, { all: [1] });
-      await invalidate(page);
-      expect(await cachedIds(page)).toEqual({ all: [2, 3], "7": [1, 2] });
       await openDialog(page);
-      await invalidate(page);
-      await expect(dialog(page)).toHaveCount(1);
-      // Y si además el filtro nuevo falla, tampoco se cierra.
-      await setMode(page, { "8": "fail" });
       await changeUrl(page, "?vendedor=8");
-      await expect(page.getByText("Error al cargar las notas de crédito")).toBeAttached();
+      await expect(folio(page, "NC-3")).toHaveCount(1);
+      expect(await cachedIds(page)).toEqual({ all: [2, 3], "7": [1, 2], "8": [3] });
       await expect(dialog(page)).toHaveCount(1);
     });
 
@@ -427,18 +550,109 @@ for (const action of ["Ver detalle", "Emitir nota", "Cancelar nota"]) {
       await expect(dialog(page)).toHaveCount(1);
     });
 
-    test("se cierra si las dos listas cargaron sin ella, y no se reabre solo", async ({ page }) => {
-      await open(page, { search: "?vendedor=7" });
-      await expect(folio(page, "NC-1")).toBeVisible();
+    test("sigue abierto si su lectura falla por otra causa que un 404", async ({ page }) => {
+      await open(page, { mode: { detail: "fail" } });
       await openDialog(page);
-      await hide(page, { all: [1], "7": [1] });
-      await invalidate(page);
-      await expect(dialog(page)).toHaveCount(0);
+      await expect
+        .poll(() => page.evaluate(() => (window as unknown as HarnessWindow).__details.length))
+        .toBeGreaterThan(0);
+      await invalidateDetail(page);
+      await expect(dialog(page)).toHaveCount(1);
+    });
 
+    test("se cierra con un 404, dice por qué y quita la fila; después se puede reabrir", async ({ page }) => {
+      await open(page);
+      // Con una lectura previa, la entrada (y su 404) sigue en caché al cerrar.
+      await cacheOldDetail(page, "Borrador");
+      await openDialog(page);
+      await setMode(page, { detail: "missing" });
+      await hide(page, { all: [1] });
+      await invalidateDetail(page);
+      await expect(dialogs(page)).toHaveCount(0);
+      await expect(page.getByText("La nota NC-1 ya no existe o no tienes acceso a ella.")).toBeVisible();
+      await expect(folio(page, "NC-1")).toHaveCount(0);
+
+      // El 404 anterior sigue en caché, pero la nota volvió: manda la lectura nueva.
+      await setMode(page, {});
       await hide(page, {});
       await invalidate(page);
       await expect(folio(page, "NC-1")).toBeVisible();
-      await expect(dialog(page)).toHaveCount(0);
+      await openDialog(page);
+      await invalidateDetail(page);
+      await expect(dialog(page)).toHaveCount(1);
     });
   });
 }
+
+test("una lista completa vieja no cierra la cancelación ni borra el motivo escrito", async ({ page }) => {
+  await hideOnLoad(page, { all: [1] });
+  await open(page, { search: "?vendedor=7" });
+  await chooseAction(page, "NC-1", "Cancelar nota");
+  await dialog(page).getByRole("textbox").fill("Se duplicó la nota");
+  await changeUrl(page, "?vendedor=8");
+  await expect(folio(page, "NC-3")).toHaveCount(1);
+  await expect(dialog(page).getByRole("textbox")).toHaveValue("Se duplicó la nota");
+});
+
+test.describe("estado de la nota en el detalle", () => {
+  const detail = (page: Page) => dialogs(page).filter({ hasText: "Detalle de NC-1" });
+  const emitFromDetail = async (page: Page) => {
+    await detail(page).getByRole("button", { name: "Emitir desde el detalle" }).click();
+    await page.getByRole("button", { name: "Emitir nota" }).click();
+  };
+
+  test("abre con la fila, sin esperar su lectura, y conserva el vendedor al llegar", async ({ page }) => {
+    await open(page, { mode: { detail: "hold" } });
+    await chooseAction(page, "NC-1", "Ver detalle");
+    await expect(detail(page)).toContainText("Borrador · Ana");
+    await release(page, "detail");
+    await invalidateDetail(page);
+    await expect(detail(page)).toContainText("Borrador · Ana");
+    expect(await page.evaluate(() => (window as unknown as HarnessWindow).__details)).toEqual([1, 1]);
+  });
+
+  test("se actualiza al emitir mientras carga un filtro", async ({ page }) => {
+    await open(page);
+    await chooseAction(page, "NC-1", "Ver detalle");
+    await setMode(page, { "8": "hold" });
+    await changeUrl(page, "?vendedor=8");
+    await expect(tableBox(page)).toHaveAttribute("inert");
+    await emitFromDetail(page);
+    // El filtro sigue retenido: la tabla aún muestra las filas anteriores.
+    await expect(detail(page)).toContainText("Emitida · Ana");
+    await expect(detail(page).getByRole("button", { name: "Emitir desde el detalle" })).toHaveCount(0);
+    await expect(tableBox(page)).toHaveAttribute("inert");
+    await release(page, "8");
+    await expect(dialogs(page)).toHaveCount(1);
+    await expect(detail(page)).toContainText("Emitida · Ana");
+  });
+
+  test("se actualiza al emitir aunque ninguna lista traiga la nota", async ({ page }) => {
+    await open(page, { search: "?vendedor=7", mode: { all: "fail" } });
+    await expect(optionsErrors(page)).toHaveCount(2);
+    await chooseAction(page, "NC-1", "Ver detalle");
+    await changeUrl(page, "?vendedor=8");
+    await expect(folio(page, "NC-1")).toHaveCount(0);
+    await emitFromDetail(page);
+    await expect(detail(page)).toContainText("Emitida · Ana");
+  });
+
+  test("una lectura vieja en caché no pisa la fila con la que se abre", async ({ page }) => {
+    await open(page, { mode: { detail: "hold" } });
+    await expect(folio(page, "NC-1")).toBeVisible();
+    await cacheOldDetail(page, "Cancelada");
+    await chooseAction(page, "NC-1", "Ver detalle");
+    await expect(detail(page)).toContainText("Borrador · Ana");
+  });
+});
+
+test("la confirmación de emitir conserva el folio con el que se abrió", async ({ page }) => {
+  await open(page);
+  await chooseAction(page, "NC-1", "Emitir nota");
+  await expect(dialog(page)).toContainText("¿Deseas emitir la nota NC-1?");
+  await page.evaluate(() => (window as unknown as HarnessWindow).__rename(1, "OTRO-FOLIO"));
+  await invalidate(page);
+  await invalidateDetail(page);
+  await expect(folio(page, "OTRO-FOLIO")).toHaveCount(1);
+  await expect(dialog(page)).toContainText("¿Deseas emitir la nota NC-1?");
+});
