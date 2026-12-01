@@ -25,6 +25,7 @@ import { CancelReasonDialogFor } from "@/src/features/document-cancellation/comp
 import { PAYMENTS_TABLE } from "../constants/paymentsTable";
 import type { Pago } from "../interfaces/payment.interface";
 import { pagoDetailOptions } from "../hooks/pagoDetailOptions";
+import { refreshPagoLists } from "../hooks/refreshPagoLists";
 import { usePagos } from "../hooks/usePagos";
 import {
   PaymentRowActionsProvider,
@@ -96,6 +97,10 @@ export default function PaymentList() {
   const busyIds = usePendingPaymentIds();
 
   const [isFormOpen, setIsFormOpen] = useState(false);
+  // Candado del envío del alta (ver `usePaymentForm`): se toma al enviar y se lee
+  // en el `onOpenChange` del diálogo, así que no se cierra (X, Cerrar, Esc) a
+  // media petición: se podría reabrir y registrar el mismo pago dos veces.
+  const formSubmitLockRef = useRef(false);
   // Estado de AMBOS diálogos en la vista, no en la celda de acciones: una celda
   // se desmonta al ordenar, filtrar o paginar, y cancelar cambia el `estatus`,
   // que es justo uno de los filtros.
@@ -129,7 +134,7 @@ export default function PaymentList() {
     toast.error(`El pago ${gonePago.label} ya no existe o no tienes acceso a él.`, {
       id: "pago-gone",
     });
-    void queryClient.invalidateQueries({ queryKey: ["pagos"] });
+    void refreshPagoLists(queryClient);
   }, [gonePago, queryClient]);
 
   // El menú ya lo muestra deshabilitado sin el permiso; se repite aquí por si la
@@ -255,7 +260,10 @@ export default function PaymentList() {
                       />
                     }
                     open={isFormOpen}
-                    onOpenChange={setIsFormOpen}
+                    onOpenChange={(open) => {
+                      if (!open && formSubmitLockRef.current) return;
+                      setIsFormOpen(open);
+                    }}
                     maxWidth={DIALOG_WIDTH_SECTIONED_FORM}
                     trigger={
                       <Button
@@ -269,7 +277,12 @@ export default function PaymentList() {
                   >
                     {/* Se monta solo mientras el diálogo está abierto: así los catálogos
                         del formulario se piden bajo demanda y cada alta arranca limpia. */}
-                    {isFormOpen && <PaymentForm onSuccess={() => setIsFormOpen(false)} />}
+                    {isFormOpen && (
+                      <PaymentForm
+                        onSuccess={() => setIsFormOpen(false)}
+                        submitLockRef={formSubmitLockRef}
+                      />
+                    )}
                   </MainDialog>
                 )}
               </div>

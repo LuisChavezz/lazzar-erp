@@ -7,7 +7,7 @@ import {
 } from "@/src/features/finance-cancellation/utils/financeCancelAction";
 import { mergeCachedRecord } from "@/src/utils/cachedRows";
 import { cancelarPago } from "../services/actions";
-import { refreshPagoLists } from "../hooks/refreshPagoLists";
+import { refreshPagoEffects } from "../hooks/refreshPagoLists";
 import type { Pago } from "../interfaces/payment.interface";
 
 /**
@@ -32,20 +32,14 @@ const writePagoCancelled = async (queryClient: QueryClient, pagoId: number, resu
 };
 
 /**
- * Lo que mueve cancelar un pago: el listado y el detalle de pagos, las CxP
- * aplicadas (vuelven a su saldo), el movimiento bancario de ESTE pago (queda
- * `Cancelado`), el saldo y el resumen de la cuenta bancaria y las pólizas
- * (contrapóliza).
+ * Lo que mueve cancelar un pago: lo mismo que registrarlo (`refreshPagoEffects`)
+ * más su detalle y su movimiento bancario (queda `Cancelado`).
  */
 const refreshAfterPagoCancel = (queryClient: QueryClient, pagoId: number) => {
-  void refreshPagoLists(queryClient);
+  void refreshPagoEffects(queryClient);
   for (const queryKey of [
     ["pago-detail", pagoId],
-    ["cuentas-por-pagar"],
     ["movimientos-por-pago", pagoId],
-    ["bank-accounts"],
-    ["bank-account-summary"],
-    ["polizas"],
   ]) {
     void queryClient.invalidateQueries({ queryKey });
   }

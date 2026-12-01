@@ -1,6 +1,8 @@
 import { expect, test } from "@playwright/test";
+import { AxiosError, AxiosHeaders } from "axios";
 import { QueryClient, QueryObserver, type QueryKey } from "@tanstack/react-query";
-import { refreshPagoLists } from "@/src/features/payments/hooks/refreshPagoLists";
+import { parsePagoError } from "@/src/features/payments/hooks/useCreatePago";
+import { refreshPagoEffects, refreshPagoLists } from "@/src/features/payments/hooks/refreshPagoLists";
 import type { Pago } from "@/src/features/payments/interfaces/payment.interface";
 import { pagoCancelDialogContent } from "@/src/features/payments/utils/pagoCancelAction";
 import { pagoRow } from "./support/pagoFixture";
@@ -96,6 +98,39 @@ test("después relee pagos, su detalle, CxP, su movimiento, cuentas y pólizas",
   // Los de otro pago no se tocan.
   expect(client.getQueryState(["pago-detail", 13])?.isInvalidated).toBe(false);
   expect(client.getQueryState(["movimientos-por-pago", 13])?.isInvalidated).toBe(false);
+});
+
+test("registrar relee pagos, CxP, cuentas y pólizas, como cancelar", async () => {
+  const client = seededClient();
+  const related: QueryKey[] = [
+    ["cuentas-por-pagar", 9],
+    ["bank-accounts"],
+    ["bank-account-summary", 4],
+    ["polizas"],
+  ];
+  for (const key of related) client.setQueryData(key, []);
+  await refreshPagoEffects(client);
+  for (const key of [ALL, BY_PROVEEDOR, ...related]) {
+    expect(client.getQueryState(key)?.isInvalidated, String(key)).toBe(true);
+  }
+});
+
+test("el alta distingue un corte sin respuesta de un rechazo", () => {
+  const config = { headers: new AxiosHeaders() };
+  const withStatus = (status: number, data: unknown) =>
+    new AxiosError("error", "ERR", config, undefined, { status, statusText: "", headers: {}, config, data });
+  for (const error of [
+    new AxiosError("Network Error", "ERR_NETWORK"),
+    new AxiosError("timeout", "ETIMEDOUT"),
+    withStatus(504, "<html>Gateway Timeout</html>"),
+  ]) {
+    const parsed = parsePagoError(error);
+    expect(parsed.unconfirmed).toBe(true);
+    expect(parsed.formError).toContain("el pago pudo haberse registrado");
+  }
+  for (const error of [withStatus(400, { proveedor: ["No es válido."] }), withStatus(500, "error")]) {
+    expect(parsePagoError(error).unconfirmed).toBeUndefined();
+  }
 });
 
 test("la invalidación por prefijo de CxP sigue alcanzando cada filtro", async () => {

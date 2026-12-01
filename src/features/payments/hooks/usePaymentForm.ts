@@ -1,9 +1,10 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import type { FormEvent } from "react";
+import type { FormEvent, RefObject } from "react";
 import { useForm } from "@tanstack/react-form";
 import { useLineItemsFormErrors } from "@/src/hooks/useLineItemsFormErrors";
+import { runWithSubmitLock } from "@/src/utils/actionLocks";
 import { useSuppliers } from "@/src/features/suppliers/hooks/useSuppliers";
 import { useBankAccounts } from "@/src/features/bank-accounts/hooks/useBankAccounts";
 import {
@@ -13,7 +14,7 @@ import {
   type PagoLineFormValues,
 } from "../schemas/payment.schema";
 import { buildPagoPayload } from "../utils/buildPagoPayload";
-import { useCreatePago } from "./useCreatePago";
+import { useCreatePago, type ParsedPagoError } from "./useCreatePago";
 import type { CuentaPorPagar } from "@/src/features/accounts-payable/interfaces/accounts-payable.interface";
 
 /** Siembra una línea a partir de la CxP elegida en el selector. */
@@ -29,7 +30,20 @@ const lineFromCuentaPorPagar = (cuenta: CuentaPorPagar): PagoLineFormValues => (
   observaciones: "",
 });
 
-export function usePaymentForm({ onSuccess }: { onSuccess?: () => void } = {}) {
+/**
+ * Formulario de alta de un pago.
+ *
+ * `submitLockRef` es el ÚNICO candado del envío y es del diálogo: se toma de
+ * forma síncrona al enviar, ANTES de la validación, y se suelta al terminar. El
+ * diálogo lo lee para no cerrarse a media petición.
+ */
+export function usePaymentForm({
+  onSuccess,
+  submitLockRef,
+}: {
+  onSuccess?: () => void;
+  submitLockRef: RefObject<boolean>;
+}) {
   // ── Catálogos de cabecera ────────────────────────────────────────────────
   const {
     suppliers,
@@ -108,8 +122,13 @@ export function usePaymentForm({ onSuccess }: { onSuccess?: () => void } = {}) {
     return items;
   }, [supplierOptions.length, bankAccountOptions.length]);
 
+  // Sin confirmar el resultado, el banner no puede decir que no se registró nada.
+  const handleServerError = (parsed: ParsedPagoError) => {
+    if (parsed.unconfirmed) setServerBanner(parsed.formError ?? null);
+    else applyServerError(parsed);
+  };
   const { mutateAsync: createPagoMutation, isPending: isCreating } =
-    useCreatePago(applyServerError);
+    useCreatePago(handleServerError);
 
   // ── Formulario ───────────────────────────────────────────────────────────
   const defaultValues = useMemo<PagoFormValues>(() => createEmptyPagoForm(), []);
@@ -126,8 +145,7 @@ export function usePaymentForm({ onSuccess }: { onSuccess?: () => void } = {}) {
       }
       clearErrors();
 
-      // El reenvío concurrente ya lo impide `form.handleSubmit()`, que se niega a
-      // reentrar mientras hay un envío en vuelo; no hace falta un candado propio.
+      // El reenvío concurrente lo impide el candado del envío (`submitLockRef`).
       setIsSubmitting(true);
 
       try {
@@ -195,10 +213,11 @@ export function usePaymentForm({ onSuccess }: { onSuccess?: () => void } = {}) {
   const handleFormSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     event.stopPropagation();
-    void form.handleSubmit();
+    void runWithSubmitLock(submitLockRef, () => form.handleSubmit());
   };
 
   const handleReset = () => {
+    if (submitLockRef.current) return;
     form.reset(createEmptyPagoForm());
     setLineKeys([]);
     clearErrors();
