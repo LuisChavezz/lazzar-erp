@@ -368,6 +368,20 @@ test("si otra persona ya la inspeccionó, se releen la bandeja y el contador, y 
   expect(await isInvalidated(page, ["quality-inspections", "filtros", {}])).toBe(true);
 });
 
+test("si falla la recarga después de inspeccionar, se conservan los pendientes", async ({ page }) => {
+  await open(page);
+  await expect(row(page, "RC-51")).toBeVisible();
+  await page.evaluate(() => {
+    (window as unknown as HarnessWindow).__fail.onboarding = { error: "Falló la recarga." };
+  });
+  await inspect(page);
+  await expect.poll(() => requests(page)).toEqual(["alta", "onboarding"]);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(row(page, "RC-51")).toBeVisible();
+  await expect(page.getByText("Error al cargar las recepciones en espera de calidad")).toHaveCount(0);
+  await expect(tab(page, "Por inspeccionar")).toContainText("2");
+});
+
 test("después de revertir se piden el onboarding y el historial abierto, con sus opciones y su contador", async ({ page }) => {
   await open(page, { search: "?tab=inspeccionadas" });
   await revert(page, "RC-47");

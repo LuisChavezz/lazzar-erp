@@ -90,7 +90,7 @@ export function QualityInspectionView() {
             key: "pendientes",
             label: "Por inspeccionar",
             count: onboarding.data?.recepciones_pendientes.length ?? 0,
-            countState: onboarding.data ? "ready" : onboarding.isError ? "unavailable" : "loading",
+            countState: onboarding.hasLoaded ? "ready" : onboarding.isInitialError ? "unavailable" : "loading",
           },
           {
             key: "inspeccionadas",
@@ -108,7 +108,7 @@ export function QualityInspectionView() {
 /** "Por inspeccionar": las recepciones En calidad del onboarding. */
 function PendingTab() {
   const queryClient = useQueryClient();
-  const { data, isLoading, isError, error, refetch, isFetching } = useQualityInspectionOnboarding();
+  const { data, isLoading, isInitialError, error, refetch, isFetching } = useQualityInspectionOnboarding();
   const recepciones = data?.recepciones_pendientes ?? [];
 
   // Ver Calidad exige `R-WMS-RECEPCIONES` (regla de ruta y backend, EC-990).
@@ -185,7 +185,7 @@ function PendingTab() {
         onRefetch={refetchAll}
         isRefetching={isFetching}
         isLoading={isLoading}
-        isError={isError}
+        isError={isInitialError}
         errorTitle="Error al cargar las recepciones en espera de calidad"
         errorMessage={extractErrorMessage(error, "No se pudo cargar la información.")}
         onErrorRetry={refetchAll}
