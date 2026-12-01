@@ -361,6 +361,15 @@ interface DataTableOwnProps<TData, TValue> {
     isFetching?: boolean;
   };
   /**
+   * Opcional, solo en modo cliente: las filas son de una consulta anterior
+   * (p. ej. las del filtro de antes mientras carga el nuevo). Las atenúa
+   * (`aria-busy`) y las deja `inert`: no reciben clics ni teclado. La barra, el
+   * encabezado y el paginador siguen usables. NO cubre lo que una fila ya abrió
+   * en un portal (su menú): eso lo frena quien ejecuta la acción. Sin la prop,
+   * las filas son las de siempre.
+   */
+  rowsInert?: boolean;
+  /**
    * Por defecto (`false`) el área de filas tiene una altura fija (`h-120`,
    * igual que siempre). En `true` la tabla se estira para llenar la altura de
    * SU CONTENEDOR (`h-full` en vez de `h-120`) y el resto de secciones
@@ -399,6 +408,7 @@ type DataTableClientOnlyKeys =
   | "paginationResetKey"
   | "defaultPageSize"
   | "baseDataCount"
+  | "rowsInert"
   | "searchAlwaysExpanded"
   | "ref";
 
@@ -463,6 +473,7 @@ export function DataTable<TData, TValue>({
   columns,
   data,
   baseDataCount,
+  rowsInert = false,
   searchPlaceholder = "Buscar...",
   searchAlwaysExpanded = true,
   actionButton,
@@ -1787,9 +1798,12 @@ export function DataTable<TData, TValue>({
             </thead>
               <tbody
                 className={`divide-y divide-slate-100 dark:divide-slate-800 ${bodyTextCls}${
-                  isServerMode && server.isTransitioning ? " opacity-60 transition-opacity" : ""
+                  rowsInert || (isServerMode && server.isTransitioning)
+                    ? " opacity-60 transition-opacity"
+                    : ""
                 }`}
-                aria-busy={isServerMode ? Boolean(server.isTransitioning) : undefined}
+                aria-busy={isServerMode ? Boolean(server.isTransitioning) : rowsInert || undefined}
+                inert={rowsInert || undefined}
               >
                 {/* Modo servidor: el error y la carga inicial van AQUÍ, bajo
                     el encabezado, que sigue montado con sus filtros. */}
