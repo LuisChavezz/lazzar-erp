@@ -3,6 +3,7 @@ import {
   ORDER_DOCUMENTS_SHEET,
 } from "@/src/features/orders/constants/orderDetailSheets";
 import { parsePositiveId } from "@/src/utils/parsePositiveId";
+import { CREDIT_NOTES_PATH } from "../utils/invoiceTrackingAccess";
 import {
   DEFAULT_INVOICE_DETAIL_SHEET,
   INVOICE_DETAIL_SHEET_PARAM,
@@ -16,6 +17,10 @@ import {
  * - `invoicing`: el listado de facturas.
  * - `order`: la hoja "Documentos" del detalle de pedido. Lleva además
  *   `pedido=<id>` para volver a ESE pedido.
+ * - `credit-notes`: el listado de notas de crédito (vuelve sin sus filtros).
+ *
+ * Un origen nuevo va también en `resolveInvoiceBack`. TypeScript no avisa si
+ * falta ahí (volvería a Facturación); `invoice-detail-origins.spec.ts`, sí.
  *
  * La búsqueda global enlaza SIN `from` (precedente de las órdenes de
  * producción): se abre desde cualquier ruta, no hay un listado al que volver, y
@@ -24,7 +29,7 @@ import {
  * navega a una URL tomada de la query: solo a destinos fijos o armados con
  * primitivos validados.
  */
-export const INVOICE_DETAIL_ORIGINS = ["invoicing", "order"] as const;
+export const INVOICE_DETAIL_ORIGINS = ["invoicing", "order", "credit-notes"] as const;
 
 export type InvoiceDetailOrigin = (typeof INVOICE_DETAIL_ORIGINS)[number];
 
@@ -95,9 +100,10 @@ const DEFAULT_BACK: InvoiceBackTarget = {
 
 /**
  * Resuelve el "Volver" desde el `?from=` crudo. `canOpen` dice si el usuario
- * puede abrir una ruta (la regla del proxy): el detalle de pedido exige otros
- * permisos que facturación, y un enlace compartido no debe llevar a una ruta
- * que rebota al Home; en ese caso se vuelve al listado de facturas.
+ * puede abrir una ruta (la regla del proxy): el detalle de pedido y las notas
+ * de crédito exigen otros permisos que facturación, y un enlace compartido no
+ * debe llevar a una ruta sin acceso; en ese caso se vuelve al listado de
+ * facturas.
  */
 export function resolveInvoiceBack(
   query: InvoiceDetailQuery,
@@ -113,6 +119,9 @@ export function resolveInvoiceBack(
       href: `${path}?${ORDER_DETAIL_SHEET_PARAM}=${ORDER_DOCUMENTS_SHEET}`,
       label: "Volver al Pedido",
     };
+  }
+  if (query.from === "credit-notes" && canOpen(CREDIT_NOTES_PATH)) {
+    return { href: CREDIT_NOTES_PATH, label: "Volver a Notas de crédito" };
   }
   return DEFAULT_BACK;
 }
