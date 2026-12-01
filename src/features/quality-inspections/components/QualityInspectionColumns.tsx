@@ -15,8 +15,7 @@ import type { QualityInspection, QualityPedidoRef, QualityPendingReception } fro
 
 /**
  * Fila plana: los filtros de chips (`filterConfig`) comparan `row[campo]`, así
- * que origen y almacén se resuelven aquí (del listado de recepciones, que sí
- * los trae) y no dentro de la celda.
+ * que origen y almacén se resuelven aquí y no dentro de la celda.
  */
 export interface QualityPendingRow {
   reception: QualityPendingReception;

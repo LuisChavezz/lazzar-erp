@@ -9,7 +9,6 @@ import { withHeaderFilters } from "@/src/components/withHeaderFilters";
 import { ListTabs } from "@/src/components/ListTabs";
 import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
 import { hasPermission } from "@/src/utils/permissions";
-import { useReceipts } from "@/src/features/receipts/hooks/useReceipts";
 import { useQualityInspectionOnboarding } from "../hooks/useQualityInspectionOnboarding";
 import { useQualityInspections } from "../hooks/useQualityInspections";
 import {
@@ -40,16 +39,6 @@ export function QualityInspectionView() {
   const [tab, setTab] = useState<Tab>("pendientes");
   const { data, isLoading, isError, error, refetch, isFetching } = useQualityInspectionOnboarding();
   const done = useQualityInspections();
-  // El onboarding no trae el folio de origen (OC/OP/SM) ni el nombre del
-  // almacén; el listado de recepciones sí. Si aún no carga, la columna queda en "—".
-  const { data: receipts } = useReceipts();
-  const receiptById = new Map((receipts ?? []).map((r) => [r.id, r]));
-  const origenDe = (id: number) => {
-    const r = receiptById.get(id) as
-      | (NonNullable<typeof receipts>[number] & { salida_maquila_folio?: string | null })
-      | undefined;
-    return r?.orden_compra_folio ?? r?.op_folio ?? r?.salida_maquila_folio ?? "";
-  };
 
   // nucleo-erp #1272: `pedidos` (principal primero); `pedido_id` solo si aún no llega el arreglo.
   const pedidosDe = (x: { pedidos?: QualityPedidoRef[]; pedido_id?: number | null; pedido_folio?: string | null }) =>
@@ -81,24 +70,23 @@ export function QualityInspectionView() {
     pedido: pedidosDe(r).map((p) => p.folio ?? "").join(" "),
     tipo_origen: r.tipo_origen,
     proveedor_nombre: r.proveedor_nombre ?? "",
-    origen: r.origen_folio ?? origenDe(r.id),
-    almacen: r.almacen_nombre ?? receiptById.get(r.id)?.almacen_nombre ?? "",
+    origen: r.origen_folio ?? "",
+    almacen: r.almacen_nombre,
     fecha_recepcion: r.fecha_recepcion,
     piezas: r.detalle.reduce((acc, d) => acc + (Number(d.cantidad_recibida) || 0), 0),
     renglones: r.detalle.length,
   }));
 
   const doneRows: QualityDoneRow[] = done.inspecciones.map((i) => {
-    const rec = receiptById.get(i.recepcion);
     return {
       inspection: i,
       id: i.id,
       recepcion_folio: i.recepcion_folio,
       pedidos: pedidosDe(i),
       pedido: pedidosDe(i).map((p) => p.folio ?? "").join(" "),
-      tipo_origen: rec?.tipo_origen ?? "",
-      origen: origenDe(i.recepcion),
-      proveedor_nombre: rec?.proveedor_nombre ?? "",
+      tipo_origen: i.tipo_origen,
+      origen: i.origen_folio ?? "",
+      proveedor_nombre: i.proveedor_nombre ?? "",
       inspector: i.inspector_nombre ?? "",
       fecha: i.fecha,
       estado: i.estado,
@@ -238,10 +226,8 @@ export function QualityInspectionView() {
         isAdmin={isAdmin}
         canRevert={
           isAdmin &&
-          viewing !== null &&
-          isQualityInspectionRevertible(viewing, receiptById.get(viewing.recepcion)?.estatus)
+          isQualityInspectionRevertible(done.inspecciones.find((row) => row.id === viewing?.id))
         }
-        ordenCompraId={viewing ? (receiptById.get(viewing.recepcion)?.orden_compra ?? null) : null}
         canCreateReturn={canCreateReturn}
         onClose={() => setViewing(null)}
       />

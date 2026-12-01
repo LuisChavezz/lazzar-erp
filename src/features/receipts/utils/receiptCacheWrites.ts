@@ -18,7 +18,7 @@ const CANCEL_FIELDS = [
 
 /**
  * Escribe en caché la recepción cancelada ANTES de invalidar (EC-927): en cada
- * lista de WMS, Calidad y Compras que la contenga, y en su detalle si está en
+ * lista de WMS y Compras que la contenga, y en su detalle si está en
  * caché. Solo los campos de la cancelación: la respuesta no trae los
  * calculados de la fila (piezas, pedidos…) ni `puede_cancelar`.
  *

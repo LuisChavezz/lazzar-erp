@@ -95,7 +95,7 @@ export function QualityInspectionDialog({
               {formatLocalDate(reception.fecha_recepcion)}
             </InfoField>
             <InfoField label="Almacén">
-              {detail ? detail.almacen_nombre : isLoading ? "Cargando…" : "—"}
+              {textOrDash(reception.almacen_nombre)}
             </InfoField>
           </InfoGrid>
 

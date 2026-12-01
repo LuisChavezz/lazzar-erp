@@ -10,14 +10,6 @@ import type {
 import type { ReceiptOnboardingData, ReceiptCreatePayload } from "../interfaces/receipt-onboarding.interface";
 
 
-// Listado COMPLETO de recepciones (todos los orígenes), sin `?limit=`: el
-// backend responde el arreglo plano. Solo lo usa Calidad, hasta EC-995: WMS pide
-// páginas con `getReceiptsPage` y Compras con `getPurchaseOrderReceiptsPage`.
-export const getReceipts = async (): Promise<Receipt[]> => {
-  const { data } = await v1_api.get<Receipt[]>("/compras/recepciones/");
-  return data;
-}
-
 /**
  * Una PÁGINA de recepciones de todos los orígenes (`?limit=&offset=`) con los
  * filtros, la búsqueda y el orden de la tabla de WMS, ya traducidos por

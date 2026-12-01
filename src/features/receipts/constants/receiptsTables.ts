@@ -92,8 +92,8 @@ export const RECEIPT_TABLES: Record<ReceiptTab, ServerTableDefinition> = {
 /**
  * Llaves bajo `["receipts"]`: invalidar ese prefijo (alta, cancelación,
  * inspección, reversa) refresca la pestaña abierta, los contadores y las
- * opciones, y deja viejo lo demás. `["receipts"]` a secas es la lista completa
- * que usa Calidad (`useReceipts`).
+ * opciones, y deja viejo lo demás (también el regreso de maquila,
+ * `["receipts", "salida-maquila-regreso", …]`).
  */
 export const RECEIPTS_KEY = ["receipts"] as const;
 export const receiptsTabKey = (tab: ReceiptTab) => [...RECEIPTS_KEY, tab] as const;

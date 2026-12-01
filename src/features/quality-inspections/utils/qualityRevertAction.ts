@@ -16,18 +16,20 @@ import type {
 const RECEPCION_CERRADA = 5;
 
 /**
- * ¿Se ofrece "Revertir calidad"? (EC-947). Con lo que trae la fila de
- * "Inspeccionadas": la inspección no está anulada y su recepción, leída del
- * listado de recepciones que la vista ya carga, sigue Cerrada (5). Sin la
- * recepción a la mano (aún no carga) no se ofrece. El resto de las reglas (OC
+ * ¿Se ofrece "Revertir calidad"? (EC-947). Con la fila ACTUAL de
+ * "Inspeccionadas" (no la copia del diálogo abierto): la inspección no está
+ * anulada y su recepción sigue Cerrada (5). Sin la fila (ya no está en la
+ * página tras releerla) no se ofrece. El resto de las reglas (OC
  * con el saldo cerrado, OP completada, factura de proveedor viva, existencia
  * insuficiente) las aplica el backend y su `400` se muestra tal cual. Quién
  * (admin) lo decide la vista.
  */
 export const isQualityInspectionRevertible = (
-  inspection: Pick<QualityInspection, "estado">,
-  receptionEstatus: number | null | undefined,
-): boolean => inspection.estado !== "anulada" && receptionEstatus === RECEPCION_CERRADA;
+  inspection: Pick<QualityInspection, "estado" | "recepcion_estatus"> | undefined,
+): boolean =>
+  inspection !== undefined &&
+  inspection.estado !== "anulada" &&
+  inspection.recepcion_estatus === RECEPCION_CERRADA;
 
 /**
  * Llaves del `400` con que `revertir/` dice que ya no procede: inspección ya
@@ -58,23 +60,23 @@ const REVERT_FIELDS = [
   "motivo_anulacion",
   "fecha_anulacion",
   "anulada_por",
+  "recepcion_estatus",
 ] as const satisfies readonly (keyof QualityInspection)[];
+
+/** Lo que la reversa necesita de la inspección. */
+type RevertTarget = Pick<QualityInspection, "id" | "recepcion" | "recepcion_folio" | "orden_compra">;
 
 /**
  * Escribe en caché lo que respondió la reversa ANTES de invalidar (EC-927): la
- * inspección anulada (su fila), el estatus al que volvió la recepción (su fila
- * del listado y su detail `["receipt-detail", id]`) y el de su OC (filas del
- * listado y detalle). La respuesta trae `orden_compra_estatus` pero no el id de
- * la OC: lo da `orden_compra` de la fila de la recepción (`ordenCompraId`);
- * sin él (recepción de OP, o el listado aún no carga) la OC solo se invalida.
+ * inspección anulada con el estatus al que volvió su recepción (su fila), ese
+ * estatus en las filas de la recepción y en su detalle, y el de su OC (filas del
+ * listado y detalle; `orden_compra` de la inspección, `null` si no viene de una).
  * Best-effort: los helpers de `cachedRows` no lanzan. Las invalidaciones van
  * aparte, en `refreshAfterQualityRevert`, sin esperarse.
  */
 const applyRevertResult = async (
   queryClient: QueryClient,
-  inspectionId: number,
-  receptionId: number,
-  ordenCompraId: number | null,
+  { id: inspectionId, recepcion: receptionId, orden_compra: ordenCompraId }: RevertTarget,
   result: RevertQualityInspectionResponse,
 ) => {
   const values = pickPresentFields<QualityInspection>(result?.calidad_inspeccion, REVERT_FIELDS);
@@ -114,20 +116,13 @@ const refreshAfterQualityRevert = (queryClient: QueryClient) => {
   }
 };
 
-/**
- * Revertir una inspección de calidad (EC-947), sobre el diálogo de WMS.
- * `ordenCompraId`: la OC de la recepción (`orden_compra` de su fila en el
- * listado de recepciones), para escribir su estatus en caché; `null` si no se
- * conoce.
- */
+/** Revertir una inspección de calidad (EC-947), sobre el diálogo de WMS. */
 export const qualityRevertAction = (
-  inspection: Pick<QualityInspection, "id" | "recepcion" | "recepcion_folio">,
-  ordenCompraId: number | null = null,
+  inspection: RevertTarget,
 ): WmsCancelAction<RevertQualityInspectionResponse> => ({
   mutationKey: revertQualityInspectionMutationKey(inspection.id),
   run: (motivo) => revertQualityInspection({ id: inspection.id, motivo }),
-  applyResult: (queryClient, result) =>
-    applyRevertResult(queryClient, inspection.id, inspection.recepcion, ordenCompraId, result),
+  applyResult: (queryClient, result) => applyRevertResult(queryClient, inspection, result),
   refresh: refreshAfterQualityRevert,
   blockingKeys: QUALITY_REVERT_BLOCKING_KEYS,
   successMessage: () => `Calidad revertida: ${inspection.recepcion_folio} volvió a En calidad`,
@@ -136,11 +131,10 @@ export const qualityRevertAction = (
 
 /** Texto del diálogo de "Revertir calidad". */
 export const qualityRevertDialogContent = (
-  inspection: Pick<QualityInspection, "id" | "recepcion" | "recepcion_folio">,
-  ordenCompraId: number | null,
+  inspection: RevertTarget,
   onSuccess?: () => void,
 ): WmsCancelDialogContent<RevertQualityInspectionResponse> => ({
-  action: qualityRevertAction(inspection, ordenCompraId),
+  action: qualityRevertAction(inspection),
   title: "Revertir calidad",
   description: `Lo que se liberó con esta inspección saldrá del almacén al mismo costo con que entró, la inspección quedará anulada y la recepción ${inspection.recepcion_folio} volverá a En calidad para inspeccionarse de nuevo o cancelarse.`,
   submitLabel: "Revertir calidad",

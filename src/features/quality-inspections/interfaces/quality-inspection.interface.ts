@@ -1,3 +1,5 @@
+import type { ReceiptTipoOrigen } from "@/src/features/receipts/interfaces/receipt.interface";
+
 // ── Onboarding de Calidad ─────────────────────────────────────────────────────
 // Forma de GET /compras/calidad-inspecciones/onboarding/ tal como la arma
 // `CalidadInspeccionViewSet.handle_get_onboarding` (nucleo-erp,
@@ -22,13 +24,15 @@ export interface QualityPendingReception {
   tipo_origen: "OC" | "OP";
   /** `null` en recepciones de OP (no tienen proveedor). */
   proveedor_nombre: string | null;
-  /** Solo el id: el nombre llega en el detalle de la recepción. */
   almacen_id: number;
+  almacen_nombre: string;
   fecha_recepcion: string;
   detalle: QualityPendingReceptionLine[];
-  /** Folio de la SM, OC u OP contra la que se recibió (nucleo-erp #1272). */
-  origen_folio?: string | null;
-  almacen_nombre?: string | null;
+  /**
+   * Folio de la SM, OC u OP contra la que se recibió (nucleo-erp #1272); `null`
+   * si el documento no tiene folio.
+   */
+  origen_folio: string | null;
   /** Pedido maestro principal; `null` si el origen no está ligado a un pedido. */
   pedido_id?: number | null;
   pedido_folio?: string | null;
@@ -108,6 +112,17 @@ export interface QualityInspection {
   id: number;
   recepcion: number;
   recepcion_folio: string;
+  // Datos de su recepción (EC-990). `origen_folio` es el de la SM en una OP
+  // recibida con SM (su `tipo_origen` sigue siendo "OP").
+  tipo_origen: ReceiptTipoOrigen;
+  origen_folio: string | null;
+  /** `null` si la recepción no tiene proveedor. */
+  proveedor_nombre: string | null;
+  almacen_nombre: string;
+  /** Estatus ACTUAL de la recepción: 5 (Cerrada) mientras la inspección siga vigente. */
+  recepcion_estatus: number;
+  /** Id de la OC; `null` si la recepción no viene de una. */
+  orden_compra: number | null;
   inspector: number;
   inspector_nombre: string | null;
   fecha: string;
