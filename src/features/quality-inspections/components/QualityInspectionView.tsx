@@ -34,6 +34,7 @@ import {
   toQualityDoneRow,
   type QualityPendingRow,
 } from "./QualityInspectionColumns";
+import { QualityFilterMemoryProvider } from "./QualityFilterMemory";
 import { QualityInspectionDialog } from "./QualityInspectionDialog";
 import { QualityInspectionResultDialog } from "./QualityInspectionResultDialog";
 import { isQualityInspectionRevertible } from "../utils/qualityRevertAction";
@@ -100,7 +101,9 @@ export function QualityInspectionView() {
           },
         ]}
       />
-      {tab === "pendientes" ? <PendingTab /> : <DoneTab />}
+      <QualityFilterMemoryProvider>
+        {tab === "pendientes" ? <PendingTab /> : <DoneTab />}
+      </QualityFilterMemoryProvider>
     </div>
   );
 }

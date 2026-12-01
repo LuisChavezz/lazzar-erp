@@ -124,6 +124,10 @@ const HARNESS = `
     }
     if (name === "resumen") return Promise.resolve({ generado_en: "", inspeccionadas: window.__done.length });
     if (name === "filtros") {
+      // Con una búsqueda sin coincidencias, filtros/ no trae ninguna opción.
+      if (params.search === "NADA") {
+        return Promise.resolve({ pedidos: [], tipos_origen: [], proveedores: [], estados: [], inspectores: [] });
+      }
       return Promise.resolve({
         pedidos: [{ id: 90, folio: "P-90" }], tipos_origen: ["OP"], proveedores: [],
         estados: Array.from(new Set(window.__done.map(function (i) { return i.estado; }))),
@@ -308,6 +312,53 @@ test("un filtro vuelve a pedir la lista y las opciones; el contador sigue siendo
   await button(page, "Filtrar por inspector").click();
   await expect(page.getByRole("menuitemradio", { name: "Ana Ruiz (E-5)" })).toBeVisible();
   await expect(page.getByRole("menuitemradio", { name: "Ana Ruiz (#6)" })).toBeVisible();
+});
+
+test.describe("el filtro activo se ve aunque filtros/ no lo traiga", () => {
+  const expectActive = async (page: Page, label: string, option: string) => {
+    const icon = button(page, `Filtrar por ${label} (filtro activo: ${option})`);
+    await expect(icon).toBeVisible();
+    await icon.click();
+    await expect(page.getByRole("menuitemradio", { name: option, exact: true })).toBeChecked();
+    await icon.click();
+  };
+
+  test("al abrir o recargar: etiqueta de los códigos y #id de los catálogos", async ({ page }) => {
+    const search =
+      "?tab=inspeccionadas&estado=anulada&tipo_origen=OC&inspector=5&pedido=sin_pedido&proveedor=8&search=NADA";
+    await open(page, { search });
+    for (let visit = 0; visit < 2; visit++) {
+      await expect.poll(() => requests(page)).toHaveLength(4);
+      await expectActive(page, "resultado", "Anulada");
+      await expectActive(page, "tipo de origen", "Orden de compra");
+      await expectActive(page, "inspector", "#5");
+      await expectActive(page, "proveedor", "#8");
+      await expectActive(page, "pedido", "Sin pedido");
+      if (visit === 0) await page.reload();
+    }
+  });
+
+  test("conserva el nombre del inspector al buscar y al cambiar de pestaña", async ({ page }) => {
+    await open(page, { search: "?tab=inspeccionadas" });
+    await button(page, "Filtrar por inspector").click();
+    await page.getByRole("menuitemradio", { name: "Ana Ruiz (E-5)" }).click();
+    const input = page.getByPlaceholder(/Pedido, folio/);
+    await input.fill("NADA");
+    await input.press("Enter");
+    await expect.poll(() => requests(page)).toContain('filtros {"inspector":"5","search":"NADA"}');
+    await expectActive(page, "inspector", "Ana Ruiz (E-5)");
+
+    await tab(page, "Por inspeccionar").click();
+    await expect(row(page, "RC-50")).toBeVisible();
+    await tab(page, "Inspeccionadas").click();
+    await expectActive(page, "inspector", "Ana Ruiz (E-5)");
+
+    // "Todos" lo quita.
+    await button(page, "Filtrar por inspector (filtro activo: Ana Ruiz (E-5))").click();
+    await page.getByRole("menuitemradio", { name: "Todos" }).click();
+    await expect(page).not.toHaveURL(/inspector=/);
+    await expect(page.getByRole("button", { name: "Filtrar por inspector", exact: true })).toBeVisible();
+  });
 });
 
 test("inspeccionar hace una sola petición y trae talla y color, también de una muestra", async ({ page }) => {

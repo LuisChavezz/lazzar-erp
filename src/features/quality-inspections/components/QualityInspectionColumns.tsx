@@ -1,16 +1,18 @@
 "use client";
 
+import { useEffect } from "react";
 import { createColumnHelper, type Column, type ColumnDef } from "@tanstack/react-table";
 import { ColumnHeaderDateRangeFilter } from "@/src/components/ColumnHeaderDateRangeFilter";
-import { FilterHeader, type ColumnFilterOption } from "@/src/components/ColumnHeaderFilter";
+import { FilterHeader, useColumnServerFilter, type ColumnFilterOption } from "@/src/components/ColumnHeaderFilter";
 import { FolioButton } from "@/src/components/FolioButton";
 import { StatusBadge, type StatusBadgeConfigEntry } from "@/src/components/StatusBadge";
 import { textOrDash } from "@/src/components/DetailDialogPrimitives";
-import { ALL_FILTER_OPTION } from "@/src/utils/columnFilterOptions";
+import { ALL_FILTER_OPTION, pinActiveFilterOption } from "@/src/utils/columnFilterOptions";
 import { formatLocalDate } from "@/src/utils/formatDate";
 import { SIN_PEDIDO, SIN_PROVEEDOR } from "@/src/features/receipts/constants/receiptsTables";
 import { QUALITY_TIPO_LABEL, QUALITY_TIPO_ORIGEN_CFG } from "../constants/qualityResultado";
 import { useQualityInspectionsFiltros } from "../hooks/useQualityInspectionsTable";
+import { useQualityFilterMemory } from "./QualityFilterMemory";
 import Link from "next/link";
 import { DropdownMenu } from "@radix-ui/themes";
 import { useRouteAccess } from "@/src/hooks/useRouteAccess";
@@ -255,10 +257,23 @@ interface DoneFilterConfig {
   /** Opción que no sale de `filtros/` y siempre está disponible. */
   none?: ColumnFilterOption;
   options: (filtros: QualityInspectionsFiltros) => ColumnFilterOption[];
+  /** Opción de un valor sin consultar `filtros/`: solo los códigos con etiqueta propia. */
+  fixedOption?: (value: string) => ColumnFilterOption;
   /** Con buscador, para los catálogos. */
   searchable?: boolean;
   menuAlign?: "end";
 }
+
+const tipoOrigenOption = (tipo: string): ColumnFilterOption => ({
+  value: tipo,
+  label: QUALITY_TIPO_LABEL[tipo] ?? tipo,
+});
+
+const estadoOption = (estado: string): ColumnFilterOption => ({
+  value: estado,
+  label: QUALITY_ESTADO_CFG[estado]?.label ?? estado,
+  dotClassName: QUALITY_ESTADO_CFG[estado]?.dot,
+});
 
 const DONE_FILTERS = {
   pedido: {
@@ -269,8 +284,8 @@ const DONE_FILTERS = {
   },
   tipo_origen: {
     label: "tipo de origen",
-    options: ({ tipos_origen }) =>
-      tipos_origen.map((tipo) => ({ value: tipo, label: QUALITY_TIPO_LABEL[tipo] ?? tipo })),
+    options: ({ tipos_origen }) => tipos_origen.map(tipoOrigenOption),
+    fixedOption: tipoOrigenOption,
   },
   proveedor: {
     label: "proveedor",
@@ -281,12 +296,8 @@ const DONE_FILTERS = {
   },
   estado: {
     label: "resultado",
-    options: ({ estados }) =>
-      estados.map((estado) => ({
-        value: estado,
-        label: QUALITY_ESTADO_CFG[estado]?.label ?? estado,
-        dotClassName: QUALITY_ESTADO_CFG[estado]?.dot,
-      })),
+    options: ({ estados }) => estados.map(estadoOption),
+    fixedOption: estadoOption,
   },
   inspector: {
     label: "inspector",
@@ -305,6 +316,11 @@ const DONE_FILTERS = {
   },
 } satisfies Record<string, DoneFilterConfig>;
 
+/**
+ * Encabezado con un filtro de `filtros/`. El valor activo se ve siempre, aunque
+ * `filtros/` no lo traiga: con su etiqueta fija, la última que se conoció
+ * (`QualityFilterMemory`) o, sin ninguna, su `#id`.
+ */
 function DoneFilterHeader({
   column,
   title,
@@ -315,12 +331,30 @@ function DoneFilterHeader({
   filter: keyof typeof DONE_FILTERS;
 }) {
   const { data, isLoading, isInitialError } = useQualityInspectionsFiltros();
-  const { label, none, options, searchable, menuAlign }: DoneFilterConfig = DONE_FILTERS[filter];
+  const { label, none, options, fixedOption, searchable, menuAlign }: DoneFilterConfig = DONE_FILTERS[filter];
+  const { value } = useColumnServerFilter(column);
+  const memory = useQualityFilterMemory();
+  const { remember } = memory;
+
+  const available = [ALL_FILTER_OPTION, ...(none ? [none] : []), ...(data ? options(data) : [])];
+  const known = value === undefined ? undefined : available.find((option) => option.value === value);
+  const remembered = memory.options[filter];
+  const fallback =
+    value === undefined
+      ? undefined
+      : (fixedOption?.(value) ??
+        (remembered?.value === value ? remembered : { value, label: `#${value}` }));
+
+  const knownLabel = known?.label;
+  useEffect(() => {
+    if (value !== undefined && knownLabel !== undefined) remember(filter, { value, label: knownLabel });
+  }, [filter, value, knownLabel, remember]);
+
   return (
     <FilterHeader
       title={title}
       column={column}
-      options={[ALL_FILTER_OPTION, ...(none ? [none] : []), ...(data ? options(data) : [])]}
+      options={pinActiveFilterOption(available, value, fallback).options}
       label={label}
       searchable={searchable ? { placeholder: `Buscar ${label}…` } : false}
       isLoading={isLoading}
