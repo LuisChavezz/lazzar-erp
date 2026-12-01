@@ -73,6 +73,11 @@ export const companyGatedRoutes: ReadonlyArray<{ prefix: string; gated: boolean 
   // empresa responde `[]`, que se leería como "no hay encuadres".
   { prefix: "/wms/rfid-reconciliations", gated: true },
 
+  // ── WMS: Recepciones (EC-991) ─────────────────────────────────────────────
+  // La lista, `filtros/` y `resumen/` se acotan a `user.empresa` (superusuario
+  // incluido): sin empresa salen vacíos, que se leería como "no hay recepciones".
+  { prefix: "/wms/receipts", gated: true },
+
   // ── WMS: Calidad y devoluciones a proveedor (EC-951) ──────────────────────
   // Son datos de compras: `calidad-inspecciones/` y `devoluciones-proveedor/`
   // se acotan por `user.empresa` (sin empresa, el listado sale vacío y el

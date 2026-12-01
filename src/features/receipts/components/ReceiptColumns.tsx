@@ -1,23 +1,37 @@
 "use client";
 
-import { ColumnDef, createColumnHelper } from "@tanstack/react-table";
+import type { ComponentProps } from "react";
+import { useSearchParams } from "next/navigation";
+import { createColumnHelper, type Column, type ColumnDef } from "@tanstack/react-table";
+import { ColumnHeaderDateRangeFilter } from "@/src/components/ColumnHeaderDateRangeFilter";
+import { FilterHeader, type ColumnFilterOption } from "@/src/components/ColumnHeaderFilter";
 import { FolioButton } from "@/src/components/FolioButton";
 import { tipoCompraLabel } from "@/src/features/purchase-orders/constants/purchaseOrderTipoCompra";
+import { ALL_FILTER_OPTION } from "@/src/utils/columnFilterOptions";
 import { formatShortDate } from "@/src/utils/formatDate";
 import { getMexicoTimeHHMM, MEXICO_TIME_ZONE } from "@/src/utils/mexicoTime";
-import type { Receipt } from "../interfaces/receipt.interface";
-import { getReceiptEstatusLabel } from "../constants/receiptStatus";
+import type { Receipt, ReceiptsFiltros } from "../interfaces/receipt.interface";
+import { getReceiptEstatusLabel, RECEIPT_STATUS_CONFIG } from "../constants/receiptStatus";
 import { receiptTipoOrigenLabel } from "../constants/receiptOrigin";
-import { RECEIPT_ALCANCE_LABEL, receiptAlcance } from "../utils/receiptAlcance";
+import {
+  RECEIPT_TAB_ESTATUS,
+  SIN_PEDIDO,
+  SIN_PROVEEDOR,
+  type ReceiptTab,
+} from "../constants/receiptsTables";
+import { useReceiptsFiltros } from "../hooks/useReceiptsTable";
 import {
   receiptInspeccionLabel,
   receiptPedidosText,
 } from "../utils/receiptInspeccion";
+import { readReceiptsListParam, RECEIPTS_LIST_PARAM } from "../utils/receiptsListQuery";
 import { exportNum } from "@/src/utils/listExport";
 import { PedidoFolioLink } from "@/src/features/orders/components/PedidoFolioLink";
 import { ReceiptStatusTracker } from "./ReceiptStatusTracker";
 
 const columnHelper = createColumnHelper<Receipt>();
+
+type ReceiptColumn = Column<Receipt, unknown>;
 
 /** Folio de lo que se recibió: la OC, la OP o la SM. */
 export const receiptOrigenFolio = (r: Receipt): string =>
@@ -36,46 +50,156 @@ const ORIGEN_TONE: Record<string, string> = {
   SM: "bg-amber-50 text-amber-700 ring-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-500/30",
 };
 
+// ── Opciones de los filtros de encabezado (fijas o de `filtros/`, nunca de las
+//    filas: la tabla solo tiene la página actual) ───────────────────────────
+
+/** Los estatus de una pestaña, con su punto de color. */
+const estatusOptions = (tab: ReceiptTab): ColumnFilterOption[] => [
+  ALL_FILTER_OPTION,
+  ...RECEIPT_TAB_ESTATUS[tab].map((estatus) => {
+    const label = getReceiptEstatusLabel(Number(estatus));
+    return { value: estatus, label, dotClassName: RECEIPT_STATUS_CONFIG[label]?.dot };
+  }),
+];
+
 /**
- * Columnas del listado WMS de recepciones. Sin columna de acciones: la única
- * acción es ver el detalle y vive en el folio (`onViewDetail`; el diálogo, uno
- * solo, está en `ReceiptView`).
+ * `SM` trae todo lo que regresó de maquila: las recepciones de una SM de OB/OR
+ * y también las de OP con SM, que además salen en "Orden de Producción".
+ */
+const TIPO_ORIGEN_OPTIONS: ColumnFilterOption[] = [
+  ALL_FILTER_OPTION,
+  { value: "OC", label: receiptTipoOrigenLabel("OC") },
+  { value: "OP", label: receiptTipoOrigenLabel("OP") },
+  { value: "SM", label: "Regreso de maquila (incluye OP)" },
+];
+
+const RECHAZOS_OPTIONS: ColumnFilterOption[] = [
+  ALL_FILTER_OPTION,
+  { value: "true", label: "Con rechazos" },
+  { value: "false", label: "Sin rechazos" },
+];
+
+/** Cada filtro de catálogo: su opción "sin …", siempre disponible, y las de `filtros/`. */
+const CATALOGOS = {
+  pedido: {
+    none: { value: SIN_PEDIDO, label: "Sin pedido" },
+    options: (filtros: ReceiptsFiltros) =>
+      filtros.pedidos.map(({ id, folio }) => ({ value: String(id), label: folio || `#${id}` })),
+  },
+  proveedor: {
+    none: { value: SIN_PROVEEDOR, label: "Interno (sin proveedor)" },
+    options: (filtros: ReceiptsFiltros) =>
+      filtros.proveedores.map(({ id, nombre }) => ({ value: String(id), label: nombre || `#${id}` })),
+  },
+};
+
+function CatalogoHeader({
+  column,
+  title,
+  catalogo,
+}: {
+  column: ReceiptColumn;
+  title: string;
+  catalogo: keyof typeof CATALOGOS;
+}) {
+  const { data, isLoading, isInitialError } = useReceiptsFiltros();
+  const { none, options } = CATALOGOS[catalogo];
+  return (
+    <FilterHeader
+      title={title}
+      column={column}
+      options={[ALL_FILTER_OPTION, none, ...(data ? options(data) : [])]}
+      label={catalogo}
+      searchable={{ placeholder: `Buscar ${catalogo}…` }}
+      isLoading={isLoading}
+      isError={isInitialError}
+    />
+  );
+}
+
+/**
+ * Enlace al pedido que lleva la vista actual de Recepciones, para que "Volver"
+ * regrese a ella. La lee de la URL y no de las columnas: si cambiaran con cada
+ * filtro, se remontarían los encabezados y sus menús.
+ */
+function ReceiptPedidoLink(props: Omit<ComponentProps<typeof PedidoFolioLink>, "from" | "query">) {
+  const listQuery = readReceiptsListParam(useSearchParams().toString());
+  return (
+    <PedidoFolioLink
+      {...props}
+      from="receipts"
+      query={listQuery ? { [RECEIPTS_LIST_PARAM]: listQuery } : undefined}
+    />
+  );
+}
+
+/**
+ * Columnas de una pestaña de Recepciones (WMS) en MODO SERVIDOR:
+ * `meta.serverSort` es el campo de `ordering` y `meta.serverFilter` la clave
+ * del filtro (`RECEIPT_TABLES`). Pedido y Piezas no se ordenan: el backend no
+ * ordena por ellos.
  *
- * Los accessors devuelven TEXTO con todo lo que muestra la celda, para que la
- * búsqueda global encuentre el folio de origen, la remisión, el almacén…
+ * Sin columna de acciones: la única acción es ver el detalle y vive en el folio
+ * (`onViewDetail`; el diálogo, uno solo, está en `ReceiptView`). El seguimiento
+ * del estatus va bajo el folio; en Canceladas, que solo tiene un estatus, el
+ * encabezado no lo filtra.
  */
 export const getReceiptColumns = ({
+  tab,
   onViewDetail,
 }: {
-  onViewDetail: (receipt: Receipt) => void;
+  tab: ReceiptTab;
+  onViewDetail: (receiptId: number) => void;
 }) =>
   [
-    // ── Recepción: folio + cuándo ──────────────────────────────────────
-    columnHelper.accessor((r) => `${r.folio} ${r.usuario_nombre ?? ""}`, {
+    // ── Recepción: folio + seguimiento del estatus ─────────────────────
+    columnHelper.display({
       id: "folio",
-      header: "Recepción",
-      sortingFn: (a, b) =>
-        (a.original.folio ?? "").localeCompare(b.original.folio ?? "", "es", {
-          numeric: true,
-        }),
+      // El seguimiento mide 160px: con el ancho por defecto (150) se encima con
+      // la columna de al lado en pantallas chicas.
+      size: 200,
+      meta: {
+        label: "Recepción",
+        serverSort: "folio",
+        serverFilter: tab === "canceladas" ? undefined : "estatus",
+      },
+      header: ({ column }) => (
+        <FilterHeader title="Recepción" column={column} options={estatusOptions(tab)} label="estatus" />
+      ),
+      cell: ({ row }) => (
+        <span className="flex flex-col items-start gap-1">
+          <FolioButton folio={row.original.folio} onClick={() => onViewDetail(row.original.id)} />
+          <ReceiptStatusTracker receipt={row.original} />
+        </span>
+      ),
+    }),
+
+    // ── Fecha: cuándo y quién la registró ──────────────────────────────
+    columnHelper.display({
+      id: "fecha_recepcion",
+      meta: { label: "Fecha", serverSort: "fecha_recepcion" },
+      header: () => (
+        <div className="flex items-center gap-1.5">
+          <span>Fecha</span>
+          <ColumnHeaderDateRangeFilter
+            label="fecha de recepción"
+            fromKey="fecha_desde"
+            toKey="fecha_hasta"
+          />
+        </div>
+      ),
       cell: ({ row }) => (
         <span className="flex flex-col items-start leading-tight">
-          <FolioButton
-            folio={row.original.folio}
-            onClick={() => onViewDetail(row.original)}
-          />
-          {row.original.fecha_recepcion && (
-            <span className="mt-0.5 text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
-              {formatShortDate(row.original.fecha_recepcion, {
-                timeZone: MEXICO_TIME_ZONE,
-              })}
-              {row.original.fecha_recepcion.includes("T") &&
-                ` · ${getMexicoTimeHHMM(row.original.fecha_recepcion)}`}
-            </span>
-          )}
+          <span className="whitespace-nowrap text-sm tabular-nums text-slate-700 dark:text-slate-200">
+            {row.original.fecha_recepcion
+              ? formatShortDate(row.original.fecha_recepcion, { timeZone: MEXICO_TIME_ZONE })
+              : "—"}
+            {row.original.fecha_recepcion?.includes("T") &&
+              ` · ${getMexicoTimeHHMM(row.original.fecha_recepcion)}`}
+          </span>
           {row.original.usuario_nombre && (
             <span
-              className="mt-0.5 max-w-40 truncate text-[11px] text-slate-400 dark:text-slate-500"
+              className="mt-0.5 max-w-40 truncate text-[11px] text-slate-500 dark:text-slate-400"
               title={`Registró: ${row.original.usuario_nombre}`}
             >
               por {nombreCorto(row.original.usuario_nombre)}
@@ -86,9 +210,11 @@ export const getReceiptColumns = ({
     }),
 
     // ── Pedido(s) ligado(s): el principal + "+N" ──────────────────────
-    columnHelper.accessor((r) => receiptPedidosText(r.pedidos), {
+    // El filtro busca en todos los ligados, también los del "+N".
+    columnHelper.display({
       id: "pedido",
-      header: "Pedido",
+      meta: { label: "Pedido", serverFilter: "pedido" },
+      header: ({ column }) => <CatalogoHeader column={column} title="Pedido" catalogo="pedido" />,
       cell: ({ row }) => {
         const pedidos = row.original.pedidos ?? [];
         if (pedidos.length === 0)
@@ -100,10 +226,9 @@ export const getReceiptColumns = ({
         const [principal, ...otros] = pedidos;
         return (
           <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-            <PedidoFolioLink
+            <ReceiptPedidoLink
               pedidoId={principal.id}
               folio={principal.folio}
-              from="receipts"
               className="font-mono text-[13px] font-semibold text-slate-700 dark:text-slate-200"
             />
             {otros.length > 0 && (
@@ -120,118 +245,133 @@ export const getReceiptColumns = ({
     }),
 
     // ── Origen: tipo + folio (+ MP/PT o el origen de la SM) ───────────
-    columnHelper.accessor(
-      (r) =>
-        `${receiptTipoOrigenLabel(r.tipo_origen)} ${receiptOrigenFolio(r)} ${r.salida_maquila_origen_folio ?? ""}`,
-      {
-        id: "origen",
-        header: "Origen",
-        cell: ({ row }) => {
-          const r = row.original;
-          const folio = receiptOrigenFolio(r);
-          const detalle =
-            r.tipo_origen === "SM"
-              ? r.salida_maquila_origen_folio &&
-                `de ${r.salida_maquila_origen_folio}`
-              : r.orden_compra_tipo_compra
-                ? tipoCompraLabel(r.orden_compra_tipo_compra)
-                : r.salida_maquila_folio
-                  ? `regreso de ${r.salida_maquila_folio}`
-                  : null;
-          return (
-            <span className="flex items-center gap-2 min-w-0">
-              <span
-                title={receiptTipoOrigenLabel(r.tipo_origen)}
-                className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-bold ring-1 ring-inset ${
-                  ORIGEN_TONE[r.tipo_origen] ??
-                  "bg-slate-100 text-slate-600 ring-slate-200"
-                }`}
-              >
-                {r.tipo_origen}
-              </span>
-              <span className="flex min-w-0 flex-col leading-tight">
-                <span className="whitespace-nowrap font-mono text-[13px] font-semibold text-slate-800 dark:text-slate-100">
-                  {folio || "—"}
-                </span>
-                {detalle && (
-                  <span className="truncate text-[11px] text-slate-500 dark:text-slate-400">
-                    {detalle}
-                  </span>
-                )}
-              </span>
+    columnHelper.display({
+      id: "origen",
+      meta: { label: "Origen", serverSort: "tipo_origen", serverFilter: "tipo_origen" },
+      header: ({ column }) => (
+        <FilterHeader
+          title="Origen"
+          column={column}
+          options={TIPO_ORIGEN_OPTIONS}
+          label="tipo de origen"
+        />
+      ),
+      cell: ({ row }) => {
+        const r = row.original;
+        const folio = receiptOrigenFolio(r);
+        const detalle =
+          r.tipo_origen === "SM"
+            ? r.salida_maquila_origen_folio &&
+              `de ${r.salida_maquila_origen_folio}`
+            : r.orden_compra_tipo_compra
+              ? tipoCompraLabel(r.orden_compra_tipo_compra)
+              : r.salida_maquila_folio
+                ? `regreso de ${r.salida_maquila_folio}`
+                : null;
+        return (
+          <span className="flex items-center gap-2 min-w-0">
+            <span
+              title={receiptTipoOrigenLabel(r.tipo_origen)}
+              className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-bold ring-1 ring-inset ${
+                ORIGEN_TONE[r.tipo_origen] ??
+                "bg-slate-100 text-slate-600 ring-slate-200"
+              }`}
+            >
+              {r.tipo_origen}
             </span>
-          );
-        },
-      },
-    ),
-
-    // ── Proveedor / almacén destino ───────────────────────────────────
-    // Remisión y factura van aquí, bajo el proveedor que las emitió.
-    columnHelper.accessor(
-      (r) =>
-        `${r.proveedor_nombre ?? ""} ${r.almacen_nombre ?? ""} ${r.remision ?? ""} ${r.factura_referencia ?? ""}`,
-      {
-        id: "proveedor_nombre",
-        header: "Proveedor / Almacén",
-        cell: ({ row }) => {
-          const r = row.original;
-          return (
-            <span className="flex min-w-0 max-w-56 flex-col leading-tight">
-              <span
-                className={`truncate text-sm ${
-                  r.proveedor_nombre
-                    ? "font-medium text-slate-800 dark:text-slate-100"
-                    : "italic text-slate-400"
-                }`}
-                title={r.proveedor_nombre ?? undefined}
-              >
-                {r.proveedor_nombre || "Interno"}
+            <span className="flex min-w-0 flex-col leading-tight">
+              <span className="whitespace-nowrap font-mono text-[13px] font-semibold text-slate-800 dark:text-slate-100">
+                {folio || "—"}
               </span>
-              <span className="mt-0.5 inline-flex items-center gap-1 truncate text-[11px] text-slate-500 dark:text-slate-400">
-                <svg
-                  aria-hidden="true"
-                  viewBox="0 0 24 24"
-                  className="h-3 w-3 shrink-0"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                >
-                  <path d="M3 21V9l9-6 9 6v12M7 21v-8h10v8" />
-                </svg>
-                {r.almacen_nombre || "—"}
-              </span>
-              {(r.remision || r.factura_referencia) && (
-                <span className="mt-0.5 truncate text-[11px] text-slate-500 dark:text-slate-400">
-                  {r.remision && (
-                    <>
-                      Rem.{" "}
-                      <b className="font-mono font-semibold text-slate-700 dark:text-slate-200">
-                        {r.remision}
-                      </b>
-                    </>
-                  )}
-                  {r.remision && r.factura_referencia && " · "}
-                  {r.factura_referencia && (
-                    <>
-                      Fact.{" "}
-                      <b className="font-mono font-semibold text-slate-700 dark:text-slate-200">
-                        {r.factura_referencia}
-                      </b>
-                    </>
-                  )}
+              {detalle && (
+                <span className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                  {detalle}
                 </span>
               )}
             </span>
-          );
-        },
+          </span>
+        );
       },
-    ),
+    }),
+
+    // ── Proveedor / almacén destino ───────────────────────────────────
+    // Remisión y factura van aquí, bajo el proveedor que las emitió.
+    columnHelper.display({
+      id: "proveedor_nombre",
+      meta: {
+        label: "Proveedor / Almacén",
+        serverSort: "proveedor__nombre",
+        serverFilter: "proveedor",
+      },
+      header: ({ column }) => (
+        <CatalogoHeader column={column} title="Proveedor / Almacén" catalogo="proveedor" />
+      ),
+      cell: ({ row }) => {
+        const r = row.original;
+        return (
+          <span className="flex min-w-0 max-w-56 flex-col leading-tight">
+            <span
+              className={`truncate text-sm ${
+                r.proveedor_nombre
+                  ? "font-medium text-slate-800 dark:text-slate-100"
+                  : "italic text-slate-400"
+              }`}
+              title={r.proveedor_nombre ?? undefined}
+            >
+              {r.proveedor_nombre || "Interno"}
+            </span>
+            <span className="mt-0.5 inline-flex items-center gap-1 truncate text-[11px] text-slate-500 dark:text-slate-400">
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                className="h-3 w-3 shrink-0"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+              >
+                <path d="M3 21V9l9-6 9 6v12M7 21v-8h10v8" />
+              </svg>
+              {r.almacen_nombre || "—"}
+            </span>
+            {(r.remision || r.factura_referencia) && (
+              <span className="mt-0.5 truncate text-[11px] text-slate-500 dark:text-slate-400">
+                {r.remision && (
+                  <>
+                    Rem.{" "}
+                    <b className="font-mono font-semibold text-slate-700 dark:text-slate-200">
+                      {r.remision}
+                    </b>
+                  </>
+                )}
+                {r.remision && r.factura_referencia && " · "}
+                {r.factura_referencia && (
+                  <>
+                    Fact.{" "}
+                    <b className="font-mono font-semibold text-slate-700 dark:text-slate-200">
+                      {r.factura_referencia}
+                    </b>
+                  </>
+                )}
+              </span>
+            )}
+          </span>
+        );
+      },
+    }),
 
     // ── Piezas recibidas + resultado de calidad ───────────────────────
-    columnHelper.accessor((r) => exportNum(r.piezas_recibidas), {
+    columnHelper.display({
       id: "piezas",
-      header: "Piezas",
-      meta: { align: "right" },
+      meta: { label: "Piezas", align: "right", serverFilter: "con_rechazos" },
+      header: ({ column }) => (
+        <FilterHeader
+          title="Piezas"
+          column={column}
+          options={RECHAZOS_OPTIONS}
+          label="rechazos"
+          menuAlign="end"
+        />
+      ),
       cell: ({ row }) => {
         const r = row.original;
         const piezas = exportNum(r.piezas_recibidas);
@@ -270,19 +410,4 @@ export const getReceiptColumns = ({
         );
       },
     }),
-
-    // ── Estatus como tracker de pasos ─────────────────────────────────
-    // El valor es la ETIQUETA: la búsqueda ("calidad", "cerrada") y el orden
-    // trabajan sobre lo que se ve.
-    columnHelper.accessor(
-      (row) => {
-        const alcance = receiptAlcance(row);
-        return `${getReceiptEstatusLabel(row.estatus)}${alcance ? ` ${RECEIPT_ALCANCE_LABEL[alcance]}` : ""} ${receiptInspeccionLabel(row.inspeccion_estado)}`;
-      },
-      {
-        id: "estatus",
-        header: "Estatus",
-        cell: ({ row }) => <ReceiptStatusTracker receipt={row.original} />,
-      },
-    ),
-  ] as ColumnDef<Receipt>[];
+  ] as ColumnDef<Receipt, unknown>[];

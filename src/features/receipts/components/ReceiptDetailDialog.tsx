@@ -29,7 +29,7 @@ export function ReceiptDetailDialog({
     isInitialError: isError,
     isNotFound,
     error,
-  } = useReceiptDetail(receiptId);
+  } = useReceiptDetail(receiptId, open);
 
   // Vista WMS: mezcla recepciones de ambos orígenes, por lo que el encabezado
   // INCLUYE `tipo_origen` y adapta qué campos se muestran. Toda la lógica

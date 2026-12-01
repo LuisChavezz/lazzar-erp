@@ -27,7 +27,7 @@ export function PurchaseOrderReceiptDetailDialog({
     isInitialError: isError,
     isNotFound,
     error,
-  } = useReceiptDetail(receiptId);
+  } = useReceiptDetail(receiptId, open);
 
   // Defensa en profundidad: esta vista depende de que el listado ya filtró por
   // `tipo_origen=OC` server-side. Estructuralmente no debería llegar aquí una

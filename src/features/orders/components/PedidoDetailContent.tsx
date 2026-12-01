@@ -57,6 +57,12 @@ import {
   opportunityDetailHref,
   readOpportunityListParam,
 } from "@/src/features/opportunities/utils/opportunityListQuery";
+import {
+  readReceiptsListParam,
+  receiptsListHref,
+  RECEIPTS_LIST_PARAM,
+  RECEIPTS_LIST_PATH,
+} from "@/src/features/receipts/utils/receiptsListQuery";
 import { parsePositiveId } from "@/src/utils/parsePositiveId";
 import { canAccessRoute } from "@/src/utils/routeAccess";
 import { canLandOnQuoteEdit } from "@/src/features/quotes/utils/quoteEditRouteAccess";
@@ -116,7 +122,9 @@ const BACK_TARGETS: Record<PedidoDetailOrigin, { href: string; label: string }> 
   // que `embroidery`.
   picking: { href: "/wms/picking", label: "Volver a Surtido" },
   quality: { href: "/wms/quality-inspections", label: "Volver a Calidad" },
-  receipts: { href: "/wms/receipts", label: "Volver a Recepciones" },
+  // Vuelve a la vista de `?lista=` (pestaña, filtros, página): la arma
+  // `resolveBack`. Esta entrada fija es el respaldo sin un estado válido.
+  receipts: { href: RECEIPTS_LIST_PATH, label: "Volver a Recepciones" },
   // Avance de surtido por pedido (EC-913): vuelve a su listado.
   "order-fulfillment": { href: "/wms/order-fulfillment", label: "Volver a Avance de surtido" },
   // Stock digital (EC-977): la misma pantalla vive en Ventas y en Mesa de
@@ -217,6 +225,9 @@ const DEFAULT_BACK = BACK_TARGETS.home;
  * El origen `opportunities` sigue la misma regla con `?oportunidad=`, y
  * devuelve al detalle el estado de SU listado (`?lista=`, validado con la
  * definición de ese listado) para que desde ahí se pueda seguir volviendo.
+ *
+ * El origen `receipts` vuelve a Recepciones con la vista de SU `?lista=`,
+ * validada igual con las definiciones de sus tablas.
  */
 function resolveBack(
   from: string | undefined,
@@ -249,6 +260,13 @@ function resolveBack(
         readOpportunityListParam(searchParams[OPPORTUNITY_LIST_PARAM]),
       ),
       label: "Volver a la Oportunidad",
+    };
+  }
+  if (from === "receipts") {
+    if (!canOpen(RECEIPTS_LIST_PATH)) return DEFAULT_BACK;
+    return {
+      ...BACK_TARGETS.receipts,
+      href: receiptsListHref(readReceiptsListParam(searchParams[RECEIPTS_LIST_PARAM])),
     };
   }
   // Cualquier destino fijo pasa por la misma regla que el proxy: sin acceso al

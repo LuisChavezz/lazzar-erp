@@ -3,15 +3,21 @@ import { isNotFoundError } from "@/src/utils/drfWriteErrors";
 import { getReceiptDetail } from "../services/actions";
 import type { ReceiptDetail } from "../interfaces/receipt.interface";
 
+/** Prefijo de los detalles de recepción (lo invalida "Actualizar datos" de WMS). */
+export const RECEIPT_DETAIL_QUERY_KEY = ["receipt-detail"] as const;
+
 /** Llave del detalle de una recepción (la observan los diálogos de detalle). */
-export const receiptDetailQueryKey = (id: number | null) => ["receipt-detail", id] as const;
+export const receiptDetailQueryKey = (id: number | null) => [...RECEIPT_DETAIL_QUERY_KEY, id] as const;
 
 /**
  * Hook compartido para el detalle de una recepción
  * (`GET /compras/recepciones/{id}/`). Es intencionalmente genérico (no filtra
  * por `tipo_origen`): lo usan los diálogos de Compras y WMS y la inspección de
- * calidad. `enabled: id !== null && id > 0` mantiene la consulta deshabilitada
- * mientras no haya una recepción seleccionada (id = null).
+ * calidad. La consulta está apagada sin una recepción seleccionada (id = null)
+ * y, en un diálogo que conserva su id al cerrar, con `open` en `false`: apagada
+ * conserva lo cargado (el contenido no se vacía durante la animación de cierre)
+ * y no se relee al invalidar; queda vieja y se relee al reabrir. `open` es
+ * opcional: quien pone su id en `null` al cerrar no lo necesita.
  *
  * Pasa por `useGuardedQuery` (EC-856): un refetch fallido CONSERVA el detalle ya
  * cargado y avisa por toast, en vez de cambiar el diálogo a su estado de error
@@ -22,12 +28,12 @@ export const receiptDetailQueryKey = (id: number | null) => ["receipt-detail", i
  * no se reintenta ni avisa por toast, y su detalle ya cargado se descarta
  * (`isNotFound`) en vez de seguir mostrándose con `puede_cancelar: true`.
  */
-export const useReceiptDetail = (id: number | null) => {
+export const useReceiptDetail = (id: number | null, open = true) => {
   const { data, isLoading, isInitialError, isDefinitiveError, error, refetch } = useGuardedQuery<ReceiptDetail>(
     {
       queryKey: receiptDetailQueryKey(id),
       queryFn: () => getReceiptDetail(id as number),
-      enabled: id !== null && id > 0,
+      enabled: open && id !== null && id > 0,
     },
     {
       toastId: "receipt-detail-refetch-error",
