@@ -354,7 +354,9 @@ export function BankReconciliationView() {
   // conflicto), un fallo del retrieve que NO es `404` dejaría el id puesto sin
   // diálogo, y una relectura exitosa posterior lo abriría de la nada. Se lee el
   // error de la MISMA consulta (otro observador, sin toast propio): si nunca
-  // cargó, se suelta el id y se avisa.
+  // cargó y el diálogo no tiene nada que mostrar, se suelta el id y se avisa.
+  // Se mira `detailConciliacion`, no la lista: la fila puede llegar a la lista
+  // DESPUÉS de abrir, y `useDialogRecord` solo usa la fila que había al abrir.
   const { isInitialError: isDetailInitialError } = useGuardedQuery(
     conciliacionDetailOptions(openDetailId),
     {
@@ -366,7 +368,7 @@ export function BankReconciliationView() {
   if (
     isDetailInitialError &&
     openDetailId !== null &&
-    findById(openDetailId) === null &&
+    detailConciliacion === undefined &&
     !isRereadingDetail
   ) {
     setOpenDetailId(null);
