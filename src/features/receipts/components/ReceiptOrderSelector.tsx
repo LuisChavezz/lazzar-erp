@@ -86,6 +86,9 @@ interface ReceiptOrderSelectorViewProps extends ReceiptOrderSelectorProps {
   includeSalidasMaquila?: boolean;
 }
 
+/** Tope de OC y de OP por respuesta (`TOPE_ORDENES_ONBOARDING` del backend, EC-987). */
+const ORDERS_CAP = 50;
+
 /** Altura fija de la lista: llena el diálogo sin hueco y no salta al filtrar. */
 const LIST_HEIGHT = "h-72";
 
@@ -220,11 +223,11 @@ export function ReceiptOrderSelectorView({
   // servidor, así que su aviso no lo promete.
   const truncatedNotices = isCompra
     ? busqueda?.ordenes_compra_truncado
-      ? [`Se muestran las ${purchaseOrders.length} órdenes de compra más recientes. Busca por folio, referencia o proveedor para encontrar otras.`]
+      ? [`Se muestran las ${ORDERS_CAP} órdenes de compra más recientes. Busca por folio, referencia o proveedor para encontrar otras.`]
       : []
     : [
         ...(busqueda?.ordenes_produccion_truncado
-          ? ["Se muestran las 50 órdenes de producción más recientes. Busca por folio, pedido o SKU para encontrar otras."]
+          ? [`Se muestran las ${ORDERS_CAP} órdenes de producción más recientes. Busca por folio, pedido o SKU para encontrar otras.`]
           : []),
         ...(includeSalidasMaquila && busqueda?.salidas_maquila_truncado
           ? [`Se muestran las primeras ${busqueda.salidas_maquila?.length ?? 0} salidas a maquila por recibir.`]
