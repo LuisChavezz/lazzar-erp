@@ -2,9 +2,11 @@ import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
 import { getCuentasPorCobrar } from "@/src/features/accounts-receivable/services/actions";
 
 /**
- * Estatus que admiten un cobro. `saldo_pendiente=true` también devuelve las
- * `Cancelada` (cancelar la factura no pone su saldo en 0), así que se filtran
- * aquí; el filtro de servidor admite un solo estatus por llamada.
+ * Estatus que admiten un cobro. `saldo_pendiente=true` ya excluye las
+ * `Cancelada` en el backend (cancelar la factura no pone su saldo en 0, así que
+ * `saldo > 0` sola las traería); este filtro es una red por si una cuenta llega
+ * con otro estatus sin cobro posible. El filtro de servidor admite un solo
+ * estatus por llamada.
  */
 const ESTATUS_COBRABLES = new Set<string>(["Pendiente", "Parcial"]);
 
@@ -34,8 +36,8 @@ interface CobrableCxcsParams {
  * El SALDO tiene que ser fresco: es el importe con que se siembra cada línea y
  * el techo que valida el formulario. Por eso `refetchOnMount: "always"`: cada
  * apertura del selector (y el formulario al montarse) vuelve a pedirlo aunque
- * la caché tenga menos de 15 min. La llave es la misma raíz que
- * `useCuentasPorCobrar` (`["accounts-receivable", params]`), así que toda
+ * la caché tenga menos de 15 min. La llave cuelga del mismo prefijo
+ * que `useCuentasPorCobrar` (`["accounts-receivable", ...]`), así que toda
  * invalidación de CxC la alcanza.
  *
  * `byId` incluye TODO lo que devolvió el servidor (no solo lo cobrable), para
