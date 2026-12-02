@@ -77,7 +77,9 @@ const cxcAmountColumn = (
 
 /**
  * Columnas del listado de CxC, con el formato de Facturación (mismo molde que
- * Notas de crédito). No reciben nada: el callback del menú llega por
+ * Notas de crédito). Tiene dos columnas más que Facturación (Vencimiento y
+ * Saldo), así que Cliente y Vendedor son más angostos (truncan con `title`) y
+ * solo Total va en negritas: las nueve caben a 1440 px sin scroll horizontal. No reciben nada: el callback del menú llega por
  * `AccountsReceivableRowActionsProvider`, así una acción no remonta las celdas.
  * El diálogo de detalle NO vive en una celda (las celdas se desmontan al
  * ordenar, paginar o filtrar): lo abre `AccountsReceivableList`.
@@ -93,7 +95,7 @@ export const getAccountsReceivableColumns = () =>
     // Fecha de emisión de la CxC + su factura + estatus en una sola celda.
     columnHelper.accessor("fecha_emision", {
       header: "Fecha / Factura",
-      size: 200,
+      size: 180,
       cell: (info) => {
         const cuenta = info.row.original;
         return (
@@ -119,7 +121,7 @@ export const getAccountsReceivableColumns = () =>
     // Identificador (menú de la fila) con el estado del CFDI debajo.
     columnHelper.accessor("folio_cxc", {
       header: "CxC / CFDI",
-      size: 170,
+      size: 165,
       cell: (info) => <AccountsReceivableFolioCell cuenta={info.row.original} />,
     }),
     // Ocultas: mantienen estatus, CFDI y factura en la búsqueda global.
@@ -149,10 +151,10 @@ export const getAccountsReceivableColumns = () =>
     columnHelper.accessor((row) => getClienteLabel(row), {
       id: "cliente_nombre",
       header: "Cliente",
-      size: 220,
+      size: 150,
       cell: (info) => (
         <span
-          className="block max-w-[16rem] truncate text-[13px] font-medium text-slate-700 dark:text-slate-200"
+          className="block truncate text-[13px] font-medium text-slate-700 dark:text-slate-200"
           title={info.getValue()}
         >
           {info.getValue()}
@@ -164,7 +166,8 @@ export const getAccountsReceivableColumns = () =>
     columnHelper.accessor((row) => row.fecha_vencimiento ?? "", {
       id: "fecha_vencimiento",
       header: "Vencimiento",
-      size: 140,
+      // El rótulo, el orden y el filtro necesitan ~115 px más el relleno.
+      size: 150,
       cell: (info) => {
         const cuenta = info.row.original;
         const situacion = getVencimientoSituacion(cuenta);
@@ -197,14 +200,14 @@ export const getAccountsReceivableColumns = () =>
     cxcAmountColumn("subtotal", "Subtotal"),
     cxcAmountColumn("impuestos", "IVA"),
     cxcAmountColumn("total", "Total", true),
-    cxcAmountColumn("saldo", "Saldo", true),
+    cxcAmountColumn("saldo", "Saldo"),
     columnHelper.accessor((row) => row.vendedor_nombre ?? "", {
       id: "vendedor_nombre",
       header: "Vendedor",
-      size: 220,
+      size: 110,
       cell: (info) => (
         <span
-          className="block max-w-[15rem] truncate text-[13px] text-slate-600 dark:text-slate-300"
+          className="block truncate text-[13px] text-slate-600 dark:text-slate-300"
           title={info.getValue() || undefined}
         >
           {info.getValue() || "—"}
