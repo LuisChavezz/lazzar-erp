@@ -2,8 +2,23 @@ import type {
   PedidoDocumentoCobro,
   PedidoDocumentoDespacho,
   PedidoDocumentoFila,
+  PedidoDocumentoPreOrden,
   PedidoDocumentos,
 } from "../interfaces/pedido-documentos.interface";
+
+/**
+ * Aviso de la columna OP de una pre-orden que se convirtió SIN este pedido
+ * (`omitido`, nucleo-erp#1437), con el mismo texto que el detalle de la
+ * pre-orden (`pedidoOmisionLabel`, EC-957). `null` si el pedido sí quedó en la
+ * OP o la pre-orden no tiene OP.
+ */
+export const preOrdenOmisionLabel = (
+  pre: Pick<PedidoDocumentoPreOrden, "omitido" | "motivo_omision">,
+): string | null => {
+  if (!pre.omitido) return null;
+  const motivo = pre.motivo_omision?.trim();
+  return motivo ? `Quedó fuera de la OP: ${motivo}` : "Quedó fuera de la OP";
+};
 
 /**
  * Folio visible de una fila de los bloques con forma común de `documentos/`

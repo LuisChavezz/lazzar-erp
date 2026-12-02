@@ -57,6 +57,20 @@ export interface PedidoDocumentoPreOrden {
   /** `estatus_op` de la OP ligada (`7` Cancelado) y su etiqueta; `null` sin OP (EC-968). */
   op_estatus?: number | null;
   op_estatus_display?: string | null;
+  /**
+   * La pre-orden tiene OP, pero `crear-op` dejó ESTE pedido fuera de ella (un
+   * pedido del resurtido cancelado, dado de baja o de otra sucursal). Entonces
+   * los `op_*` llegan en `null` aunque la OP exista: no es de este pedido
+   * (nucleo-erp#1437). `false` en las demás filas; ausente en respuestas
+   * anteriores a ese cambio.
+   */
+  omitido?: boolean;
+  /**
+   * Por qué se omitió, como lo guardó `crear-op` ("cancelado", "dado de baja",
+   * "de otra sucursal"). `null` si no se omitió o si la OP se creó antes de que
+   * se registrara el motivo (EC-980).
+   */
+  motivo_omision?: string | null;
 }
 
 export interface PedidoDocumentoSalidaMaquila {
