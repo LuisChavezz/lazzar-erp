@@ -7,7 +7,6 @@ import type {
   PickingOnboardingPedido,
   PickingOnboardingProgramacion,
 } from "../interfaces/picking-onboarding.interface";
-import { PRODUCTO_TERMINADO_ALMACEN_ID } from "../constants/pickingAlmacen";
 
 /**
  * Etiqueta del destino de una programación. Un código que el frontend no
@@ -38,31 +37,48 @@ export const getAlmacenSugeridoPreseleccionable = (
 };
 
 /**
- * Destinos que el backend de verdad aceptaría para el pedido. `almacenes_destino`
- * ya viene filtrado por `permite_entrada`, pero el `POST` valida dos cosas más
- * que ese subconjunto no garantiza, y ofrecer opciones que fallan seguro solo
- * cambia un error evitable por un 400:
+ * Almacenes que el `POST` aceptaría para ESTE pedido. Las listas del onboarding
+ * (`almacenes_origen` / `almacenes_destino`) ya vienen filtradas por
+ * `permite_salida` / `permite_entrada` y solo traen almacenes `ACTIVO`, pero el
+ * alta valida dos cosas más que esas listas no garantizan, y ofrecer opciones
+ * que fallan seguro solo cambia un error evitable por un 400:
  *
- *  - el destino debe ser de la SUCURSAL DEL PEDIDO (la lista viene acotada a
- *    las sucursales del USUARIO, que pueden ser varias), y
- *  - debe ser DISTINTO del origen (que aquí es fijo).
+ *  - el almacén debe ser de la SUCURSAL DEL PEDIDO (las listas vienen acotadas
+ *    a las sucursales del USUARIO, que pueden ser varias), y
+ *  - origen y destino deben ser DISTINTOS (`excluirId`: el otro almacén ya
+ *    elegido; `0` = ninguno).
  *
  * El almacén SIN sucursal (`sucursal: null`, posible porque el campo es
  * nullable en el catálogo) pasa el filtro a propósito: el backend lo acepta
  * para cualquier pedido —solo compara cuando hay sucursal
- * (`if almacen_destino.sucursal_id and ... != pedido.sucursal_id`)—, así que
- * descartarlo escondería un destino válido. Llega sobre todo a usuarios
+ * (`if almacen.sucursal_id and ... != pedido.sucursal_id`)—, así que
+ * descartarlo escondería una opción válida. Llega sobre todo a usuarios
  * superusuario o admin de empresa, para los que el backend no acota el
  * catálogo por sucursal.
  *
  * Sin pedido elegido no se puede aplicar el filtro de sucursal, así que se
- * devuelven todos los destinos menos el origen.
+ * devuelven todos menos `excluirId`.
  */
+const getAlmacenOptions = <T extends PickingOnboardingAlmacen>(
+  almacenes: readonly T[],
+  pedido: Pick<PickingOnboardingPedido, "sucursal"> | null,
+  excluirId: number,
+): T[] => {
+  const sinExcluido = almacenes.filter((a) => a.id !== excluirId);
+  if (!pedido) return sinExcluido;
+  return sinExcluido.filter((a) => a.sucursal === null || a.sucursal === pedido.sucursal);
+};
+
+/** Destinos que el alta aceptaría para el pedido (ver `getAlmacenOptions`). */
 export const getDestinoOptions = <T extends PickingOnboardingAlmacen>(
   almacenesDestino: readonly T[],
   pedido: Pick<PickingOnboardingPedido, "sucursal"> | null,
-): T[] => {
-  const sinOrigen = almacenesDestino.filter((a) => a.id !== PRODUCTO_TERMINADO_ALMACEN_ID);
-  if (!pedido) return sinOrigen;
-  return sinOrigen.filter((a) => a.sucursal === null || a.sucursal === pedido.sucursal);
-};
+  origenId = 0,
+): T[] => getAlmacenOptions(almacenesDestino, pedido, origenId);
+
+/** Orígenes que el alta aceptaría para el pedido (ver `getAlmacenOptions`). */
+export const getOrigenOptions = <T extends PickingOnboardingAlmacen>(
+  almacenesOrigen: readonly T[],
+  pedido: Pick<PickingOnboardingPedido, "sucursal"> | null,
+  destinoId = 0,
+): T[] => getAlmacenOptions(almacenesOrigen, pedido, destinoId);
