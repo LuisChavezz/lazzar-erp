@@ -15,7 +15,10 @@ import type {
   CuentaPorCobrarRow,
 } from "@/src/features/accounts-receivable/interfaces/accounts-receivable.interface";
 import { getCuentasPorCobrar } from "@/src/features/accounts-receivable/services/actions";
-import { mapCuentaToRow } from "@/src/features/accounts-receivable/utils/accounts-receivable.utils";
+import {
+  mapCuentaToRow,
+  readFailedAfterMount,
+} from "@/src/features/accounts-receivable/utils/accounts-receivable.utils";
 import { CXC_EXPORT_COLUMNS } from "@/src/features/accounts-receivable/utils/cxcExport";
 import { getCxcCfdiState } from "@/src/features/accounts-receivable/utils/cxcLabels";
 import { readServerTableState } from "@/src/utils/serverTableParams";
@@ -62,6 +65,7 @@ const cuenta = (overrides: Partial<CuentaPorCobrarList> = {}): CuentaPorCobrarRo
 
 /** Una CxC con `null` en todo lo que el backend puede mandar vacío. */
 const sparse = cuenta({
+  id: 21,
   cliente_nombre: "",
   factura_folio: null,
   fecha_vencimiento: null,
@@ -145,7 +149,7 @@ test.describe("columnas", () => {
     expect(ids(true).sort()).toEqual(["estatus", "cfdi", "factura_folio", "moneda_codigo"].sort());
   });
 
-  test("estatus y vencida filtran desde su encabezado; cliente y vendedor, no", () => {
+  test("estatus y vencimiento filtran desde su encabezado; cliente y vendedor, no", () => {
     expect(options("fecha_emision").map((option) => option.label)).toEqual([
       "Todos",
       "Pendiente",
@@ -155,8 +159,16 @@ test.describe("columnas", () => {
     ]);
     expect(column("cliente_nombre").meta?.headerFilter).toBeUndefined();
     expect(column("vendedor_nombre").meta?.headerFilter).toBeUndefined();
-    expect(matching("fecha_vencimiento", "si").map((r) => r.id)).toEqual([22]);
-    expect(matching("fecha_vencimiento", "no").map((r) => r.id)).toEqual([22, 23]);
+    expect(options("fecha_vencimiento").map((option) => option.label)).toEqual([
+      "Todos",
+      "Vencida",
+      "Al corriente",
+      "Cerrada",
+    ]);
+    // `sparse` (21) está Cancelada; 22 venció hace 5 días; 23 vence después.
+    expect(matching("fecha_vencimiento", "vencida").map((r) => r.id)).toEqual([22]);
+    expect(matching("fecha_vencimiento", "al_corriente").map((r) => r.id)).toEqual([23]);
+    expect(matching("fecha_vencimiento", "cerrada").map((r) => r.id)).toEqual([21]);
   });
 
   test("un campo vacío nunca es null: si no, la columna sale de la búsqueda", () => {
@@ -201,6 +213,12 @@ test.describe("columnas", () => {
   test("sin acceso a Facturación, la factura es texto", () => {
     const html = renderCell("fecha_emision", cuenta(), ["R-CONTABILIDAD-CXC"]);
     expect(html).toContain("F-00094");
+    expect(html).not.toContain("href=");
+  });
+
+  test("sin datos de la factura (de otra empresa), es texto aunque haya acceso", () => {
+    const html = renderCell("fecha_emision", sparse, ["R-CONTABILIDAD"]);
+    expect(html).toContain("Factura #102");
     expect(html).not.toContain("href=");
   });
 
@@ -266,5 +284,29 @@ test.describe("exportación", () => {
       IVA: "",
       Vendedor: "",
     });
+  });
+});
+
+test.describe("selector de facturas de notas de crédito", () => {
+  // Relee al abrirse (`refetchOnMount: "always"`): si esa lectura falla, el
+  // selector muestra el error en lugar de la copia en caché.
+  test("una relectura fallida de esta apertura cuenta como error", () => {
+    expect(
+      readFailedAfterMount({ isFetchedAfterMount: true, errorUpdatedAt: 2000, dataUpdatedAt: 1000 }),
+    ).toBe(true);
+  });
+
+  test("un error de otra apertura, o anterior a los datos, no", () => {
+    // Aún no responde la relectura de esta apertura: se ve la caché mientras tanto.
+    expect(
+      readFailedAfterMount({ isFetchedAfterMount: false, errorUpdatedAt: 2000, dataUpdatedAt: 1000 }),
+    ).toBe(false);
+    // La relectura respondió bien después del error.
+    expect(
+      readFailedAfterMount({ isFetchedAfterMount: true, errorUpdatedAt: 1000, dataUpdatedAt: 2000 }),
+    ).toBe(false);
+    expect(
+      readFailedAfterMount({ isFetchedAfterMount: true, errorUpdatedAt: 0, dataUpdatedAt: 1000 }),
+    ).toBe(false);
   });
 });
