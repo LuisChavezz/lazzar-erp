@@ -26,9 +26,9 @@ import { purchaseOrderDetailHref } from "@/src/features/purchase-orders/constant
 import { canDownloadMergedPdf, mergedPdfLabel, ocFolioLabel } from "../utils/supplierInvoiceLabels";
 import { FACTURA_PROVEEDOR_ESTATUS_CONFIG } from "../constants/supplierInvoiceStatus";
 import { MAX_SUPPLIER_INVOICE_PDF_LABEL } from "../constants/supplierInvoicePdf";
-import type { FacturaProveedor } from "../interfaces/supplier-invoice.interface";
+import type { FacturaProveedorRegistro } from "../interfaces/supplier-invoice.interface";
 import { SupplierInvoicePdfButton } from "./SupplierInvoicePdfButton";
-import { SupplierInvoiceLines } from "./SupplierInvoiceLines";
+import { SupplierInvoiceLines, type SupplierInvoiceDetailState } from "./SupplierInvoiceLines";
 
 /**
  * Acciones del PDF del proveedor. Las POSEE la vista (`SupplierInvoiceList`):
@@ -50,13 +50,14 @@ export interface SupplierInvoicePdfActions {
 
 interface SupplierInvoiceDetailDialogProps {
   /**
-   * La factura ya cargada por el listado — SIN fetch propio. `GET` de lista y de
-   * detalle comparten el mismo `FacturaProveedorSerializer` (el ViewSet declara
-   * un único `serializer_class`, sin `get_serializer_class`), con
-   * `factura_proveedor_detalles` anidado en ambos. Es la fila VIVA: tras adjuntar
-   * un PDF, el refetch del listado actualiza esta sección sin cerrar el diálogo.
+   * La factura del DETALLE (`useSupplierInvoiceDialogRecord`, EC-1010): abre con
+   * la fila ligera del listado y se completa con `GET {id}/`, el único que trae
+   * las partidas. Se relee con las invalidaciones del listado (adjuntar un PDF,
+   * registrar…), así que el diálogo se actualiza sin cerrarse.
    */
-  factura: FacturaProveedor;
+  factura: FacturaProveedorRegistro;
+  /** Estado de esa lectura, para las partidas mientras no llegan. */
+  detail: SupplierInvoiceDetailState;
   pdfActions: SupplierInvoicePdfActions;
   /**
    * Ajustar las líneas a la factura del maquilero (`ajustar-maquila/`, EC-919):
@@ -81,7 +82,7 @@ function SupplierInvoicePdfSection({
   factura,
   actions,
 }: {
-  factura: FacturaProveedor;
+  factura: FacturaProveedorRegistro;
   actions: SupplierInvoicePdfActions;
 }) {
   const tienePdf = factura.tiene_pdf_adjunto;
@@ -163,6 +164,7 @@ function SupplierInvoicePdfSection({
  */
 export function SupplierInvoiceDetailDialog({
   factura,
+  detail,
   pdfActions,
   canAdjust = false,
   open,
@@ -269,7 +271,7 @@ export function SupplierInvoiceDetailDialog({
           </div>
         )}
 
-        <SupplierInvoiceLines factura={factura} canAdjust={canAdjust} />
+        <SupplierInvoiceLines factura={factura} canAdjust={canAdjust} detail={detail} />
       </div>
     </MainDialog>
   );

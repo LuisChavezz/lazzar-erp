@@ -500,6 +500,15 @@ export const toastIdBloqueoRegistro = (facturaId: number): string =>
 export const TOAST_ID_BLOQUEO_REGISTRO_ALTA = "registrar-bloqueado-alta";
 
 /**
+ * Cuántas partidas tiene la factura, según lo que se tenga a mano: las partidas
+ * mismas (el alta, el detalle) o su cuenta (`num_partidas`, la fila del listado
+ * ligero de EC-1015). Las dos dicen lo mismo.
+ */
+export type PartidasDeFactura =
+  | { factura_proveedor_detalles: readonly unknown[] }
+  | { num_partidas: number };
+
+/**
  * ¿Por qué NO se puede registrar esta factura? `null` si nada lo impide.
  *
  * Definición ÚNICA para las TRES entradas que registran: la acción de fila
@@ -528,14 +537,17 @@ export const TOAST_ID_BLOQUEO_REGISTRO_ALTA = "registrar-bloqueado-alta";
  * Los dos primeros NO se aplican al guardado de borradores: un borrador puede
  * guardarse incompleto; esto solo gatea el REGISTRO.
  */
-export const motivoBloqueoRegistro = (factura: {
-  folio: string | null;
-  fecha_vencimiento: string | null;
-  observaciones: string | null;
-  total: string;
-  factura_proveedor_detalles: readonly unknown[];
-}): BloqueoRegistro | null => {
-  if (factura.factura_proveedor_detalles.length === 0) {
+export const motivoBloqueoRegistro = (
+  factura: {
+    folio: string | null;
+    fecha_vencimiento: string | null;
+    observaciones: string | null;
+    total: string;
+  } & PartidasDeFactura,
+): BloqueoRegistro | null => {
+  const partidas =
+    "factura_proveedor_detalles" in factura ? factura.factura_proveedor_detalles.length : factura.num_partidas;
+  if (partidas === 0) {
     const motivo =
       "No se puede registrar: el borrador no tiene partidas. Además no es recuperable: las partidas solo se capturan al crear la factura, así que no podrán agregarse después. Cancela este borrador y crea una factura nueva con sus partidas.";
     return {

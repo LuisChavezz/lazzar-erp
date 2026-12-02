@@ -6,7 +6,7 @@ import { useForm } from "@tanstack/react-form";
 import toast from "react-hot-toast";
 import type { FormFieldError } from "@/src/utils/getFieldError";
 import { scrollToFirstValidationError } from "@/src/utils/scrollToFirstValidationError";
-import type { FacturaProveedor } from "../interfaces/supplier-invoice.interface";
+import type { FacturaProveedorBase } from "../interfaces/supplier-invoice.interface";
 import {
   SupplierInvoiceEditFormSchema,
   motivoBloqueoRegistro,
@@ -17,7 +17,7 @@ import { buildSupplierInvoiceUpdatePayload } from "../utils/buildSupplierInvoice
 import type { ParsedSupplierInvoiceError } from "../utils/parseSupplierInvoiceError";
 import { useUpdateSupplierInvoice } from "./useUpdateSupplierInvoice";
 
-const valuesFromFactura = (factura: FacturaProveedor): SupplierInvoiceEditFormValues => ({
+const valuesFromFactura = (factura: FacturaProveedorBase): SupplierInvoiceEditFormValues => ({
   folio: factura.folio ?? "",
   fecha_vencimiento: factura.fecha_vencimiento ?? "",
   observaciones: factura.observaciones ?? "",
@@ -38,9 +38,12 @@ const valuesFromFactura = (factura: FacturaProveedor): SupplierInvoiceEditFormVa
  */
 export function useSupplierInvoiceEditForm({
   factura,
+  numPartidas,
   onSuccess,
 }: {
-  factura: FacturaProveedor;
+  factura: FacturaProveedorBase;
+  /** Cuántas partidas tiene (del detalle, EC-1010); la guarda de registro lo usa. */
+  numPartidas: number;
   onSuccess?: () => void;
 }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -102,7 +105,7 @@ export function useSupplierInvoiceEditForm({
       if (value.estatus_objetivo === "Registrada") {
         const bloqueo = motivoBloqueoRegistro({
           total: factura.total,
-          factura_proveedor_detalles: factura.factura_proveedor_detalles,
+          num_partidas: numPartidas,
           folio: value.folio,
           fecha_vencimiento: value.fecha_vencimiento,
           observaciones: value.observaciones,

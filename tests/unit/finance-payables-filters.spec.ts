@@ -3,52 +3,21 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { withHeaderFilters } from "@/src/components/withHeaderFilters";
 import { harness } from "./support/headerFilterHarness";
 import {
-  getColumns as getSupplierInvoiceColumns,
-  SUPPLIER_INVOICE_HEADER_FILTERS,
-} from "@/src/features/supplier-invoices/components/SupplierInvoiceColumns";
-import {
   getColumns as getPaymentColumns,
   PAYMENT_HEADER_FILTERS,
 } from "@/src/features/payments/components/PaymentColumns";
 import { METODO_PAGO_OPTIONS } from "@/src/features/payments/constants/paymentStatus";
-import type { FacturaProveedor } from "@/src/features/supplier-invoices/interfaces/supplier-invoice.interface";
 import type { Pago } from "@/src/features/payments/interfaces/payment.interface";
 
 /**
- * Pruebas unitarias de EC-675 sobre cuentas por pagar (facturas de proveedor
- * y pagos; las de CxP están en `cxp-list-filters.spec.ts`): las opciones y
+ * Pruebas unitarias de EC-675 sobre los pagos (las de CxP están en
+ * `cxp-list-filters.spec.ts` y las de facturas de proveedor, en
+ * `supplier-invoice-list-filters.spec.ts`): las opciones y
  * fichas de cada filtro de encabezado. Se leen el `filterFn`, el accessor y las
  * props del `FilterHeader`, sin renderizar nada.
  */
 
 const labels = (options: { label: string }[]) => options.map((o) => o.label);
-
-test.describe("facturas de proveedor", () => {
-  const rows = [
-    { id: 1, folio: "A-1", estatus: "Borrador", oc: 7, oc_folio: null, recepcion_folio: "RC-1", fecha_emision: "2026-10-02", fecha_vencimiento: null },
-    { id: 2, folio: "A-2", estatus: "Registrada", oc: 8, oc_folio: "OC-1-8", recepcion_folio: "RC-2", fecha_emision: "2026-09-15", fecha_vencimiento: "2026-11-01" },
-    { id: 3, folio: null, estatus: "Rara", oc: 8, oc_folio: "OC-1-8", recepcion_folio: "RC-2", fecha_emision: "2026-10-20", fecha_vencimiento: "2026-11-30" },
-  ] as unknown as FacturaProveedor[];
-  const t = harness<FacturaProveedor>(
-    withHeaderFilters(getSupplierInvoiceColumns() as ColumnDef<FacturaProveedor, unknown>[], rows, SUPPLIER_INVOICE_HEADER_FILTERS),
-    rows,
-  );
-
-  test("el folio filtra por `estatus`: el catálogo completo y al final el valor desconocido, crudo", () => {
-    expect(labels(t.options("folio"))).toEqual(["Todos", "Borrador", "Registrada", "Cancelada", "Rara"]);
-    expect(t.column("folio").meta?.filterLabel).toBe("Estatus");
-    expect(t.matching("folio", "Registrada").map((r) => r.id)).toEqual([2]);
-  });
-
-  test("la OC sale de las filas con el mismo texto que la celda (`OC #id` sin folio)", () => {
-    expect(labels(t.options("oc_folio"))).toEqual(["Todos", "OC #7", "OC-1-8"]);
-    expect(t.matching("oc_folio", "OC-1-8").map((r) => r.id)).toEqual([2, 3]);
-  });
-
-  test("el vencimiento filtra por mes y agrupa aparte las facturas sin fecha", () => {
-    expect(labels(t.options("fecha_vencimiento"))).toContain("Sin vencimiento");
-  });
-});
 
 test.describe("pagos", () => {
   const rows = [

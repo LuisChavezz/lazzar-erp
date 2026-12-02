@@ -1,6 +1,9 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
+import { patchCachedRowById } from "@/src/utils/cachedRows";
 import { updateSupplierInvoice } from "../services/actions";
+import type { FacturaProveedorBase } from "../interfaces/supplier-invoice.interface";
+import { supplierInvoiceDetailKey } from "./useSupplierInvoiceDetail";
 import { toastIdBloqueoRegistro } from "../schemas/supplier-invoice.schema";
 import {
   parseSupplierInvoiceError,
@@ -17,6 +20,26 @@ const FALLBACK = "Error al actualizar la factura de proveedor";
  * variables también traen `id` (p. ej. la descarga del documento fusionado).
  */
 export const updateSupplierInvoiceMutationKey = ["update-supplier-invoice"] as const;
+
+/**
+ * Escribe el `estatus` que respondió la escritura en cada variante del listado
+ * bajo `["facturas-proveedor"]` (ligeras y completas, `patchCachedRowById`) y en
+ * el detalle, si está en caché (EC-927). Solo el estatus: nunca importes ni el
+ * resto de la respuesta. Best-effort: sin `estatus` en la respuesta no escribe.
+ */
+export const writeSupplierInvoiceStatus = async (
+  queryClient: QueryClient,
+  factura: Partial<Pick<FacturaProveedorBase, "id" | "estatus">>,
+) => {
+  const { id, estatus } = factura;
+  if (estatus === undefined) return;
+  await patchCachedRowById<{ estatus?: string }>(queryClient, ["facturas-proveedor"], id, (row) => ({
+    ...row,
+    estatus,
+  }));
+  if (typeof id !== "number") return;
+  queryClient.setQueryData<object>(supplierInvoiceDetailKey(id), (old) => (old ? { ...old, estatus } : old));
+};
 
 /**
  * Mutación de actualización PARCIAL (`PATCH`) de una factura de proveedor.
@@ -43,8 +66,7 @@ export const useUpdateSupplierInvoice = (
     // Devuelve la promesa del refetch: `mutateAsync` no resuelve hasta que el
     // listado ya muestra el estatus nuevo, así que el diálogo de confirmación de
     // una acción de fila se cierra sobre datos frescos.
-    onSuccess: (factura, variables) => {
-      const refetch = invalidateSupplierInvoiceQueries(queryClient, factura);
+    onSuccess: async (factura, variables) => {
       const etiqueta = factura.folio || `#${factura.id}`;
       const pedido = variables.payload.estatus;
       // Cualquier escritura exitosa de esta factura —también "Guardar cambios" de
@@ -59,7 +81,11 @@ export const useUpdateSupplierInvoice = (
           ? `Factura ${etiqueta} registrada: se generó su cuenta por pagar`
           : `Factura ${etiqueta} actualizada`,
       );
-      return refetch;
+      // EC-927: el estatus de la respuesta va a las filas y al detalle ANTES de
+      // releer, para que un refetch fallido no deje la fila ofreciendo
+      // "Registrar" otra vez.
+      await writeSupplierInvoiceStatus(queryClient, factura);
+      return invalidateSupplierInvoiceQueries(queryClient, factura);
     },
     // Un rechazo casi siempre significa que la fila del listado estaba VIEJA (p. ej.
     // otra persona canceló la factura y el backend responde 400 porque la

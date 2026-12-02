@@ -1,43 +1,37 @@
 import { parsePositiveId } from "@/src/utils/parsePositiveId";
 
 /**
- * Proveedor preseleccionado del listado de facturas de proveedor, leído de
- * `?proveedor=` (lo pone el "Volver" del detalle de OC). Entero positivo o
- * `null` — un valor inválido se trata como ausente.
+ * Parámetro de la URL del listado que abre el detalle de una factura: lo ponen
+ * la CxP y el detalle de la SM (EC-919). No es un filtro: no viaja al backend.
  */
-export const parseSupplierInvoicesProveedor = (
-  value: string | string[] | null | undefined,
-): number | null => parsePositiveId(value);
+export const SUPPLIER_INVOICE_OPEN_PARAM = "factura";
 
 /**
- * SM cuyas facturas de maquila se listan, de `?salida_maquila=` (filtro de
- * servidor del mismo nombre, nucleo-erp #1233; lo pone el detalle de la SM,
- * EC-919). Misma validación que el proveedor.
+ * Factura cuyo detalle se abre al entrar, de `?factura=`. Entero positivo o
+ * `null`: un valor inválido se trata como ausente. Desde EC-1010 basta por sí
+ * sola: el detalle se lee por id (`useSupplierInvoiceDialogRecord`), así que no
+ * depende de que el listado filtrado traiga la factura.
  */
-export const parseSupplierInvoicesSalidaMaquila = parseSupplierInvoicesProveedor;
-
-/** Factura cuyo detalle se abre al entrar, de `?factura=` (el detalle de la SM la enlaza). */
-export const parseSupplierInvoicesFactura = parseSupplierInvoicesProveedor;
+export const parseSupplierInvoicesFactura = (value: string | string[] | null | undefined): number | null =>
+  parsePositiveId(value);
 
 /**
- * Factura a abrir al entrar: solo si la URL trae también un filtro
- * (`proveedor` o `salida_maquila`). Sin filtro no se consulta nada, y un
- * `?factura=` suelto quedaría esperando y abriría el detalle por su cuenta al
- * elegir después un proveedor que la tenga (EC-919).
+ * La query del navegador sin `?factura=`, para no reabrir el detalle al
+ * recargar después de cerrarlo. Conserva todo lo demás (los filtros). `""` si
+ * no queda nada.
  */
-export const supplierInvoiceToOpen = ({
-  proveedorId,
-  salidaMaquilaId,
-  facturaId,
-}: {
-  proveedorId: number | null;
-  salidaMaquilaId: number | null;
-  facturaId: number | null;
-}): number | null => (proveedorId !== null || salidaMaquilaId !== null ? facturaId : null);
+export const withoutSupplierInvoiceOpenParam = (search: string): string => {
+  const query = new URLSearchParams(search);
+  query.delete(SUPPLIER_INVOICE_OPEN_PARAM);
+  const next = query.toString();
+  return next ? `?${next}` : "";
+};
 
 /**
- * URL del listado de facturas de proveedor con sus filtros de servidor: el
- * proveedor y, opcionalmente, la SM (`salida_maquila`) y la factura a abrir.
+ * URL del listado de facturas de proveedor con sus filtros de servidor (los
+ * nombres de `SUPPLIER_INVOICES_TABLE`): el proveedor y, opcionalmente, la SM
+ * (`salida_maquila`) y la factura a abrir. La usan la CxP, el detalle de la SM
+ * y el "Volver" del detalle de OC.
  */
 export const supplierInvoicesHref = (
   proveedorId: number | null,
@@ -46,7 +40,7 @@ export const supplierInvoicesHref = (
   const params = new URLSearchParams();
   if (proveedorId !== null) params.set("proveedor", String(proveedorId));
   if (salidaMaquilaId !== null) params.set("salida_maquila", String(salidaMaquilaId));
-  if (facturaId !== null) params.set("factura", String(facturaId));
+  if (facturaId !== null) params.set(SUPPLIER_INVOICE_OPEN_PARAM, String(facturaId));
   const query = params.toString();
   return query ? `/finance/supplier-invoices?${query}` : "/finance/supplier-invoices";
 };

@@ -6,6 +6,8 @@ import type {
   AjusteMaquilaPayload,
   CreateFacturaProveedorPayload,
   FacturaProveedor,
+  FacturaProveedorLigera,
+  FacturaProveedorLigeraQueryParams,
   FacturaProveedorQueryParams,
   UpdateFacturaProveedorPayload,
 } from "../interfaces/supplier-invoice.interface";
@@ -29,6 +31,21 @@ export const getSupplierInvoices = async (
     "/finanzas/facturas-proveedor/",
     { params },
   );
+  return data;
+};
+
+/**
+ * Listado LIGERO (`GET /finanzas/facturas-proveedor/?ligero=1`, EC-1015): cada
+ * factura trae `num_partidas` en lugar de sus partidas, así que se puede pedir
+ * sin acotar. Es el de la pantalla (EC-1010); las partidas se leen del detalle
+ * (`getSupplierInvoice`). Un filtro inválido responde `400` con su clave.
+ */
+export const getSupplierInvoicesLigeras = async (
+  params: FacturaProveedorLigeraQueryParams,
+): Promise<FacturaProveedorLigera[]> => {
+  const { data } = await v1_api.get<FacturaProveedorLigera[]>("/finanzas/facturas-proveedor/", {
+    params,
+  });
   return data;
 };
 
@@ -186,9 +203,11 @@ export const ajustarFacturaMaquila = async ({
 
 /**
  * Detalle de una factura de proveedor (`GET /finanzas/facturas-proveedor/{id}/`),
- * con sus renglones y el producto de cada uno (EC-904). Lo usa el PDF
- * (EC-859) para leerla FRESCA; el diálogo de detalle sigue con la fila del
- * listado. Otra empresa responde 404.
+ * con sus renglones y el producto de cada uno (EC-904). Lo usan el PDF
+ * (EC-859), para leerla FRESCA, y los diálogos del listado
+ * (`useSupplierInvoiceDialogRecord`, EC-1010), porque el listado ligero no trae
+ * las partidas. No le aplican los filtros del listado (nucleo-erp#1526). Otra
+ * empresa responde 404.
  */
 export const getSupplierInvoice = async (id: number): Promise<FacturaProveedor> => {
   const { data } = await v1_api.get<FacturaProveedor>(`/finanzas/facturas-proveedor/${id}/`);

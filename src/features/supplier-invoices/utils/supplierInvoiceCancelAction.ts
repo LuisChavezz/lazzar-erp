@@ -1,8 +1,13 @@
 import type { CancelDialogContent } from "@/src/features/document-cancellation/components/CancelReasonDialog";
-import { financeCancelAction, writeCancelledRow } from "@/src/features/finance-cancellation/utils/financeCancelAction";
+import {
+  financeCancelAction,
+  financeCancelledValues,
+  writeCancelledRow,
+} from "@/src/features/finance-cancellation/utils/financeCancelAction";
 import { cancelSupplierInvoice } from "../services/actions";
 import type { FacturaProveedor } from "../interfaces/supplier-invoice.interface";
 import { invalidateSupplierInvoiceQueries } from "../hooks/invalidateSupplierInvoiceQueries";
+import { supplierInvoiceDetailKey } from "../hooks/useSupplierInvoiceDetail";
 
 /**
  * Prefijo de la llave de la cancelación (el id va en el segundo segmento,
@@ -39,7 +44,17 @@ export const supplierInvoiceCancelDialogContent = (
   action: financeCancelAction({
     mutationKey: [...cancelSupplierInvoiceMutationKey, factura.id],
     run: (motivo) => cancelSupplierInvoice(factura.id, motivo),
-    applyResult: (queryClient, result) => writeCancelledRow(queryClient, ["facturas-proveedor"], result),
+    applyResult: async (queryClient, result) => {
+      // Las filas de cada listado (también las ligeras) y, si está en caché, el
+      // detalle que lee el diálogo abierto (EC-1010): solo los campos de la
+      // cancelación, antes de releer.
+      await writeCancelledRow(queryClient, ["facturas-proveedor"], result);
+      const values = financeCancelledValues(result);
+      if (Object.keys(values).length === 0) return;
+      queryClient.setQueryData<object>(supplierInvoiceDetailKey(factura.id), (old) =>
+        old ? { ...old, ...values } : old,
+      );
+    },
     refresh: (queryClient) => {
       // `Registrada`: también relee las CxP (la suya queda `Cancelada`).
       void invalidateSupplierInvoiceQueries(queryClient, { estatus: "Registrada", oc: factura.oc });

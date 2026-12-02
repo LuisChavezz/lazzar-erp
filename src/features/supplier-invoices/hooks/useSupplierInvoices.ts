@@ -1,61 +1,79 @@
-import { useQuery } from "@tanstack/react-query";
-import { useHasLoadedQuery } from "@/src/hooks/useHasLoadedQuery";
-import { getSupplierInvoices } from "../services/actions";
-import type { FacturaProveedor } from "../interfaces/supplier-invoice.interface";
+import { keepPreviousData } from "@tanstack/react-query";
+import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
+import { retryUnlessClientError } from "@/src/utils/retryUnlessClientError";
+import { getSupplierInvoicesLigeras } from "../services/actions";
+import type {
+  FacturaProveedorLigera,
+  FacturaProveedorLigeraQueryParams,
+} from "../interfaces/supplier-invoice.interface";
+
+/** Filtros de la barra (y la SM) que viajan al listado ligero. */
+export type SupplierInvoiceListFilters = Omit<FacturaProveedorLigeraQueryParams, "ligero">;
 
 /**
- * Facturas de proveedor de UN proveedor
- * (`GET /finanzas/facturas-proveedor/?proveedor={id}`), o de una SM
- * (`?salida_maquila={id}`, facturas de maquila; EC-919), o ambas cosas.
+ * Prefijo de las variantes del listado ligero de la pantalla. Sus filas NO
+ * traen partidas: quien escriba en ellas (`useAjustarFacturaMaquila`) solo
+ * puede poner los campos que la fila ligera tiene.
+ */
+export const SUPPLIER_INVOICES_LIST_KEY = ["facturas-proveedor", "list"] as const;
+
+/** Llave de una variante del listado ligero. */
+export const supplierInvoicesListKey = (filters: SupplierInvoiceListFilters = {}) =>
+  [...SUPPLIER_INVOICES_LIST_KEY, { ligero: true, ...filters }] as const;
+
+/**
+ * useSupplierInvoices
  *
- * La respuesta no está paginada y anida `factura_proveedor_detalles` en cada
- * factura: sin acotar, cada carga, refetch o invalidación bajaría todos los
- * renglones de todas las facturas de la empresa, sin techo. Por eso la consulta
- * queda DESHABILITADA mientras `proveedorId` no sea un id real, y viaja con el
- * filtro de servidor `proveedor` (el `get_queryset` acepta también el alias
- * `proveedor_id`; se usa el nombre canónico). Mismo centinela + `enabled` que
- * `useFacturasProveedor` de `accounts-payable`.
+ * Listado LIGERO de facturas de proveedor (`?ligero=1`, EC-1015) de la pantalla
+ * (EC-1010): cada factura trae `num_partidas` en lugar de sus partidas, así que
+ * se pide sin acotar y abre con todos los proveedores. Las partidas se leen del
+ * detalle (`useSupplierInvoiceDialogRecord`).
  *
- * `DataTable` busca y filtra por estatus EN MEMORIA sobre el conjunto de ese
- * proveedor. No se pagina: el contrato plano es el de todo el módulo de finanzas.
+ * LLAVE: `["facturas-proveedor", "list", { ligero: true, ...filtros }]`, también
+ * sin filtros: el listado, las opciones de la barra y las de los encabezados
+ * comparten esa petición. Bajo el prefijo `["facturas-proveedor"]` viven además
+ * el detalle (`["facturas-proveedor", "detail", id]`, un objeto) y dos consultas
+ * del listado COMPLETO, con partidas: la del selector de partidas del alta
+ * (`["facturas-proveedor", { recepcion }]`) y la del selector de facturas del
+ * alta de CxP (`["facturas-proveedor", { proveedor, estatus }]`).
  *
- * La llave cuelga de `["facturas-proveedor"]`, la raíz que invalidan todas las
- * escrituras del módulo (`invalidateSupplierInvoiceQueries`), y los parámetros van
- * en el segundo elemento como en el resto de llaves de esa raíz.
+ * `placeholderData: keepPreviousData`: al cambiar un filtro se conservan las
+ * filas del anterior (`isPlaceholderData`) mientras llega el nuevo. Un `400` (un
+ * filtro inválido) no se reintenta.
  *
  * Las facturas dadas de baja (`activo=false`) se descartan aquí: el backend no
- * las filtra del listado, y la pantalla no debe mostrarlas ni ofrecer acciones
- * sobre ellas. El tope de doble facturación las descarta con el mismo criterio
- * (`sumarFacturadoPorRecepcionDetalle`).
+ * las filtra del listado y la pantalla no debe ofrecer acciones sobre ellas.
  */
-export const useSupplierInvoices = (proveedorId: number, salidaMaquilaId: number | null = null) => {
-  // Por SM (EC-919) la consulta ya va acotada aunque no haya proveedor.
-  const params = {
-    ...(proveedorId > 0 ? { proveedor: proveedorId } : {}),
-    ...(salidaMaquilaId !== null ? { salida_maquila: salidaMaquilaId } : {}),
-  };
-  const { data, isLoading, isError, errorUpdatedAt, error, refetch, isFetching } = useQuery<
-    FacturaProveedor[]
-  >({
-    queryKey: ["facturas-proveedor", params],
-    queryFn: () => getSupplierInvoices(params),
-    enabled: proveedorId > 0 || salidaMaquilaId !== null,
-  });
-
-  const { hasLoaded } = useHasLoadedQuery({
+export const useSupplierInvoices = (filters: SupplierInvoiceListFilters = {}) => {
+  const {
     data,
-    isError,
-    errorUpdatedAt,
-    toastId: "facturas-proveedor-refetch-error",
-  });
+    dataUpdatedAt,
+    hasLoaded,
+    isLoading,
+    isFetching,
+    isPlaceholderData,
+    isInitialError,
+    error,
+    refetch,
+  } = useGuardedQuery<FacturaProveedorLigera[]>(
+    {
+      queryKey: supplierInvoicesListKey(filters),
+      queryFn: () => getSupplierInvoicesLigeras({ ligero: true, ...filters }),
+      placeholderData: keepPreviousData,
+      retry: retryUnlessClientError,
+    },
+    { toastId: "facturas-proveedor-refetch-error" },
+  );
 
   return {
     facturas: (data ?? []).filter((factura) => factura.activo !== false),
+    dataUpdatedAt,
     hasLoaded,
     isLoading,
-    isError,
+    isFetching,
+    isPlaceholderData,
+    isInitialError,
     error,
     refetch,
-    isFetching,
   };
 };

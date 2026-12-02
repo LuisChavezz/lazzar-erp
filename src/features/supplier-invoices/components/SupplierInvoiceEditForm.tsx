@@ -8,11 +8,18 @@ import { ExclamationTriangleIcon, RejectIcon } from "@/src/components/Icons";
 import { InfoTile, InfoTileGrid } from "@/src/components/DetailDialogPrimitives";
 import { COMPACT_FIELD_CLS } from "@/src/constants/formStyles";
 import { formatMoneyValueOrDash } from "@/src/utils/formatCurrency";
-import type { FacturaProveedor } from "../interfaces/supplier-invoice.interface";
+import type { FacturaProveedorBase } from "../interfaces/supplier-invoice.interface";
 import { useSupplierInvoiceEditForm } from "../hooks/useSupplierInvoiceEditForm";
 
 interface SupplierInvoiceEditFormProps {
-  factura: FacturaProveedor;
+  /** La factura como estaba al abrir la edición (sus valores iniciales). */
+  factura: FacturaProveedorBase;
+  /**
+   * Cuántas partidas tiene: del DETALLE si ya llegó, o de la fila ligera
+   * (EC-1010). Va aparte de `factura` porque cambia sin que cambien los
+   * valores iniciales del formulario.
+   */
+  numPartidas: number;
   onSuccess?: () => void;
 }
 
@@ -26,6 +33,7 @@ interface SupplierInvoiceEditFormProps {
  */
 export default function SupplierInvoiceEditForm({
   factura,
+  numPartidas,
   onSuccess,
 }: SupplierInvoiceEditFormProps) {
   const {
@@ -38,7 +46,7 @@ export default function SupplierInvoiceEditForm({
     clearError,
     submitAs,
     handleFormSubmit,
-  } = useSupplierInvoiceEditForm({ factura, onSuccess });
+  } = useSupplierInvoiceEditForm({ factura, numPartidas, onSuccess });
 
   const objetivo = useStore(form.store, (state) => state.values.estatus_objetivo);
 
@@ -76,7 +84,7 @@ export default function SupplierInvoiceEditForm({
         <InfoTileGrid>
           <InfoTile label="Proveedor">{factura.proveedor_nombre ?? "—"}</InfoTile>
           <InfoTile label="Partidas">
-            <span className="tabular-nums">{factura.factura_proveedor_detalles.length}</span>
+            <span className="tabular-nums">{numPartidas}</span>
           </InfoTile>
           <InfoTile label="Moneda">{factura.moneda_codigo ?? "—"}</InfoTile>
           <InfoTile label="Total">
