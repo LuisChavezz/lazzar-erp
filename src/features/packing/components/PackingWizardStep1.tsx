@@ -4,6 +4,7 @@ import { useState } from "react";
 import { FormSubmitButton } from "@/src/components/FormButtons";
 import { ServerSearchSelectList } from "@/src/components/ServerSearchSelectList";
 import { renderRadioIndicator } from "@/src/components/RadioIndicator";
+import { selectorForbiddenMessage } from "@/src/utils/selectorForbiddenMessage";
 import { usePickingSearchField, usePickingsByIds } from "../hooks/usePickingSelector";
 import type { PackingOnboardingPicking } from "../interfaces/packing-onboarding.interface";
 
@@ -30,6 +31,7 @@ interface PackingWizardStep1Props {
  */
 export function PackingWizardStep1({ initialSelected, onNext }: PackingWizardStep1Props) {
   const pickingSearch = usePickingSearchField();
+  const forbidden = selectorForbiddenMessage(pickingSearch.error);
   const [selected, setSelected] = useState<PackingOnboardingPicking | null>(initialSelected);
 
   // Solo el que viene de antes necesita confirmación: uno recién elegido salió
@@ -76,13 +78,14 @@ export function PackingWizardStep1({ initialSelected, onNext }: PackingWizardSte
         hasResults={pickingSearch.hasResults}
         isInitialError={pickingSearch.isInitialError}
         isSearching={pickingSearch.isSearching}
-        onRetry={() => void pickingSearch.refetch()}
+        // Un 403 (sin el código de alta) trae su `detail` y no se reintenta.
+        onRetry={forbidden ? undefined : () => void pickingSearch.refetch()}
         getKey={(picking) => picking.id}
         isSelected={(picking) => picking.id === selected?.id}
         onSelect={(picking) => setSelected((prev) => (prev?.id === picking.id ? null : picking))}
         emptyMessage="No hay surtidos disponibles para empacar."
         noResultsMessage="No se encontraron surtidos"
-        errorMessage="No se pudieron cargar los surtidos."
+        errorMessage={forbidden ?? "No se pudieron cargar los surtidos."}
         maxHeightClassName="max-h-80"
         renderIndicator={renderRadioIndicator}
         renderContent={(picking) => (

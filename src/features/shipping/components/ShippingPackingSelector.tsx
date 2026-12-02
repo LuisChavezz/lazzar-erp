@@ -2,6 +2,7 @@
 
 import { ServerSearchSelectList } from "@/src/components/ServerSearchSelectList";
 import { renderRadioIndicator } from "@/src/components/RadioIndicator";
+import { selectorForbiddenMessage } from "@/src/utils/selectorForbiddenMessage";
 import { usePackingSearchField } from "../hooks/usePackingSelector";
 import type { ShipmentOnboardingPacking } from "../interfaces/shipping-onboarding.interface";
 
@@ -29,6 +30,7 @@ export function ShippingPackingSelector({
   disabled = false,
 }: ShippingPackingSelectorProps) {
   const packingSearch = usePackingSearchField();
+  const forbidden = selectorForbiddenMessage(packingSearch.error);
 
   return (
     // `fieldset disabled` (no `pointer-events-none`): además del mouse hay que
@@ -49,7 +51,8 @@ export function ShippingPackingSelector({
         hasResults={packingSearch.hasResults}
         isInitialError={packingSearch.isInitialError}
         isSearching={packingSearch.isSearching}
-        onRetry={() => void packingSearch.refetch()}
+        // Un 403 (sin el código de alta) trae su `detail` y no se reintenta.
+        onRetry={forbidden ? undefined : () => void packingSearch.refetch()}
         getKey={(packing) => packing.id}
         isSelected={(packing) => packing.id === selectedPackingId}
         // Selección única SIN alternancia: a diferencia del Paso 1 de packing,
@@ -58,7 +61,7 @@ export function ShippingPackingSelector({
         onSelect={(packing) => onSelect(packing.id)}
         emptyMessage="No hay embarques disponibles para enviar."
         noResultsMessage="No se encontraron embarques"
-        errorMessage="No se pudieron cargar los embarques."
+        errorMessage={forbidden ?? "No se pudieron cargar los embarques."}
         maxHeightClassName="max-h-80"
         renderIndicator={renderRadioIndicator}
         renderContent={(packing) => (

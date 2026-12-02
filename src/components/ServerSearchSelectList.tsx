@@ -43,7 +43,11 @@ interface ServerSearchSelectListProps<T> {
   isInitialError: boolean;
   /** Hay una búsqueda en camino: los resultados pintados son de la anterior. */
   isSearching: boolean;
-  onRetry: () => void;
+  /**
+   * Reintenta la búsqueda que falló. Sin él no se ofrece "Reintentar": un
+   * rechazo definitivo (un 403) respondería lo mismo.
+   */
+  onRetry?: () => void;
   /** Total de coincidencias en el servidor; si supera `results`, se avisa que hay más. */
   total: number;
   /** Sin coincidencias y sin término de búsqueda. */
@@ -148,14 +152,19 @@ export function ServerSearchSelectList<T>({
 
         {isInitialError ? (
           <p role="alert" className="py-4 text-center text-sm text-red-500">
-            {errorMessage}{" "}
-            <button
-              type="button"
-              onClick={onRetry}
-              className="font-semibold underline cursor-pointer"
-            >
-              Reintentar
-            </button>
+            {errorMessage}
+            {onRetry && (
+              <>
+                {" "}
+                <button
+                  type="button"
+                  onClick={onRetry}
+                  className="font-semibold underline cursor-pointer"
+                >
+                  Reintentar
+                </button>
+              </>
+            )}
           </p>
         ) : !hasResults ? (
           <p
