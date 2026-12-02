@@ -4,12 +4,13 @@ import { useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useSession } from "next-auth/react";
 import toast from "react-hot-toast";
-import { DataTable } from "@/src/components/DataTable";
+import { DataTable, type DataTableHandle } from "@/src/components/DataTable";
 import { Button } from "@/src/components/Button";
 import { MainDialog } from "@/src/components/MainDialog";
 import { DialogHeader } from "@/src/components/DialogHeader";
 import { ConfirmDialog } from "@/src/components/ConfirmDialog";
 import { DocumentListFilters } from "@/src/components/DocumentListFilters";
+import { ListExportButtons } from "@/src/components/ListExportButtons";
 import { ConciliacionIcon } from "@/src/components/Icons";
 import { withHeaderFilters } from "@/src/components/withHeaderFilters";
 import { DIALOG_WIDTH_FORM } from "@/src/constants/dialogWidths";
@@ -18,6 +19,8 @@ import { useStaleNoticeToast } from "@/src/hooks/useStaleNoticeToast";
 import { useRowActionLock } from "@/src/hooks/useRowActionLock";
 import { useDialogSession } from "@/src/hooks/useDialogSession";
 import { useUrlFilters } from "@/src/hooks/useUrlFilters";
+import { useListExport } from "@/src/hooks/useListExport";
+import { urlFiltersMatch } from "@/src/utils/urlFiltersMatch";
 import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
 import { getFinanceCancelState, getFinanceWriteState, guardFinanceWrite } from "@/src/utils/financeWrite";
 import { CONCILIACION_WRITE_PERMISSION_REASON, FINANCE_CANCEL_PERMISSION } from "@/src/constants/financePermissions";
@@ -58,6 +61,7 @@ import {
 } from "./BankReconciliationColumns";
 import { BankReconciliationDetailDialog } from "./BankReconciliationDetailDialog";
 import PrepararConciliacionForm from "./PrepararConciliacionForm";
+import { getConciliacionExportColumns } from "../utils/bankReconciliationExport";
 
 const ROWS_LOADING = "Espera a que termine de cargar el filtro.";
 
@@ -255,6 +259,31 @@ export function BankReconciliationView() {
     conciliaciones,
     CONCILIACION_HEADER_FILTERS,
   );
+
+  // Excel/PDF: EXACTAMENTE las filas que deja ver la tabla (estatus, búsqueda
+  // y orden), y solo si son las de la cuenta y el periodo vigentes: no mientras
+  // se ven las del filtro anterior (`isPlaceholderData`), y la URL se revisa
+  // aparte porque cambia un instante antes que este render. Sin el catálogo de
+  // cuentas la moneda saldría vacía: se espera a que cargue.
+  const tableRef = useRef<DataTableHandle<ConciliacionBancaria>>(null);
+  const exportReady = filtrosListos && hasLoaded && !isPlaceholderData && hasLoadedAccounts;
+  const { exportCsv, exportPdf } = useListExport({
+    getRows: () => {
+      if (
+        !exportReady ||
+        !urlFiltersMatch(CONCILIACIONES_TABLE, filters, window.location.search)
+      ) {
+        throw new Error("Las conciliaciones aún se están actualizando. Intenta de nuevo.");
+      }
+      return tableRef.current?.getFilteredRows() ?? [];
+    },
+    columns: getConciliacionExportColumns(monedaDe),
+    title: "Conciliaciones bancarias",
+    brand: "ERP LAZZAR · Finanzas",
+    fileName: "conciliaciones-bancarias",
+    summary: (exported) =>
+      `${exported.length} conciliaci${exported.length === 1 ? "ón" : "ones"}`,
+  });
 
   const findById = (id: number | null) =>
     id !== null ? conciliaciones.find((c) => c.id === id) ?? null : null;
@@ -486,6 +515,7 @@ export function BankReconciliationView() {
       {/* Alto FIJO: la página hace scroll. */}
       <div className="h-[44rem] flex flex-col">
       <DataTable
+        ref={tableRef}
         columns={columns}
         data={conciliaciones}
         // Las del filtro anterior ya no se actualizan: no se actúa sobre ellas.
@@ -509,7 +539,14 @@ export function BankReconciliationView() {
         paginationResetKey={JSON.stringify([filters, conciliaciones.length])}
         // Sin permiso de escritura no hay alta: el botón se oculta.
         actionButton={
-          canWrite ? (
+          <div className="flex items-center gap-2 shrink-0">
+          <ListExportButtons
+            subject="conciliaciones"
+            disabled={!exportReady}
+            onExcel={() => void exportCsv()}
+            onPdf={() => void exportPdf()}
+          />
+          {canWrite && (
             <MainDialog
               title={
                 <DialogHeader
@@ -549,7 +586,8 @@ export function BankReconciliationView() {
                 />
               )}
             </MainDialog>
-          ) : undefined
+          )}
+          </div>
         }
       />
       </div>
