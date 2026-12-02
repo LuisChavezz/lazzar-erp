@@ -107,7 +107,7 @@ export const polizaTieneImportes = (
  *
  * - Solo `Borrador`, la misma regla del backend: `DELETE` responde `400` para una
  *   `Contabilizada` y, desde nucleo-erp#1562, también para una `Cancelada`, que se
- *   conserva con su motivo (como facturas y notas de crédito).
+ *   conserva con su motivo (como facturas y facturas de proveedor).
  * - Las pólizas que GENERA el backend quedan fuera. Hoy nacen `Contabilizada`
  *   (`PolizaMotorService`), así que la primera condición ya las excluye, pero la
  *   segunda no depende de eso: llevan un FK documental en sus movimientos
