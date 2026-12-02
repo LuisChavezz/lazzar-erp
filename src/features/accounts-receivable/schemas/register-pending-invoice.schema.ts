@@ -3,7 +3,7 @@ import { normalizeCapturedDecimal } from "@/src/utils/decimal";
 import { getTipoCambioError, requiresTipoCambio } from "@/src/utils/tipoCambio";
 
 /**
- * Esquema del formulario "Registrar Factura Pendiente por Cobrar"
+ * Esquema del formulario "Nueva cuenta por cobrar" (botón "+ Nueva CxC")
  * (`POST /finanzas/facturas/registrar-pendiente-cobro/`).
  *
  * Los montos viajan como strings decimales (misma convención que el resto de

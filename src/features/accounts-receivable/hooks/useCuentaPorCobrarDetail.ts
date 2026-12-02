@@ -16,7 +16,7 @@ import type { CuentaPorCobrarDetail } from "../interfaces/accounts-receivable-de
  * barrera, no la única.
  *
  * La llave NO cuelga del prefijo `["accounts-receivable"]` del listado: ese
- * prefijo es exactamente el que invalida la mutación de "Registrar CxC"
+ * prefijo es exactamente el que invalida el alta de "+ Nueva CxC"
  * (`useRegisterPendingInvoice`), y refrescar el detalle abierto no tiene nada
  * que ver con haber dado de alta OTRA cuenta. La invalidan los cobros
  * (`refreshCobroEffects`), que sí mueven su saldo.

@@ -3,7 +3,7 @@ import {
   ORDER_DOCUMENTS_SHEET,
 } from "@/src/features/orders/constants/orderDetailSheets";
 import { parsePositiveId } from "@/src/utils/parsePositiveId";
-import { CREDIT_NOTES_PATH } from "../utils/invoiceTrackingAccess";
+import { ACCOUNTS_RECEIVABLE_PATH, CREDIT_NOTES_PATH } from "../utils/invoiceTrackingAccess";
 import {
   DEFAULT_INVOICE_DETAIL_SHEET,
   INVOICE_DETAIL_SHEET_PARAM,
@@ -20,6 +20,8 @@ import {
  * - `credit-notes`: el listado de notas de crédito (vuelve sin sus filtros).
  * - `collections`: el listado de cobros (vuelve sin sus filtros).
  * - `polizas`: el listado de pólizas (vuelve sin sus filtros).
+ * - `accounts-receivable`: el listado de CxC (vuelve sin sus filtros; el "atrás"
+ *   del navegador sí los conserva, porque viven en la URL de esa entrada).
  *
  * Un origen nuevo va también en `resolveInvoiceBack`. TypeScript no avisa si
  * falta ahí (volvería a Facturación); `invoice-detail-origins.spec.ts`, sí.
@@ -37,6 +39,7 @@ export const INVOICE_DETAIL_ORIGINS = [
   "credit-notes",
   "collections",
   "polizas",
+  "accounts-receivable",
 ] as const;
 
 const COLLECTIONS_PATH = "/finance/collections";
@@ -112,7 +115,7 @@ const DEFAULT_BACK: InvoiceBackTarget = {
 /**
  * Resuelve el "Volver" desde el `?from=` crudo. `canOpen` dice si el usuario
  * puede abrir una ruta (la regla del proxy): el detalle de pedido, las notas de
- * crédito, los cobros y las pólizas exigen otros permisos que facturación, y un
+ * crédito, los cobros, las pólizas y las CxC exigen otros permisos que facturación, y un
  * enlace compartido no debe llevar a una ruta sin acceso; en ese caso se vuelve
  * al listado de facturas.
  */
@@ -139,6 +142,9 @@ export function resolveInvoiceBack(
   }
   if (query.from === "polizas" && canOpen(POLIZAS_PATH)) {
     return { href: POLIZAS_PATH, label: "Volver a Pólizas" };
+  }
+  if (query.from === "accounts-receivable" && canOpen(ACCOUNTS_RECEIVABLE_PATH)) {
+    return { href: ACCOUNTS_RECEIVABLE_PATH, label: "Volver a Cuentas por cobrar" };
   }
   return DEFAULT_BACK;
 }

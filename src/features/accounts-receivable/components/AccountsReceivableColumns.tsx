@@ -1,24 +1,35 @@
 "use client";
 
 import { ColumnDef, createColumnHelper } from "@tanstack/react-table";
+import { AccessibleLink } from "@/src/components/AccessibleLink";
 import { type ActionMenuItem } from "@/src/components/ActionMenu";
+import { amountColumn } from "@/src/components/amountColumn";
 import { FolioActionMenu } from "@/src/components/FolioActionMenu";
 import { ViewIcon } from "@/src/components/Icons";
 import { StatusBadge } from "@/src/components/StatusBadge";
 import type { HeaderFilterSpec } from "@/src/components/withHeaderFilters";
 import { optionsFromConfig } from "@/src/utils/columnFilterOptions";
-import { formatMoneyValue } from "@/src/utils/formatCurrency";
-import { formatShortDate } from "@/src/utils/formatDate";
-import { textOrDash } from "@/src/components/DetailDialogPrimitives";
+import { formatShortCalendarDate } from "@/src/utils/formatDate";
+import { invoiceDetailHref } from "@/src/features/invoicing/constants/invoiceDetailOrigins";
+import { INVOICE_CFDI_STATE_CONFIG } from "@/src/features/invoicing/utils/invoiceCfdiState";
 import { CXC_ESTATUS_CONFIG } from "../constants/cxcEstatus";
 import type { CuentaPorCobrarRow } from "../interfaces/accounts-receivable.interface";
 import { useAccountsReceivableRowActionsContext } from "../hooks/useAccountsReceivableRowActions";
+import {
+  getClienteLabel,
+  getCxcCfdiState,
+  getCxcCfdiStateLabel,
+  getFacturaLabel,
+  getVencimientoEstado,
+  getVencimientoSituacion,
+  VENCIMIENTO_ESTADO_OPTIONS,
+} from "../utils/cxcLabels";
 
 // ── Folio: menú de la fila ────────────────────────────────────────────────────
 
 /**
- * Celda del folio: el folio ES el menú de la fila (`FolioActionMenu`) y debajo
- * va su estatus —reemplaza las columnas aparte "Estatus" y "Acciones"—. "Ver
+ * Celda del identificador: `CXC-000NN` ES el menú de la fila
+ * (`FolioActionMenu`) y debajo va el estado del CFDI de su factura. "Ver
  * detalle" es siempre la primera acción. El callback llega por contexto
  * (`AccountsReceivableRowActionsProvider`), no por la factoría de columnas.
  *
@@ -33,13 +44,17 @@ function AccountsReceivableFolioCell({ cuenta }: { cuenta: CuentaPorCobrarRow })
   const items: ActionMenuItem[] = [
     { label: "Ver detalle", icon: ViewIcon, onSelect: () => onViewDetail(cuenta) },
   ];
+  const cfdiState = getCxcCfdiState(cuenta);
   return (
     <FolioActionMenu
       folio={cuenta.folio_cxc}
       items={items}
-      // La config vive en `constants/cxcEstatus.ts`: la usan también el detalle
-      // y el seguimiento de la factura.
-      status={<StatusBadge status={cuenta.estatus} config={CXC_ESTATUS_CONFIG} />}
+      accent
+      status={
+        cfdiState === null ? undefined : (
+          <StatusBadge status={cfdiState} config={INVOICE_CFDI_STATE_CONFIG} />
+        )
+      }
     />
   );
 }
@@ -48,147 +63,202 @@ function AccountsReceivableFolioCell({ cuenta }: { cuenta: CuentaPorCobrarRow })
 
 const columnHelper = createColumnHelper<CuentaPorCobrarRow>();
 
-/** Texto del cliente: su nombre resuelto, o `Cliente #N` si llega vacío. */
-const getClienteLabel = (cuenta: CuentaPorCobrarRow): string =>
-  cuenta.cliente_nombre || `Cliente #${cuenta.cliente}`;
+/** La factura como texto: sin acceso a Facturación o sin datos de ella. */
+const FACTURA_TEXT_CLASS =
+  "whitespace-nowrap font-mono text-xs font-semibold text-slate-600 dark:text-slate-300";
+
+/** Importe de la CxC en la moneda de su factura (`moneda_codigo`). */
+const cxcAmountColumn = (
+  field: "subtotal" | "impuestos" | "total" | "saldo",
+  header: string,
+  strong = false,
+) =>
+  amountColumn<CuentaPorCobrarRow>({
+    id: field,
+    header,
+    getAmount: (row) => row[field],
+    getCurrency: (row) => row.moneda_codigo,
+    strong,
+  });
 
 /**
- * Columnas del listado de CxC. No reciben nada: el callback del menú llega por
+ * Columnas del listado de CxC, con el formato de Facturación (mismo molde que
+ * Notas de crédito). Tiene dos columnas más que Facturación (Vencimiento y
+ * Saldo), así que Cliente y Vendedor son más angostos (truncan con `title`) y
+ * solo Total va en negritas: las nueve caben a 1440 px sin scroll horizontal. No reciben nada: el callback del menú llega por
  * `AccountsReceivableRowActionsProvider`, así una acción no remonta las celdas.
  * El diálogo de detalle NO vive en una celda (las celdas se desmontan al
  * ordenar, paginar o filtrar): lo abre `AccountsReceivableList`.
+ *
+ * El accessor de un campo que puede ser `null` devuelve `""`: un `null` en la
+ * primera fila sacaría la columna de la búsqueda global (ver la nota de
+ * `getColumnCanGlobalFilter` en `DataTable`). Los importes van como los manda el
+ * backend: `subtotal` e `impuestos` son los de la factura, `total` y `saldo`
+ * los de la CxC.
  */
-export const getAccountsReceivableColumns = () => [
-  columnHelper.accessor("folio_cxc", {
-    header: "Folio CxC",
-    size: 170,
-    cell: (info) => <AccountsReceivableFolioCell cuenta={info.row.original} />,
-  }),
-  // El estatus se pinta bajo el folio; esta columna, OCULTA por defecto, lo
-  // mantiene en la búsqueda global ("Cancelada") —TanStack busca también en
-  // las columnas ocultas— sin ensuciar el valor del folio, y en el selector de
-  // columnas por si alguien lo quiere ver aparte.
-  columnHelper.accessor("estatus", {
-    header: "Estatus",
-    meta: { hiddenByDefault: true },
-    cell: (info) => <StatusBadge status={info.getValue()} config={CXC_ESTATUS_CONFIG} />,
-  }),
-  // Mismo texto en la celda, la búsqueda y la opción del filtro.
-  columnHelper.accessor((row) => getClienteLabel(row), {
-    id: "cliente_nombre",
-    header: "Cliente",
-    cell: (info) => (
-      <span className="text-slate-700 dark:text-slate-200">{info.getValue()}</span>
-    ),
-  }),
-  columnHelper.accessor("factura_folio", {
-    header: "Factura",
-    cell: (info) => (
-      <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
-        {textOrDash(info.getValue())}
-      </span>
-    ),
-  }),
-  columnHelper.accessor("fecha_emision", {
-    header: "Emisión",
-    cell: (info) => (
-      <span className="text-slate-600 dark:text-slate-300 tabular-nums">
-        {formatShortDate(info.getValue(), { timeZone: "UTC" })}
-      </span>
-    ),
-  }),
-  columnHelper.accessor((row) => row.fecha_vencimiento ?? "", {
-    id: "fecha_vencimiento",
-    header: "Vencimiento",
-    cell: (info) => {
-      // El resaltado de vencido usa la definición única `esta_vencida` (por
-      // fecha), la MISMA que el KPI, la antigüedad y la columna "Días venc.".
-      const overdue = info.row.original.esta_vencida;
-      return (
+export const getAccountsReceivableColumns = () =>
+  [
+    // Fecha de emisión de la CxC + su factura + estatus en una sola celda.
+    columnHelper.accessor("fecha_emision", {
+      header: "Fecha / Factura",
+      size: 180,
+      cell: (info) => {
+        const cuenta = info.row.original;
+        return (
+          <div className="flex flex-col gap-0.5 text-[13px] leading-tight">
+            <span className="text-slate-700 dark:text-slate-200 tabular-nums">
+              {formatShortCalendarDate(cuenta.fecha_emision)}
+            </span>
+            <span className="flex items-center gap-1.5">
+              {/* Sin datos de la factura (es de otra empresa: el backend manda
+                  su folio y su CFDI en `null`) no hay detalle que abrir. */}
+              {getCxcCfdiState(cuenta) === null ? (
+                <span className={FACTURA_TEXT_CLASS}>{getFacturaLabel(cuenta)}</span>
+              ) : (
+                <AccessibleLink
+                  href={invoiceDetailHref(cuenta.factura_id, "accounts-receivable")}
+                  title={`Ver detalle de la factura ${getFacturaLabel(cuenta)}`}
+                  className="whitespace-nowrap font-mono text-xs font-semibold text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 hover:underline transition-colors"
+                  fallbackClassName={FACTURA_TEXT_CLASS}
+                >
+                  {getFacturaLabel(cuenta)}
+                </AccessibleLink>
+              )}
+              <StatusBadge status={cuenta.estatus} config={CXC_ESTATUS_CONFIG} />
+            </span>
+          </div>
+        );
+      },
+    }),
+    // Identificador (menú de la fila) con el estado del CFDI debajo.
+    columnHelper.accessor("folio_cxc", {
+      header: "CxC / CFDI",
+      size: 165,
+      cell: (info) => <AccountsReceivableFolioCell cuenta={info.row.original} />,
+    }),
+    // Ocultas: mantienen estatus, CFDI y factura en la búsqueda global.
+    columnHelper.accessor("estatus", {
+      header: "Estatus",
+      meta: { hiddenByDefault: true },
+      cell: (info) => <StatusBadge status={info.getValue()} config={CXC_ESTATUS_CONFIG} />,
+    }),
+    columnHelper.accessor((row) => getCxcCfdiStateLabel(row), {
+      id: "cfdi",
+      header: "CFDI",
+      meta: { hiddenByDefault: true },
+      cell: (info) => {
+        const state = getCxcCfdiState(info.row.original);
+        return state === null ? (
+          <span className="text-slate-400 dark:text-slate-600">—</span>
+        ) : (
+          <StatusBadge status={state} config={INVOICE_CFDI_STATE_CONFIG} />
+        );
+      },
+    }),
+    columnHelper.accessor((row) => getFacturaLabel(row), {
+      id: "factura_folio",
+      header: "Factura",
+      meta: { hiddenByDefault: true },
+    }),
+    columnHelper.accessor((row) => getClienteLabel(row), {
+      id: "cliente_nombre",
+      header: "Cliente",
+      size: 150,
+      cell: (info) => (
         <span
-          className={`tabular-nums ${
-            overdue
-              ? "text-red-600 dark:text-red-400 font-semibold"
-              : "text-slate-600 dark:text-slate-300"
-          }`}
+          className="block truncate text-[13px] font-medium text-slate-700 dark:text-slate-200"
+          title={info.getValue()}
         >
-          {formatShortDate(info.getValue(), { timeZone: "UTC" })}
+          {info.getValue()}
         </span>
-      );
-    },
-  }),
-  columnHelper.accessor("total", {
-    header: "Monto",
-    meta: { align: "right" },
-    cell: (info) => (
-      <span className="text-slate-600 dark:text-slate-300 tabular-nums">
-        {formatMoneyValue(
-          info.getValue(),
-          // Cada cuenta en la moneda de SU factura.
-          info.row.original.moneda_codigo,
-        )}
-      </span>
-    ),
-  }),
-  columnHelper.accessor("saldo", {
-    header: "Saldo",
-    meta: { align: "right" },
-    cell: (info) => (
-      <span className="text-slate-800 dark:text-white font-semibold tabular-nums">
-        {formatMoneyValue(
-          info.getValue(),
-          info.row.original.moneda_codigo,
-        )}
-      </span>
-    ),
-  }),
-  columnHelper.accessor("dias_vencido", {
-    header: "Días venc.",
-    cell: (info) => {
-      // Se muestran los días de atraso cuando la cuenta está vencida según la
-      // definición única `esta_vencida` (misma que el KPI "Vencido" y la
-      // antigüedad): una vencida tiene al menos 1 día de atraso. "—" queda para
-      // las NO vencidas (Pagada, Cancelada, sin fecha o que vencen hoy o después).
-      const dias = info.getValue();
-      return info.row.original.esta_vencida ? (
-        <span className="text-red-600 dark:text-red-400 font-semibold tabular-nums">{dias}</span>
-      ) : (
-        <span className="text-slate-400 dark:text-slate-600">—</span>
-      );
-    },
-  }),
-] as ColumnDef<CuentaPorCobrarRow>[];
+      ),
+    }),
+    // Vencimiento + situación ("N días vencida" / "Al corriente"). Ordena por la
+    // fecha; su filtro de encabezado es «Vencida / Al corriente / Cerrada».
+    columnHelper.accessor((row) => row.fecha_vencimiento ?? "", {
+      id: "fecha_vencimiento",
+      header: "Vencimiento",
+      // El rótulo, el orden y el filtro necesitan ~115 px más el relleno.
+      size: 150,
+      cell: (info) => {
+        const cuenta = info.row.original;
+        const situacion = getVencimientoSituacion(cuenta);
+        return (
+          <div className="flex flex-col gap-0.5 text-[13px] leading-tight">
+            <span
+              className={`tabular-nums ${
+                cuenta.esta_vencida
+                  ? "font-semibold text-red-600 dark:text-red-400"
+                  : "text-slate-700 dark:text-slate-200"
+              }`}
+            >
+              {formatShortCalendarDate(cuenta.fecha_vencimiento)}
+            </span>
+            {situacion && (
+              <span
+                className={`text-xs ${
+                  cuenta.esta_vencida
+                    ? "text-red-600 dark:text-red-400"
+                    : "text-slate-500 dark:text-slate-400"
+                }`}
+              >
+                {situacion}
+              </span>
+            )}
+          </div>
+        );
+      },
+    }),
+    cxcAmountColumn("subtotal", "Subtotal"),
+    cxcAmountColumn("impuestos", "IVA"),
+    cxcAmountColumn("total", "Total", true),
+    cxcAmountColumn("saldo", "Saldo"),
+    columnHelper.accessor((row) => row.vendedor_nombre ?? "", {
+      id: "vendedor_nombre",
+      header: "Vendedor",
+      size: 110,
+      cell: (info) => (
+        <span
+          className="block truncate text-[13px] text-slate-600 dark:text-slate-300"
+          title={info.getValue() || undefined}
+        >
+          {info.getValue() || "—"}
+        </span>
+      ),
+    }),
+    columnHelper.accessor((row) => row.moneda_codigo ?? "", {
+      id: "moneda_codigo",
+      header: "Moneda",
+      meta: { hiddenByDefault: true },
+    }),
+  ] as ColumnDef<CuentaPorCobrarRow>[];
 
 /**
- * Filtros de encabezado (estilo Excel) de esta tabla, para `withHeaderFilters`.
- * Reemplazan los chips de `filterConfig` (EC-677), con la misma forma que CxP:
- * - El folio filtra por `estatus` (su badge), con ficha "Estatus: …": el
- *   catálogo completo de `CXC_ESTATUS_CONFIG` y, al final, cada valor
- *   desconocido de las filas, crudo.
- * - El cliente es un FK: sus opciones salen de las filas, comparan contra el id
- *   crudo y se rotulan con el nombre (o `Cliente #N`), con buscador; dos
- *   homónimos no se mezclan. Es obligatorio en el modelo: no hay "Sin cliente".
- * - El vencimiento filtra «Vencida / Al corriente» con `esta_vencida`, la misma
- *   regla (`isCuentaVencida`) que el resaltado, los KPIs y la antigüedad. Una
- *   cuenta sin vencimiento, pagada o cancelada cuenta como al corriente.
+ * Filtros de encabezado (estilo Excel), para `withHeaderFilters`:
+ * - «Fecha / Factura» filtra por `estatus` (su badge), con ficha "Estatus: …".
+ * - El vencimiento filtra «Vencida / Al corriente / Cerrada» con
+ *   `getVencimientoEstado`, el mismo helper que pinta la celda. «Vencida» usa
+ *   `esta_vencida` (`isCuentaVencida`), la regla de los KPIs, la alerta y la
+ *   antigüedad; «Cerrada» son las Pagadas y Canceladas, sin renglón de situación.
  *
- * Filtrar NO toca los KPIs, la alerta ni la antigüedad: se calculan sobre el
- * listado completo en `AccountsReceivableList`, no sobre las filas filtradas.
+ * Filtran en memoria lo que devolvió el servidor. Cliente y vendedor NO van
+ * aquí: son del servidor y viven solo en la barra (`DocumentListFilters`).
+ * Filtrar NO toca los KPIs, la alerta ni la antigüedad: salen de la lista
+ * completa.
  */
 export const getAccountsReceivableHeaderFilters = (): Partial<
   Record<string, HeaderFilterSpec<CuentaPorCobrarRow>>
 > => ({
-  folio_cxc: {
+  fecha_emision: {
     type: "options",
     filterLabel: "estatus",
     get: (r) => r.estatus,
     options: optionsFromConfig(CXC_ESTATUS_CONFIG),
   },
-  cliente_nombre: { type: "distinct", get: (r) => r.cliente, label: getClienteLabel, searchable: true },
   fecha_vencimiento: {
-    type: "boolean",
-    get: (r) => r.esta_vencida,
-    yes: "Vencida",
-    no: "Al corriente",
+    type: "options",
+    filterLabel: "vencimiento",
+    get: (r) => getVencimientoEstado(r),
+    options: VENCIMIENTO_ESTADO_OPTIONS,
   },
 });

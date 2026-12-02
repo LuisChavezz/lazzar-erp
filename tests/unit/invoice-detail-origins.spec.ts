@@ -58,6 +58,18 @@ test("desde pólizas vuelve a su listado o, sin acceso, a Facturación (EC-1006)
   ).toEqual(FACTURACION);
 });
 
+test("desde CxC vuelve a su listado o, sin acceso, a Facturación (EC-1008)", () => {
+  expect(invoiceDetailHref(75, "accounts-receivable")).toBe(
+    "/finance/invoicing/75?from=accounts-receivable",
+  );
+  expect(
+    resolveInvoiceBack({ from: "accounts-receivable" }, canOpenWith("R-CONTABILIDAD-CXC")),
+  ).toEqual({ href: "/finance/accounts-receivable", label: "Volver a Cuentas por cobrar" });
+  expect(
+    resolveInvoiceBack({ from: "accounts-receivable" }, canOpenWith("R-CONTABILIDAD-FACTURACION")),
+  ).toEqual(FACTURACION);
+});
+
 test("sin origen o con uno desconocido vuelve a Facturación", () => {
   expect(resolveInvoiceBack({}, () => true)).toEqual(FACTURACION);
   expect(resolveInvoiceBack({ from: "https://example.com" }, () => true)).toEqual(FACTURACION);

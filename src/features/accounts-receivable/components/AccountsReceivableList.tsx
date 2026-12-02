@@ -1,15 +1,21 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import toast from "react-hot-toast";
 import { useSession } from "next-auth/react";
-import { DataTable } from "@/src/components/DataTable";
-import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
+import { DataTable, type DataTableHandle } from "@/src/components/DataTable";
+import { DocumentListFilters } from "@/src/components/DocumentListFilters";
+import { ListExportButtons } from "@/src/components/ListExportButtons";
 import { hasPermission } from "@/src/utils/permissions";
 import { FINANCE_WRITE_PERMISSION } from "@/src/constants/financePermissions";
-import { isInitialLoadError } from "@/src/utils/isInitialLoadError";
 import { WarningFilledIcon, RejectIcon } from "@/src/components/Icons";
 import { formatCurrencyTotalsInline } from "@/src/components/CurrencyTotalsValue";
 import { withHeaderFilters } from "@/src/components/withHeaderFilters";
+import { useListExport } from "@/src/hooks/useListExport";
+import { useUrlFilters } from "@/src/hooks/useUrlFilters";
+import { buildDistinctFilterOptions } from "@/src/utils/columnFilterOptions";
+import { listErrorMessage } from "@/src/utils/listErrorMessage";
+import { urlFiltersMatch } from "@/src/utils/urlFiltersMatch";
 import {
   getAccountsReceivableColumns,
   getAccountsReceivableHeaderFilters,
@@ -17,21 +23,73 @@ import {
 import { AccountsReceivableDetailDialog } from "./AccountsReceivableDetailDialog";
 import { AccountsReceivableAgingSummary } from "./AccountsReceivableAgingSummary";
 import { RegisterPendingInvoiceDialog } from "./RegisterPendingInvoiceDialog";
+import { ACCOUNTS_RECEIVABLE_TABLE } from "../constants/accountsReceivableTable";
 import { useCuentasPorCobrar } from "../hooks/useCuentasPorCobrar";
 import { AccountsReceivableRowActionsProvider } from "../hooks/useAccountsReceivableRowActions";
+import type { CuentaPorCobrarRow } from "../interfaces/accounts-receivable.interface";
 import {
   computeAgingBuckets,
   computeCxcKpis,
   mapCuentasToRows,
 } from "../utils/accounts-receivable.utils";
+import { CXC_EXPORT_COLUMNS } from "../utils/cxcExport";
+import { getClienteLabel } from "../utils/cxcLabels";
+
+const ROWS_LOADING = "Espera a que termine de cargar el filtro.";
+const OPTIONS_ERROR = "No se pudieron cargar las opciones. Usa «Actualizar datos».";
 
 /**
+ * Listado de CxC con el formato de Facturación (`InvoiceList`, molde de
+ * `CreditNoteList`). Fechas de emisión, cliente y vendedor filtran en el
+ * SERVIDOR y viven en la URL (`ACCOUNTS_RECEIVABLE_TABLE`; la vista envuelve la
+ * lista en `<Suspense>`). La búsqueda, el orden, la página y los filtros de
+ * encabezado (estatus y vencida) son de la tabla, en memoria: el endpoint no
+ * pagina.
+ *
+ * La alerta de vencidas y la antigüedad salen SIEMPRE de la lista completa (la
+ * misma consulta que los KPIs de `AccountsReceivableStats` y que las opciones
+ * de los filtros), nunca de la filtrada.
+ *
  * `today` es el día del backend ("YYYY-MM-DD") que calcula UNA vez
  * `AccountsReceivableView` y comparte con los indicadores y el detalle.
  */
 export const AccountsReceivableList = ({ today }: { today: string }) => {
-  const { cuentas, isLoading, isError, error, hasLoaded, refetch, isFetching } =
-    useCuentasPorCobrar();
+  const { filters, setFilter, hasActiveFilters, clearFilters } =
+    useUrlFilters(ACCOUNTS_RECEIVABLE_TABLE);
+  const {
+    cuentas,
+    hasLoaded,
+    isLoading,
+    isFetching,
+    isPlaceholderData,
+    isInitialError,
+    error,
+    refetch,
+  } = useCuentasPorCobrar(filters);
+  // La lista COMPLETA (sin filtros; la misma consulta de arriba si no hay
+  // ninguno). De ella salen la alerta, la antigüedad y las opciones de los
+  // filtros, que así no cambian al filtrar.
+  const {
+    cuentas: allCuentas,
+    isLoading: isLoadingAll,
+    isFetching: isFetchingAll,
+    isInitialError: isErrorAll,
+    refetch: refetchAll,
+  } = useCuentasPorCobrar();
+  const optionsError = isErrorAll ? OPTIONS_ERROR : undefined;
+  // Sin filtros, la lista completa es la misma consulta: basta con `refetch`.
+  // Con filtros, "Actualizar datos" también la relee (de ella salen los
+  // resúmenes y lo que se ve al limpiar los filtros). "Reintentar" solo si
+  // nunca cargó.
+  const refresh = () => {
+    void refetch();
+    if (hasActiveFilters) void refetchAll();
+  };
+  const retry = () => {
+    void refetch();
+    if (isErrorAll && hasActiveFilters) void refetchAll();
+  };
+
   const [bannerDismissed, setBannerDismissed] = useState(false);
   // Detalle abierto, por id: el diálogo trae su propia cuenta, así que sigue
   // abierto (y se refresca) aunque la fila salga del filtro o de la página.
@@ -44,59 +102,57 @@ export const AccountsReceivableList = ({ today }: { today: string }) => {
   const { data: session } = useSession();
   const canCreate = hasPermission(FINANCE_WRITE_PERMISSION, session?.user);
 
-  // Solo se trata como error "de pantalla completa" cuando la consulta nunca
-  // cargó con éxito; un refetch fallido con datos en caché conserva la tabla y
-  // avisa por toast (ver `useCuentasPorCobrar`). Mismo patrón que
-  // `InvoiceList`.
-  const showError = isInitialLoadError(isError, hasLoaded);
-
   const rows = mapCuentasToRows(cuentas, today);
-  const kpis = computeCxcKpis(cuentas, today);
-  const agingGroups = computeAgingBuckets(cuentas, today);
-  // Las opciones de los filtros de encabezado se arman con el listado completo;
-  // filtrar la tabla no toca `kpis` ni `agingGroups` (salen de `cuentas`).
+  const kpis = computeCxcKpis(allCuentas, today);
+  const agingGroups = computeAgingBuckets(allCuentas, today);
   const columns = withHeaderFilters(
     getAccountsReceivableColumns(),
-    rows,
+    mapCuentasToRows(allCuentas, today),
     getAccountsReceivableHeaderFilters(),
   );
 
-  const showBanner = !showError && !bannerDismissed && kpis.cuentasVencidas > 0;
+  const showBanner = !isErrorAll && !bannerDismissed && kpis.cuentasVencidas > 0;
 
-  // Registrar una CxC pendiente (`RegisterPendingInvoiceDialog`, un `POST`
-  // independiente del `GET` del listado) vive en el toolbar de `DataTable`
-  // —misma posición que en el resto de tablas—. `DataTable` se monta SIEMPRE
-  // (recibe `isLoading`/`isError` y alterna solo su cuerpo), así que el botón
-  // sigue disponible aunque el listado esté cargando o haya fallado.
-  const table = (
-    <AccountsReceivableRowActionsProvider
-      value={{ onViewDetail: (cuenta) => setOpenDetailId(cuenta.id) }}
-    >
-      <DataTable
-        columns={columns}
-        data={rows}
-        searchPlaceholder="Buscar folio, cliente o factura..."
-        onRefetch={refetch}
-        isRefetching={isFetching}
-        emptyMessage="No hay cuentas por cobrar registradas."
-        actionButton={canCreate ? <RegisterPendingInvoiceDialog /> : undefined}
-        isLoading={isLoading}
-        isError={showError}
-        errorTitle="Error al cargar las cuentas por cobrar"
-        errorMessage={extractErrorMessage(error, "No se pudo cargar la información.")}
-        loadingAriaLabel="Cargando cuentas por cobrar"
-        getRowId={(row) => String(row.id)}
-      />
-    </AccountsReceivableRowActionsProvider>
-  );
+  // Una acción del menú de FILA no procede mientras se ven las filas del filtro
+  // anterior. `rowsInert` no basta: un menú ya abierto vive en un portal.
+  const rowActions = {
+    onViewDetail: (cuenta: CuentaPorCobrarRow) => {
+      if (isPlaceholderData) toast.error(ROWS_LOADING, { id: "cxc-rows-loading" });
+      else setOpenDetailId(cuenta.id);
+    },
+  };
 
-  // Un único `return`: la tabla se monta SIEMPRE (su toolbar mantiene
-  // "Registrar CxC" disponible y su cuerpo muestra la carga/`ErrorState`).
-  // Ante un error de carga inicial (`showError`) se omiten la alerta y la
-  // antigüedad —igual que antes—: no hay datos que resumir.
+  // Excel/PDF: EXACTAMENTE las filas que deja ver la tabla (filtros, búsqueda y
+  // orden), y solo si son las del filtro vigente. `hasLoaded` es `false` en la
+  // carga, en el error y mientras se ven las filas del filtro anterior; la URL
+  // se revisa aparte porque cambia un instante antes que este render.
+  const tableRef = useRef<DataTableHandle<CuentaPorCobrarRow>>(null);
+  const { exportCsv, exportPdf } = useListExport({
+    getRows: () => {
+      if (
+        !hasLoaded ||
+        !urlFiltersMatch(ACCOUNTS_RECEIVABLE_TABLE, filters, window.location.search)
+      ) {
+        throw new Error("Las cuentas por cobrar aún se están actualizando. Intenta de nuevo.");
+      }
+      return tableRef.current?.getFilteredRows() ?? [];
+    },
+    columns: CXC_EXPORT_COLUMNS,
+    title: "Cuentas por cobrar",
+    brand: "ERP LAZZAR · Finanzas",
+    fileName: "cuentas-por-cobrar",
+    summary: (exported) =>
+      `${exported.length} cuenta${exported.length === 1 ? "" : "s"} por cobrar`,
+  });
+
+  // `DataTable` se monta SIEMPRE: recibe `isLoading`/`isError` y alterna solo su
+  // cuerpo, así que el toolbar (búsqueda, refrescar, exportar y "Nueva
+  // CxC") sigue disponible durante la carga, ante un error y mientras carga un
+  // filtro nuevo. En este último caso solo se bloquean las FILAS
+  // (`rowsInert`), que son las del filtro anterior, y la exportación.
   return (
     <div className="space-y-6">
-      {/* Alerta de cuentas vencidas */}
+      {/* Alerta de cuentas vencidas (lista completa) */}
       {showBanner && (
         <div className="flex items-start gap-3 rounded-xl border border-amber-200 dark:border-amber-800/50 bg-amber-50 dark:bg-amber-900/20 px-4 py-3">
           <WarningFilledIcon className="w-5 h-5 text-amber-500 shrink-0 mt-0.5" aria-hidden="true" />
@@ -123,13 +179,93 @@ export const AccountsReceivableList = ({ today }: { today: string }) => {
         </div>
       )}
 
-      {/* Antigüedad de saldos (oculta ante un error de carga inicial) */}
-      {!showError && (
-        <AccountsReceivableAgingSummary groups={agingGroups} isLoading={isLoading} />
+      {/* Antigüedad de saldos (lista completa; oculta si nunca cargó) */}
+      {!isErrorAll && (
+        <AccountsReceivableAgingSummary groups={agingGroups} isLoading={isLoadingAll} />
       )}
 
-      {/* Tabla principal: Cuentas por Cobrar (maneja carga/error en su cuerpo) */}
-      {table}
+      <AccountsReceivableRowActionsProvider value={rowActions}>
+        <div className="flex flex-col space-y-3">
+          <DocumentListFilters
+            dates={{
+              from: filters.fecha_inicio,
+              to: filters.fecha_fin,
+              onFromChange: (value) => setFilter("fecha_inicio", value),
+              onToChange: (value) => setFilter("fecha_fin", value),
+              fromLabel: "Emitidas desde",
+            }}
+            tercero={{
+              name: "cliente",
+              label: "Cliente",
+              allLabel: "Todos los clientes",
+              value: filters.cliente,
+              options: buildDistinctFilterOptions(allCuentas, (r) => r.cliente, getClienteLabel),
+              isLoading: isLoadingAll,
+              optionsError,
+              fallbackLabel: (id) => `Cliente #${id}`,
+              onChange: (id) => setFilter("cliente", id),
+            }}
+            responsable={{
+              name: "vendedor",
+              label: "Vendedor",
+              allLabel: "Todos los vendedores",
+              value: filters.vendedor,
+              options: buildDistinctFilterOptions(
+                allCuentas,
+                (r) => r.vendedor,
+                (r) => r.vendedor_nombre,
+              ),
+              isLoading: isLoadingAll,
+              optionsError,
+              fallbackLabel: (id) => `Vendedor #${id}`,
+              onChange: (id) => setFilter("vendedor", id),
+            }}
+            hasActiveFilters={hasActiveFilters}
+            onClear={clearFilters}
+          />
+          {/* Alto FIJO: la página hace scroll. */}
+          <div className="h-[44rem] flex flex-col">
+            <DataTable
+              ref={tableRef}
+              columns={columns}
+              data={rows}
+              // Las del filtro anterior ya no se actualizan: no se actúa sobre ellas.
+              rowsInert={isPlaceholderData}
+              paginationResetKey={JSON.stringify(filters)}
+              emptyMessage={
+                hasActiveFilters
+                  ? "No hay cuentas por cobrar con estos filtros."
+                  : "No hay cuentas por cobrar registradas."
+              }
+              searchPlaceholder="Buscar CxC, factura, cliente, vendedor o CFDI..."
+              fillHeight
+              onRefetch={refresh}
+              // La primera carga de un filtro ya la indican las filas atenuadas: no
+              // desactiva "Actualizar datos".
+              isRefetching={(isFetching && !isPlaceholderData) || isFetchingAll}
+              isLoading={isLoading}
+              isError={isInitialError}
+              errorTitle="Error al cargar las cuentas por cobrar"
+              errorMessage={listErrorMessage(error, "No se pudo cargar la información.")}
+              onErrorRetry={retry}
+              loadingAriaLabel="Cargando cuentas por cobrar"
+              getRowId={(row) => String(row.id)}
+              // Sin permiso de escritura no hay alta: el botón se oculta.
+              actionButton={
+                <div className="flex items-center gap-2 shrink-0">
+                  <ListExportButtons
+                    subject="cuentas por cobrar"
+                    disabled={!hasLoaded}
+                    onExcel={() => void exportCsv()}
+                    onPdf={() => void exportPdf()}
+                  />
+                  {canCreate && <RegisterPendingInvoiceDialog />}
+                </div>
+              }
+            />
+          </div>
+        </div>
+      </AccountsReceivableRowActionsProvider>
 
       {/* Montado solo al abrir: el diálogo —y su `useCuentaPorCobrarDetail`— no
           existe hasta entonces, así que la tabla no dispara peticiones de detalle. */}

@@ -12,6 +12,7 @@ import type {
   AgingBucket,
   AgingByCurrency,
   CuentaPorCobrar,
+  CuentaPorCobrarList,
   CuentaPorCobrarRow,
   CxCKpis,
 } from "../interfaces/accounts-receivable.interface";
@@ -42,6 +43,20 @@ export const diasVencido = (fechaVencimiento: string | null, today: string): num
   Math.max(0, -(daysUntilDue(fechaVencimiento, today) ?? 0));
 
 /**
+ * ¿La cuenta todavía representa dinero por cobrar? Conserva saldo (`saldo > 0`)
+ * y no está `Pagada` ni `Cancelada`. Hace falta mirar el estatus porque cancelar
+ * la factura pone la CxC en `Cancelada` SIN llevar su saldo a 0: ese saldo ya no
+ * se cobra. Es el conjunto que suman "Total por Cobrar" y "Por Vencer", y la
+ * base de `isCuentaVencida`.
+ */
+export const tieneSaldoPorCobrar = (
+  cuenta: Pick<CuentaPorCobrar, "estatus" | "saldo">,
+): boolean =>
+  cuenta.estatus !== "Pagada" &&
+  cuenta.estatus !== "Cancelada" &&
+  safeParseAmount(cuenta.saldo) > 0;
+
+/**
  * DEFINICIÓN ÚNICA DE "VENCIDA" — fuente de verdad compartida por TODAS las
  * superficies de vencido: KPI "Vencido" (`totalVencido`/`cuentasVencidas`),
  * antigüedad de saldos, alerta (banner) y la columna "Días venc." de la tabla.
@@ -67,8 +82,7 @@ export const isCuentaVencida = (
   cuenta: Pick<CuentaPorCobrar, "estatus" | "saldo" | "fecha_vencimiento">,
   today: string,
 ): boolean => {
-  if (cuenta.estatus === "Pagada" || cuenta.estatus === "Cancelada") return false;
-  if (safeParseAmount(cuenta.saldo) <= 0) return false;
+  if (!tieneSaldoPorCobrar(cuenta)) return false;
   const dias = daysUntilDue(cuenta.fecha_vencimiento, today);
   return dias !== null && dias < 0;
 };
@@ -79,7 +93,7 @@ export const formatFolioCxc = (id: number): string =>
 
 /** Enriquece una cuenta con los campos derivados que consume la tabla. */
 export const mapCuentaToRow = (
-  cuenta: CuentaPorCobrar,
+  cuenta: CuentaPorCobrarList,
   today: string,
 ): CuentaPorCobrarRow => ({
   ...cuenta,
@@ -92,7 +106,7 @@ export const mapCuentaToRow = (
 
 /** Mapea toda la lista a filas de tabla contra un mismo "hoy". */
 export const mapCuentasToRows = (
-  cuentas: CuentaPorCobrar[],
+  cuentas: CuentaPorCobrarList[],
   today: string,
 ): CuentaPorCobrarRow[] => cuentas.map((c) => mapCuentaToRow(c, today));
 
@@ -103,14 +117,15 @@ const esMismoMes = (fecha: string, today: string): boolean =>
 /**
  * Calcula los KPIs del encabezado.
  *
- * - `totalPorCobrar`: suma de `saldo` de todas las cuentas (equivale a las de
- *   `saldo > 0`, semántica del filtro `saldo_pendiente=true` del backend; las
- *   Pagadas/Canceladas traen saldo 0 y no aportan).
+ * - `totalPorCobrar`: suma de `saldo` de las cuentas con saldo por cobrar
+ *   (`tieneSaldoPorCobrar`), la semántica del filtro `saldo_pendiente=true` del
+ *   backend. Una `Cancelada` conserva su saldo (cancelar la factura no lo pone
+ *   en 0) y NO aporta: ese dinero ya no se cobra.
  * - `totalVencido` / `cuentasVencidas`: cuentas vencidas según la definición
  *   ÚNICA `isCuentaVencida` (por fecha, no por `estatus`; ver su docstring). Es
  *   el mismo criterio que usan la antigüedad, la alerta y la columna de la
  *   tabla, así que todos los indicadores de vencido concuerdan.
- * - `porVencer30`: saldo abierto (`saldo > 0`) cuyo vencimiento cae entre HOY
+ * - `porVencer30`: saldo por cobrar (`tieneSaldoPorCobrar`) cuyo vencimiento cae entre HOY
  *   y los próximos 30 días (`0 <= dias <= 30`). Es el complemento sin traslape
  *   de lo vencido: una cuenta que vence HOY (`dias = 0`) todavía no es vencida,
  *   así que cuenta aquí. Requiere aritmética de fechas (no hay estatus ni
@@ -136,7 +151,8 @@ export const computeCxcKpis = (
   for (const c of cuentas) {
     const moneda = monedaDe(c);
     const saldo = safeParseAmount(c.saldo);
-    totalPorCobrar.add(moneda, saldo);
+    const porCobrar = tieneSaldoPorCobrar(c);
+    totalPorCobrar.add(moneda, porCobrar ? saldo : 0);
     totalVencido.add(moneda);
     porVencer30.add(moneda);
     cobradoEsteMes.add(moneda);
@@ -146,7 +162,7 @@ export const computeCxcKpis = (
       cuentasVencidas += 1;
     }
 
-    if (saldo > 0) {
+    if (porCobrar) {
       // 0..30: lo que vence HOY (dias = 0) aún no está vencido.
       const dias = daysUntilDue(c.fecha_vencimiento, today);
       if (dias !== null && dias >= 0 && dias <= 30) porVencer30.add(moneda, saldo);
@@ -205,3 +221,16 @@ export const computeAgingBuckets = (
     });
     return { moneda, total: sumAmounts(buckets.map((b) => b.amount)), buckets };
   });
+
+/**
+ * ¿La lectura de ESTA instancia falló después de montarse? Es decir, ya vio una
+ * respuesta propia (`isFetchedAfterMount`) y el último error es posterior a los
+ * últimos datos. Para un consumidor que relee al montarse
+ * (`refetchOnMount: "always"`) y no debe decidir con la copia en caché si esa
+ * relectura falla: el selector de facturas de notas de crédito.
+ */
+export const readFailedAfterMount = (state: {
+  isFetchedAfterMount: boolean;
+  errorUpdatedAt: number;
+  dataUpdatedAt: number;
+}): boolean => state.isFetchedAfterMount && state.errorUpdatedAt > state.dataUpdatedAt;

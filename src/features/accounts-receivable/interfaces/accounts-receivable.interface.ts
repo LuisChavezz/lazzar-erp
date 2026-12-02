@@ -78,17 +78,45 @@ export interface CuentaPorCobrar {
 }
 
 /**
+ * Elemento del LISTADO (`CuentaPorCobrarListSerializer`, EC-1014): la CxC más
+ * datos de su factura. Solo el listado los trae (el detalle anida la factura).
+ * Todos son `null` si la factura es de otra empresa (datos legados).
+ */
+export interface CuentaPorCobrarList extends CuentaPorCobrar {
+  /** `factura.subtotal` (string decimal). */
+  subtotal: string | null;
+  /** `factura.impuestos`: el IVA (string decimal). */
+  impuestos: string | null;
+  /** UUID del CFDI de la factura; `null` sin timbrar. */
+  factura_cfdi_uuid: string | null;
+  /**
+   * Id del vendedor de su factura, con la regla de `facturas/`: el de la
+   * cotización del pedido o, si no hay, el asignado al cliente. Es el valor que
+   * filtra `?vendedor=` (EC-1016).
+   */
+  vendedor: number | null;
+  /** Nombre del vendedor (o su correo si no tiene nombre). */
+  vendedor_nombre: string | null;
+}
+
+/**
  * Parámetros de consulta (todos opcionales) de `GET /finanzas/cuentas-por-cobrar/`.
  * Axios omite las llaves `undefined`, así que solo se envían las que se fijan.
- * La pantalla de CxC NO los usa (su tabla filtra en cliente con los filtros de
- * encabezado); los envían los selectores de CxC de Cobros (`useCobrableCxcs`) y
- * de Notas de crédito.
+ * La pantalla de CxC envía las fechas, el cliente y el vendedor
+ * (`ACCOUNTS_RECEIVABLE_TABLE`); el resto lo envían los selectores de CxC de
+ * Cobros (`useCobrableCxcs`) y de Notas de crédito.
  */
 export interface CuentaPorCobrarQueryParams {
+  /** `YYYY-MM-DD`, incluida: sobre `fecha_emision` de la CxC. */
+  fecha_inicio?: string;
+  /** `YYYY-MM-DD`, incluida. Un rango invertido → 400 en `fecha_fin`. */
+  fecha_fin?: string;
   cliente?: number;
   cliente_id?: number;
+  /** Vendedor de la factura (EC-1016); no hay valor para "sin vendedor". */
+  vendedor?: number;
   estatus?: CxCEstatus;
-  /** `true` → solo cuentas con `saldo > 0`. */
+  /** `true` → solo cuentas con `saldo > 0` que no estén `Cancelada`. */
   saldo_pendiente?: boolean;
   /** `true` → solo cuentas vencidas con saldo pendiente. */
   vencidas?: boolean;
@@ -97,12 +125,12 @@ export interface CuentaPorCobrarQueryParams {
 }
 
 /**
- * Fila de la tabla de CxC: la cuenta del backend enriquecida con los campos
+ * Fila de la tabla de CxC: la cuenta del listado enriquecida con los campos
  * derivados que solo existen en la vista —un folio legible formateado a partir
  * del `id` (el backend no expone folio propio de la CxC) y los días de atraso
  * calculados contra "hoy"—.
  */
-export interface CuentaPorCobrarRow extends CuentaPorCobrar {
+export interface CuentaPorCobrarRow extends CuentaPorCobrarList {
   /** Folio de presentación derivado del `id` real (p. ej. `CXC-00022`). */
   folio_cxc: string;
   /** Días de atraso (`hoy − fecha_vencimiento`), 0 si aún no vence. */

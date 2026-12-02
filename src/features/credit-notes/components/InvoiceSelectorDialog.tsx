@@ -4,6 +4,7 @@ import { MainDialog } from "@/src/components/MainDialog";
 import { SingleSelectPickerDialogContent } from "@/src/components/SingleSelectPickerDialogContent";
 import { formatMoneyValueOrDash } from "@/src/utils/formatCurrency";
 import { formatShortDate } from "@/src/utils/formatDate";
+import { readFailedAfterMount } from "@/src/features/accounts-receivable/utils/accounts-receivable.utils";
 import { useCuentasPorCobrar } from "@/src/features/accounts-receivable/hooks/useCuentasPorCobrar";
 import type { CuentaPorCobrar } from "@/src/features/accounts-receivable/interfaces/accounts-receivable.interface";
 import { CreditNoteDialogDescription } from "./CreditNoteDialogDescription";
@@ -44,12 +45,20 @@ function InvoiceSelectorContent({
   // #1328, `getCreditNoteCxcEligibility`). Se
   // vuelve a pedir al abrir (`refetchOnMount: "always"`): la caché puede tener
   // hasta 15 minutos y la factura pudo cancelarse en otra sesión. Mientras ese
-  // refresco viaja se decide con la copia en caché; el formulario vuelve a
-  // consultar la factura elegida antes de guardar o emitir.
-  const { cuentas, isLoading, isError } = useCuentasPorCobrar(
-    { saldo_pendiente: true },
-    { refetchOnMount: "always" },
-  );
+  // refresco viaja se decide con la copia en caché; si FALLA, el selector
+  // muestra el error en vez de esa copia (`readFailedAfterMount`): no se elige
+  // con datos viejos. El formulario vuelve a consultar la factura elegida antes
+  // de guardar o emitir.
+  const {
+    cuentas,
+    isLoading,
+    isInitialError,
+    isFetchedAfterMount,
+    errorUpdatedAt,
+    dataUpdatedAt,
+  } = useCuentasPorCobrar({ saldo_pendiente: true }, { refetchOnMount: "always" });
+  const isError =
+    isInitialError || readFailedAfterMount({ isFetchedAfterMount, errorUpdatedAt, dataUpdatedAt });
 
   return (
     <SingleSelectPickerDialogContent<CuentaPorCobrar>
