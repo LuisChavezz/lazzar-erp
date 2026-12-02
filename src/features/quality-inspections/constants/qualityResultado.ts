@@ -39,6 +39,13 @@ export const QUALITY_RESULTADO_OPTIONS = QUALITY_RESULTADO_CAPTURABLE_VALUES.map
   label: QUALITY_RESULTADO_LABELS[value],
 }));
 
+/** Etiqueta del tipo de origen de la recepción (filtros y exportación). */
+export const QUALITY_TIPO_LABEL: Record<string, string> = {
+  OC: "Orden de compra",
+  OP: "Orden de producción",
+  SM: "Salida a maquila",
+};
+
 /**
  * Badge del tipo de origen de la recepción: el mismo de Recepciones. Calidad
  * solo ve OC y OP (la recepción de una SM de OB/OR nace CERRADA, EC-912).

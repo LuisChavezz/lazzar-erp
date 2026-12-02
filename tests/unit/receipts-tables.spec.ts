@@ -165,7 +165,6 @@ test.describe("caché", () => {
 
   const seeded = () => {
     const queryClient = new QueryClient();
-    queryClient.setQueryData(["receipts"], [{ id: 40, estatus: 5 }]);
     queryClient.setQueryData(pageKey("completas"), {
       count: 2,
       next: null,
@@ -183,7 +182,6 @@ test.describe("caché", () => {
     const queryClient = seeded();
     await queryClient.invalidateQueries({ queryKey: RECEIPTS_KEY });
     const keys = [
-      ["receipts"],
       pageKey("completas"),
       pageKey("pendientes"),
       RECEIPTS_RESUMEN_KEY,
@@ -193,21 +191,21 @@ test.describe("caché", () => {
     for (const key of keys) expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
   });
 
-  test("revertir calidad escribe la fila en la lista completa y en la página, y en nada más", async () => {
+  test("revertir calidad escribe la fila en la página, y en nada más", async () => {
     const queryClient = seeded();
     const before = {
       resumen: queryClient.getQueryData(RECEIPTS_RESUMEN_KEY),
       filtros: queryClient.getQueryData(RECEIPTS_FILTROS_KEY),
       regreso: queryClient.getQueryData(regresoKey),
     };
-    await qualityRevertAction({ id: 7, recepcion: 40, recepcion_folio: "RC-1" }).applyResult(queryClient, {
+    const action = qualityRevertAction({ id: 7, recepcion: 40, recepcion_folio: "RC-1", orden_compra: null });
+    await action.applyResult(queryClient, {
       calidad_inspeccion: { id: 7, estado: "anulada" } as never,
       recepcion_estatus: 4,
       orden_compra_estatus: null,
       movimiento_id: null,
       movimiento_inventario_id: null,
     });
-    expect(queryClient.getQueryData(["receipts"])).toEqual([{ id: 40, estatus: 4 }]);
     expect(queryClient.getQueryData(pageKey("completas"))).toMatchObject({
       count: 2,
       results: [{ id: 40, estatus: 4 }, { id: 41, estatus: 5 }],
@@ -219,13 +217,12 @@ test.describe("caché", () => {
     }).toEqual(before);
   });
 
-  test("cancelar escribe solo los campos de la cancelación en WMS, Calidad, Compras y el detalle", async () => {
+  test("cancelar escribe solo los campos de la cancelación en WMS, Compras y el detalle", async () => {
     const queryClient = new QueryClient();
     const row = { id: 40, estatus: 4, piezas_recibidas: 3, pedidos: [{ id: 9, folio: "P-9" }] };
     const other = { id: 41, estatus: 4, piezas_recibidas: 5 };
     const comprasKey = ["purchase-order-receipts", "list", { limit: 20, offset: 0 }];
     const page = { count: 2, next: null, previous: null, results: [row, other] };
-    queryClient.setQueryData(["receipts"], [row, other]);
     queryClient.setQueryData(pageKey("pendientes"), page);
     queryClient.setQueryData(comprasKey, page);
     queryClient.setQueryData(RECEIPTS_RESUMEN_KEY, { pendientes: 2, completas: 0, canceladas: 0 });
@@ -247,7 +244,6 @@ test.describe("caché", () => {
     await writeCancelledReceipt(queryClient, 40, { id: 40, folio: "RC-1", remision: "X", ...fields } as never);
 
     const cancelled = { ...row, ...fields };
-    expect(queryClient.getQueryData(["receipts"])).toEqual([cancelled, other]);
     expect(queryClient.getQueryData(pageKey("pendientes"))).toEqual({ ...page, results: [cancelled, other] });
     expect(queryClient.getQueryData(comprasKey)).toEqual({ ...page, results: [cancelled, other] });
     expect(queryClient.getQueryData(RECEIPTS_RESUMEN_KEY)).toEqual({ pendientes: 2, completas: 0, canceladas: 0 });
@@ -266,7 +262,6 @@ test.describe("caché", () => {
       const before = queryClient.getQueryData(pageKey("completas"));
       await writeCancelledReceipt(queryClient, 40, result as never);
       expect(queryClient.getQueryData(pageKey("completas"))).toBe(before);
-      expect(queryClient.getQueryData(["receipts"])).toEqual([{ id: 40, estatus: 5 }]);
     }
   });
 });

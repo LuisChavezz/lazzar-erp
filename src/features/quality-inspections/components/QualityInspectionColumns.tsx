@@ -1,21 +1,35 @@
 "use client";
 
-import { createColumnHelper, type ColumnDef } from "@tanstack/react-table";
+import { useEffect } from "react";
+import { useSearchParams } from "next/navigation";
+import { createColumnHelper, type Column, type ColumnDef } from "@tanstack/react-table";
+import { ColumnHeaderDateRangeFilter } from "@/src/components/ColumnHeaderDateRangeFilter";
+import { FilterHeader, useColumnServerFilter, type ColumnFilterOption } from "@/src/components/ColumnHeaderFilter";
 import { FolioButton } from "@/src/components/FolioButton";
 import { StatusBadge, type StatusBadgeConfigEntry } from "@/src/components/StatusBadge";
 import { textOrDash } from "@/src/components/DetailDialogPrimitives";
+import { ALL_FILTER_OPTION, pinActiveFilterOption } from "@/src/utils/columnFilterOptions";
 import { formatLocalDate } from "@/src/utils/formatDate";
-import { QUALITY_TIPO_ORIGEN_CFG } from "../constants/qualityResultado";
+import { SIN_PEDIDO, SIN_PROVEEDOR } from "@/src/features/receipts/constants/receiptsTables";
+import { QUALITY_TIPO_LABEL, QUALITY_TIPO_ORIGEN_CFG } from "../constants/qualityResultado";
+import { useQualityInspectionsFiltros } from "../hooks/useQualityInspectionsTable";
+import { QUALITY_LIST_PARAM, readQualityListParam } from "../utils/qualityListQuery";
+import { useQualityFilterMemory } from "./QualityFilterMemory";
 import Link from "next/link";
 import { DropdownMenu } from "@radix-ui/themes";
-import { pedidoDetailHref } from "@/src/features/orders/constants/pedidoDetailOrigins";
-import { PedidoFolioLink } from "@/src/features/orders/components/PedidoFolioLink";
-import type { QualityInspection, QualityPedidoRef, QualityPendingReception } from "../interfaces/quality-inspection.interface";
+import { useRouteAccess } from "@/src/hooks/useRouteAccess";
+import { pedidoDetailHref, pedidoDetailPath } from "@/src/features/orders/constants/pedidoDetailOrigins";
+import { AccessiblePedidoFolio } from "@/src/features/orders/components/AccessiblePedidoFolio";
+import type {
+  QualityInspection,
+  QualityInspectionsFiltros,
+  QualityPedidoRef,
+  QualityPendingReception,
+} from "../interfaces/quality-inspection.interface";
 
 /**
- * Fila plana: los filtros de chips (`filterConfig`) comparan `row[campo]`, así
- * que origen y almacén se resuelven aquí (del listado de recepciones, que sí
- * los trae) y no dentro de la celda.
+ * Fila plana de "Por inspeccionar": la tabla filtra, busca y ordena en memoria
+ * por sus campos.
  */
 export interface QualityPendingRow {
   reception: QualityPendingReception;
@@ -34,11 +48,19 @@ export interface QualityPendingRow {
   renglones: number;
 }
 
+/** Pedidos de la recepción, el principal primero; `pedido_id` solo si aún no llega el arreglo (#1272). */
+export const qualityPedidos = (x: {
+  pedidos?: QualityPedidoRef[];
+  pedido_id?: number | null;
+  pedido_folio?: string | null;
+}): QualityPedidoRef[] =>
+  x.pedidos ?? (x.pedido_id ? [{ id: x.pedido_id, folio: x.pedido_folio ?? null }] : []);
+
+/** Fila de "Inspeccionadas" (modo servidor): la comparten la tabla y la exportación. */
 export interface QualityDoneRow {
   inspection: QualityInspection;
   id: number;
   recepcion_folio: string;
-  pedido: string;
   pedidos: QualityPedidoRef[];
   tipo_origen: string;
   origen: string;
@@ -50,16 +72,97 @@ export interface QualityDoneRow {
   rechazadas: number;
 }
 
+export const toQualityDoneRow = (inspection: QualityInspection): QualityDoneRow => ({
+  inspection,
+  id: inspection.id,
+  recepcion_folio: inspection.recepcion_folio,
+  pedidos: qualityPedidos(inspection),
+  tipo_origen: inspection.tipo_origen,
+  origen: inspection.origen_folio ?? "",
+  proveedor_nombre: inspection.proveedor_nombre ?? "",
+  inspector: inspection.inspector_nombre ?? "",
+  fecha: inspection.fecha,
+  estado: inspection.estado,
+  // Anulada (EC-947): lo aprobado ya salió del almacén con la reversa. La
+  // columna, su exportación y el orden del backend usan 0.
+  aprobadas:
+    inspection.estado === "anulada"
+      ? 0
+      : inspection.detalles.reduce((acc, d) => acc + (Number(d.cantidad_aprobada) || 0), 0),
+  rechazadas: inspection.detalles.reduce((acc, d) => acc + (Number(d.cantidad_rechazada) || 0), 0),
+});
+
 const miles = (n: number) => n.toLocaleString("es-MX", { maximumFractionDigits: 2 });
 
+/**
+ * Parámetros del enlace al pedido con la vista actual, para que "Volver"
+ * regrese a ella. La lee de la URL y no de las columnas, como en Recepciones.
+ */
+const useQualityPedidoQuery = (): Record<string, string> | undefined => {
+  const listQuery = readQualityListParam(useSearchParams().toString());
+  return listQuery ? { [QUALITY_LIST_PARAM]: listQuery } : undefined;
+};
 
-/** Pedido(s) maestro(s): el principal enlazado al 360°; los demás, como "+N". */
+/**
+ * Un pedido del menú "+N". Sin acceso a `/orders` (o mientras carga la sesión)
+ * es texto, no un enlace: la regla de `AccessiblePedidoFolio`. Va con
+ * `aria-disabled` y no con `disabled`, que las flechas se saltan: se puede
+ * recorrer y leer, pero elegirlo no hace nada.
+ */
+function PedidoMenuItem({ pedido, isPrincipal }: { pedido: QualityPedidoRef; isPrincipal: boolean }) {
+  const { canOpen } = useRouteAccess();
+  const query = useQualityPedidoQuery();
+  const className =
+    "flex items-center justify-between gap-3 rounded-lg px-2 py-1.5 font-mono text-sm font-semibold text-slate-700 dark:text-slate-200";
+  const content = (
+    <>
+      {pedido.folio ?? `#${pedido.id}`}
+      {isPrincipal && <span className="font-sans text-[10px] font-normal text-slate-400">principal</span>}
+    </>
+  );
+  if (!canOpen(pedidoDetailPath(pedido.id))) {
+    return (
+      <DropdownMenu.Item
+        aria-disabled
+        onSelect={(event) => event.preventDefault()}
+        // `!`: el color de Radix para lo resaltado lo haría ver como una acción.
+        className={`${className} cursor-default! text-slate-600! dark:text-slate-300! data-highlighted:bg-slate-100! dark:data-highlighted:bg-white/10!`}
+      >
+        {content}
+      </DropdownMenu.Item>
+    );
+  }
+  return (
+    <DropdownMenu.Item asChild>
+      <Link
+        href={pedidoDetailHref(pedido.id, "quality", query)}
+        className={`${className} hover:bg-sky-50 dark:hover:bg-white/5 hover:text-sky-600 cursor-pointer`}
+      >
+        {content}
+      </Link>
+    </DropdownMenu.Item>
+  );
+}
+
+/**
+ * Pedido(s) maestro(s): el principal enlazado al 360° y los demás, como "+N".
+ * El permiso de Calidad no abre `/orders`: sin acceso, el folio es texto.
+ */
 const PedidoCell = ({ pedidos }: { pedidos: QualityPedidoRef[] }) => {
+  const query = useQualityPedidoQuery();
   if (pedidos.length === 0) return <span className="text-xs text-slate-400" title="El origen no está ligado a un pedido">Sin pedido</span>;
   const [principal, ...resto] = pedidos;
   return (
     <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-      <PedidoFolioLink pedidoId={principal.id} folio={principal.folio} from="quality" className="font-mono text-sm font-semibold text-slate-700 dark:text-slate-200" />
+      <AccessiblePedidoFolio
+        pedidoId={principal.id}
+        folio={principal.folio}
+        from="quality"
+        query={query}
+        tone="muted"
+        className="font-mono text-sm font-semibold text-slate-700 dark:text-slate-200"
+        textClassName="font-mono text-sm font-semibold text-slate-700 dark:text-slate-200"
+      />
       {resto.length > 0 && (
         // No modal: ver `ActionMenu` (radix-ui/primitives#3317).
         <DropdownMenu.Root modal={false}>
@@ -81,15 +184,7 @@ const PedidoCell = ({ pedidos }: { pedidos: QualityPedidoRef[] }) => {
               Pedidos de esta recepción
             </DropdownMenu.Label>
             {pedidos.map((p, i) => (
-              <DropdownMenu.Item key={p.id} asChild>
-                <Link
-                  href={pedidoDetailHref(p.id, "quality")}
-                  className="flex items-center justify-between gap-3 rounded-lg px-2 py-1.5 font-mono text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-white/5 hover:text-sky-600 cursor-pointer"
-                >
-                  {p.folio ?? `#${p.id}`}
-                  {i === 0 && <span className="font-sans text-[10px] font-normal text-slate-400">principal</span>}
-                </Link>
-              </DropdownMenu.Item>
+              <PedidoMenuItem key={p.id} pedido={p} isPrincipal={i === 0} />
             ))}
           </DropdownMenu.Content>
         </DropdownMenu.Root>
@@ -166,37 +261,195 @@ export const QUALITY_ESTADO_CFG: Record<string, StatusBadgeConfigEntry> = {
   anulada: { cls: "bg-zinc-100 text-zinc-600 dark:bg-zinc-500/10 dark:text-zinc-400", dot: "bg-zinc-400", label: "Anulada" },
 };
 
+// ── Filtros de encabezado de "Inspeccionadas": fijos o de `filtros/`, nunca de
+//    las filas (la tabla solo tiene la página actual) ──────────────────────
+
+const RECHAZOS_OPTIONS: ColumnFilterOption[] = [
+  ALL_FILTER_OPTION,
+  { value: "true", label: "Con rechazos" },
+  { value: "false", label: "Sin rechazos" },
+];
+
+interface DoneFilterConfig {
+  /** Qué se filtra, para el tooltip. */
+  label: string;
+  /** Opción que no sale de `filtros/` y siempre está disponible. */
+  none?: ColumnFilterOption;
+  options: (filtros: QualityInspectionsFiltros) => ColumnFilterOption[];
+  /** Opción de un valor sin consultar `filtros/`: solo los códigos con etiqueta propia. */
+  fixedOption?: (value: string) => ColumnFilterOption;
+  /** Con buscador, para los catálogos. */
+  searchable?: boolean;
+  menuAlign?: "end";
+}
+
+const tipoOrigenOption = (tipo: string): ColumnFilterOption => ({
+  value: tipo,
+  label: QUALITY_TIPO_LABEL[tipo] ?? tipo,
+});
+
+const estadoOption = (estado: string): ColumnFilterOption => ({
+  value: estado,
+  label: QUALITY_ESTADO_CFG[estado]?.label ?? estado,
+  dotClassName: QUALITY_ESTADO_CFG[estado]?.dot,
+});
+
+const DONE_FILTERS = {
+  pedido: {
+    label: "pedido",
+    none: { value: SIN_PEDIDO, label: "Sin pedido" },
+    options: ({ pedidos }) => pedidos.map(({ id, folio }) => ({ value: String(id), label: folio || `#${id}` })),
+    searchable: true,
+  },
+  tipo_origen: {
+    label: "tipo de origen",
+    options: ({ tipos_origen }) => tipos_origen.map(tipoOrigenOption),
+    fixedOption: tipoOrigenOption,
+  },
+  proveedor: {
+    label: "proveedor",
+    none: { value: SIN_PROVEEDOR, label: "Interno" },
+    options: ({ proveedores }) =>
+      proveedores.map(({ id, nombre }) => ({ value: String(id), label: nombre || `#${id}` })),
+    searchable: true,
+  },
+  estado: {
+    label: "resultado",
+    options: ({ estados }) => estados.map(estadoOption),
+    fixedOption: estadoOption,
+  },
+  inspector: {
+    label: "inspector",
+    options: ({ inspectores }) => {
+      const repetidos = new Set(
+        inspectores.map((i) => i.nombre).filter((nombre, index, all) => all.indexOf(nombre) !== index),
+      );
+      // El número solo distingue a quienes comparten nombre.
+      return inspectores.map(({ id, nombre, numero_empleado }) => ({
+        value: String(id),
+        label: repetidos.has(nombre) ? `${nombre} (${numero_empleado || `#${id}`})` : nombre || `#${id}`,
+      }));
+    },
+    searchable: true,
+    menuAlign: "end",
+  },
+} satisfies Record<string, DoneFilterConfig>;
+
+/**
+ * Encabezado con un filtro de `filtros/`. El valor activo se ve siempre, aunque
+ * `filtros/` no lo traiga: con su etiqueta fija, la última que se conoció
+ * (`QualityFilterMemory`) o, sin ninguna, su `#id`.
+ */
+function DoneFilterHeader({
+  column,
+  title,
+  filter,
+}: {
+  column: Column<QualityDoneRow, unknown>;
+  title: string;
+  filter: keyof typeof DONE_FILTERS;
+}) {
+  const { data, isLoading, isInitialError } = useQualityInspectionsFiltros();
+  const { label, none, options, fixedOption, searchable, menuAlign }: DoneFilterConfig = DONE_FILTERS[filter];
+  const { value } = useColumnServerFilter(column);
+  const memory = useQualityFilterMemory();
+  const { remember } = memory;
+
+  const available = [ALL_FILTER_OPTION, ...(none ? [none] : []), ...(data ? options(data) : [])];
+  const known = value === undefined ? undefined : available.find((option) => option.value === value);
+  const remembered = memory.options[filter];
+  const fallback =
+    value === undefined
+      ? undefined
+      : (fixedOption?.(value) ??
+        (remembered?.value === value ? remembered : { value, label: `#${value}` }));
+
+  const knownLabel = known?.label;
+  useEffect(() => {
+    if (value !== undefined && knownLabel !== undefined) remember(filter, { value, label: knownLabel });
+  }, [filter, value, knownLabel, remember]);
+
+  return (
+    <FilterHeader
+      title={title}
+      column={column}
+      options={pinActiveFilterOption(available, value, fallback).options}
+      label={label}
+      searchable={searchable ? { placeholder: `Buscar ${label}…` } : false}
+      isLoading={isLoading}
+      isError={isInitialError}
+      menuAlign={menuAlign}
+    />
+  );
+}
+
 const doneHelper = createColumnHelper<QualityDoneRow>();
 
+/**
+ * Columnas de "Inspeccionadas" en MODO SERVIDOR: `meta.serverSort` es el campo
+ * de `ordering` y `meta.serverFilter` la clave del filtro
+ * (`qualityInspectionsTable`).
+ */
 export const getQualityDoneColumns = ({ onOpen }: { onOpen: (i: QualityInspection) => void }) =>
   [
-    doneHelper.accessor("recepcion_folio", {
+    doneHelper.display({
+      id: "recepcion_folio",
       header: "Recepción",
-      cell: ({ row, getValue }) => (
-        <span className="flex flex-col items-start gap-0.5">
-          <FolioButton folio={getValue()} title="Ver inspección" onClick={() => onOpen(row.original.inspection)} />
-          <span className="text-[11px] tabular-nums text-slate-400">Inspeccionada {formatLocalDate(row.original.fecha)}</span>
+      meta: { label: "Recepción", serverSort: "recepcion_folio" },
+      cell: ({ row }) => (
+        <FolioButton
+          folio={row.original.recepcion_folio}
+          title="Ver inspección"
+          onClick={() => onOpen(row.original.inspection)}
+        />
+      ),
+    }),
+    doneHelper.display({
+      id: "fecha",
+      meta: { label: "Fecha", serverSort: "fecha" },
+      header: () => (
+        <div className="flex items-center gap-1.5">
+          <span>Fecha</span>
+          <ColumnHeaderDateRangeFilter
+            label="fecha de inspección"
+            fromKey="fecha_desde"
+            toKey="fecha_hasta"
+          />
+        </div>
+      ),
+      cell: ({ row }) => (
+        <span className="whitespace-nowrap tabular-nums text-slate-700 dark:text-slate-200">
+          {formatLocalDate(row.original.fecha)}
         </span>
       ),
     }),
-    doneHelper.accessor("pedido", {
-      header: "Pedido",
+    doneHelper.display({
+      id: "pedido",
+      meta: { label: "Pedido", serverSort: "pedido_folio", serverFilter: "pedido" },
+      header: ({ column }) => <DoneFilterHeader column={column} title="Pedido" filter="pedido" />,
       cell: ({ row }) => <PedidoCell pedidos={row.original.pedidos} />,
     }),
-    doneHelper.accessor("origen", {
-      header: "Origen",
+    doneHelper.display({
+      id: "origen",
+      // "Orden de Producción" no cabe en el ancho por defecto (150).
+      size: 185,
+      meta: { label: "Origen", serverSort: "origen_folio", serverFilter: "tipo_origen" },
+      header: ({ column }) => <DoneFilterHeader column={column} title="Origen" filter="tipo_origen" />,
       cell: ({ row }) => <OrigenCell tipo={row.original.tipo_origen} origen={row.original.origen} />,
     }),
-    doneHelper.accessor("proveedor_nombre", {
-      header: "Proveedor",
+    doneHelper.display({
+      id: "proveedor_nombre",
+      meta: { label: "Proveedor", serverSort: "proveedor_nombre", serverFilter: "proveedor" },
+      header: ({ column }) => <DoneFilterHeader column={column} title="Proveedor" filter="proveedor" />,
       cell: ({ row }) => <ProveedorAlmacen proveedor={row.original.proveedor_nombre} />,
     }),
-    doneHelper.accessor("estado", {
-      header: "Resultado",
-      meta: { align: "center" },
-      cell: ({ row, getValue }) => (
+    doneHelper.display({
+      id: "estado",
+      meta: { label: "Resultado", align: "center", serverSort: "estado", serverFilter: "estado" },
+      header: ({ column }) => <DoneFilterHeader column={column} title="Resultado" filter="estado" />,
+      cell: ({ row }) => (
         <span className="inline-flex flex-col items-center gap-1">
-          <StatusBadge status={getValue()} config={QUALITY_ESTADO_CFG} />
+          <StatusBadge status={row.original.estado} config={QUALITY_ESTADO_CFG} />
           {/* EC-951: algo rechazado o en cuarentena aún sin devolver al proveedor. */}
           {row.original.inspection.tiene_devolucion_pendiente === true && (
             <span
@@ -209,24 +462,49 @@ export const getQualityDoneColumns = ({ onOpen }: { onOpen: (i: QualityInspectio
         </span>
       ),
     }),
-    doneHelper.accessor("aprobadas", {
+    doneHelper.display({
+      id: "aprobadas",
       header: "Aprobadas",
-      meta: { align: "right" },
-      cell: (info) => (
-        <span className="tabular-nums font-semibold text-emerald-700 dark:text-emerald-300">{miles(info.getValue())}</span>
-      ),
-    }),
-    doneHelper.accessor("rechazadas", {
-      header: "Rechazadas",
-      meta: { align: "right" },
-      cell: (info) => (
-        <span className={`tabular-nums font-semibold ${info.getValue() > 0 ? "text-rose-600 dark:text-rose-400" : "text-slate-400"}`}>
-          {miles(info.getValue())}
+      meta: { label: "Aprobadas", align: "right", serverSort: "piezas_aprobadas" },
+      cell: ({ row }) => (
+        <span className="tabular-nums font-semibold text-emerald-700 dark:text-emerald-300">
+          {miles(row.original.aprobadas)}
         </span>
       ),
     }),
-    doneHelper.accessor("inspector", {
-      header: "Inspector",
-      cell: (info) => <span className="text-slate-600 dark:text-slate-300">{textOrDash(info.getValue())}</span>,
+    doneHelper.display({
+      id: "rechazadas",
+      meta: {
+        label: "Rechazadas",
+        align: "right",
+        serverSort: "piezas_rechazadas",
+        serverFilter: "con_rechazos",
+      },
+      header: ({ column }) => (
+        <FilterHeader
+          title="Rechazadas"
+          column={column}
+          options={RECHAZOS_OPTIONS}
+          label="rechazos"
+          menuAlign="end"
+        />
+      ),
+      cell: ({ row }) => (
+        <span
+          className={`tabular-nums font-semibold ${
+            row.original.rechazadas > 0 ? "text-rose-600 dark:text-rose-400" : "text-slate-400"
+          }`}
+        >
+          {miles(row.original.rechazadas)}
+        </span>
+      ),
     }),
-  ] as ColumnDef<QualityDoneRow>[];
+    doneHelper.display({
+      id: "inspector",
+      meta: { label: "Inspector", serverSort: "inspector_nombre", serverFilter: "inspector" },
+      header: ({ column }) => <DoneFilterHeader column={column} title="Inspector" filter="inspector" />,
+      cell: ({ row }) => (
+        <span className="text-slate-600 dark:text-slate-300">{textOrDash(row.original.inspector)}</span>
+      ),
+    }),
+  ] as ColumnDef<QualityDoneRow, unknown>[];

@@ -191,8 +191,7 @@ function ReceiptsTable({
       columns={columns}
       {...table.tableProps}
       // Todo el prefijo y los detalles. Solo se pide lo que está en pantalla; las
-      // otras pestañas y la lista completa de Calidad quedan viejas y se piden
-      // al abrirlas.
+      // otras pestañas quedan viejas y se piden al abrirlas.
       onRefetch={() =>
         Promise.all([
           queryClient.invalidateQueries({ queryKey: RECEIPTS_KEY }),

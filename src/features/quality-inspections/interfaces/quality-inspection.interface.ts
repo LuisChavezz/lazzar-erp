@@ -1,3 +1,5 @@
+import type { ReceiptTipoOrigen } from "@/src/features/receipts/interfaces/receipt.interface";
+
 // ── Onboarding de Calidad ─────────────────────────────────────────────────────
 // Forma de GET /compras/calidad-inspecciones/onboarding/ tal como la arma
 // `CalidadInspeccionViewSet.handle_get_onboarding` (nucleo-erp,
@@ -22,13 +24,15 @@ export interface QualityPendingReception {
   tipo_origen: "OC" | "OP";
   /** `null` en recepciones de OP (no tienen proveedor). */
   proveedor_nombre: string | null;
-  /** Solo el id: el nombre llega en el detalle de la recepción. */
   almacen_id: number;
+  almacen_nombre: string;
   fecha_recepcion: string;
   detalle: QualityPendingReceptionLine[];
-  /** Folio de la SM, OC u OP contra la que se recibió (nucleo-erp #1272). */
-  origen_folio?: string | null;
-  almacen_nombre?: string | null;
+  /**
+   * Folio de la SM, OC u OP contra la que se recibió (nucleo-erp #1272); `null`
+   * si el documento no tiene folio.
+   */
+  origen_folio: string | null;
   /** Pedido maestro principal; `null` si el origen no está ligado a un pedido. */
   pedido_id?: number | null;
   pedido_folio?: string | null;
@@ -93,6 +97,9 @@ export interface CreateQualityInspectionPayload {
   detalle: CreateQualityInspectionLine[];
 }
 
+/** `CalidadInspeccion.estado`: el resultado de la inspección, no el de sus renglones. */
+export type QualityEstado = "pendiente" | "aprobada" | "rechazada" | "aprobada_condicion" | "anulada";
+
 export interface QualityInspectionDetalle {
   id: number;
   recepcion_detalle: number;
@@ -108,6 +115,17 @@ export interface QualityInspection {
   id: number;
   recepcion: number;
   recepcion_folio: string;
+  // Datos de su recepción (EC-990). `origen_folio` es el de la SM en una OP
+  // recibida con SM (su `tipo_origen` sigue siendo "OP").
+  tipo_origen: ReceiptTipoOrigen;
+  origen_folio: string | null;
+  /** `null` si la recepción no tiene proveedor. */
+  proveedor_nombre: string | null;
+  almacen_nombre: string;
+  /** Estatus ACTUAL de la recepción: 5 (Cerrada) mientras la inspección siga vigente. */
+  recepcion_estatus: number;
+  /** Id de la OC; `null` si la recepción no viene de una. */
+  orden_compra: number | null;
   inspector: number;
   inspector_nombre: string | null;
   fecha: string;
@@ -116,7 +134,7 @@ export interface QualityInspection {
    * (`calidad-inspecciones/{id}/revertir/`); lo que liberó salió del almacén y
    * la recepción volvió a En calidad.
    */
-  estado: "pendiente" | "aprobada" | "rechazada" | "aprobada_condicion" | "anulada";
+  estado: QualityEstado;
   estado_label: string;
   observaciones: string | null;
   detalles: QualityInspectionDetalle[];
@@ -137,6 +155,23 @@ export interface QualityInspection {
    * listado y detalle; opcional por si un backend anterior no lo manda.
    */
   tiene_devolucion_pendiente?: boolean;
+}
+
+/** `GET calidad-inspecciones/filtros/` (EC-1018): solo los valores presentes. */
+export interface QualityInspectionsFiltros {
+  /** Todos los pedidos ligados, no solo el principal. */
+  pedidos: QualityPedidoRef[];
+  tipos_origen: ReceiptTipoOrigen[];
+  proveedores: { id: number; nombre: string | null }[];
+  estados: QualityEstado[];
+  /** También los dados de baja que tienen inspecciones. */
+  inspectores: { id: number; nombre: string; numero_empleado: string | null }[];
+}
+
+/** `GET calidad-inspecciones/resumen/` (EC-1018). */
+export interface QualityInspectionsResumen {
+  generado_en: string;
+  inspeccionadas: number;
 }
 
 /**

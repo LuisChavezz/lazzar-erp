@@ -50,11 +50,6 @@ export const getProductVariantSelector = async (
   return response.data;
 };
 
-export const getProductVariant = async (id: number): Promise<ProductVariant> => {
-  const response = await v1_api.get<ProductVariant>(`/catalogo/producto-variante/${id}/`);
-  return response.data;
-};
-
 export const createProductVariant = async (productVariant: ProductVariantCreate): Promise<ProductVariant> => {
   const response = await v1_api.post<ProductVariant>("/catalogo/producto-variante/", productVariant);
   return response.data;

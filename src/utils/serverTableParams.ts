@@ -63,6 +63,16 @@ export const positiveIdParam: ServerTableParam<number> = {
 };
 
 /**
+ * Un id, o la opción "sin …" (`none`, p. ej. `"sin_pedido"`): un valor solo de
+ * la URL, que quien consulta traduce al parámetro del endpoint
+ * (`con_pedido=false`).
+ */
+export const idOrNoneParam = <const T extends string>(none: T): ServerTableParam<number | T> => ({
+  parse: (raw) => (raw === none ? none : positiveIdParam.parse(raw)),
+  serialize: (value) => String(value),
+});
+
+/**
  * Texto libre que el backend compara EXACTO (un nombre, un código, un color
  * tal como los entrega su catálogo de opciones). No recorta ni normaliza: un
  * espacio de más cambia la coincidencia, así que el valor viaja tal cual. Solo

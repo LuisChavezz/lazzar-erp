@@ -37,17 +37,14 @@ export function QualityInspectionResultDialog({
   inspection,
   isAdmin,
   canRevert,
-  ordenCompraId,
   canCreateReturn,
   onClose,
 }: {
   inspection: QualityInspection | null;
   /** `role === "admin"`: `is_admin_empresa || is_superuser`, la regla del backend. */
   isAdmin: boolean;
-  /** Admin y la inspección revertible (`isQualityInspectionRevertible`). */
+  /** Admin y la fila ACTUAL revertible (`isQualityInspectionRevertible`), no la copia del diálogo. */
   canRevert: boolean;
-  /** OC de la recepción (`orden_compra` de su fila), para escribir su estatus al revertir. */
-  ordenCompraId: number | null;
   /** `C-WMS-RECEPCIONES`: puede registrar una devolución a proveedor. */
   canCreateReturn: boolean;
   onClose: () => void;
@@ -98,7 +95,7 @@ export function QualityInspectionResultDialog({
         )}
         {isAdmin && (
           <WmsCancelDialog
-            content={qualityRevertDialogContent(data, ordenCompraId, onClose)}
+            content={qualityRevertDialogContent(data, onClose)}
             open={isRevertOpen}
             onOpenChange={setIsRevertOpen}
           />

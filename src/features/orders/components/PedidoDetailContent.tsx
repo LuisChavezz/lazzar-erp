@@ -63,6 +63,12 @@ import {
   RECEIPTS_LIST_PARAM,
   RECEIPTS_LIST_PATH,
 } from "@/src/features/receipts/utils/receiptsListQuery";
+import {
+  QUALITY_LIST_PARAM,
+  QUALITY_LIST_PATH,
+  qualityListHref,
+  readQualityListParam,
+} from "@/src/features/quality-inspections/utils/qualityListQuery";
 import { parsePositiveId } from "@/src/utils/parsePositiveId";
 import { canAccessRoute } from "@/src/utils/routeAccess";
 import { canLandOnQuoteEdit } from "@/src/features/quotes/utils/quoteEditRouteAccess";
@@ -121,9 +127,9 @@ const BACK_TARGETS: Record<PedidoDetailOrigin, { href: string; label: string }> 
   // cada una vuelve a SU listado. Misma convención de llave por ORIGEN concreto
   // que `embroidery`.
   picking: { href: "/wms/picking", label: "Volver a Surtido" },
-  quality: { href: "/wms/quality-inspections", label: "Volver a Calidad" },
-  // Vuelve a la vista de `?lista=` (pestaña, filtros, página): la arma
-  // `resolveBack`. Esta entrada fija es el respaldo sin un estado válido.
+  // Estos dos vuelven a la vista de `?lista=` (pestaña, filtros, página): la arma
+  // `resolveBack`. Estas entradas fijas son el respaldo sin un estado válido.
+  quality: { href: QUALITY_LIST_PATH, label: "Volver a Calidad" },
   receipts: { href: RECEIPTS_LIST_PATH, label: "Volver a Recepciones" },
   // Avance de surtido por pedido (EC-913): vuelve a su listado.
   "order-fulfillment": { href: "/wms/order-fulfillment", label: "Volver a Avance de surtido" },
@@ -226,10 +232,12 @@ const DEFAULT_BACK = BACK_TARGETS.home;
  * devuelve al detalle el estado de SU listado (`?lista=`, validado con la
  * definición de ese listado) para que desde ahí se pueda seguir volviendo.
  *
- * El origen `receipts` vuelve a Recepciones con la vista de SU `?lista=`,
- * validada igual con las definiciones de sus tablas.
+ * Los orígenes `receipts` y `quality` vuelven a su pantalla con la vista de SU
+ * `?lista=`, validada igual con las definiciones de sus tablas.
+ *
+ * Exportada para probarla.
  */
-function resolveBack(
+export function resolveBack(
   from: string | undefined,
   searchParams: OrderDetailSearchParams,
   canOpen: (pathname: string) => boolean,
@@ -267,6 +275,13 @@ function resolveBack(
     return {
       ...BACK_TARGETS.receipts,
       href: receiptsListHref(readReceiptsListParam(searchParams[RECEIPTS_LIST_PARAM])),
+    };
+  }
+  if (from === "quality") {
+    if (!canOpen(QUALITY_LIST_PATH)) return DEFAULT_BACK;
+    return {
+      ...BACK_TARGETS.quality,
+      href: qualityListHref(readQualityListParam(searchParams[QUALITY_LIST_PARAM])),
     };
   }
   // Cualquier destino fijo pasa por la misma regla que el proxy: sin acceso al

@@ -3,9 +3,8 @@ import {
   dateParam,
   defineServerTable,
   enumParam,
-  positiveIdParam,
+  idOrNoneParam,
   type ServerTableDefinition,
-  type ServerTableParam,
 } from "@/src/utils/serverTableParams";
 
 /**
@@ -36,15 +35,9 @@ export const RECEIPT_TAB_ESTATUS = {
   canceladas: ["6"],
 } as const satisfies Record<ReceiptTab, readonly string[]>;
 
-/** Valor de `pedido` y `proveedor` en la URL para las recepciones que no tienen. */
+/** Valor de `pedido` y `proveedor` en la URL para lo que no tiene: recepciones y, en Calidad, inspecciones. */
 export const SIN_PEDIDO = "sin_pedido";
 export const SIN_PROVEEDOR = "sin_proveedor";
-
-/** Un id, o la opción "sin …" (que `receiptsApiParams` traduce a `con_…=false`). */
-const idOrNoneParam = <const T extends string>(none: T): ServerTableParam<number | T> => ({
-  parse: (raw) => (raw === none ? none : positiveIdParam.parse(raw)),
-  serialize: (value) => String(value),
-});
 
 /**
  * Filtros comunes a las tres pestañas. Van al endpoint con su mismo nombre,
@@ -92,8 +85,8 @@ export const RECEIPT_TABLES: Record<ReceiptTab, ServerTableDefinition> = {
 /**
  * Llaves bajo `["receipts"]`: invalidar ese prefijo (alta, cancelación,
  * inspección, reversa) refresca la pestaña abierta, los contadores y las
- * opciones, y deja viejo lo demás. `["receipts"]` a secas es la lista completa
- * que usa Calidad (`useReceipts`).
+ * opciones, y deja viejo lo demás (también el regreso de maquila,
+ * `["receipts", "salida-maquila-regreso", …]`).
  */
 export const RECEIPTS_KEY = ["receipts"] as const;
 export const receiptsTabKey = (tab: ReceiptTab) => [...RECEIPTS_KEY, tab] as const;

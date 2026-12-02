@@ -40,7 +40,6 @@ const STUBS = {
     };
   `,
   "@/src/features/receipts/services/actions": `
-    exports.getReceipts = function () { return window.__request("completa"); };
     exports.getReceiptsPage = function (params) { return window.__request("lista " + params.estatus); };
     exports.getReceiptsResumen = function () { return window.__request("resumen"); };
     exports.getReceiptsFiltros = function () { return window.__request("filtros"); };
@@ -59,8 +58,7 @@ const STUBS = {
 
 /**
  * Backend simulado con los estatus de `window.__db` (id → estatus). Con
- * `window.__down` todas las peticiones fallan. La lista completa está en caché
- * sin observadores, como la deja Calidad.
+ * `window.__down` todas las peticiones fallan.
  */
 const HARNESS = `
   var React = window.__modules[0];
@@ -105,7 +103,6 @@ const HARNESS = `
   window.__client = new Query.QueryClient({
     defaultOptions: { queries: { staleTime: 900000, retry: false, refetchOnWindowFocus: false } }
   });
-  window.__client.setQueryData(["receipts"], [row(1)]);
   ReactDOMClient.createRoot(document.getElementById("root")).render(
     h(Theme, null,
       h(SessionProvider, { session: null, refetchOnWindowFocus: false },
@@ -117,7 +114,6 @@ interface HarnessWindow {
   __down: boolean;
   __requests: string[];
   __client: {
-    getQueryState: (key: unknown[]) => { isInvalidated: boolean } | undefined;
     invalidateQueries: (filters: { queryKey: unknown[] }) => Promise<void>;
   };
 }
@@ -177,9 +173,7 @@ const tab = (page: Page, name: string) => page.getByRole("tab", { name });
 const folio = (page: Page, text: string) => page.getByRole("button", { name: `Ver detalle ${text}` });
 const refresh = (page: Page) => page.getByRole("button", { name: /actualizar/i }).first();
 
-test("«Actualizar datos» pide solo lo visible y deja viejas las otras pestañas y la lista de Calidad", async ({
-  page,
-}) => {
+test("«Actualizar datos» pide solo lo visible y deja viejas las otras pestañas", async ({ page }) => {
   await open(page);
   await expect(folio(page, "RC-2")).toBeVisible();
   // Deja Completas en caché y vuelve.
@@ -195,10 +189,6 @@ test("«Actualizar datos» pide solo lo visible y deja viejas las otras pestaña
   await expect(tab(page, "Completas")).toContainText("2");
   await expect(folio(page, "RC-2")).toHaveCount(0);
   expect(await requests(page)).toEqual(["filtros", "lista 1,3,4", "resumen"]);
-  const stale = await page.evaluate(
-    () => (window as unknown as HarnessWindow).__client.getQueryState(["receipts"])?.isInvalidated,
-  );
-  expect(stale).toBe(true);
 
   await tab(page, "Completas").click();
   await expect(folio(page, "RC-2")).toBeVisible();

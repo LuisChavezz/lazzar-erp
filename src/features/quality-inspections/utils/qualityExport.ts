@@ -1,12 +1,6 @@
 import { exportDate, type ListExportColumn } from "@/src/utils/listExport";
+import { QUALITY_TIPO_LABEL } from "../constants/qualityResultado";
 import { QUALITY_ESTADO_CFG, type QualityDoneRow, type QualityPendingRow } from "../components/QualityInspectionColumns";
-
-/** Etiqueta del tipo de origen de la recepción. */
-export const QUALITY_TIPO_LABEL: Record<string, string> = {
-  OC: "Orden de compra",
-  OP: "Orden de producción",
-  SM: "Salida a maquila",
-};
 
 const tipoLabel = (tipo: string) => QUALITY_TIPO_LABEL[tipo] ?? tipo;
 const pedidosText = (r: { pedidos: { id: number; folio: string | null }[] }) =>
