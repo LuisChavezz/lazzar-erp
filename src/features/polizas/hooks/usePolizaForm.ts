@@ -5,7 +5,6 @@ import type { FormEvent, RefObject } from "react";
 import { useForm } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
-import { useLostResponseCheck } from "@/src/hooks/useLostResponseCheck";
 import { runWithSubmitLock } from "@/src/utils/actionLocks";
 import { isActionOutcomeUnknown } from "@/src/utils/actionOutcome";
 import type { FormFieldError } from "@/src/utils/getFieldError";
@@ -27,12 +26,13 @@ import {
 import { buildPolizaPayload } from "../utils/buildPolizaPayload";
 import { contabilizarPoliza } from "../services/actions";
 import { parsePolizaError, polizaErrorToastMessage } from "../utils/parsePolizaError";
+import { refreshPolizaLists, writePolizaState } from "./polizaQueryCache";
 import {
-  refreshPolizaLists,
-  rereadPolizasAfterLostResponse,
-  writePolizaState,
-} from "./polizaQueryCache";
-import { useCreatePoliza, type ParsedCreatePolizaError } from "./useCreatePoliza";
+  POLIZA_CREATE_NOT_SAVED_MESSAGE,
+  useCreatePoliza,
+  type ParsedCreatePolizaError,
+} from "./useCreatePoliza";
+import type { PolizaCreateRecovery } from "./usePolizaCreateRecovery";
 import { useChartOfAccounts } from "@/src/features/chart-of-accounts/hooks/useChartOfAccounts";
 import { useCostCenters } from "@/src/features/cost-centers/hooks/useCostCenters";
 import { useSessionCompanyId } from "@/src/features/workspace/hooks/useSessionCompany";
@@ -59,16 +59,20 @@ const LINE_FIELD_PATH_RE = new RegExp(`^${LINE_ERROR_PREFIX}\\.(\\d+)\\.(.+)$`);
  * asíncrona de TanStack Form, y se suelta al terminar, con cualquier resultado.
  * Mientras está tomado no se envía otra vez, no se cambia entre guardar y
  * contabilizar, no se limpia el formulario y el diálogo no se cierra.
+ *
+ * `recovery` (de la lista, ver `usePolizaCreateRecovery`): lo que queda de un
+ * alta sin respuesta. Sobrevive a cerrar el formulario.
  */
 export function usePolizaForm({
   onSuccess,
   submitLockRef,
+  recovery,
 }: {
   onSuccess?: () => void;
   submitLockRef: RefObject<boolean>;
+  recovery: PolizaCreateRecovery;
 }) {
   const queryClient = useQueryClient();
-  const lostResponse = useLostResponseCheck();
 
   // ── Catálogos ────────────────────────────────────────────────────────────
   // Se piden al montar el CONTENIDO del diálogo (que solo se monta mientras está
@@ -349,8 +353,9 @@ export function usePolizaForm({
       // El reenvío concurrente lo impide el candado del envío (`submitLockRef`).
       setIsSubmitting(true);
 
+      const payload = buildPolizaPayload(parsed.data);
       try {
-        const poliza = await createPolizaMutation(buildPolizaPayload(parsed.data));
+        const poliza = await createPolizaMutation(payload);
 
         // El POST SIEMPRE crea un borrador. Si la intención era contabilizar, se
         // encadena la acción — que es la única que valida el cuadre.
@@ -379,8 +384,11 @@ export function usePolizaForm({
         // El fallo de `contabilizarRecienCreada` NO llega aquí: lo maneja ella y
         // no relanza, porque la póliza sí se creó y el formulario debe limpiarse.
         // Sin respuesta, el envío sigue ocupado hasta que termina la relectura.
+        // Si se guardó, el aviso lo da `recovery.savedMessage`.
         if (isActionOutcomeUnknown(error)) {
-          await lostResponse.check(() => rereadPolizasAfterLostResponse(queryClient));
+          const outcome = await recovery.check(payload);
+          if (outcome === "saved") setServerBanner(null);
+          if (outcome === "absent") setServerBanner(POLIZA_CREATE_NOT_SAVED_MESSAGE);
         }
       } finally {
         setIsSubmitting(false);
@@ -421,7 +429,7 @@ export function usePolizaForm({
     // Con un envío en curso no se toca ni la intención: la etiqueta de pendiente
     // sigue en el botón que se pulsó. Con `isBlocked` los botones ya están
     // deshabilitados; cubre un envío por otra vía.
-    if (submitLockRef.current || lostResponse.isBlocked) return;
+    if (submitLockRef.current || recovery.isBlocked) return;
     form.setFieldValue("estatus_objetivo", objetivo);
     void runWithSubmitLock(submitLockRef, () => form.handleSubmit());
   };
@@ -458,10 +466,11 @@ export function usePolizaForm({
     cuentasContables,
     centrosCosto,
     lineKeys,
-    serverBanner,
+    // El de un alta que sí se guardó gana, y no se descarta: explica el bloqueo.
+    serverBanner: recovery.savedMessage ?? serverBanner,
     bannerErrorTick,
-    dismissBanner: () => setServerBanner(null),
-    lostResponse,
+    dismissBanner: recovery.savedMessage ? null : () => setServerBanner(null),
+    lostResponse: recovery,
     getError,
     clearError,
     addLine,

@@ -85,7 +85,8 @@ const STUBS = {
  * cada petición: la lista (`"all"` sin filtros o su `fecha_inicio`), `"detail"`,
  * `"create"`, `"post"` (contabilizar), `"cancel"` y `"delete"`. `hold` la retiene
  * hasta `__release(clave)`, `fail` responde con un 500, `reject`, con un 400,
- * `missing`, con un 404 y `cut` aplica el cambio pero se corta sin respuesta. Una
+ * `missing`, con un 404, `cut` aplica el cambio pero se corta sin respuesta y
+ * `lost` se corta sin respuesta y sin aplicar nada. Una
  * lista retenida responde con las filas de cuando SALIÓ, como un servidor lento.
  * `afterWrite` es el modo que toman las lecturas de pólizas en cuanto el servidor
  * aplica una escritura. `__hidden[clave]` son los ids que esa lista no trae. Las
@@ -150,8 +151,8 @@ const HARNESS = `
     if (mode === "fail") return Promise.reject(httpError(500, {}));
     if (mode === "reject") return Promise.reject(httpError(400, rejection));
     if (mode === "missing") return Promise.reject(httpError(404, { detail: "No encontrado." }));
-    if (mode === "cut") {
-      answer();
+    if (mode === "cut" || mode === "lost") {
+      if (mode === "cut") answer();
       return Promise.reject(new AxiosError("Network Error", "ERR_NETWORK"));
     }
     if (mode !== "hold") return Promise.resolve().then(ok);
@@ -294,7 +295,7 @@ const HARNESS = `
         h(Query.QueryClientProvider, { client: window.__client }, h(List), h(Toaster)))));
 `;
 
-export type Mode = Record<string, "ok" | "hold" | "fail" | "reject" | "missing" | "cut">;
+export type Mode = Record<string, "ok" | "hold" | "fail" | "reject" | "missing" | "cut" | "lost">;
 
 interface HarnessWindow {
   __headerFilters: { rows: number[]; rowsError: boolean };

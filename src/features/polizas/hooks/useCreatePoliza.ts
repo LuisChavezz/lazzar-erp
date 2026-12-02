@@ -11,9 +11,18 @@ import {
 
 const FALLBACK = "Error al registrar la póliza";
 
-/** Aviso de un alta sin respuesta: repetirla podría duplicar la póliza (el folio no es único). */
+/**
+ * Aviso de un alta sin respuesta: repetirla podría duplicar la póliza (el folio
+ * no es único). El formulario busca enseguida el borrador en la lista COMPLETA
+ * (`usePolizaCreateRecovery`): no se manda al usuario a buscarlo en una tabla
+ * que puede estar filtrada por fechas.
+ */
 export const POLIZA_CREATE_UNCONFIRMED_MESSAGE =
-  "No se recibió respuesta del servidor: la póliza pudo haberse guardado como borrador. Cierra este formulario y revisa la lista de pólizas antes de volver a intentarlo.";
+  "No se recibió respuesta del servidor: la póliza pudo haberse guardado como borrador. Se está revisando la lista completa de pólizas, sin filtros, antes de permitir otro envío.";
+
+/** La lista completa respondió y no trae el borrador enviado. */
+export const POLIZA_CREATE_NOT_SAVED_MESSAGE =
+  "No se recibió respuesta del servidor, pero la póliza no aparece en la lista completa de pólizas: no se guardó. Puedes volver a enviarla.";
 
 /** Error del alta ya normalizado. */
 export interface ParsedCreatePolizaError extends ParsedPolizaError {

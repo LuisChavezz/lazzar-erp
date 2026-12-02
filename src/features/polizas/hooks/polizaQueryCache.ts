@@ -42,14 +42,22 @@ export const refreshPolizaLists = async (queryClient: QueryClient) => {
 
 /**
  * Tras un alta que se quedó sin respuesta: lee la lista completa, donde se vería
- * la póliza, y RECHAZA si falla. Las demás variantes se releen aparte, con
- * cualquier resultado.
+ * la póliza, la devuelve y RECHAZA si falla. Las demás variantes se releen
+ * aparte, con cualquier resultado.
  */
-export const rereadPolizasAfterLostResponse = async (queryClient: QueryClient) => {
+export const rereadPolizasAfterLostResponse = async (queryClient: QueryClient): Promise<Poliza[]> => {
+  let polizas: Poliza[] = [];
   try {
     await rereadQueries(queryClient, [
-      { queryKey: ["polizas", "list", {}], read: () => getPolizas() },
+      {
+        queryKey: ["polizas", "list", {}],
+        read: async () => {
+          polizas = await getPolizas();
+          return polizas;
+        },
+      },
     ]);
+    return polizas;
   } finally {
     void refreshPolizaLists(queryClient);
   }

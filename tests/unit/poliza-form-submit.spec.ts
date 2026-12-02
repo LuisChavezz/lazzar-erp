@@ -118,13 +118,14 @@ test.describe("candado del alta", () => {
 });
 
 test.describe("el alta se quedó sin respuesta", () => {
-  test("avisa y relee las pólizas antes de dejar reintentar; nunca dice que no se registró", async ({ page }) => {
+  test("relee la lista completa; si el borrador está, dice que se guardó y no deja reenviarlo", async ({ page }) => {
     await open(page);
     await expect(menu(page, "DIA-1")).toBeVisible();
     await fillPolizaForm(page);
     await setMode(page, { create: "cut", all: "hold" });
     await postButton(page).click();
     await expect(createDialog(page)).toContainText("la póliza pudo haberse guardado como borrador");
+    await expect(createDialog(page)).toContainText("la lista completa de pólizas, sin filtros");
     await expect(createDialog(page)).not.toContainText("No se registró ninguna póliza");
     await expect.poll(() => countRequests(page, ALL)).toBe(2);
     // La relectura sigue en curso: ni reintentar ni cerrar.
@@ -134,10 +135,78 @@ test.describe("el alta se quedó sin respuesta", () => {
     await expect(createDialog(page)).toBeVisible();
 
     await release(page, "all");
-    await expect(draftButton(page)).toBeEnabled();
+    await expect(createDialog(page)).toContainText("La póliza DIA-9 sí se guardó como borrador");
+    await expect(createDialog(page)).not.toContainText("filtros de fecha");
+    await expect(draftButton(page)).toBeDisabled();
+    await expect(postButton(page)).toBeDisabled();
+    await submitForm(page);
     await closeDialog(page);
     await expect(row(page, "DIA-9")).toContainText("Borrador");
     // Sin su id no se contabiliza, y el alta no se repite.
+    expect(await writes(page)).toEqual([CREATE]);
+
+    // Otro formulario es otra póliza.
+    await page.getByRole("button", { name: "+ Nueva póliza" }).click();
+    await expect(createDialog(page)).not.toContainText("sí se guardó");
+    await expect(createDialog(page).getByLabel("Folio")).toHaveValue("");
+  });
+
+  test("con un filtro de fechas, el aviso dice que puede ocultarla", async ({ page }) => {
+    await open(page, { search: "?fecha_inicio=2026-11-15&fecha_fin=2026-11-30" });
+    await expect(menu(page, "POL-000002")).toBeVisible();
+    await fillPolizaForm(page);
+    await setMode(page, { create: "cut" });
+    await draftButton(page).click();
+    await expect(createDialog(page)).toContainText("La póliza DIA-9 sí se guardó como borrador");
+    await expect(createDialog(page)).toContainText(
+      "Los filtros de fecha del listado pueden ocultarla: quítalos para verla.",
+    );
+    await expect(draftButton(page)).toBeDisabled();
+    // La tabla filtrada no la trae: por eso se buscó en la completa.
+    await closeDialog(page);
+    await expect(row(page, "DIA-9")).toHaveCount(0);
+    expect(await writes(page)).toEqual([CREATE]);
+  });
+
+  test("si la lista completa no la trae, dice que no se guardó y deja reenviarla", async ({ page }) => {
+    await open(page);
+    await expect(menu(page, "DIA-1")).toBeVisible();
+    await fillPolizaForm(page);
+    await setMode(page, { create: "lost" });
+    await draftButton(page).click();
+    await expect(createDialog(page)).toContainText("no aparece en la lista completa de pólizas: no se guardó");
+    await expect(draftButton(page)).toBeEnabled();
+    await setMode(page, { create: "ok" });
+    await draftButton(page).click();
+    await expect(page.getByText("Borrador de póliza DIA-9 guardado")).toBeVisible();
+    expect(await writes(page)).toEqual([CREATE, CREATE]);
+  });
+
+  test("si falla la relectura, cerrar y abrir otro formulario no quita el bloqueo", async ({ page }) => {
+    await open(page);
+    await expect(menu(page, "DIA-1")).toBeVisible();
+    await fillPolizaForm(page);
+    await setMode(page, { create: "cut", all: "fail" });
+    await draftButton(page).click();
+    await expect(recheck(page)).toBeVisible();
+    await closeDialog(page);
+    await expect(createDialog(page)).toHaveCount(0);
+
+    await fillPolizaForm(page, { folio: "dia-10" });
+    await expect(recheck(page)).toBeVisible();
+    await expect(draftButton(page)).toBeDisabled();
+    await submitForm(page);
+    expect(await writes(page)).toEqual([CREATE]);
+
+    // La lista completa ya trae la DIA-9: el formulario nuevo dice que se guardó.
+    await setMode(page, { all: "ok" });
+    await recheck(page).click();
+    await expect(recheck(page)).toHaveCount(0);
+    await expect(createDialog(page)).toContainText("La póliza DIA-9 sí se guardó como borrador");
+    await expect(draftButton(page)).toBeDisabled();
+    await closeDialog(page);
+    await page.getByRole("button", { name: "+ Nueva póliza" }).click();
+    await expect(draftButton(page)).toBeEnabled();
     expect(await writes(page)).toEqual([CREATE]);
   });
 
@@ -160,10 +229,12 @@ test.describe("el alta se quedó sin respuesta", () => {
     await expect(recheck(page)).toBeEnabled();
     await expect(draftButton(page)).toBeDisabled();
 
+    // El servidor sí la guardó: ya no se bloquea por la relectura, sino porque se guardó.
     await setMode(page, { all: "ok" });
     await recheck(page).click();
     await expect(recheck(page)).toHaveCount(0);
-    await expect(draftButton(page)).toBeEnabled();
+    await expect(createDialog(page)).toContainText("sí se guardó como borrador");
+    await expect(draftButton(page)).toBeDisabled();
     expect(await writes(page)).toEqual([CREATE]);
   });
 });

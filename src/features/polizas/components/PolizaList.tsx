@@ -42,6 +42,7 @@ import { refreshPolizaLists, writePolizaState } from "../hooks/polizaQueryCache"
 import { usePolizas } from "../hooks/usePolizas";
 import { useContabilizarPoliza } from "../hooks/useContabilizarPoliza";
 import { useDeletePoliza } from "../hooks/useDeletePoliza";
+import { usePolizaCreateRecovery } from "../hooks/usePolizaCreateRecovery";
 import {
   PolizaRowActionsProvider,
   usePendingPolizaIds,
@@ -168,6 +169,13 @@ export default function PolizaList() {
   // (X, Cerrar, Esc) a media petición: escondería su resultado y se podría reabrir
   // y registrar la misma póliza dos veces.
   const formSubmitLockRef = useRef(false);
+  // Un alta sin respuesta bloquea también el formulario que se abra después.
+  const createRecovery = usePolizaCreateRecovery(hasActiveFilters);
+  const setFormOpen = (open: boolean) => {
+    // Otro formulario es otra póliza: el aviso de "sí se guardó" no lo bloquea.
+    if (!open) createRecovery.clearSaved();
+    setIsFormOpen(open);
+  };
   // Estado de TODOS los diálogos en la vista, no en la celda de acciones: una
   // celda se desmonta al ordenar, filtrar o paginar, y las mutaciones cambian el
   // `estatus` —que es justo uno de los filtros—, así que con el filtro
@@ -420,7 +428,7 @@ export default function PolizaList() {
                     open={isFormOpen}
                     onOpenChange={(open) => {
                       if (!open && formSubmitLockRef.current) return;
-                      setIsFormOpen(open);
+                      setFormOpen(open);
                     }}
                     maxWidth={DIALOG_WIDTH_SECTIONED_FORM}
                     trigger={
@@ -438,8 +446,9 @@ export default function PolizaList() {
                         limpia. */}
                     {isFormOpen && (
                       <PolizaForm
-                        onSuccess={() => setIsFormOpen(false)}
+                        onSuccess={() => setFormOpen(false)}
                         submitLockRef={formSubmitLockRef}
+                        recovery={createRecovery}
                       />
                     )}
                   </MainDialog>

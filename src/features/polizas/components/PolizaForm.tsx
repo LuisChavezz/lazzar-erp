@@ -28,12 +28,15 @@ import {
   sumarLineasEnCentavos,
 } from "../schemas/poliza.schema";
 import { POLIZA_SUCURSAL_DOCUMENT, usePolizaForm } from "../hooks/usePolizaForm";
+import type { PolizaCreateRecovery } from "../hooks/usePolizaCreateRecovery";
 import { CuentaContableSelectorDialog } from "./CuentaContableSelectorDialog";
 
 interface PolizaFormProps {
   onSuccess: () => void;
   /** Candado del envío, que el diálogo lee para no cerrarse (ver `usePolizaForm`). */
   submitLockRef: RefObject<boolean>;
+  /** Lo que queda de un alta sin respuesta (`usePolizaCreateRecovery`). */
+  recovery: PolizaCreateRecovery;
 }
 
 /** Id del aviso de respuesta perdida, para los dos botones de envío. */
@@ -83,7 +86,7 @@ function LadoDelAsiento({ cargo, abono }: { cargo: string; abono: string }) {
   );
 }
 
-export default function PolizaForm({ onSuccess, submitLockRef }: PolizaFormProps) {
+export default function PolizaForm({ onSuccess, submitLockRef, recovery }: PolizaFormProps) {
   const {
     form,
     formRef,
@@ -107,7 +110,7 @@ export default function PolizaForm({ onSuccess, submitLockRef }: PolizaFormProps
     submitAs,
     handleFormSubmit,
     handleReset,
-  } = usePolizaForm({ onSuccess, submitLockRef });
+  } = usePolizaForm({ onSuccess, submitLockRef, recovery });
 
   // Índice del movimiento que abrió el selector de cuenta contable. `null` =
   // cerrado. Un solo diálogo sirve a todos los renglones — patrón de
@@ -145,7 +148,7 @@ export default function PolizaForm({ onSuccess, submitLockRef }: PolizaFormProps
   // "Guardar borrador" NUNCA depende del cuadre: el backend crea sin validarlo.
   const puedeGuardar = !isPending && !isSucursalMissing && !lostResponse.isBlocked;
   const puedeContabilizar = cuadrada && puedeGuardar;
-  const submitDescribedBy = lostResponse.isBlocked ? LOST_RESPONSE_NOTICE_ID : undefined;
+  const submitDescribedBy = lostResponse.readFailed ? LOST_RESPONSE_NOTICE_ID : undefined;
 
   const centroCostoOptions = centrosCosto.map((centro) => ({
     value: centro.id,
@@ -236,14 +239,16 @@ export default function PolizaForm({ onSuccess, submitLockRef }: PolizaFormProps
               <p className="flex-1 text-sm text-red-700 dark:text-red-300">
                 {serverBanner}
               </p>
-              <button
-                type="button"
-                onClick={dismissBanner}
-                aria-label="Descartar aviso"
-                className="p-1 rounded-lg text-red-500 hover:bg-red-100 dark:hover:bg-red-500/10 transition-colors cursor-pointer"
-              >
-                <XIcon className="w-4 h-4" aria-hidden="true" />
-              </button>
+              {dismissBanner && (
+                <button
+                  type="button"
+                  onClick={dismissBanner}
+                  aria-label="Descartar aviso"
+                  className="p-1 rounded-lg text-red-500 hover:bg-red-100 dark:hover:bg-red-500/10 transition-colors cursor-pointer"
+                >
+                  <XIcon className="w-4 h-4" aria-hidden="true" />
+                </button>
+              )}
             </div>
           )}
 
@@ -695,7 +700,7 @@ export default function PolizaForm({ onSuccess, submitLockRef }: PolizaFormProps
             </div>
           </FormSection>
 
-          {lostResponse.isBlocked && (
+          {lostResponse.readFailed && (
             <LostResponseNotice
               id={LOST_RESPONSE_NOTICE_ID}
               subject="las pólizas"
