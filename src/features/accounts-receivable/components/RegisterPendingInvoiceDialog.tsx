@@ -15,6 +15,7 @@
 
 import { useId, useRef, useState } from "react";
 import type { RefObject } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useStore } from "@tanstack/react-form";
 import { MainDialog } from "@/src/components/MainDialog";
 import { DialogHeader } from "@/src/components/DialogHeader";
@@ -25,13 +26,13 @@ import { FormSelect } from "@/src/components/FormSelect";
 import { FormTextarea } from "@/src/components/FormTextarea";
 import { FormCancelButton, FormSubmitButton } from "@/src/components/FormButtons";
 import { FormSection } from "@/src/components/FormSection";
-import { CxcIcon } from "@/src/components/Icons";
 import { COMPACT_FIELD_CLS } from "@/src/constants/formStyles";
 import { DIALOG_WIDTH_SECTIONED_FORM } from "@/src/constants/dialogWidths";
 import { formatCurrency } from "@/src/utils/formatCurrency";
 import { sanitizeDecimalInput } from "@/src/utils/decimal";
 import { requiresTipoCambio } from "@/src/utils/tipoCambio";
 import { useRegisterPendingInvoiceForm } from "../hooks/useRegisterPendingInvoiceForm";
+import { registerPendingInvoiceMutationKey } from "../hooks/useRegisterPendingInvoice";
 import { MONEY_REGEX, toCents } from "../schemas/register-pending-invoice.schema";
 import type { PedidoListItem } from "@/src/features/orders/interfaces/order.interface";
 import { CxcPedidoPicker } from "./CxcPedidoPicker";
@@ -537,37 +538,44 @@ function RegisterPendingInvoiceForm({
 
 /**
  * Punto de entrada renderizado como `actionButton` de la tabla de CxC. Es
- * autónomo: controla su propio estado de apertura y conserva el botón primario
- * "+ Registrar CxC" existente.
+ * autónomo: controla su propio estado de apertura. Encabezado, botón "Cerrar"
+ * y candado con el formato del alta de Facturación (`CreateInvoiceDialog`); el
+ * ancho es el de los formularios por secciones.
  */
 export const RegisterPendingInvoiceDialog = () => {
   const [isOpen, setIsOpen] = useState(false);
+  const queryClient = useQueryClient();
   // Candado del envío (ver `useRegisterPendingInvoiceForm`): se toma al enviar,
-  // ANTES de la validación, así que el diálogo no se cierra (X, Esc) desde el
-  // primer frame. El alta crea factura, CxC y póliza; cerrar a medias
-  // escondería su resultado. Se lee en el handler, no en render.
+  // ANTES de la validación, así que el diálogo no se cierra (X, "Cerrar", Esc)
+  // desde el primer frame. El alta crea factura, CxC y póliza; cerrar a medias
+  // escondería su resultado. Se lee en el handler, no en render. La mutación en
+  // vuelo (`isMutating`) cubre además un remontaje del diálogo.
   const submitLockRef = useRef(false);
+
+  const handleOpenChange = (next: boolean) => {
+    const registering =
+      submitLockRef.current ||
+      queryClient.isMutating({ mutationKey: registerPendingInvoiceMutationKey }) > 0;
+    if (!next && registering) return;
+    setIsOpen(next);
+  };
 
   return (
     <MainDialog
       title={
         <DialogHeader
-          title="Registrar Factura Pendiente por Cobrar"
-          subtitle="Genera la factura y su cuenta por cobrar"
+          title="Nueva cuenta por cobrar"
+          subtitle="Registra una factura pendiente y su cuenta por cobrar"
           statusColor="sky"
-          icon={CxcIcon}
         />
       }
       open={isOpen}
-      onOpenChange={(open) => {
-        if (!open && submitLockRef.current) return;
-        setIsOpen(open);
-      }}
+      onOpenChange={handleOpenChange}
       maxWidth={DIALOG_WIDTH_SECTIONED_FORM}
-      showCloseButton={false}
+      showCloseButton={true}
       trigger={
         <Button variant="primary" rounded="full" onClick={() => setIsOpen(true)}>
-          + Registrar CxC
+          + Nueva CxC
         </Button>
       }
     >

@@ -146,7 +146,7 @@ export const AccountsReceivableList = ({ today }: { today: string }) => {
   });
 
   // `DataTable` se monta SIEMPRE: recibe `isLoading`/`isError` y alterna solo su
-  // cuerpo, así que el toolbar (búsqueda, refrescar, exportar y "Registrar
+  // cuerpo, así que el toolbar (búsqueda, refrescar, exportar y "Nueva
   // CxC") sigue disponible durante la carga, ante un error y mientras carga un
   // filtro nuevo. En este último caso solo se bloquean las FILAS
   // (`rowsInert`), que son las del filtro anterior, y la exportación.

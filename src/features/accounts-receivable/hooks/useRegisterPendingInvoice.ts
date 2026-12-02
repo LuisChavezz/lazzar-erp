@@ -34,12 +34,20 @@ type SetRegisterPendingInvoiceError = (
  * `setServerFieldError` de `useFormFieldErrors`), y el toast lleva el mensaje
  * que no tiene campo (`empresa`, `sucursal`, `non_field_errors`, `detail`).
  */
+/**
+ * Llave de la mutación: el diálogo la consulta (`isMutating`) para no cerrarse
+ * mientras un alta sigue en vuelo, aunque se haya remontado (mismo candado que
+ * `CreateInvoiceDialog`).
+ */
+export const registerPendingInvoiceMutationKey = ["register-pending-invoice"] as const;
+
 export const useRegisterPendingInvoice = (
   setError?: SetRegisterPendingInvoiceError,
 ) => {
   const queryClient = useQueryClient();
 
   return useMutation({
+    mutationKey: registerPendingInvoiceMutationKey,
     mutationFn: registerPendingInvoice,
     onSuccess: () => {
       // Refresca la lista real de CxC (`useCuentasPorCobrar` usa una llave con
