@@ -193,7 +193,7 @@ export function usePrepararConciliacionForm({
     conciliaciones: solapadas,
     hasLoaded: hasLoadedOverlap,
     isFetching: isFetchingOverlap,
-    isError: isErrorOverlap,
+    lastFetchFailed: isErrorOverlap,
     isPlaceholderData: isPlaceholderOverlap,
     refetch: refetchOverlap,
   } = useConciliaciones(

@@ -30,7 +30,6 @@ import {
   cancelarConciliacionDescription,
   conciliacionCancelDialogContent,
 } from "../utils/conciliacionCancelAction";
-import { isInitialLoadError } from "@/src/utils/isInitialLoadError";
 import { useBankAccounts } from "@/src/features/bank-accounts/hooks/useBankAccounts";
 import { formatSaldo } from "@/src/features/bank-accounts/utils/bankAccountMoney";
 import {
@@ -169,7 +168,7 @@ export function BankReconciliationView() {
     conciliaciones,
     hasLoaded,
     isLoading,
-    isError,
+    isInitialError,
     error,
     refetch,
     isFetching,
@@ -237,7 +236,6 @@ export function BankReconciliationView() {
   /** Aviso del diálogo de fila que se cerró por un cambio externo (toast desde un efecto). */
   const setStaleNotice = useStaleNoticeToast();
 
-  const showError = isInitialLoadError(isError, hasLoaded);
 
   // Sin cuenta o sin periodo no se consulta: el vacío dice qué falta elegir.
   const emptyMessage =
@@ -502,7 +500,7 @@ export function BankReconciliationView() {
         isRefetching={isFetching && !isPlaceholderData}
         emptyMessage={emptyMessage}
         isLoading={isLoading}
-        isError={showError}
+        isError={isInitialError}
         errorTitle="Error al cargar las conciliaciones"
         errorMessage={extractErrorMessage(error, "No se pudo cargar la información.")}
         onErrorRetry={refetch}
