@@ -55,7 +55,10 @@ export interface ReceiptLineErrors {
  * #N …" o "La variante del renglón #N …". Si el serializer rechaza el formato
  * del renglón, `detalle` trae un error por posición: dict con solo los
  * renglones que fallaron (`{"1": {...}}`, DRF 3.18) o lista alineada
- * (`[{}, {...}]`); ver `readDrfLineErrors`. Lo que no se pueda ubicar (otra llave, o un mensaje sin `#N` como "La recepción debe tener
+ * (`[{}, {...}]`); ver `readDrfLineErrors`. Un mensaje suelto se ubica solo
+ * por su texto, nunca por su posición. `ubicacion`, `lote` y `serie` llegan
+ * en la raíz, sin renglón (`_crear_renglones_recepcion`), y van al toast. Lo
+ * que no se pueda ubicar (otra llave, o un mensaje sin `#N` como "La recepción debe tener
  * al menos un renglón…") queda fuera y `completo` es `false`: el toast lo dice.
  */
 export const receiptLineErrors = (error: unknown, lineIds: readonly number[]): ReceiptLineErrors => {
@@ -78,8 +81,16 @@ export const receiptLineErrors = (error: unknown, lineIds: readonly number[]): R
 
   listMessages.forEach(ubicarPorTexto);
   lines.forEach(({ index, error: lineError }) => {
-    if (typeof lineError === "string") {
-      ubicarPorTexto(lineError);
+    // Un mensaje suelto (`"..."` o `["..."]`) lo arma la vista a mano
+    // (`_error_detalle`), no el serializer: su posición en la lista no dice de
+    // qué renglón habla. Solo el texto ("El renglón #N …") lo ubica; si no lo
+    // nombra, es un error general (toast).
+    if (typeof lineError === "string" || Array.isArray(lineError)) {
+      const sueltos = (Array.isArray(lineError) ? lineError : [lineError]).filter(
+        (m): m is string => typeof m === "string" && m.length > 0,
+      );
+      if (sueltos.length === 0) sinUbicar = true;
+      sueltos.forEach(ubicarPorTexto);
       return;
     }
     // Error del serializer por posición: `{cantidad_recibida: [...]}`.
