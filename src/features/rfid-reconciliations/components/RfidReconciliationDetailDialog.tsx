@@ -553,6 +553,9 @@ function AcceptedNotice({ data, onNavigate }: Pick<ReconciliationBodyProps, "dat
   const almacen = data.almacen_nombre?.trim() || "el almacén del encuadre";
   const receiptHref = receiptWithReconciliationHref(data.id);
   const linkedReceipt = data.recepcion;
+  // La recepción con que se abrió su detalle: cancelarla libera el encuadre
+  // (`recepcion` vuelve a null) y el detalle debe seguir abierto con su estado.
+  const receiptSession = useDialogSession(receiptOpen, linkedReceipt);
   return (
     <section
       aria-label="Encuadre aceptado"
@@ -605,8 +608,13 @@ function AcceptedNotice({ data, onNavigate }: Pick<ReconciliationBodyProps, "dat
           {canCreateReceipt ? "Registrar recepción con este encuadre" : "Ir a Recepciones"}
         </Link>
       )}
-      {linkedReceipt !== null && canOpenReceipts && (
-        <ReceiptDetailDialog receiptId={linkedReceipt} open={receiptOpen} onOpenChange={setReceiptOpen} />
+      {receiptSession.snapshot !== null && canOpenReceipts && (
+        <ReceiptDetailDialog
+          key={receiptSession.id}
+          receiptId={receiptSession.snapshot}
+          open={receiptOpen}
+          onOpenChange={setReceiptOpen}
+        />
       )}
     </section>
   );
