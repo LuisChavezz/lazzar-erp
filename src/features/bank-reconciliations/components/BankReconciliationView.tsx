@@ -19,6 +19,8 @@ import { useStaleNoticeToast } from "@/src/hooks/useStaleNoticeToast";
 import { useRowActionLock } from "@/src/hooks/useRowActionLock";
 import { useDialogSession } from "@/src/hooks/useDialogSession";
 import { useDialogRecord } from "@/src/hooks/useDialogRecord";
+import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
+import { isNotFoundError } from "@/src/utils/drfWriteErrors";
 import { useUrlFilters } from "@/src/hooks/useUrlFilters";
 import { useListExport } from "@/src/hooks/useListExport";
 import { urlFiltersMatch } from "@/src/utils/urlFiltersMatch";
@@ -303,6 +305,27 @@ export function BankReconciliationView() {
   });
   const isRereadingDetail =
     useIsFetching({ queryKey: conciliacionDetailKey(openDetailId), exact: true }) > 0;
+  // Sin fila con qué abrir (recién preparada, o abierta desde la tarjeta de
+  // conflicto), un fallo del retrieve que NO es `404` dejaría el id puesto sin
+  // diálogo, y una relectura exitosa posterior lo abriría de la nada. Se lee el
+  // error de la MISMA consulta (otro observador, sin toast propio): si nunca
+  // cargó, se suelta el id y se avisa.
+  const { isInitialError: isDetailInitialError } = useGuardedQuery(
+    conciliacionDetailOptions(openDetailId),
+    { toastId: "conciliacion-detail-open-error", silent: true, isDefinitiveError: isNotFoundError },
+  );
+  if (
+    isDetailInitialError &&
+    openDetailId !== null &&
+    findById(openDetailId) === null &&
+    !isRereadingDetail
+  ) {
+    setOpenDetailId(null);
+    setStaleNotice({
+      key: `conciliacion-detail-error-${openDetailId}`,
+      message: "No se pudo abrir el detalle de la conciliación. Intenta de nuevo.",
+    });
+  }
   if (isDetailGone && openDetailId !== null && !isRereadingDetail) {
     setOpenDetailId(null);
     setStaleNotice({
