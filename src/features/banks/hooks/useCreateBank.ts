@@ -1,51 +1,28 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { createBank } from "../services/actions";
-import { BankFormValues } from "../schemas/bank.schema";
 import toast from "react-hot-toast";
-import { AxiosError } from "axios";
-import { forbiddenDetailMessage } from "@/src/utils/drfWriteErrors";
-import { firstNestedFieldMessage } from "@/src/utils/firstDrfMessage";
+import { handleDrfWriteError } from "@/src/utils/drfWriteErrors";
+import { createBank } from "../services/actions";
+import { BANK_FORM_FIELDS, type BankFormField } from "../schemas/bank.schema";
+import { BANKS_KEY_ROOT } from "./useBanks";
 
-type SetBankError = (
-  field: keyof BankFormValues,
-  error: { type?: string; message?: string }
-) => void;
-
-export const useCreateBank = (setError?: SetBankError) => {
+/**
+ * Alta de un banco. Un 400 pinta cada mensaje bajo su campo y el toast lleva el
+ * del backend que no tiene campo (p. ej. `empresa`); un 403, su motivo
+ * (`handleDrfWriteError`). Invalida por la raíz: listado y selector.
+ */
+export const useCreateBank = (setFieldError?: (field: BankFormField, message: string) => void) => {
   const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: createBank,
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["banks"] });
+      void queryClient.invalidateQueries({ queryKey: BANKS_KEY_ROOT });
       toast.success("Banco registrado correctamente");
     },
     onError: (error) => {
-      if (error instanceof AxiosError && setError) {
-        const statusCode = error.response?.status;
-        const data = error.response?.data;
-
-        if (statusCode === 400 && data) {
-          const validationErrors = data as Record<string, string[]>;
-
-          Object.keys(validationErrors).forEach((key) => {
-            // El 400 puede traer llaves que NO son campos del formulario (p. ej.
-            // `empresa`, cuando el usuario no tiene empresa asignada: desde
-            // EC-798 la resuelve el servidor para todos, superusuario incluido).
-            // Esas no tienen dónde pintarse; el toast de abajo las cubre.
-            const fieldKey = key as keyof BankFormValues;
-            const errorMessage = firstNestedFieldMessage(validationErrors[key]);
-
-            if (errorMessage) {
-              setError(fieldKey, {
-                type: "server",
-                message: errorMessage,
-              });
-            }
-          });
-        }
-      }
-      toast.error(forbiddenDetailMessage(error) ?? "Error al registrar el banco");
+      toast.error(
+        handleDrfWriteError(error, "Error al registrar el banco", BANK_FORM_FIELDS, setFieldError),
+      );
     },
   });
 };
