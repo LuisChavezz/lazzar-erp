@@ -1,7 +1,6 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { usePathname, useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { useSession } from "next-auth/react";
 import toast from "react-hot-toast";
@@ -10,8 +9,7 @@ import { Button } from "@/src/components/Button";
 import { MainDialog } from "@/src/components/MainDialog";
 import { DialogHeader } from "@/src/components/DialogHeader";
 import { ConfirmDialog } from "@/src/components/ConfirmDialog";
-import { UrlDateInput } from "@/src/components/UrlDateInput";
-import { FormSelect } from "@/src/components/FormSelect";
+import { DocumentListFilters } from "@/src/components/DocumentListFilters";
 import { ConciliacionIcon } from "@/src/components/Icons";
 import { withHeaderFilters } from "@/src/components/withHeaderFilters";
 import { DIALOG_WIDTH_FORM } from "@/src/constants/dialogWidths";
@@ -19,6 +17,7 @@ import { getStaleRowDialogNotice } from "@/src/utils/staleRowDialogNotice";
 import { useStaleNoticeToast } from "@/src/hooks/useStaleNoticeToast";
 import { useRowActionLock } from "@/src/hooks/useRowActionLock";
 import { useDialogSession } from "@/src/hooks/useDialogSession";
+import { useUrlFilters } from "@/src/hooks/useUrlFilters";
 import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
 import { getFinanceCancelState, getFinanceWriteState, guardFinanceWrite } from "@/src/utils/financeWrite";
 import { CONCILIACION_WRITE_PERMISSION_REASON, FINANCE_CANCEL_PERMISSION } from "@/src/constants/financePermissions";
@@ -28,7 +27,6 @@ import {
   conciliacionCancelDialogContent,
 } from "../utils/conciliacionCancelAction";
 import { isInitialLoadError } from "@/src/utils/isInitialLoadError";
-import { isValidDateKey } from "@/src/utils/formatDate";
 import { useBankAccounts } from "@/src/features/bank-accounts/hooks/useBankAccounts";
 import { formatSaldo } from "@/src/features/bank-accounts/utils/bankAccountMoney";
 import {
@@ -48,6 +46,7 @@ import {
   llaveDeFiltro,
 } from "../utils/conciliacionEnDetalle";
 import { useConciliaciones } from "../hooks/useConciliaciones";
+import { CONCILIACIONES_TABLE } from "../constants/conciliacionesTable";
 import { useCerrarConciliacion } from "../hooks/useCerrarConciliacion";
 import { fetchFreshConciliacion } from "../hooks/fetchFreshConciliacion";
 import {
@@ -62,21 +61,20 @@ import {
 import { BankReconciliationDetailDialog } from "./BankReconciliationDetailDialog";
 import PrepararConciliacionForm from "./PrepararConciliacionForm";
 
+const ROWS_LOADING = "Espera a que termine de cargar el filtro.";
+
 /**
- * Vista de conciliaciones bancarias.
+ * Vista de conciliaciones bancarias, con el formato de Facturación.
  *
- * ─── LOS FILTROS VIVEN FUERA DE `DataTable` ──────────────────────────────────
+ * Cuenta y periodo son filtros de SERVIDOR y viven en la URL
+ * (`CONCILIACIONES_TABLE`, con los nombres del backend: `cuenta_bancaria`,
+ * `fecha_inicio`, `fecha_fin`; la página envuelve la vista en `<Suspense>`). El
+ * backend resuelve el TRASLAPE del rango con el periodo de cada conciliación.
+ * Búsqueda, orden, página y el filtro de estatus del encabezado son de la tabla,
+ * en memoria: el endpoint no pagina.
  *
- * Cuenta y periodo van al SERVIDOR, no a un filtro de la tabla: el backend
- * resuelve el SOLAPAMIENTO de rangos —devuelve las conciliaciones cuyo periodo
- * se cruza con el pedido—, y `DataTable` solo sabe comparar el valor de una
- * columna contra un literal. El filtro de estatus sí se queda en la tabla, en
- * memoria, como ícono de encabezado (`ColumnHeaderFilter` en la columna
- * "Cuenta"), porque es una comparación directa.
- *
- * La URL es la fuente de verdad (`?cuenta=&desde=&hasta=`), igual que el filtro
- * de almacén de `StockView`: el enlace es compartible, sobrevive al refresh y
- * al botón de atrás.
+ * A diferencia del resto de finanzas, sin cuenta Y periodo completos no se
+ * consulta: la pantalla dice qué falta elegir.
  */
 /**
  * Textos del aviso de una confirmación que se cerró porque su conciliación
@@ -118,36 +116,38 @@ export function BankReconciliationView() {
     CONCILIACION_WRITE_PERMISSION_REASON,
   );
   const queryClient = useQueryClient();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
 
-  const cuentaParam = searchParams.get("cuenta");
-  const parsedCuenta = cuentaParam ? Number(cuentaParam) : NaN;
-  const cuentaId =
-    Number.isInteger(parsedCuenta) && parsedCuenta > 0 ? parsedCuenta : null;
-  const desde = searchParams.get("desde") ?? "";
-  const hasta = searchParams.get("hasta") ?? "";
+  // Los códecs ya validan cada valor: una cuenta que no es un entero positivo,
+  // una fecha que no existe o un rango invertido llegan como ausentes.
+  const { filters, setFilter, hasActiveFilters, clearFilters } =
+    useUrlFilters(CONCILIACIONES_TABLE);
+  const cuentaId = filters.cuenta_bancaria ?? null;
+  const desde = filters.fecha_inicio;
+  const hasta = filters.fecha_fin;
 
-  const { bankAccounts, hasLoaded: hasLoadedAccounts } = useBankAccounts();
+  const {
+    bankAccounts,
+    hasLoaded: hasLoadedAccounts,
+    isError: isErrorAccounts,
+  } = useBankAccounts();
   const activeAccounts = bankAccounts.filter((cuenta) => cuenta.activo);
+  const cuentaLabel = (cuenta: (typeof bankAccounts)[number]) =>
+    [cuenta.alias, cuenta.banco_nombre, cuenta.moneda_codigo].filter(Boolean).join(" · ") ||
+    `Cuenta #${cuenta.id}`;
   // La cuenta de la URL puede no estar entre las activas (dada de baja, o un
   // enlace viejo): la consulta sí corre con ella, así que el selector la
-  // muestra igual —con su alias si el catálogo la trae, o `Cuenta #N`— en vez de
-  // fingir "Seleccionar cuenta..." sobre un listado que sí está filtrado.
-  const cuentaFueraDeLista =
+  // muestra igual, marcada como inactiva. Una que el catálogo ni siquiera trae
+  // cae al `Cuenta #N` de `fallbackLabel`.
+  const cuentaInactiva =
     cuentaId !== null && !activeAccounts.some((cuenta) => cuenta.id === cuentaId)
-      ? (bankAccounts.find((cuenta) => cuenta.id === cuentaId) ?? null)
-      : null;
-  // Solo con el catálogo ya cargado: mientras llega, la lista de activas está
-  // vacía y toda cuenta parecería "fuera de lista" (un `Cuenta #N` de un instante).
-  const cuentaFueraDeListaLabel =
-    cuentaId === null || !hasLoadedAccounts
-      ? null
-      : cuentaFueraDeLista
-        ? `${cuentaFueraDeLista.alias || `Cuenta #${cuentaId}`} (inactiva)`
-        : activeAccounts.some((cuenta) => cuenta.id === cuentaId)
-          ? null
-          : `Cuenta #${cuentaId}`;
+      ? bankAccounts.find((cuenta) => cuenta.id === cuentaId)
+      : undefined;
+  const cuentaOptions = [
+    ...(cuentaInactiva
+      ? [{ value: String(cuentaInactiva.id), label: `${cuentaLabel(cuentaInactiva)} (inactiva)` }]
+      : []),
+    ...activeAccounts.map((cuenta) => ({ value: String(cuenta.id), label: cuentaLabel(cuenta) })),
+  ];
 
   // La moneda es POR CUENTA: formatear con el MXN por defecto mentiría sobre
   // una cuenta en dólares. La fila solo trae el id, así que se resuelve aquí.
@@ -157,13 +157,14 @@ export function BankReconciliationView() {
 
   // Solo se consulta con cuenta Y periodo completos: sin ellos la petición
   // traería todas las conciliaciones de la empresa, que no es lo que esta
-  // pantalla quiere mostrar. Las fechas se validan como días REALES: un enlace
-  // con `desde=2026-02-30` cumple la forma pero el backend responde 500.
-  const filtrosListos =
-    cuentaId !== null && isValidDateKey(desde) && isValidDateKey(hasta) && desde <= hasta;
-  const params = filtrosListos
-    ? { cuenta_bancaria: cuentaId, fecha_inicio: desde, fecha_fin: hasta }
-    : undefined;
+  // pantalla quiere mostrar. Las fechas ya llegan validadas como días REALES y
+  // en orden (`dateParam` + `dateRanges`): el backend no las valida y una
+  // como `2026-02-30` le daría `500`.
+  const params =
+    cuentaId !== null && desde !== undefined && hasta !== undefined
+      ? { cuenta_bancaria: cuentaId, fecha_inicio: desde, fecha_fin: hasta }
+      : undefined;
+  const filtrosListos = params !== undefined;
 
   const {
     conciliaciones,
@@ -176,25 +177,16 @@ export function BankReconciliationView() {
     isPlaceholderData,
   } = useConciliaciones(params, { enabled: filtrosListos });
 
-  // Cambio de filtro en curso: `keepPreviousData` sigue mostrando lo anterior
-  // mientras llega lo nuevo. Distinto de `isLoading`, que solo es cierto en la
-  // primera carga.
-  const isSwitchingFilters = isFetching && isPlaceholderData;
-
-  // Cambiar un filtro es ajustar la vista, no navegar: `replace` para no
-  // ensuciar el historial. Se parte de la query ACTUAL del navegador, no de la
-  // de este render, y se escribe con `history.replaceState` (síncrono; Next
-  // sincroniza `useSearchParams`) en vez de `router.replace` (asíncrono): dos
-  // fechas publicadas casi a la vez no deben pisarse. La página no lee la query
-  // en el servidor.
-  const setFilter = (patch: Record<string, string | null>) => {
-    const next = new URLSearchParams(window.location.search);
-    Object.entries(patch).forEach(([key, value]) => {
-      if (value === null || value === "") next.delete(key);
-      else next.set(key, value);
-    });
-    const qs = next.toString();
-    window.history.replaceState(null, "", qs ? `${pathname}?${qs}` : pathname);
+  /**
+   * Apunta la vista a una cuenta y un periodo de una vez. Se limpia primero:
+   * escribir las fechas una por una sobre el rango anterior podría invertirlo
+   * a medio camino, y `useUrlFilters` no escribe un rango invertido.
+   */
+  const showPeriodo = (cuenta: number, inicio: string | null, fin: string | null) => {
+    clearFilters();
+    setFilter("cuenta_bancaria", cuenta);
+    if (inicio) setFilter("fecha_inicio", inicio);
+    if (fin) setFilter("fecha_fin", fin);
   };
 
   // ── Diálogos: su estado vive AQUÍ, nunca en la celda ─────────────────────
@@ -247,6 +239,16 @@ export function BankReconciliationView() {
 
   const showError = isInitialLoadError(isError, hasLoaded);
 
+  // Sin cuenta o sin periodo no se consulta: el vacío dice qué falta elegir.
+  const emptyMessage =
+    cuentaId === null && (desde === undefined || hasta === undefined)
+      ? "Elige una cuenta bancaria y un periodo (desde y hasta) para ver sus conciliaciones."
+      : cuentaId === null
+        ? "Elige una cuenta bancaria para ver sus conciliaciones."
+        : !filtrosListos
+          ? "Elige el periodo (desde y hasta) para ver las conciliaciones de esta cuenta."
+          : "No hay conciliaciones de esta cuenta que se crucen con el periodo elegido.";
+
   // Callbacks y "en vuelo" van por `ConciliacionRowActionsProvider` (sin
   // `useMemo`/`useCallback`: el React Compiler memoiza el componente). Las
   // opciones del filtro de estatus se arman con las filas cargadas.
@@ -277,8 +279,8 @@ export function BankReconciliationView() {
     filtroKey: string;
   } | null>(null);
 
-  const filtroActualKey = filtrosListos
-    ? llaveDeFiltro(cuentaId, desde, hasta)
+  const filtroActualKey = params
+    ? llaveDeFiltro(params.cuenta_bancaria, params.fecha_inicio, params.fecha_fin)
     : null;
   // "Asentada" = sin petición en vuelo, con datos, y que esos datos sean los del
   // filtro ACTUAL (no el `placeholderData` del anterior mientras llega el nuevo).
@@ -369,11 +371,7 @@ export function BankReconciliationView() {
    * objeto que ya se tiene, sin esperar a que el listado cambie de filtro.
    */
   const openPinnedDetail = (conciliacion: ConciliacionEnDetalle) => {
-    setFilter({
-      cuenta: String(conciliacion.cuenta_bancaria),
-      desde: conciliacion.fecha_inicio,
-      hasta: conciliacion.fecha_final,
-    });
+    showPeriodo(conciliacion.cuenta_bancaria, conciliacion.fecha_inicio, conciliacion.fecha_final);
     setIsFormOpen(false);
     setPinnedDetail({
       conciliacion,
@@ -428,6 +426,16 @@ export function BankReconciliationView() {
     }
   };
 
+  /**
+   * Una acción del menú de FILA, que no procede mientras se ven las filas del
+   * filtro anterior. `rowsInert` no basta: un menú ya abierto vive en un portal.
+   */
+  const fromRow = (run: (conciliacion: ConciliacionBancaria) => void) =>
+    (conciliacion: ConciliacionBancaria) => {
+      if (isPlaceholderData) toast.error(ROWS_LOADING, { id: "conciliacion-rows-loading" });
+      else run(conciliacion);
+    };
+
   const handleCancelar = (conciliacion: ConciliacionBancaria) => {
     if (!guardFinanceWrite(cancel, cancel.reason)) return;
     setCancelarVerificado(null);
@@ -439,82 +447,59 @@ export function BankReconciliationView() {
   return (
     <ConciliacionRowActionsProvider
       value={{
-        onViewDetail: (conciliacion) => setOpenDetailId(conciliacion.id),
-        onCerrar: handleCerrar,
-        onCancelar: handleCancelar,
+        onViewDetail: fromRow((conciliacion) => setOpenDetailId(conciliacion.id)),
+        onCerrar: fromRow(handleCerrar),
+        onCancelar: fromRow(handleCancelar),
         busyIds,
         write,
         cancel,
       }}
     >
-    <div className="h-full flex flex-col min-h-0 space-y-4">
-      {/* Filtros de SERVIDOR, fuera de la tabla. `shrink-0`: solo la tabla
-          de abajo debe crecer. */}
-      <section className="shrink-0 grid grid-cols-1 md:grid-cols-4 gap-4 bg-white dark:bg-zinc-900 rounded-2xl border border-slate-200 dark:border-white/5 p-5">
-        <div className="md:col-span-2">
-          <FormSelect
-            label="Cuenta bancaria"
-            name="cuenta"
-            value={cuentaId === null ? "0" : String(cuentaId)}
-            onChange={(event) =>
-              setFilter({
-                cuenta: event.target.value === "0" ? null : event.target.value,
-              })
-            }
-          >
-            <option value="0">Seleccionar cuenta...</option>
-            {cuentaFueraDeListaLabel !== null && (
-              <option
-                value={String(cuentaId)}
-                className="bg-white dark:bg-zinc-900 text-slate-900 dark:text-white"
-              >
-                {cuentaFueraDeListaLabel}
-              </option>
-            )}
-            {activeAccounts.map((cuenta) => (
-              <option
-                key={cuenta.id}
-                value={cuenta.id}
-                className="bg-white dark:bg-zinc-900 text-slate-900 dark:text-white"
-              >
-                {[cuenta.alias, cuenta.banco_nombre, cuenta.moneda_codigo]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </option>
-            ))}
-          </FormSelect>
-        </div>
-        {/* Borrador local (ver `UrlDateInput`): ligado directo a la URL, el año
-            no se podía teclear. Solo publica fechas completas o el vacío. */}
-        <UrlDateInput
-          label="Desde"
-          name="desde"
-          value={desde}
-          onCommit={(value) => setFilter({ desde: value })}
-        />
-        <UrlDateInput
-          label="Hasta"
-          name="hasta"
-          value={hasta}
-          onCommit={(value) => setFilter({ hasta: value })}
-        />
-      </section>
+    <div className="flex flex-col space-y-3">
+      {/* La cuenta va en el campo de la contraparte: es la entidad por la que
+          se filtra. Sus opciones salen del CATÁLOGO de cuentas (activas, más la
+          de la URL si está inactiva), no de las filas: sin cuenta no hay filas. */}
+      <DocumentListFilters
+        tercero={{
+          name: "cuenta_bancaria",
+          label: "Cuenta bancaria",
+          allLabel: "Seleccionar cuenta...",
+          value: filters.cuenta_bancaria,
+          options: cuentaOptions,
+          isLoading: !hasLoadedAccounts && !isErrorAccounts,
+          optionsError: isErrorAccounts
+            ? "No se pudieron cargar las cuentas bancarias."
+            : undefined,
+          fallbackLabel: (id) => `Cuenta #${id}`,
+          onChange: (id) => setFilter("cuenta_bancaria", id),
+        }}
+        dates={{
+          from: desde,
+          to: hasta,
+          onFromChange: (value) => setFilter("fecha_inicio", value),
+          onToChange: (value) => setFilter("fecha_fin", value),
+          fromLabel: "Periodo desde",
+          toLabel: "Periodo hasta",
+        }}
+        hasActiveFilters={hasActiveFilters}
+        onClear={clearFilters}
+      />
 
-      <div className="flex-1 min-h-120 flex flex-col">
+      {/* Alto FIJO: la página hace scroll. */}
+      <div className="h-[44rem] flex flex-col">
       <DataTable
         columns={columns}
         data={conciliaciones}
-        baseDataCount={conciliaciones.length}
+        // Las del filtro anterior ya no se actualizan: no se actúa sobre ellas.
+        rowsInert={isPlaceholderData}
         searchPlaceholder="Buscar por cuenta o periodo..."
         fillHeight
         onRefetch={refetch}
-        isRefetching={isFetching}
-        emptyMessage={
-          filtrosListos
-            ? "No hay conciliaciones para esta cuenta y periodo."
-            : "Selecciona una cuenta bancaria y un periodo para ver sus conciliaciones."
-        }
-        isLoading={isLoading || isSwitchingFilters}
+        // La primera carga de un filtro ya la indican las filas atenuadas: no
+        // desactiva "Actualizar datos".
+        isRefetching={isFetching && !isPlaceholderData}
+        emptyMessage={emptyMessage}
+        isLoading={isLoading}
         isError={showError}
         errorTitle="Error al cargar las conciliaciones"
         errorMessage={extractErrorMessage(error, "No se pudo cargar la información.")}
@@ -523,7 +508,7 @@ export function BankReconciliationView() {
         getRowId={(row) => String(row.id)}
         // Cambiar de cuenta o de periodo vuelve a la página 1 sin perder orden,
         // búsqueda ni columnas.
-        paginationResetKey={`${cuentaId ?? ""}-${desde}-${hasta}-${conciliaciones.length}`}
+        paginationResetKey={JSON.stringify([filters, conciliaciones.length])}
         // Sin permiso de escritura no hay alta: el botón se oculta.
         actionButton={
           canWrite ? (
