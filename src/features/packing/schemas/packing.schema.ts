@@ -8,8 +8,7 @@ import { toSendableDecimal } from "@/src/utils/decimal";
  * operador, prioridad, tipo), aquí el Paso 1 SOLO elige el picking origen —
  * operador/almacén/empresa/sucursal/pedido se heredan de él en el backend, no
  * hay nada más que capturar (ver `PackingWizardStep1`). El encabezado propio
- * de packing (`numero_cajas`/`peso_total`/`volumen_total`/`observaciones`)
- * vive en el Paso 2, junto con las cantidades por línea — mismo paso, porque
+ * de packing (`numero_cajas`/`peso_total`/`observaciones`) vive en el Paso 2, junto con las cantidades por línea — mismo paso, porque
  * ambos dependen de los datos del picking elegido cargados ahí.
  *
  * `fecha_inicio`/`fecha_fin` existen en el contrato de creación
@@ -28,13 +27,14 @@ export const PACKING_MIN_CANTIDAD = 0.0001;
 
 /**
  * Encabezado propio de packing, capturado en el Paso 2 — todos los campos son
- * opcionales en el backend (`numero_cajas`/`peso_total`/`volumen_total` tienen
- * default `0`, `observaciones` admite `blank`/`null`). `peso_total`/
- * `volumen_total` viajan como STRING decimal (mismo criterio que el resto del
- * contrato), no como `number` — evita el redondeo binario de punto flotante
- * en valores con hasta 3 decimales.
+ * opcionales en el backend (`numero_cajas`/`peso_total` tienen default `0`,
+ * `observaciones` admite `blank`/`null`). `peso_total` viaja como STRING
+ * decimal (mismo criterio que el resto del contrato), no como `number` — evita
+ * el redondeo binario de punto flotante en valores con hasta 3 decimales.
+ * `volumen_total` no se captura: el backend lo calcula con las cajas, en m³ con
+ * 6 decimales (nucleo-erp#1499).
  */
-/** `decimal_places=3` de `peso_total`/`volumen_total` en el backend. */
+/** `decimal_places=3` de `peso_total` en el backend. */
 export const PACKING_HEADER_DECIMAL_PLACES = 3;
 
 /**
