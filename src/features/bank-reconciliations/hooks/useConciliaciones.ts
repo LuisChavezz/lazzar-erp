@@ -48,7 +48,7 @@ export const useConciliaciones = (
     isFetching,
     isPlaceholderData,
   } = useQuery<ConciliacionBancaria[]>({
-    queryKey: ["conciliaciones-bancarias", params ?? {}],
+    queryKey: [...CONCILIACIONES_KEY_ROOT, "list", params ?? {}],
     queryFn: () => getConciliaciones(params),
     enabled,
     // Al cambiar de un filtro VÁLIDO a otro se mantienen los datos previos
