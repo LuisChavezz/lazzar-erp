@@ -6,6 +6,7 @@ import { EMBROIDERY_ORDER_DETAIL_KEY } from "@/src/features/embroidery/hooks/use
 import { PURCHASE_ORDER_RECEIPTS_KEY } from "@/src/features/purchase-order-receipts/hooks/usePurchaseOrderReceiptsTable";
 import { QUALITY_INSPECTION_ONBOARDING_KEY } from "@/src/features/quality-inspections/hooks/useQualityInspectionOnboarding";
 import { REFLECTIVE_ORDER_DETAIL_KEY } from "@/src/features/reflective-orders/hooks/useReflectiveOrderDetail";
+import { RFID_RECONCILIATIONS_KEY } from "@/src/features/rfid-reconciliations/constants/rfidReconciliations";
 import { cancelReceipt } from "../services/actions";
 import { writeCancelledReceipt } from "../utils/receiptCacheWrites";
 import { classifyReceiptCancelError } from "../utils/receiptCancelErrors";
@@ -53,6 +54,9 @@ const invalidateAfterCancel = (queryClient: QueryClient) => {
   queryClient.invalidateQueries({ queryKey: ["quality-inspections"] });
   queryClient.invalidateQueries({ queryKey: DOCUMENT_AUDIT_QUERY_KEY });
   queryClient.invalidateQueries({ queryKey: INVENTORY_PIPELINE_QUERY_KEY });
+  // Encuadres RFID (EC-985): el ligado queda libre (`recepcion` = null) y vuelve
+  // a ofrecerse; el "ya recibido" de los de esa orden también cambia.
+  queryClient.invalidateQueries({ queryKey: RFID_RECONCILIATIONS_KEY });
 };
 
 interface UseCancelReceiptOptions {
