@@ -19,6 +19,7 @@ import {
  *   `pedido=<id>` para volver a ESE pedido.
  * - `credit-notes`: el listado de notas de crédito (vuelve sin sus filtros).
  * - `collections`: el listado de cobros (vuelve sin sus filtros).
+ * - `polizas`: el listado de pólizas (vuelve sin sus filtros).
  *
  * Un origen nuevo va también en `resolveInvoiceBack`. TypeScript no avisa si
  * falta ahí (volvería a Facturación); `invoice-detail-origins.spec.ts`, sí.
@@ -35,9 +36,11 @@ export const INVOICE_DETAIL_ORIGINS = [
   "order",
   "credit-notes",
   "collections",
+  "polizas",
 ] as const;
 
 const COLLECTIONS_PATH = "/finance/collections";
+const POLIZAS_PATH = "/finance/polizas";
 
 export type InvoiceDetailOrigin = (typeof INVOICE_DETAIL_ORIGINS)[number];
 
@@ -109,9 +112,9 @@ const DEFAULT_BACK: InvoiceBackTarget = {
 /**
  * Resuelve el "Volver" desde el `?from=` crudo. `canOpen` dice si el usuario
  * puede abrir una ruta (la regla del proxy): el detalle de pedido, las notas de
- * crédito y los cobros exigen otros permisos que facturación, y un enlace compartido no
- * debe llevar a una ruta sin acceso; en ese caso se vuelve al listado de
- * facturas.
+ * crédito, los cobros y las pólizas exigen otros permisos que facturación, y un
+ * enlace compartido no debe llevar a una ruta sin acceso; en ese caso se vuelve
+ * al listado de facturas.
  */
 export function resolveInvoiceBack(
   query: InvoiceDetailQuery,
@@ -133,6 +136,9 @@ export function resolveInvoiceBack(
   }
   if (query.from === "collections" && canOpen(COLLECTIONS_PATH)) {
     return { href: COLLECTIONS_PATH, label: "Volver a Cobros" };
+  }
+  if (query.from === "polizas" && canOpen(POLIZAS_PATH)) {
+    return { href: POLIZAS_PATH, label: "Volver a Pólizas" };
   }
   return DEFAULT_BACK;
 }

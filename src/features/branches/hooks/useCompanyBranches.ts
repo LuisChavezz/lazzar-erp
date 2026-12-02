@@ -8,7 +8,7 @@ import { getCompanyBranches } from "../services/actions";
  * regla. Mismo contrato que `useProductCategories`.
  */
 export const useCompanyBranches = (companyId: number | null | undefined) => {
-  const { data, isLoading, isInitialError, error, refetch } = useGuardedQuery(
+  const { data, hasLoaded, isLoading, isInitialError, error, refetch } = useGuardedQuery(
     {
       queryKey: ["branches", companyId],
       queryFn: () => getCompanyBranches(companyId!),
@@ -21,6 +21,8 @@ export const useCompanyBranches = (companyId: number | null | undefined) => {
 
   return {
     branches,
+    /** `true` solo con una respuesta real de esta empresa (no `[]` por defecto). */
+    hasLoaded,
     isLoading,
     isInitialError,
     error,

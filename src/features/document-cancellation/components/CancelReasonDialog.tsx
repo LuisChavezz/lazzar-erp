@@ -54,6 +54,13 @@ interface CancelReasonDialogProps<TResult> {
    * estatus se verifica después de abrir). Sin él, todo como antes.
    */
   liveDescription?: string;
+  /**
+   * Por qué ya no se puede confirmar (p. ej. el documento cambió de estatus con
+   * el diálogo abierto): se muestra en un aviso y deshabilita el envío, sin
+   * cerrar ni volver a montar el formulario, así que el motivo escrito se
+   * conserva. Sin él, todo como antes.
+   */
+  notice?: string | null;
 }
 
 /**
@@ -75,6 +82,7 @@ export function CancelReasonDialog<TResult>({
   open,
   onOpenChange,
   liveDescription,
+  notice = null,
 }: CancelReasonDialogProps<TResult>) {
   const session = useDialogSession(open, content);
   const { isRunning } = useMutationLock(session.snapshot.action.mutationKey);
@@ -92,7 +100,12 @@ export function CancelReasonDialog<TResult>({
       title={session.snapshot.title}
       description={liveDescription ?? session.snapshot.description}
     >
-      <CancelReasonForm key={session.id} content={session.snapshot} onOpenChange={onOpenChange} />
+      <CancelReasonForm
+        key={session.id}
+        content={session.snapshot}
+        onOpenChange={onOpenChange}
+        notice={notice}
+      />
     </MainDialog>
   );
 }
@@ -103,6 +116,8 @@ interface CancelReasonDialogForProps<TTarget, TResult> {
   content: (target: TTarget) => CancelDialogContent<TResult>;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Ver `CancelReasonDialogProps.notice`. */
+  notice?: string | null;
 }
 
 /**
@@ -117,18 +132,28 @@ export function CancelReasonDialogFor<TTarget, TResult>({
   content,
   open,
   onOpenChange,
+  notice,
 }: CancelReasonDialogForProps<TTarget, TResult>) {
   const session = useDialogSession(open, target);
   if (session.snapshot === null) return null;
-  return <CancelReasonDialog content={content(session.snapshot)} open={open} onOpenChange={onOpenChange} />;
+  return (
+    <CancelReasonDialog
+      content={content(session.snapshot)}
+      open={open}
+      onOpenChange={onOpenChange}
+      notice={notice}
+    />
+  );
 }
 
 function CancelReasonForm<TResult>({
   content,
   onOpenChange,
+  notice,
 }: {
   content: CancelDialogContent<TResult>;
   onOpenChange: (open: boolean) => void;
+  notice: string | null;
 }) {
   const maxHintId = useId();
   const {
@@ -159,7 +184,7 @@ function CancelReasonForm<TResult>({
   const form = useForm({
     defaultValues: EMPTY_VALUES,
     onSubmit: ({ value }) => {
-      if (!isIdle()) return;
+      if (!isIdle() || notice) return;
       clearServerErrors();
       setBlockedMessage(null);
 
@@ -192,7 +217,7 @@ function CancelReasonForm<TResult>({
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4 py-1">
-      <FormErrorBanner message={blockedMessage} />
+      <FormErrorBanner message={notice ?? blockedMessage} />
       <form.Field name="motivo">
         {(field) => (
           <FormTextarea
@@ -220,6 +245,8 @@ function CancelReasonForm<TResult>({
         <FormCancelButton label="Volver" onClick={close} disabled={isPending} />
         <FormSubmitButton
           isPending={isPending}
+          // Con `isPending` incluido: `disabled` gana sobre el cálculo del botón.
+          disabled={isPending || Boolean(notice)}
           loadingLabel={content.pendingLabel}
           className="bg-red-600! hover:bg-red-700! focus:ring-red-500!"
         >

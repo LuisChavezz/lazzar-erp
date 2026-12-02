@@ -1273,3 +1273,125 @@ test.describe("registrar un cobro", () => {
     await expect(top(page).locator('button[type="submit"]')).toBeEnabled();
   });
 });
+
+/**
+ * Una acción termina y enseguida se abre otro diálogo del MISMO cobro. En la
+ * pasada de render en que se abre, `useDialogRecord` aún trae la copia de la
+ * apertura anterior (`useDialogSession` ajusta en render): nada debe decidirse
+ * ni copiarse de ahí (EC-1006, pólizas).
+ */
+test.describe("otra acción sobre el MISMO registro", () => {
+  const anyGone = (page: Page) => page.getByText(/ya no existe o no tienes acceso/);
+  /** Tras esperar un poco, siguen abiertos los mismos diálogos y nada se dio por borrado. */
+  const staysOpen = async (page: Page, count: number) => {
+    await page.waitForTimeout(100);
+    await expect(dialogs(page)).toHaveCount(count);
+    await expect(anyGone(page)).toHaveCount(0);
+  };
+  const cancelCobro = async (page: Page, folio: string) => {
+    await expect(top(page)).toContainText(folio);
+    await top(page).getByRole("textbox").fill("Se duplicó");
+    await top(page).getByRole("button", { name: "Cancelar cobro" }).click();
+    await expect(page.getByText(`Cobro ${folio} cancelado`)).toBeVisible();
+    await expect(dialogs(page)).toHaveCount(1);
+    await expect(detail(page)).toContainText("Se duplicó");
+  };
+  const applyDraft = async (page: Page) => {
+    await openAction(page, 3, "Aplicar");
+    await top(page).getByRole("button", { name: "Aplicar cobro" }).click();
+    await expect(page.getByText("Cobro COB-3 aplicado")).toBeVisible();
+    await expect(dialogs(page)).toHaveCount(1);
+  };
+
+  test("timbrar el REP desde la fila, enseguida ver detalle y cancelar el REP", async ({ page }) => {
+    await open(page);
+    await chooseAction(page, 1, "Timbrar REP");
+    await top(page).getByRole("button", { name: "Timbrar REP" }).click();
+    await expect(page.getByText("REP del cobro COB-1 timbrado")).toBeVisible();
+    await expect(dialogs(page)).toHaveCount(0);
+
+    await openDetail(page, 1);
+    await expect(detail(page)).toContainText("UUID-NUEVO");
+    await staysOpen(page, 1);
+    await expect(detail(page)).toContainText("UUID-NUEVO");
+    await detail(page).getByRole("button", { name: "Cancelar REP", exact: true }).click();
+    await expect(dialogs(page)).toHaveCount(2);
+    await staysOpen(page, 2);
+    await expect(top(page)).toContainText("COB-1");
+    await top(page).locator("select").selectOption("02");
+    await top(page).getByRole("textbox").fill("Se timbró de más");
+    await top(page).getByRole("button", { name: "Cancelar REP" }).click();
+    await expect(page.getByText("REP del cobro COB-1 cancelado ante el SAT")).toBeVisible();
+    await expect(dialogs(page)).toHaveCount(1);
+    await expect(detail(page)).toContainText("Cancelado ante el SAT");
+    expect(await writesOf(page, "stamp")).toHaveLength(1);
+    expect((await writesOf(page, "cancel-rep")).map(([, id]) => id)).toEqual([1]);
+  });
+
+  test("aplicar un borrador y enseguida cancelarlo desde el detalle", async ({ page }) => {
+    await open(page);
+    await applyDraft(page);
+    await detail(page).getByRole("button", { name: "Cancelar cobro", exact: true }).click();
+    await expect(dialogs(page)).toHaveCount(2);
+    await staysOpen(page, 2);
+    await cancelCobro(page, "COB-3");
+    expect(await writesOf(page, "save")).toHaveLength(1);
+    expect((await writesOf(page, "cancel")).map(([, id, data]) => [id, data])).toEqual([
+      [3, { motivo: "Se duplicó" }],
+    ]);
+  });
+
+  test("aplicar, cerrar el detalle, reabrirlo desde la fila y cancelar", async ({ page }) => {
+    await open(page);
+    await applyDraft(page);
+    await page.keyboard.press("Escape");
+    await expect(dialogs(page)).toHaveCount(0);
+    await page.getByRole("button", { name: "Ver acciones de COB-3", exact: true, includeHidden: true }).click();
+    await page.getByRole("menuitem", { name: "Ver detalle" }).click();
+    await expect(detail(page)).toContainText("COB-3");
+    await expect(detail(page)).toContainText("Aplicado");
+    await staysOpen(page, 1);
+    await expect(detail(page).getByRole("button", { name: "Aplicar", exact: true })).toHaveCount(0);
+    await detail(page).getByRole("button", { name: "Cancelar cobro", exact: true }).click();
+    await expect(dialogs(page)).toHaveCount(2);
+    await staysOpen(page, 2);
+    await cancelCobro(page, "COB-3");
+    expect((await writesOf(page, "cancel")).map(([, id]) => id)).toEqual([3]);
+  });
+
+  test("cancelar el cobro y enseguida reabrir su detalle", async ({ page }) => {
+    await open(page);
+    await openAction(page, 1, "Cancelar cobro");
+    await cancelCobro(page, "COB-1");
+    await page.keyboard.press("Escape");
+    await expect(dialogs(page)).toHaveCount(0);
+    await openDetail(page, 1);
+    await expect(detail(page)).toContainText("Se duplicó");
+    await staysOpen(page, 1);
+    await expect(detail(page)).toContainText("Se duplicó");
+    await expect(detail(page).getByRole("button", { name: "Cancelar cobro", exact: true })).toHaveCount(0);
+    expect((await writesOf(page, "cancel")).map(([, id]) => id)).toEqual([1]);
+  });
+
+  // Mismo caso que el de emitir en notas de crédito: la confirmación se abre
+  // desde la fila con la copia de la apertura anterior todavía en el hook.
+  test("tras ver el detalle y cerrarlo, «Timbrar REP» desde la fila nombra el folio actual", async ({ page }) => {
+    await open(page);
+    await openDetail(page, 1);
+    await expect.poll(async () => (await state(page)).details).toEqual([1]);
+    await page.keyboard.press("Escape");
+    await expect(dialogs(page)).toHaveCount(0);
+    // Otra sesión le cambió el folio; la lista se relee, el detalle (cerrado) no.
+    await setValues(page, 1, { folio: "COB-77" });
+    await invalidate(page, "cobros");
+    const renamed = page.getByRole("button", { name: "Ver acciones de COB-77", exact: true, includeHidden: true });
+    await expect(renamed).toHaveCount(1);
+    await renamed.click();
+    await page.getByRole("menuitem", { name: "Timbrar REP" }).click();
+    await expect(top(page)).toContainText("del cobro COB-77 ante el SAT");
+    await staysOpen(page, 1);
+    await top(page).getByRole("button", { name: "Timbrar REP" }).click();
+    await expect(page.getByText("REP del cobro COB-77 timbrado")).toBeVisible();
+    expect(await writesOf(page, "stamp")).toHaveLength(1);
+  });
+});

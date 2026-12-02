@@ -1119,3 +1119,61 @@ test.describe("permisos", () => {
     await expect(await items(page, 2)).toHaveText(["Ver detalle", "Cancelar pago"]);
   });
 });
+
+/**
+ * Una acción termina y enseguida se abre otro diálogo del MISMO pago. En la
+ * pasada de render en que se abre, `useDialogRecord` aún trae la copia de la
+ * apertura anterior (`useDialogSession` ajusta en render): nada debe decidirse
+ * ni copiarse de ahí (EC-1006, pólizas).
+ */
+test.describe("otra acción sobre el MISMO registro", () => {
+  const goneToast = (page: Page) => page.getByText(/ya no existe o no tienes acceso/);
+  const cancelDialog = (page: Page) => dialogs(page).filter({ hasText: "El pago #1 quedará como Cancelado" });
+  const detailDialog = (page: Page) => dialogs(page).filter({ hasText: "Detalle del Pago" });
+  const cancelFromRow = async (page: Page) => {
+    await chooseAction(page, 1, "Cancelar pago");
+    await expect(cancelDialog(page)).toHaveCount(1);
+    await page.waitForTimeout(100);
+    await expect(cancelDialog(page)).toHaveCount(1);
+    await expect(goneToast(page)).toHaveCount(0);
+    await cancelDialog(page).getByRole("textbox").fill("Se duplicó");
+    await cancelDialog(page).getByRole("button", { name: "Cancelar pago" }).click();
+    await expect(page.getByText("Pago cancelado correctamente")).toBeVisible();
+    await expect(dialogs(page)).toHaveCount(0);
+  };
+  const detailStaysCancelled = async (page: Page) => {
+    await chooseAction(page, 1, "Ver detalle");
+    await expect(detailDialog(page)).toContainText("Pago cancelado");
+    await page.waitForTimeout(100);
+    await expect(dialogs(page)).toHaveCount(1);
+    await expect(detailDialog(page)).toContainText("Pago cancelado");
+    await expect(detailDialog(page)).toContainText("Se duplicó");
+    await expect(goneToast(page)).toHaveCount(0);
+  };
+
+  test("cancelar y enseguida ver detalle: abre cancelado y sigue abierto", async ({ page }) => {
+    await open(page);
+    await cancelFromRow(page);
+    await detailStaysCancelled(page);
+    expect((await state(page)).cancels).toEqual([[1, "Se duplicó"]]);
+  });
+
+  test("ver detalle, cerrar, cancelar y volver a ver detalle", async ({ page }) => {
+    await open(page);
+    await chooseAction(page, 1, "Ver detalle");
+    await expect(detailDialog(page)).toContainText("Aplicado");
+    await expect.poll(async () => (await state(page)).details).toEqual([1]);
+    await page.keyboard.press("Escape");
+    await expect(dialogs(page)).toHaveCount(0);
+    await cancelFromRow(page);
+    await detailStaysCancelled(page);
+    expect((await state(page)).cancels).toEqual([[1, "Se duplicó"]]);
+  });
+
+  test("si toda relectura falla tras cancelar, el detalle abre cancelado y no se cierra", async ({ page }) => {
+    await open(page, { mode: { afterCancel: "fail" } });
+    await cancelFromRow(page);
+    await detailStaysCancelled(page);
+    expect((await state(page)).cancels).toEqual([[1, "Se duplicó"]]);
+  });
+});

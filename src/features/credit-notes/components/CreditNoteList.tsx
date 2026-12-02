@@ -169,7 +169,17 @@ export default function CreditNoteList() {
 
   // Cómo se llama la nota en cada confirmación, fijo desde que se abre. En el
   // borrado, además, la fila sale de la caché en cuanto se confirma.
-  const emitSession = useDialogSession(emitTargetId !== null, etiqueta(emitTargetId));
+  //
+  // La emisión no toma su copia en la pasada de render en que se ABRE:
+  // `useDialogRecord` ajusta su estado en render, así que esa pasada (que React
+  // descarta y repite) aún trae la nota de la apertura anterior, con el folio de
+  // entonces. Se toma en la pasada siguiente, ya con la de esta apertura.
+  const [settledDialogId, setSettledDialogId] = useState(dialogId);
+  if (settledDialogId !== dialogId) setSettledDialogId(dialogId);
+  const emitSession = useDialogSession(
+    emitTargetId !== null && settledDialogId === dialogId,
+    etiqueta(emitTargetId),
+  );
   const deleteSession = useDialogSession(deleteTargetId !== null, etiqueta(deleteTargetId));
 
   /** Cierra los diálogos de una nota que ya no existe. */

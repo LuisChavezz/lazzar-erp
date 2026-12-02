@@ -1,10 +1,12 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import type { FormEvent } from "react";
+import type { FormEvent, RefObject } from "react";
 import { useForm } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
+import { runWithSubmitLock } from "@/src/utils/actionLocks";
+import { isActionOutcomeUnknown } from "@/src/utils/actionOutcome";
 import type { FormFieldError } from "@/src/utils/getFieldError";
 import { scrollToFirstValidationError } from "@/src/utils/scrollToFirstValidationError";
 import { fieldNameFromIssuePath } from "@/src/utils/fieldNameFromIssuePath";
@@ -23,12 +25,14 @@ import {
 } from "../schemas/poliza.schema";
 import { buildPolizaPayload } from "../utils/buildPolizaPayload";
 import { contabilizarPoliza } from "../services/actions";
+import { parsePolizaError, polizaErrorToastMessage } from "../utils/parsePolizaError";
+import { refreshPolizaLists, writePolizaState } from "./polizaQueryCache";
 import {
-  parsePolizaError,
-  polizaErrorToastMessage,
-  type ParsedPolizaError,
-} from "../utils/parsePolizaError";
-import { useCreatePoliza } from "./useCreatePoliza";
+  POLIZA_CREATE_NOT_SAVED_MESSAGE,
+  useCreatePoliza,
+  type ParsedCreatePolizaError,
+} from "./useCreatePoliza";
+import type { PolizaCreateRecovery } from "./usePolizaCreateRecovery";
 import { useChartOfAccounts } from "@/src/features/chart-of-accounts/hooks/useChartOfAccounts";
 import { useCostCenters } from "@/src/features/cost-centers/hooks/useCostCenters";
 import { useSessionCompanyId } from "@/src/features/workspace/hooks/useSessionCompany";
@@ -49,7 +53,25 @@ export const POLIZA_SUCURSAL_DOCUMENT: WorkspaceBranchDocument = {
  */
 const LINE_FIELD_PATH_RE = new RegExp(`^${LINE_ERROR_PREFIX}\\.(\\d+)\\.(.+)$`);
 
-export function usePolizaForm({ onSuccess }: { onSuccess?: () => void } = {}) {
+/**
+ * `submitLockRef` es el ÚNICO candado del envío y es del diálogo: se toma de
+ * forma SÍNCRONA al enviar (`runWithSubmitLock`), antes de la validación
+ * asíncrona de TanStack Form, y se suelta al terminar, con cualquier resultado.
+ * Mientras está tomado no se envía otra vez, no se cambia entre guardar y
+ * contabilizar, no se limpia el formulario y el diálogo no se cierra.
+ *
+ * `recovery` (de la lista, ver `usePolizaCreateRecovery`): lo que queda de un
+ * alta sin respuesta. Sobrevive a cerrar el formulario.
+ */
+export function usePolizaForm({
+  onSuccess,
+  submitLockRef,
+  recovery,
+}: {
+  onSuccess?: () => void;
+  submitLockRef: RefObject<boolean>;
+  recovery: PolizaCreateRecovery;
+}) {
   const queryClient = useQueryClient();
 
   // ── Catálogos ────────────────────────────────────────────────────────────
@@ -187,7 +209,14 @@ export function usePolizaForm({ onSuccess }: { onSuccess?: () => void } = {}) {
   };
 
   // ── Reparto del error del backend ────────────────────────────────────────
-  const handleServerError = (parsed: ParsedPolizaError) => {
+  const handleServerError = (parsed: ParsedCreatePolizaError) => {
+    // Sin confirmar el resultado, el banner no puede decir que no se registró nada.
+    if (parsed.unconfirmed) {
+      setServerBanner(parsed.formError ?? null);
+      setBannerErrorTick((tick) => tick + 1);
+      return;
+    }
+
     const next: Record<string, string> = {};
 
     (Object.keys(parsed.fieldErrors) as (keyof typeof parsed.fieldErrors)[]).forEach(
@@ -239,7 +268,8 @@ export function usePolizaForm({ onSuccess }: { onSuccess?: () => void } = {}) {
    * porque el mensaje al usuario es distinto: aquí lo importante no es solo el
    * motivo del rechazo, sino que la póliza SÍ QUEDÓ GUARDADA como borrador. El
    * toast genérico del hook diría solo la mitad. La invalidación se hace a mano,
-   * que es lo único que se pierde al no usarlo.
+   * que es lo único que se pierde al no usarlo. Sin respuesta, tampoco se dice
+   * que no se contabilizó: pudo aplicarse. En ningún caso se repite el alta.
    *
    * Nunca es un `PATCH { estatus }`: contabilizar pasa siempre por la acción.
    */
@@ -249,10 +279,19 @@ export function usePolizaForm({ onSuccess }: { onSuccess?: () => void } = {}) {
   }) => {
     const etiqueta = poliza.folio || `#${poliza.id}`;
     try {
-      await contabilizarPoliza(poliza.id);
+      const result = await contabilizarPoliza(poliza.id);
+      // La relectura del alta pudo traerla todavía como borrador.
+      await writePolizaState(queryClient, poliza.id, result);
       toast.success(`Póliza ${etiqueta} registrada y contabilizada`);
     } catch (error) {
       console.error(error);
+      if (isActionOutcomeUnknown(error)) {
+        toast.error(
+          `La póliza ${etiqueta} se guardó como Borrador, pero no se recibió respuesta al contabilizarla: no se pudo confirmar si quedó contabilizada. No la captures otra vez; revisa su estatus en el listado.`,
+          { duration: 10000 },
+        );
+        return;
+      }
       const parsed = parsePolizaError(error, "No se pudo contabilizar la póliza.");
       const motivo = polizaErrorToastMessage(
         parsed,
@@ -265,7 +304,7 @@ export function usePolizaForm({ onSuccess }: { onSuccess?: () => void } = {}) {
         { duration: 10000 },
       );
     } finally {
-      await queryClient.invalidateQueries({ queryKey: ["polizas"] });
+      await refreshPolizaLists(queryClient);
     }
   };
 
@@ -311,12 +350,12 @@ export function usePolizaForm({ onSuccess }: { onSuccess?: () => void } = {}) {
       }
       setErrors({});
 
-      // El reenvío concurrente ya lo impide `form.handleSubmit()`, que se niega a
-      // reentrar mientras hay un envío en vuelo; no hace falta un candado propio.
+      // El reenvío concurrente lo impide el candado del envío (`submitLockRef`).
       setIsSubmitting(true);
 
+      const payload = buildPolizaPayload(parsed.data);
       try {
-        const poliza = await createPolizaMutation(buildPolizaPayload(parsed.data));
+        const poliza = await createPolizaMutation(payload);
 
         // El POST SIEMPRE crea un borrador. Si la intención era contabilizar, se
         // encadena la acción — que es la única que valida el cuadre.
@@ -337,13 +376,20 @@ export function usePolizaForm({ onSuccess }: { onSuccess?: () => void } = {}) {
         setErrors({});
         setServerBanner(null);
         onSuccess?.();
-      } catch {
+      } catch (error) {
         // El error del ALTA ya se repartió en `handleServerError` (banner +
         // errores por campo/movimiento) y el toast salió desde la mutación. Se
         // captura aquí a propósito: sin este `catch`, el rechazo de `mutateAsync`
         // escaparía por el `void form.handleSubmit()` como unhandled rejection.
         // El fallo de `contabilizarRecienCreada` NO llega aquí: lo maneja ella y
         // no relanza, porque la póliza sí se creó y el formulario debe limpiarse.
+        // Sin respuesta, el envío sigue ocupado hasta que termina la relectura.
+        // Si se guardó, el aviso lo da `recovery.savedMessage`.
+        if (isActionOutcomeUnknown(error)) {
+          const outcome = await recovery.check(payload);
+          if (outcome === "saved") setServerBanner(null);
+          if (outcome === "absent") setServerBanner(POLIZA_CREATE_NOT_SAVED_MESSAGE);
+        }
       } finally {
         setIsSubmitting(false);
       }
@@ -380,8 +426,12 @@ export function usePolizaForm({ onSuccess }: { onSuccess?: () => void } = {}) {
    * valor nuevo. Mismo mecanismo que `submitAs` en notas de crédito.
    */
   const submitAs = (objetivo: PolizaFormValues["estatus_objetivo"]) => {
+    // Con un envío en curso no se toca ni la intención: la etiqueta de pendiente
+    // sigue en el botón que se pulsó. Con `isBlocked` los botones ya están
+    // deshabilitados; cubre un envío por otra vía.
+    if (submitLockRef.current || recovery.isBlocked) return;
     form.setFieldValue("estatus_objetivo", objetivo);
-    void form.handleSubmit();
+    void runWithSubmitLock(submitLockRef, () => form.handleSubmit());
   };
 
   /**
@@ -397,6 +447,7 @@ export function usePolizaForm({ onSuccess }: { onSuccess?: () => void } = {}) {
   };
 
   const handleReset = () => {
+    if (submitLockRef.current) return;
     form.reset(createEmptyPolizaForm());
     setLineKeys([lineKeyCounter.current++, lineKeyCounter.current++]);
     setErrors({});
@@ -415,9 +466,11 @@ export function usePolizaForm({ onSuccess }: { onSuccess?: () => void } = {}) {
     cuentasContables,
     centrosCosto,
     lineKeys,
-    serverBanner,
+    // El de un alta que sí se guardó gana, y no se descarta: explica el bloqueo.
+    serverBanner: recovery.savedMessage ?? serverBanner,
     bannerErrorTick,
-    dismissBanner: () => setServerBanner(null),
+    dismissBanner: recovery.savedMessage ? null : () => setServerBanner(null),
+    lostResponse: recovery,
     getError,
     clearError,
     addLine,

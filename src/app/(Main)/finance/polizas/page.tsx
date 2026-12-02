@@ -1,9 +1,12 @@
+import { Suspense } from "react";
+import { Loader } from "@/src/components/Loader";
 import PolizaList from "@/src/features/polizas/components/PolizaList";
 
+/** `Suspense` porque los filtros del listado viven en la URL (`useSearchParams`). */
 export default function PolizasPage() {
   return (
-    <div className="w-full h-[calc(100dvh-13rem)] min-h-0">
+    <Suspense fallback={<Loader className="py-20" title="Cargando pólizas..." />}>
       <PolizaList />
-    </div>
+    </Suspense>
   );
 }

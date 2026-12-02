@@ -3,7 +3,8 @@ import type { DocumentCancellationFields } from "@/src/features/document-cancell
 /**
  * Contrato de `/finanzas/polizas/` (`PolizaSerializer`, `fields = "__all__"` más
  * tres campos calculados —`total_cargos`, `total_abonos`, `cuadre_correcto`— y
- * las líneas anidadas `poliza_detalles`). Nombres de llaves EN ESPAÑOL tal cual
+ * las líneas anidadas `poliza_detalles`). El listado y el retrieve agregan los
+ * campos de solo lectura marcados como opcionales (`PolizaLecturaSerializer`). Nombres de llaves EN ESPAÑOL tal cual
  * los devuelve el backend — no traducir.
  *
  * Como en el resto de finanzas: respuesta en ARREGLO PLANO (la app no declara
@@ -137,6 +138,28 @@ export interface Poliza extends DocumentCancellationFields {
    * cuando no llega, así que no se envía.
    */
   usuario_creacion: number | null;
+  /**
+   * Nombre completo de ese usuario o, sin nombre, su correo (EC-1014). `null` sin
+   * usuario. SOLO en listado y retrieve: no lo traen las respuestas de alta,
+   * `contabilizar/` ni `cancelar/`, que por eso nunca reemplazan una fila.
+   */
+  usuario_creacion_nombre?: string | null;
+  /** La póliza que esta revierte, si es una contrapóliza. Lo pone el servidor. */
+  poliza_reversa_de: number | null;
+  /**
+   * Documento que originó la póliza automática (p. ej. "Factura" y su id). Los
+   * pone el servidor; una contrapóliza hereda los de su original. `null` NO
+   * quiere decir que sea manual: hay automáticas anteriores a este campo.
+   */
+  origen_tipo: string | null;
+  origen_id: number | null;
+  /**
+   * Folio de ese documento; en un pago, su referencia de operación, y en un
+   * movimiento bancario, su referencia (EC-1014). `null` si no hay origen, si el
+   * valor está vacío o si el documento no existe o es de otra empresa. SOLO en
+   * listado y retrieve, como `usuario_creacion_nombre`.
+   */
+  origen_folio?: string | null;
   activo: boolean;
   /**
    * Suma de `cargo` de los movimientos, calculada por el backend
@@ -158,6 +181,14 @@ export interface Poliza extends DocumentCancellationFields {
   cuadre_correcto: boolean;
   /** Movimientos anidados. Puede venir vacío (el backend no exige ninguno). */
   poliza_detalles: PolizaDetalle[];
+}
+
+/**
+ * Fila del listado: la póliza más el nombre de su sucursal, que el backend no
+ * manda y la vista resuelve con las sucursales del usuario (o `Sucursal #N`).
+ */
+export interface PolizaListRow extends Poliza {
+  sucursal_nombre: string;
 }
 
 /**
