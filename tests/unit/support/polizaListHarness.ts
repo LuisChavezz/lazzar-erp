@@ -153,6 +153,12 @@ const HARNESS = `
     var mode = window.__mode[key];
     var ok = function () { return { data: answer() }; };
     if (mode === "fail") return Promise.reject(httpError(500, {}));
+    if (mode === "fail-once") {
+      window.__mode[key] = "ok";
+      return Promise.reject(httpError(500, {}));
+    }
+    // Una página de DRF en lugar del arreglo completo.
+    if (mode === "paged") return Promise.resolve({ data: { count: 1, next: "?page=2", results: [] } });
     if (mode === "reject") return Promise.reject(httpError(400, rejection));
     if (mode === "missing") return Promise.reject(httpError(404, { detail: "No encontrado." }));
     if (mode === "cut" || mode === "lost") {
@@ -317,7 +323,7 @@ const HARNESS = `
 
 export type Mode = Record<
   string,
-  "ok" | "hold" | "fail" | "reject" | "missing" | "cut" | "lost"
+  "ok" | "hold" | "fail" | "fail-once" | "paged" | "reject" | "missing" | "cut" | "lost"
 >;
 
 interface HarnessWindow {

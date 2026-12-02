@@ -283,12 +283,22 @@ test.describe("el alta se quedó sin respuesta", () => {
     expect(await writes(page)).toEqual([CREATE]);
   });
 
-  test("si no se pueden leer los borradores antes del alta, no se envía nada", async ({ page }) => {
+  test("un fallo pasajero al leer los borradores se reintenta una vez y el alta sigue", async ({ page }) => {
+    await open(page, { mode: { baseline: "fail-once" } });
+    await fillPolizaForm(page);
+    await draftButton(page).click();
+    await expect(page.getByText("Borrador de póliza POL-000009 guardado")).toBeVisible();
+    expect((await state(page)).baselines).toHaveLength(2);
+    expect(await writes(page)).toEqual([CREATE]);
+  });
+
+  test("si no se pueden leer los borradores ni al reintentar, no se envía nada", async ({ page }) => {
     await open(page, { mode: { baseline: "fail" } });
     await fillPolizaForm(page);
     await draftButton(page).click();
     await expect(createDialog(page)).toContainText("No se pudieron consultar tus borradores de póliza antes de guardar");
     await expect(draftButton(page)).toBeEnabled();
+    expect((await state(page)).baselines).toHaveLength(2);
     expect(await writes(page)).toEqual([]);
 
     await setMode(page, { baseline: "ok" });
@@ -299,6 +309,14 @@ test.describe("el alta se quedó sin respuesta", () => {
 });
 
 test.describe("línea base del alta", () => {
+  test("si la lista de borradores no llega completa (una página), no se envía nada", async ({ page }) => {
+    await open(page, { mode: { baseline: "paged" } });
+    await fillPolizaForm(page);
+    await draftButton(page).click();
+    await expect(createDialog(page)).toContainText("No se pudieron consultar tus borradores de póliza antes de guardar");
+    expect(await writes(page)).toEqual([]);
+  });
+
   test("sin el id del usuario en la sesión no se guarda ni se leen borradores", async ({ page }) => {
     await open(page, { withoutUserId: true });
     await fillPolizaForm(page);

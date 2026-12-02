@@ -27,12 +27,20 @@ export const getPolizas = async (params: PolizaListParams = {}): Promise<Poliza[
  * Ids de los borradores del usuario que existen AHORA (`?ligero=1`, sin
  * movimientos), leídos justo antes del alta: la línea base con la que
  * `findSubmittedDraft` reconoce el borrador de un alta sin respuesta.
+ *
+ * Tiene que traerlos TODOS: un borrador idéntico que faltara aquí pasaría por
+ * el alta perdida. `PolizaViewSet` no pagina (sin `pagination_class` ni
+ * paginación por defecto en DRF): responde el arreglo completo. Si algún día
+ * respondiera otra forma (una página), se rechaza en vez de leer solo una parte.
  */
 export const getOwnDraftIds = async (usuarioId: number): Promise<number[]> => {
-  const { data } = await v1_api.get<Pick<Poliza, "id">[]>("/finanzas/polizas/", {
+  const { data } = await v1_api.get<unknown>("/finanzas/polizas/", {
     params: { ligero: 1, estatus: "Borrador", usuario_creacion: usuarioId },
   });
-  return data.map((poliza) => poliza.id);
+  if (!Array.isArray(data)) {
+    throw new Error("La lista de borradores de póliza no llegó completa (se esperaba un arreglo).");
+  }
+  return (data as Pick<Poliza, "id">[]).map((poliza) => poliza.id);
 };
 
 /**

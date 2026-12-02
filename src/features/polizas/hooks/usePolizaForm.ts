@@ -52,6 +52,18 @@ export const POLIZA_SESSION_LOADING_MESSAGE =
 export const POLIZA_SESSION_USER_MISSING_MESSAGE =
   "No se pudo identificar tu usuario en la sesión, así que no se puede guardar la póliza. Recarga la página.";
 
+/**
+ * Los borradores del usuario antes del `POST`, con UN reintento: un fallo
+ * pasajero no debe impedir el alta, pero si vuelve a fallar no se envía nada.
+ */
+const readExistingDraftIds = async (usuarioId: number): Promise<ReadonlySet<number>> => {
+  try {
+    return new Set(await getOwnDraftIds(usuarioId));
+  } catch {
+    return new Set(await getOwnDraftIds(usuarioId));
+  }
+};
+
 /** La póliza en los textos del aviso compartido de sucursal. */
 export const POLIZA_SUCURSAL_DOCUMENT: WorkspaceBranchDocument = {
   asignarA: "a la póliza",
@@ -387,11 +399,12 @@ export function usePolizaForm({
       // Línea base del alta, ANTES del `POST`: los borradores del usuario que ya
       // existen. Si el `POST` se queda sin respuesta, el borrador que dejó es uno
       // que no esté aquí (`findSubmittedDraft`); el folio no sirve para eso
-      // porque lo asigna el servidor. Sin ella no se envía: un alta perdida no
-      // se podría reconocer y el usuario podría duplicarla.
+      // porque lo asigna el servidor. Se reintenta una vez; si vuelve a fallar no
+      // se envía: un alta perdida no se podría reconocer y el usuario podría
+      // duplicarla.
       let existingDraftIds: ReadonlySet<number>;
       try {
-        existingDraftIds = new Set(await getOwnDraftIds(usuarioId));
+        existingDraftIds = await readExistingDraftIds(usuarioId);
       } catch (error) {
         console.error(error);
         setServerBanner(POLIZA_BASELINE_FAILED_MESSAGE);
