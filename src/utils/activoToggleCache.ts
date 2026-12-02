@@ -1,5 +1,5 @@
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
-import { patchCachedRowById, patchRowById } from "./cachedRows";
+import { patchRowById } from "./cachedRows";
 
 /**
  * Optimista de activar/desactivar (o dar de baja/reactivar) en un catálogo con
@@ -7,8 +7,8 @@ import { patchCachedRowById, patchRowById } from "./cachedRows";
  *
  * El catálogo vive en caché bajo VARIAS llaves de la misma raíz: el listado
  * (`[raíz, "list"]`) y los selectores de otros módulos (`[raíz, { activo: true }]`,
- * `["bank-accounts"]`…). El cambio se escribe en TODAS las que traen la fila
- * (`patchCachedRowById`), así ningún selector sigue ofreciendo el estado viejo
+ * `["bank-accounts"]`…). El cambio se escribe en TODAS las que ya traen la
+ * fila, así ningún selector sigue ofreciendo el estado viejo
  * mientras llega el refetch. La fila NO sale de una vista filtrada por `activo`:
  * se marca y la invalidación reconcilia (CLAUDE.md, EC-927).
  *
@@ -38,6 +38,12 @@ const activoOf = (data: unknown, id: number): boolean | undefined => {
 /**
  * Escribe `activo` en la fila `id` de cada variante bajo `root` y devuelve lo
  * que había, para `restoreActivo`. Solo guarda las variantes donde cambia.
+ *
+ * Como `useDeletePoliza`, solo cancela y escribe las variantes que ya tienen
+ * datos: la PRIMERA carga de un selector montado no se cancela (se quedaría sin
+ * cargar hasta que la invalidación del `onSettled` la reiniciara) y, como aún no
+ * trae la fila, tampoco hay nada que marcar en ella. Nunca lanza: si algo
+ * falla, no escribe y el refetch reconcilia (igual que `patchCachedRowById`).
  */
 export const writeOptimisticActivo = async (
   queryClient: QueryClient,
@@ -45,12 +51,26 @@ export const writeOptimisticActivo = async (
   id: number,
   activo: boolean,
 ): Promise<ActivoSnapshot[]> => {
+  if (!Number.isInteger(id) || id <= 0) return [];
+  const withData = {
+    queryKey: root,
+    predicate: (query: { state: { data: unknown } }) => query.state.data !== undefined,
+  };
   const snapshots: ActivoSnapshot[] = [];
-  for (const [queryKey, data] of queryClient.getQueriesData({ queryKey: root })) {
-    const previous = activoOf(data, id);
-    if (previous !== undefined && previous !== activo) snapshots.push({ queryKey, activo: previous });
+  try {
+    await queryClient.cancelQueries(withData);
+    for (const [queryKey, data] of queryClient.getQueriesData(withData)) {
+      const previous = activoOf(data, id);
+      if (previous === undefined || previous === activo) continue;
+      snapshots.push({ queryKey, activo: previous });
+      queryClient.setQueryData(
+        queryKey,
+        patchRowById<ActivoRow>(data, id, (row) => ({ ...row, activo })),
+      );
+    }
+  } catch (error) {
+    console.error("No se pudo escribir el optimista de activo en la caché", error);
   }
-  await patchCachedRowById<ActivoRow>(queryClient, root, id, (row) => ({ ...row, activo }));
   return snapshots;
 };
 
