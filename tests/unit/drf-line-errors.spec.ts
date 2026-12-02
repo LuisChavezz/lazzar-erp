@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { AxiosError, AxiosHeaders } from "axios";
 import { drfLineMessages, readDrfLineErrors } from "@/src/utils/drfLineErrors";
+import { firstNestedDrfMessage } from "@/src/utils/firstDrfMessage";
 import { receiptLineErrors } from "@/src/features/receipts/utils/receiptErrors";
 import { parsePayrollLineErrors } from "@/src/features/payroll/utils/parsePayrollLineErrors";
 import { parseQualityInspectionError } from "@/src/features/quality-inspections/utils/parseQualityInspectionError";
@@ -86,6 +87,47 @@ test.describe("recepciones: receiptLineErrors", () => {
       porRenglon: { 41: MIN },
       completo: true,
     });
+  });
+
+  test("strings sueltos de `_error_detalle`: solo los ubica el texto, nunca la posición", () => {
+    // Forma real: `_error_detalle({"detalle": "..."})` → `{"detalle": ["..."]}`.
+    expect(
+      receiptLineErrors(http400({ detalle: ["La orden de compra no tiene productos para recibir."] }), ids),
+    ).toEqual({ porRenglon: {}, completo: false });
+    expect(
+      receiptLineErrors(
+        http400({ detalle: ["El renglón #3 (orden_compra_detalle 42) debe tener cantidad_recibida > 0."] }),
+        ids,
+      ),
+    ).toEqual({ porRenglon: { 42: "Debe tener cantidad_recibida > 0." }, completo: true });
+    // En la posición 1, pero sin "#N": no es del renglón 41.
+    expect(receiptLineErrors(http400({ detalle: [{}, "Mensaje sin renglón."] }), ids)).toEqual({
+      porRenglon: {},
+      completo: false,
+    });
+    expect(receiptLineErrors(http400({ detalle: [{}, ["Mensaje sin renglón."]] }), ids)).toEqual({
+      porRenglon: {},
+      completo: false,
+    });
+    // En la posición 1, pero el texto nombra el #1: va al 40.
+    expect(
+      receiptLineErrors(http400({ detalle: [{}, ["El renglón #1 excede lo pendiente."]] }), ids),
+    ).toEqual({ porRenglon: { 40: "Excede lo pendiente." }, completo: true });
+  });
+
+  test("ubicacion, lote y serie sin índice van al toast, nunca al renglón 1", () => {
+    for (const campo of ["ubicacion", "lote", "serie"]) {
+      const body = { [campo]: [`El ${campo} no existe o no pertenece al producto del renglón.`] };
+      expect(receiptLineErrors(http400(body), ids)).toEqual({ porRenglon: {}, completo: false });
+      expect(firstNestedDrfMessage(body)).toBe(body[campo][0]);
+    }
+    // Junto con un error por posición: el renglón se marca y el toast dice la ubicación.
+    const mixto = {
+      detalle: { "1": { cantidad_recibida: [MIN] } },
+      ubicacion: ["La ubicación es requerida para este almacén."],
+    };
+    expect(receiptLineErrors(http400(mixto), ids)).toEqual({ porRenglon: { 41: MIN }, completo: false });
+    expect(firstNestedDrfMessage(mixto)).toBe("La ubicación es requerida para este almacén.");
   });
 
   test("non_field_errors de la lista no se pega a ningún renglón: va al toast", () => {
