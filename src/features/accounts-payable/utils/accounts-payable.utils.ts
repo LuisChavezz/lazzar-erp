@@ -1,10 +1,14 @@
 // Funciones puras de derivación para Cuentas por Pagar: la marca de vencida, las
 // reglas de borrado y el formato de importes por moneda. No consultan la hora por
-// su cuenta: la vista calcula "hoy" UNA vez (`getMexicoTodayDate`, el día del
-// backend) y lo comparte entre la tabla, el filtro «Vencida / Al corriente» y el detalle.
+// su cuenta: la vista toma "hoy" UNA vez (`useBackendToday`, el día del backend)
+// y lo comparte entre la tabla, el filtro de Vencimiento y el detalle.
 
 import { safeParseAmount } from "@/src/utils/formatCurrency";
-import type { CuentaPorPagar } from "../interfaces/accounts-payable.interface";
+import { diasVencido } from "@/src/utils/dueDays";
+import type {
+  CuentaPorPagar,
+  CuentaPorPagarRow,
+} from "../interfaces/accounts-payable.interface";
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -62,3 +66,19 @@ export const hasAppliedPayments = (
 export const canDeleteCuentaPorPagar = (
   cuenta: Pick<CuentaPorPagar, "total_pagado" | "estatus">,
 ): boolean => !hasAppliedPayments(cuenta) && cuenta.estatus !== "Cancelada";
+
+/** Enriquece una cuenta con los campos del vencimiento que consume la tabla. */
+export const mapCuentaPorPagarToRow = (
+  cuenta: CuentaPorPagar,
+  today: string,
+): CuentaPorPagarRow => ({
+  ...cuenta,
+  dias_vencido: diasVencido(cuenta.fecha_vencimiento, today),
+  esta_vencida: isCuentaPorPagarVencida(cuenta, today),
+});
+
+/** Mapea toda la lista a filas de tabla contra un mismo "hoy". */
+export const mapCuentasPorPagarToRows = (
+  cuentas: CuentaPorPagar[],
+  today: string,
+): CuentaPorPagarRow[] => cuentas.map((cuenta) => mapCuentaPorPagarToRow(cuenta, today));

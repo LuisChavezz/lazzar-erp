@@ -1,15 +1,16 @@
 /**
- * Contrato de `/finanzas/cuentas-por-pagar/` (`CuentaPorPagarSerializer`,
- * `fields = "__all__"` más cinco campos calculados de solo lectura). Nombres de
+ * Contrato de `/finanzas/cuentas-por-pagar/` (`CuentaPorPagarLecturaSerializer`
+ * en listado y detalle: `fields = "__all__"` más campos calculados de solo
+ * lectura). Nombres de
  * llaves EN ESPAÑOL tal cual los devuelve el backend — no traducir.
  *
  * Como en el resto de finanzas: la respuesta es un ARREGLO PLANO (la app no
  * declara paginación), los decimales llegan como STRING ("1160.00") y las fechas
  * como "YYYY-MM-DD".
  *
- * Listado y detalle (`GET /{id}/`) usan el MISMO serializer, así que un renglón
- * del listado ya es el documento completo: la vista de detalle no necesita pedir
- * nada más. Solo el alta usa otra clase (`CuentaPorPagarCreateSerializer`), que
+ * Listado y detalle (`GET /{id}/`) usan el MISMO serializer. Aun así, los
+ * diálogos del listado leen el detalle (`useCuentaPorPagarDialogRecord`): con
+ * filtros de servidor, una lista puede no traer la cuenta o ser vieja. Solo el alta usa otra clase (`CuentaPorPagarCreateSerializer`), que
  * vuelve de solo lectura `saldo` y `estatus` (ver `CreateCuentaPorPagarPayload`).
  *
  * Mudado desde `payments/interfaces/cuenta-por-pagar.interface.ts` (EC-133):
@@ -62,6 +63,22 @@ export interface CuentaPorPagar {
    * lo manda.
    */
   tiene_pagos?: boolean;
+  /**
+   * `factura_proveedor.subtotal` (EC-1014), decimal en string. `null` si la
+   * factura es de otra empresa. Se muestra tal cual: con descuento,
+   * `subtotal + impuestos` no da el `total`, así que nunca se deriva uno de otro.
+   */
+  subtotal: string | null;
+  /** `factura_proveedor.impuestos`: el IVA (EC-1014). Mismo `null` que `subtotal`. */
+  impuestos: string | null;
+  /**
+   * Id de `OrdenCompra.usuario` de la factura (EC-1014). `null` en las de
+   * maquila (con SM, aunque tengan OC), sin OC o con la OC de otra empresa.
+   * Es el valor que filtra `?responsable=` (EC-1021).
+   */
+  responsable: number | null;
+  /** Nombre del responsable (o su correo si no tiene nombre); `null` igual que `responsable`. */
+  responsable_nombre: string | null;
   /** Fecha "YYYY-MM-DD" del último pago, o `null` si aún no hay pagos. */
   fecha_ultimo_pago: string | null;
   observaciones: string | null;
@@ -83,16 +100,33 @@ export type CuentaPorPagarOrdering =
 
 /**
  * Parámetros de `GET /finanzas/cuentas-por-pagar/`, todos opcionales —Axios
- * omite las llaves `undefined`—. Se declara el nombre canónico de cada filtro;
- * el `get_queryset` acepta además los alias `proveedor_id`, `moneda_id`,
- * `factura_proveedor_id`, `fecha_inicio` y `fecha_fin`, que no se repiten aquí
- * para no tener dos llaves con el mismo efecto.
+ * omite las llaves `undefined`—. Se declara el nombre principal de cada filtro
+ * (el de las llaves de sus `400`); el `get_queryset` acepta además los alias
+ * `proveedor_id`, `moneda_id`, `factura_proveedor_id`, `fecha_desde` y
+ * `fecha_hasta`, que no se repiten aquí para no tener dos llaves con el mismo
+ * efecto.
+ *
+ * La pantalla de CxP envía las fechas, el proveedor y el responsable
+ * (`ACCOUNTS_PAYABLE_TABLE`); el selector de Pagos, el proveedor y
+ * `saldo_pendiente`.
  */
 export interface CuentaPorPagarQueryParams {
+  /** Límite inferior INCLUSIVO de `fecha_emision`, "YYYY-MM-DD". Mal formada → 400. */
+  fecha_inicio?: string;
+  /** Límite superior INCLUSIVO de `fecha_emision`. Un rango invertido → 400. */
+  fecha_fin?: string;
   proveedor?: number;
-  /** Un solo valor: el backend no admite "Pendiente O Parcial" en una llamada. */
+  /**
+   * `OrdenCompra.usuario` de la factura (EC-1021), con la regla de `responsable`:
+   * nunca trae una de maquila. No hay valor para "sin responsable".
+   */
+  responsable?: number;
+  /**
+   * Un solo valor: el backend no admite "Pendiente O Parcial" en una llamada.
+   * No se valida: un valor desconocido responde 200 con la lista vacía.
+   */
   estatus?: CxPEstatus;
-  /** `true` → solo cuentas con `saldo > 0`. */
+  /** `true` → solo cuentas con `saldo > 0` que no estén `Cancelada`. */
   saldo_pendiente?: boolean;
   /**
    * `true` → solo cuentas vencidas: `fecha_vencimiento` NO nula y ANTERIOR a hoy
@@ -106,11 +140,18 @@ export interface CuentaPorPagarQueryParams {
   /** FK a la moneda de la factura de proveedor. */
   moneda?: number;
   factura_proveedor?: number;
-  /** Límite inferior INCLUSIVO de `fecha_emision`, "YYYY-MM-DD". */
-  fecha_desde?: string;
-  /** Límite superior INCLUSIVO de `fecha_emision`, "YYYY-MM-DD". */
-  fecha_hasta?: string;
   ordering?: CuentaPorPagarOrdering;
+}
+
+/**
+ * Fila de la tabla de CxP: la cuenta del listado con los campos del vencimiento
+ * calculados contra "hoy" (el día del backend, `useBackendToday`).
+ */
+export interface CuentaPorPagarRow extends CuentaPorPagar {
+  /** Días de atraso (`hoy − fecha_vencimiento`), 0 si aún no vence. */
+  dias_vencido: number;
+  /** `isCuentaPorPagarVencida`: la regla de `?vencidas=true` del backend. */
+  esta_vencida: boolean;
 }
 
 /**

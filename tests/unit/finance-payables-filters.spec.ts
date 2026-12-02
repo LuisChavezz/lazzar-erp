@@ -7,22 +7,18 @@ import {
   SUPPLIER_INVOICE_HEADER_FILTERS,
 } from "@/src/features/supplier-invoices/components/SupplierInvoiceColumns";
 import {
-  getAccountsPayableHeaderFilters,
-  getColumns as getAccountsPayableColumns,
-} from "@/src/features/accounts-payable/components/AccountsPayableColumns";
-import {
   getColumns as getPaymentColumns,
   PAYMENT_HEADER_FILTERS,
 } from "@/src/features/payments/components/PaymentColumns";
 import { METODO_PAGO_OPTIONS } from "@/src/features/payments/constants/paymentStatus";
 import type { FacturaProveedor } from "@/src/features/supplier-invoices/interfaces/supplier-invoice.interface";
-import type { CuentaPorPagar } from "@/src/features/accounts-payable/interfaces/accounts-payable.interface";
 import type { Pago } from "@/src/features/payments/interfaces/payment.interface";
 
 /**
- * Pruebas unitarias de EC-675 sobre cuentas por pagar (facturas de proveedor,
- * CxP y pagos): las opciones y fichas de cada filtro de encabezado. Se leen el
- * `filterFn`, el accessor y las props del `FilterHeader`, sin renderizar nada.
+ * Pruebas unitarias de EC-675 sobre cuentas por pagar (facturas de proveedor
+ * y pagos; las de CxP están en `cxp-list-filters.spec.ts`): las opciones y
+ * fichas de cada filtro de encabezado. Se leen el `filterFn`, el accessor y las
+ * props del `FilterHeader`, sin renderizar nada.
  */
 
 const labels = (options: { label: string }[]) => options.map((o) => o.label);
@@ -51,52 +47,6 @@ test.describe("facturas de proveedor", () => {
 
   test("el vencimiento filtra por mes y agrupa aparte las facturas sin fecha", () => {
     expect(labels(t.options("fecha_vencimiento"))).toContain("Sin vencimiento");
-  });
-});
-
-test.describe("cuentas por pagar: «Vencida / Al corriente»", () => {
-  const today = "2026-10-30";
-  const base = { moneda_codigo: "MXN", total_pagado: "0.00", proveedor: 8, proveedor_nombre: "ACME", fecha_emision: "2026-09-01" };
-  const rows = [
-    { ...base, id: 1, estatus: "Pendiente", saldo: "100.00", fecha_vencimiento: "2026-10-29" },
-    { ...base, id: 2, estatus: "Parcial", saldo: "50.00", fecha_vencimiento: "2026-10-30" },
-    { ...base, id: 3, estatus: "Pagada", saldo: "0.00", fecha_vencimiento: "2026-10-01" },
-    { ...base, id: 4, estatus: "Cancelada", saldo: "100.00", fecha_vencimiento: "2026-10-01" },
-    { ...base, id: 5, estatus: "Pendiente", saldo: "100.00", fecha_vencimiento: null },
-    { ...base, id: 6, proveedor: 9, estatus: "Pagada", saldo: "0.00", fecha_vencimiento: null },
-    { ...base, id: 7, proveedor: 10, proveedor_nombre: null, estatus: "Pagada", saldo: "0.00", fecha_vencimiento: null },
-  ] as unknown as CuentaPorPagar[];
-  const t = harness<CuentaPorPagar>(
-    withHeaderFilters(
-      getAccountsPayableColumns() as ColumnDef<CuentaPorPagar, unknown>[],
-      rows,
-      getAccountsPayableHeaderFilters(today),
-    ),
-    rows,
-  );
-
-  test("el vencimiento ofrece Vencida / Al corriente con la regla de `isCuentaPorPagarVencida`", () => {
-    expect(labels(t.options("fecha_vencimiento"))).toEqual(["Todos", "Vencida", "Al corriente"]);
-    // Estricto: la que vence HOY aún no está vencida; pagada, cancelada o sin
-    // vencimiento cuentan como al corriente.
-    expect(t.matching("fecha_vencimiento", "si").map((r) => r.id)).toEqual([1]);
-    expect(t.matching("fecha_vencimiento", "no").map((r) => r.id)).toEqual([2, 3, 4, 5, 6, 7]);
-  });
-
-  test("el proveedor compara contra el FK: homónimos aparte y `Proveedor #N` sin nombre", () => {
-    expect(t.options("proveedor_nombre").map((o) => [o.value, o.label])).toEqual([
-      [undefined, "Todos"],
-      ["8", "ACME"],
-      ["9", "ACME"],
-      ["10", "Proveedor #10"],
-    ]);
-    expect(t.matching("proveedor_nombre", "9").map((r) => r.id)).toEqual([6]);
-    expect(t.cellText("proveedor_nombre", rows[6])).toBe("Proveedor #10");
-  });
-
-  test("el `#id` filtra por `estatus` con ficha Estatus", () => {
-    expect(labels(t.options("id"))).toEqual(["Todos", "Pendiente", "Parcial", "Pagada", "Cancelada"]);
-    expect(t.column("id").meta?.filterLabel).toBe("Estatus");
   });
 });
 

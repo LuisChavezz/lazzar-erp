@@ -10,8 +10,6 @@ export interface AccountsPayableRowActionsContextValue {
   /** "Cancelar cuenta" con motivo: una cuenta con `tiene_pagos` (EC-950/974). */
   onCancel: (cuenta: CuentaPorPagar) => void;
   onGoToPayments: () => void;
-  /** "Hoy" en la zona del backend, calculado UNA vez por la vista (marca de vencida). */
-  today: string;
   /** Ids con un borrado en vuelo (candado de la lista). */
   busyIds: number[];
   /**

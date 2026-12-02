@@ -1,56 +1,66 @@
-import { useQuery } from "@tanstack/react-query";
-import { useHasLoadedQuery } from "@/src/hooks/useHasLoadedQuery";
+import { keepPreviousData } from "@tanstack/react-query";
+import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
+import { retryUnlessClientError } from "@/src/utils/retryUnlessClientError";
 import { getCuentasPorPagar } from "../services/actions";
 import type {
   CuentaPorPagar,
   CuentaPorPagarQueryParams,
 } from "../interfaces/accounts-payable.interface";
 
+/** Prefijo de las variantes del listado (con y sin filtros). */
+export const CUENTAS_POR_PAGAR_LIST_KEY = ["cuentas-por-pagar", "list"] as const;
+
 /**
  * useCuentasPorPagar
  *
  * Listado de cuentas por pagar (`GET /finanzas/cuentas-por-pagar/`). La respuesta
- * es un arreglo plano (sin paginación): el hook expone la lista completa y
- * `DataTable` busca, filtra y pagina en memoria. Mismo molde que
- * `useCuentasPorCobrar` — admite `params` para consumo directo del endpoint, pero
- * la pantalla lo invoca sin argumentos y comparte una única entrada de caché.
+ * es un arreglo plano (sin paginación): los filtros de `params` van al SERVIDOR y
+ * `DataTable` busca, ordena y pagina en memoria. Mismo molde que
+ * `useCuentasPorCobrar`.
  *
- * LLAVE: `["cuentas-por-pagar", params ?? {}]`. El prefijo `["cuentas-por-pagar"]`
- * es EXACTAMENTE el que invalidan `useCreatePago` y `useCancelPago` en `payments`
- * (aplicar o cancelar un pago mueve saldos y estatus de las CxP), así que esta
- * lista se refresca sola sin que `payments` sepa que existe. No choca con el
- * selector de pagos (`["cuentas-por-pagar", proveedorId]`): su segundo elemento es
- * un número o `null`, nunca un objeto.
+ * LLAVE: `["cuentas-por-pagar", "list", params]`, también con `{}`: sin filtros,
+ * el listado, las opciones de la barra y el selector de facturas del alta
+ * comparten una petición. El prefijo `["cuentas-por-pagar"]` es el que invalidan
+ * Pagos (`refreshPagoEffects`), Facturas de proveedor y las mutaciones de CxP;
+ * bajo él viven también el detalle (`["cuentas-por-pagar", "detail", id]`, un
+ * objeto) y el selector de Pagos (`["cuentas-por-pagar", proveedorId]`, otra
+ * consulta). Quien escriba en la caché por ese prefijo debe tocar solo arreglos
+ * (ver `useDeleteCuentaPorPagar`).
  *
- * Distinto del `useCuentasPorPagar` de `payments`, que es otra consulta (CxP
- * APLICABLES de un proveedor, con `saldo_pendiente=true` y recorte por estatus).
- *
- * `hasLoaded` distingue una carga inicial fallida (el estado de error de la
- * tabla) de un refetch fallido con datos en caché (un toast y conservar la
- * vista).
+ * `placeholderData: keepPreviousData`: al cambiar un filtro se conservan las
+ * filas del anterior (`isPlaceholderData`) mientras llega el nuevo. Un `400` (un
+ * filtro inválido) no se reintenta.
  */
-export const useCuentasPorPagar = (params?: CuentaPorPagarQueryParams) => {
-  const { data, isLoading, isError, errorUpdatedAt, error, refetch, isFetching } = useQuery<
-    CuentaPorPagar[]
-  >({
-    queryKey: ["cuentas-por-pagar", params ?? {}],
-    queryFn: () => getCuentasPorPagar(params),
-  });
-
-  const { hasLoaded } = useHasLoadedQuery({
+export const useCuentasPorPagar = (params: CuentaPorPagarQueryParams = {}) => {
+  const {
     data,
-    isError,
-    errorUpdatedAt,
-    toastId: "cuentas-por-pagar-refetch-error",
-  });
+    dataUpdatedAt,
+    hasLoaded,
+    isLoading,
+    isFetching,
+    isPlaceholderData,
+    isInitialError,
+    error,
+    refetch,
+  } = useGuardedQuery<CuentaPorPagar[]>(
+    {
+      queryKey: [...CUENTAS_POR_PAGAR_LIST_KEY, params],
+      queryFn: () => getCuentasPorPagar(params),
+      placeholderData: keepPreviousData,
+      retry: retryUnlessClientError,
+    },
+    { toastId: "cuentas-por-pagar-refetch-error" },
+  );
 
   return {
     cuentasPorPagar: data ?? [],
+    dataUpdatedAt,
     hasLoaded,
     isLoading,
-    isError,
+    isFetching,
+    isPlaceholderData,
+    isInitialError,
     error,
     refetch,
-    isFetching,
   };
 };
