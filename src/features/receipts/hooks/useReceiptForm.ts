@@ -43,7 +43,10 @@ import {
   type ReconciliationChoice,
 } from "../utils/receiptReconciliationLink";
 import { useReceiptReconciliationOffer } from "./useReceiptReconciliationOffer";
-import { RFID_RECONCILIATIONS_KEY } from "@/src/features/rfid-reconciliations/constants/rfidReconciliations";
+import {
+  RFID_RECONCILIATIONS_KEY,
+  rfidReconciliationLabel,
+} from "@/src/features/rfid-reconciliations/constants/rfidReconciliations";
 import type { RfidReconciliationBase } from "@/src/features/rfid-reconciliations/interfaces/rfid-reconciliation.interface";
 
 /** Lo que `onSubmit` necesita y solo se conoce después de `useForm` (ver CLAUDE.md, Forms). */
@@ -164,13 +167,19 @@ export function useReceiptForm({
   // uno de los ofrecidos. Si no lo es, se recibe sin él y se dice por qué. Se
   // decide una vez, al montar, como el almacén inicial.
   const [entry] = useState(() => {
-    if (!entryReconciliation) return { id: null, almacen: null, notice: null };
+    if (!entryReconciliation) return { id: null, almacen: null, label: null, notice: null };
     const almacenOk = warehouses.some((w) => w.id_almacen === entryReconciliation.almacen);
     return almacenOk
-      ? { id: entryReconciliation.id, almacen: entryReconciliation.almacen, notice: null }
+      ? {
+          id: entryReconciliation.id,
+          almacen: entryReconciliation.almacen,
+          label: rfidReconciliationLabel(entryReconciliation),
+          notice: null,
+        }
       : {
           id: null,
           almacen: null,
+          label: null,
           notice: `El almacén del encuadre #${entryReconciliation.id} (${
             entryReconciliation.almacen_nombre?.trim() || `#${entryReconciliation.almacen}`
           }) no es de la sucursal de la orden: la recepción no lo puede llevar.`,
@@ -405,11 +414,20 @@ export function useReceiptForm({
   const chosenUnavailable =
     offer.hasLoaded && typeof reconciliationChoice === "number" && linkedReconciliation === null;
   /**
+   * El encuadre de entrada (`?encuadre=`) llega ligado aunque la oferta no
+   * cargue (decisión 5): su id y su almacén ya vienen del encuadre. Si la
+   * oferta sí carga y no lo trae, deja de ligarse (`chosenUnavailable`). El
+   * backend lo vuelve a validar al registrar.
+   */
+  const entryLinkedWithoutOffer =
+    entry.id !== null && reconciliationChoice === entry.id && !offer.hasLoaded;
+  const linkedId = linkedReconciliation?.id ?? (entryLinkedWithoutOffer ? entry.id : null);
+  /**
    * Con un encuadre ligado, el almacén es el suyo (el backend no lo compara,
    * nucleo-erp#1598). Mientras llega la oferta con uno ya elegido, también.
    */
   const almacenLocked =
-    linkedReconciliation !== null || (typeof reconciliationChoice === "number" && offer.isLoading);
+    linkedId !== null || (typeof reconciliationChoice === "number" && offer.isLoading);
 
   /** Elegir un encuadre (`id`) o recibir sin él (`null`). */
   const selectReconciliation = (id: number | null) => {
@@ -434,7 +452,7 @@ export function useReceiptForm({
   const handleFormSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     event.stopPropagation();
-    void form.handleSubmit({ encuadreRfid: linkedReconciliation?.id ?? null });
+    void form.handleSubmit({ encuadreRfid: linkedId });
   };
 
   // ── ID único para key del formulario ──────────────────────────────────
@@ -469,6 +487,8 @@ export function useReceiptForm({
       chosenUnavailable,
       error: reconciliationError,
       entryNotice: entry.notice,
+      /** Nombre del encuadre de entrada que va ligado sin la oferta (búsqueda fallida). */
+      linkedWithoutOfferLabel: entryLinkedWithoutOffer ? entry.label : null,
       almacenLocked,
       select: selectReconciliation,
     },

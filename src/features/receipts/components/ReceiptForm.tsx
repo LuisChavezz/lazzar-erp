@@ -409,6 +409,7 @@ export default function ReceiptForm({
           chosenUnavailable={reconciliation.chosenUnavailable}
           error={reconciliation.error}
           entryNotice={reconciliation.entryNotice}
+          linkedWithoutOfferLabel={reconciliation.linkedWithoutOfferLabel}
           onSelect={reconciliation.select}
           disabled={isPending}
         />

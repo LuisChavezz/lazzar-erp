@@ -20,6 +20,8 @@ interface ReceiptReconciliationOfferProps {
   error: string | null;
   /** El encuadre de entrada no se pudo ligar desde el principio (otro almacén). */
   entryNotice: string | null;
+  /** El encuadre de entrada va ligado aunque la búsqueda falló: su nombre. */
+  linkedWithoutOfferLabel?: string | null;
   onSelect: (id: number | null) => void;
   disabled?: boolean;
 }
@@ -48,6 +50,7 @@ export function ReceiptReconciliationOffer({
   chosenUnavailable,
   error,
   entryNotice,
+  linkedWithoutOfferLabel = null,
   onSelect,
   disabled = false,
 }: ReceiptReconciliationOfferProps) {
@@ -70,10 +73,28 @@ export function ReceiptReconciliationOffer({
   if (isError) {
     return (
       <div role="alert" className="mb-8 flex flex-wrap items-center gap-3 rounded-2xl border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-4 py-3 text-xs text-amber-800 dark:text-amber-300">
-        <span>No se pudieron buscar encuadres RFID para esta orden. Puedes registrar la recepción sin encuadre.</span>
+        {linkedWithoutOfferLabel ? (
+          // El de entrada sigue ligado: la búsqueda solo ofrecía otros.
+          <span>
+            No se pudieron buscar otros encuadres RFID. La recepción se registra ligada al{" "}
+            <b className="font-mono">{linkedWithoutOfferLabel.replace(/^Encuadre/, "encuadre")}</b>.
+          </span>
+        ) : (
+          <span>No se pudieron buscar encuadres RFID para esta orden. Puedes registrar la recepción sin encuadre.</span>
+        )}
         <button type="button" onClick={() => void onRetry()} className="font-semibold underline cursor-pointer">
           Reintentar
         </button>
+        {linkedWithoutOfferLabel && (
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => onSelect(null)}
+            className="font-semibold underline cursor-pointer disabled:cursor-not-allowed"
+          >
+            Recibir sin encuadre
+          </button>
+        )}
       </div>
     );
   }
