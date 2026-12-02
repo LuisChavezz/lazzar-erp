@@ -11,6 +11,7 @@ import { DocumentListFilters } from "@/src/components/DocumentListFilters";
 import { ListExportButtons } from "@/src/components/ListExportButtons";
 import { withHeaderFilters } from "@/src/components/withHeaderFilters";
 import { useBackendToday } from "@/src/hooks/useBackendToday";
+import { useDialogSession } from "@/src/hooks/useDialogSession";
 import { useListExport } from "@/src/hooks/useListExport";
 import { useRowActionLock } from "@/src/hooks/useRowActionLock";
 import { useUrlFilters } from "@/src/hooks/useUrlFilters";
@@ -68,11 +69,14 @@ const CXP_STALE_MESSAGES = {
     "La cuenta por pagar ya tiene pagos ligados y no se eliminó: ahora solo se puede cancelar. Se actualizó el listado.",
 };
 
-/** Cómo se nombra una cuenta en las confirmaciones. */
-const etiquetaDe = (cuenta: Pick<CuentaPorPagar, "id" | "factura_proveedor" | "factura_proveedor_folio">) =>
-  canOpenFacturaProveedor(cuenta)
-    ? `cuenta por pagar #${cuenta.id} (factura ${getFacturaProveedorLabel(cuenta)})`
-    : `cuenta por pagar #${cuenta.id}`;
+/** Cómo se nombra una cuenta en las confirmaciones; sin su fila, solo por su `#id`. */
+const etiquetaDe = (
+  id: number,
+  cuenta?: Pick<CuentaPorPagar, "factura_proveedor" | "factura_proveedor_folio">,
+) =>
+  cuenta && canOpenFacturaProveedor(cuenta)
+    ? `cuenta por pagar #${id} (factura ${getFacturaProveedorLabel(cuenta)})`
+    : `cuenta por pagar #${id}`;
 
 /**
  * Listado de cuentas por pagar, con el formato de Facturación (EC-1009, molde de
@@ -134,7 +138,7 @@ export default function AccountsPayableList() {
   const { canWrite } = write;
   // "Cancelar cuenta" pide además `CANCELAR-FIN-PAGOS` (nucleo-erp#1356, EC-950).
   const cancel = getFinanceCancelState(session?.user, sessionStatus, FINANCE_CANCEL_PERMISSION.pagos);
-  const [cancelTarget, setCancelTarget] = useState<CuentaPorPagar | null>(null);
+  const [cancelTargetId, setCancelTargetId] = useState<number | null>(null);
   /**
    * Id de la cuenta cuyo borrado se CONFIRMÓ y cuyo diálogo sigue abierto. Se fija
    * al confirmar y se limpia en el mismo evento que cierra el diálogo. El hook la
@@ -153,13 +157,13 @@ export default function AccountsPayableList() {
   // ordenar, filtrar o paginar, y el borrado optimista saca la fila de la tabla.
   const [openDetailId, setOpenDetailId] = useState<number | null>(null);
   /**
-   * La confirmación de borrado guarda lo que nombra y el estatus con que se
-   * ABRIÓ (la guarda de obsolescencia compara contra él): su mutación es
-   * optimista y física, así que la fila sale del caché al confirmar.
+   * La confirmación de borrado guarda el estatus con que se ABRIÓ: la guarda de
+   * obsolescencia compara contra él. Lo que nombra se toma con `useDialogSession`
+   * (más abajo): la mutación es optimista y física, así que la fila sale del
+   * caché al confirmar.
    */
   const [deleteTarget, setDeleteTarget] = useState<{
     id: number;
-    etiqueta: string;
     estatus: CxPEstatus;
   } | null>(null);
   /** Último 409 del borrado, atado a SU cuenta: habilita "Reintentar". */
@@ -185,6 +189,21 @@ export default function AccountsPayableList() {
     row: cuentasPorPagar.find((cuenta) => cuenta.id === dialogId),
     updatedAt: dataUpdatedAt,
   });
+  /** La cuenta del diálogo abierto o, si no es esa, su fila. */
+  const findCuenta = (id: number | null) =>
+    id === null
+      ? undefined
+      : dialogCuenta?.id === id
+        ? dialogCuenta
+        : cuentasPorPagar.find((cuenta) => cuenta.id === id);
+  // Cómo se llama la cuenta en cada confirmación, fijo desde que se abre
+  // (CLAUDE.md: la confirmación que nombra el registro lo toma con
+  // `useDialogSession`). La cancelación lo congela dentro de `CancelReasonDialogFor`.
+  const deleteSession = useDialogSession(
+    deleteTarget !== null,
+    deleteTarget === null ? "" : etiquetaDe(deleteTarget.id, findCuenta(deleteTarget.id)),
+  );
+  const cancelCuenta = findCuenta(cancelTargetId);
   const isDeleteBusy =
     deleteTarget !== null &&
     (deleteLock.isPending(deleteTarget.id) || pendingDeleteIds.includes(deleteTarget.id));
@@ -273,12 +292,12 @@ export default function AccountsPayableList() {
     // la sesión cambió entre pintarlo y seleccionar.
     if (!guardFinanceWrite(write, FINANCE_WRITE_PERMISSION_REASON)) return;
     setDeleteConflict(null);
-    setDeleteTarget({ id: cuenta.id, etiqueta: etiquetaDe(cuenta), estatus: cuenta.estatus });
+    setDeleteTarget({ id: cuenta.id, estatus: cuenta.estatus });
   };
 
   const handleCancel = (cuenta: CuentaPorPagar) => {
     if (!guardFinanceWrite(cancel, cancel.reason)) return;
-    setCancelTarget(cuenta);
+    setCancelTargetId(cuenta.id);
   };
 
   /**
@@ -437,11 +456,11 @@ export default function AccountsPayableList() {
 
         {/* "Cancelar cuenta" con el motivo obligatorio (EC-950/974). */}
         <CancelReasonDialogFor
-          target={cancelTarget}
+          target={cancelCuenta ?? null}
           content={cuentaPorPagarCancelDialogContent}
-          open={cancelTarget !== null}
+          open={cancelTargetId !== null}
           onOpenChange={(open) => {
-            if (!open) setCancelTarget(null);
+            if (!open) setCancelTargetId(null);
           }}
         />
 
@@ -464,7 +483,7 @@ export default function AccountsPayableList() {
             description={
               conflictMessage
                 ? `${conflictMessage} La cuenta no se eliminó; puedes reintentar.`
-                : `¿Deseas eliminar la ${deleteTarget.etiqueta}? Se borrará de forma PERMANENTE y no podrá recuperarse.`
+                : `¿Deseas eliminar la ${deleteSession.snapshot}? Se borrará de forma PERMANENTE y no podrá recuperarse.`
             }
             confirmText={
               deleteLock.isPending(deleteTarget.id)
