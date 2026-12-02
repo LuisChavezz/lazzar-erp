@@ -77,9 +77,13 @@ const packing = (id: number) => ({
   estado: "PENDIENTE",
 });
 
+/** `wms/packings/selector/` (EC-987): los candidatos, paginados. */
+const selector = () =>
+  ok({ count: 2, next: null, previous: null, results: [packing(1), packing(2)] });
+
+/** `despachos/onboarding/?packing=&vista=detalle`: todo menos `packings`. */
 const onboarding = (packingId: number | null) =>
   ok({
-    packings: [packing(1), packing(2)],
     envios: [],
     choferes: [],
     packing: packingId === null ? null : packing(packingId),
@@ -134,7 +138,8 @@ let script: string | undefined;
 
 const mount = async (page: Page) => {
   const backend = {
-    catalog: onboarding(null),
+    /** Respuesta del selector; una promesa la retiene. */
+    catalog: selector() as FakeResponse | Promise<FakeResponse>,
     scoped: onboarding(1),
     /** Respuesta del detalle por id; una promesa la retiene. */
     details: new Map<number, FakeResponse | Promise<FakeResponse>>([
@@ -168,11 +173,13 @@ const mount = async (page: Page) => {
       route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
     if (url.pathname.startsWith("/api/auth/")) return reply(ok({}));
     const path = url.pathname.replace("/api/v1", "");
+    if (path === "/wms/packings/selector/") {
+      backend.requests.push(`${request.method()} ${path}${url.search}`);
+      return reply(await backend.catalog);
+    }
     if (path.startsWith("/wms/despachos/")) {
       backend.requests.push(`${request.method()} ${path}${url.search}`);
-      if (path === "/wms/despachos/onboarding/") {
-        return reply(url.searchParams.has("packing") ? backend.scoped : backend.catalog);
-      }
+      if (path === "/wms/despachos/onboarding/") return reply(backend.scoped);
       if (path.endsWith("/entregar/")) return reply(backend.deliver);
       const id = Number(path.match(/^\/wms\/despachos\/(\d+)\/$/)?.[1]);
       return reply((await backend.details.get(id)) ?? notFound);
@@ -200,8 +207,8 @@ const show = (page: Page, id: number) =>
   page.evaluate((shipmentId) => (window as unknown as HarnessWindow).__show(shipmentId), id);
 
 test.describe("Nuevo envío", () => {
-  const CATALOG = "GET /wms/despachos/onboarding/";
-  const SCOPED = "GET /wms/despachos/onboarding/?packing=1";
+  const CATALOG = "GET /wms/packings/selector/?limit=50";
+  const SCOPED = "GET /wms/despachos/onboarding/?packing=1&vista=detalle";
   const open = (page: Page) => page.getByRole("button", { name: "Nuevo envío" }).click();
   const choose = async (page: Page) => {
     await open(page);
@@ -224,14 +231,14 @@ test.describe("Nuevo envío", () => {
     await expect.poll(() => countOf(backend, CATALOG)).toBe(before + 1);
     await page.waitForTimeout(300);
     await expect(page.getByText("PACK-1", { exact: true })).toBeVisible();
-    await expect(page.getByText("No se pudo cargar el catálogo de embarques")).toHaveCount(0);
+    await expect(page.getByText("No se pudieron cargar los embarques.")).toHaveCount(0);
   });
 
   test("si el catálogo nunca cargó, sí muestra el error", async ({ page }) => {
     const backend = await mount(page);
     backend.catalog = serverError;
     await open(page);
-    await expect(page.getByText("No se pudo cargar el catálogo de embarques")).toBeVisible();
+    await expect(page.getByText("No se pudieron cargar los embarques.")).toBeVisible();
   });
 
   test("un fallo pasajero conserva las líneas del embarque elegido", async ({ page }) => {
@@ -251,8 +258,25 @@ test.describe("Nuevo envío", () => {
     await choose(page);
     backend.scoped = { status: 400, body: { packing: "Packing no encontrado o sin acceso." } };
     await invalidate(page, ["shipping-onboarding", 1]);
-    await expect(page.getByText("No se pudieron cargar las líneas del embarque")).toBeVisible();
+    // El mensaje del backend, no un texto fijo, y sin "Reintentar": respondería lo mismo.
+    await expect(page.getByText("Este embarque ya no se puede enviar")).toBeVisible();
+    await expect(page.getByText("Packing no encontrado o sin acceso.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Reintentar" })).toHaveCount(0);
     await expect(page.getByText("Lo que sale")).toHaveCount(0);
+
+    // El selector ya no lo ofrece aunque su relectura todavía no responda: se
+    // quitó de la búsqueda en caché.
+    let release: (response: FakeResponse) => void = () => undefined;
+    backend.catalog = new Promise((resolve) => {
+      release = resolve;
+    });
+    const before = countOf(backend, CATALOG);
+    await page.getByRole("button", { name: "Elegir otro embarque" }).click();
+    await expect.poll(() => countOf(backend, CATALOG)).toBe(before + 1);
+    await expect(page.getByText("PACK-2", { exact: true })).toBeVisible();
+    await expect(page.getByText("PACK-1", { exact: true })).toHaveCount(0);
+    release(ok({ count: 1, next: null, previous: null, results: [packing(2)] }));
+    await expect(page.getByText("PACK-2", { exact: true })).toBeVisible();
   });
 });
 
