@@ -31,9 +31,7 @@ import { useBankAccounts } from "@/src/features/bank-accounts/hooks/useBankAccou
 import { formatSaldo } from "@/src/features/bank-accounts/utils/bankAccountMoney";
 import {
   CONCILIACION_DESCUADRADA_MESSAGE,
-  centavosAMoneda,
   conciliacionCuadra,
-  diferenciaEnCentavos,
 } from "../schemas/bank-reconciliation.schema";
 import type {
   ConciliacionBancaria,
@@ -580,20 +578,12 @@ export function BankReconciliationView() {
           {...rowLock.guardClose(cerrarTargetId, () => setCerrarTargetId(null), isBusy(cerrarTargetId))}
           title="Cerrar Conciliación"
           description={
-            conciliacionCuadra(
-              cerrarConciliacionTarget.saldo_estado_cuenta,
-              cerrarConciliacionTarget.saldo_libros,
-            )
+            conciliacionCuadra(cerrarConciliacionTarget.diferencia)
               ? `¿Deseas cerrar la conciliación de ${
                   getCuentaLabel(cerrarConciliacionTarget)
                 }? Los movimientos del periodo quedarán marcados como Conciliado y la conciliación ya no admitirá cambios.`
               : `${CONCILIACION_DESCUADRADA_MESSAGE} Diferencia actual: ${formatSaldo(
-                  centavosAMoneda(
-                    diferenciaEnCentavos(
-                      cerrarConciliacionTarget.saldo_estado_cuenta,
-                      cerrarConciliacionTarget.saldo_libros,
-                    ),
-                  ),
+                  cerrarConciliacionTarget.diferencia,
                   monedaDe(cerrarConciliacionTarget.cuenta_bancaria),
                 )}.`
           }

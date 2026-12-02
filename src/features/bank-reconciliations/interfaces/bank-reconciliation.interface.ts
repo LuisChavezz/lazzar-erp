@@ -50,11 +50,8 @@ export interface ConciliacionBancaria extends DocumentCancellationFields {
    * `saldo_estado_cuenta - saldo_libros`, ya redondeado a 2 decimales y
    * serializado como string.
    *
-   * Esta pantalla NO lo usa para juzgar el cuadre: lo recalcula en CENTAVOS
-   * ENTEROS con la misma tolerancia que aplica el backend al cerrar (ver
-   * `conciliacionCuadra`), igual que hace el formulario de pólizas. Así lo que
-   * se pinta y lo que el backend aceptará no pueden discrepar por un redondeo
-   * de coma flotante.
+   * Es la cifra que se muestra y con la que se juzga el cuadre
+   * (`conciliacionCuadra`): nunca se recalcula con los saldos.
    */
   diferencia: string;
   estatus: ConciliacionEstatus;
@@ -87,6 +84,7 @@ export type ConciliacionEnDetalle = Pick<
   | "fecha_final"
   | "saldo_estado_cuenta"
   | "saldo_libros"
+  | "diferencia"
   | "estatus"
 > &
   // Los datos de la cancelación (EC-950) son opcionales: `preparar` no los trae.

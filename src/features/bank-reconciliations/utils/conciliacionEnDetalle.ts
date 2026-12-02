@@ -30,6 +30,7 @@ export const conciliacionEnDetalleDesdePreparar = (
   fecha_final: resultado.fecha_final,
   saldo_estado_cuenta: resultado.saldo_estado_cuenta,
   saldo_libros: resultado.saldo_libros,
+  diferencia: resultado.diferencia,
   estatus: resultado.estatus,
 });
 

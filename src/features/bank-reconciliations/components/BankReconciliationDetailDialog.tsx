@@ -14,11 +14,7 @@ import { ConciliacionIcon } from "@/src/components/Icons";
 import { formatShortDate } from "@/src/utils/formatDate";
 import { formatSaldo } from "@/src/features/bank-accounts/utils/bankAccountMoney";
 import { CONCILIACION_ESTATUS_CONFIG } from "../constants/conciliacionEstatus";
-import {
-  centavosAMoneda,
-  conciliacionCuadra,
-  diferenciaEnCentavos,
-} from "../schemas/bank-reconciliation.schema";
+import { conciliacionCuadra } from "../schemas/bank-reconciliation.schema";
 import type { ConciliacionEnDetalle } from "../interfaces/bank-reconciliation.interface";
 
 interface BankReconciliationDetailDialogProps {
@@ -56,16 +52,8 @@ export function BankReconciliationDetailDialog({
   open,
   onOpenChange,
 }: BankReconciliationDetailDialogProps) {
-  // Mismo cálculo que el listado y que el backend al cerrar: centavos enteros,
-  // tolerancia de un centavo.
-  const diferenciaCentavos = diferenciaEnCentavos(
-    conciliacion.saldo_estado_cuenta,
-    conciliacion.saldo_libros,
-  );
-  const cuadra = conciliacionCuadra(
-    conciliacion.saldo_estado_cuenta,
-    conciliacion.saldo_libros,
-  );
+  // La diferencia es la del backend; el cuadre, con la tolerancia de `cerrar`.
+  const cuadra = conciliacionCuadra(conciliacion.diferencia);
 
   // `timeZone: "UTC"`: las fechas son "YYYY-MM-DD" y `new Date` las lee como
   // medianoche UTC; sin la opción, al oeste de Greenwich el periodo se pintaría
@@ -161,7 +149,7 @@ export function BankReconciliationDetailDialog({
                       : "text-rose-600 dark:text-rose-400"
                   }`}
                 >
-                  {formatSaldo(centavosAMoneda(diferenciaCentavos), monedaCodigo)}
+                  {formatSaldo(conciliacion.diferencia, monedaCodigo)}
                 </p>
               </div>
               <p
