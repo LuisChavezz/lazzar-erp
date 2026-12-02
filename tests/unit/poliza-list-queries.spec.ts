@@ -7,6 +7,7 @@ import {
   countRequests,
   dialogs,
   forgetRequests,
+  headerFilterSource,
   invalidate,
   menu,
   open,
@@ -137,6 +138,23 @@ test.describe("consultas", () => {
     await expect(page.getByText("Mostrando datos anteriores")).toBeVisible();
     await expect(menu(page, DRAFT)).toBeVisible();
     await expect(csv(page)).toBeEnabled();
+  });
+});
+
+test.describe("opciones de los filtros de encabezado con un filtro de fechas", () => {
+  test("mientras la lista completa no carga, salen de las filas en pantalla", async ({ page }) => {
+    await open(page, { search: "?fecha_inicio=2026-11-15", mode: { all: "hold" } });
+    await expect(menu(page, POSTED)).toBeVisible();
+    await expect.poll(() => headerFilterSource(page)).toEqual({ rows: [2], rowsError: false });
+    await release(page, "all");
+    // Ya con la completa: también quien no está en el filtro.
+    await expect.poll(() => headerFilterSource(page)).toEqual({ rows: [1, 2, 3], rowsError: false });
+  });
+
+  test("si la lista completa falla, salen de las filas en pantalla y se marca el fallo", async ({ page }) => {
+    await open(page, { search: "?fecha_inicio=2026-11-15", mode: { all: "fail" } });
+    await expect(menu(page, POSTED)).toBeVisible();
+    await expect.poll(() => headerFilterSource(page)).toEqual({ rows: [2], rowsError: true });
   });
 });
 

@@ -48,10 +48,17 @@ const STUBS = {
   // El paquete no pasa por el React Compiler: sin él, las columnas cambiarían en
   // cada render y remontarían las celdas, con lo que un menú abierto se cerraría.
   // Aquí son estables, como en la app (los filtros de encabezado se prueban en
-  // `poliza-list-filters.spec.ts`).
+  // `poliza-list-filters.spec.ts`; aquí solo se anota con qué filas y estado se
+  // arman sus opciones, en \`__headerFilters\`).
   "@/src/components/withHeaderFilters": `
     var stable;
-    exports.withHeaderFilters = function (columns) { return (stable = stable || columns); };
+    exports.withHeaderFilters = function (columns, rows, specs, state) {
+      window.__headerFilters = {
+        rows: rows.map(function (row) { return row.id; }),
+        rowsError: Boolean(state && state.rowsError)
+      };
+      return (stable = stable || columns);
+    };
   `,
   "@/src/features/auth/components/SessionRecoveryProvider": `
     exports.useSessionRecovery = function () { return { phase: "idle" }; };
@@ -290,6 +297,7 @@ const HARNESS = `
 export type Mode = Record<string, "ok" | "hold" | "fail" | "reject" | "missing" | "cut">;
 
 interface HarnessWindow {
+  __headerFilters: { rows: number[]; rowsError: boolean };
   __mode: Mode;
   __hidden: Record<string, number[]>;
   __requests: string[];
@@ -381,6 +389,10 @@ export const state = (page: Page) =>
       pdfs: harness.__pdfs,
     };
   });
+
+/** Con qué filas (ids) se arman las opciones de los filtros de encabezado, y si fallaron. */
+export const headerFilterSource = (page: Page) =>
+  page.evaluate(() => (window as unknown as HarnessWindow).__headerFilters);
 
 /** Las escrituras que salieron, como "método url". */
 export const writes = async (page: Page) =>

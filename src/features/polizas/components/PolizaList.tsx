@@ -112,6 +112,7 @@ export default function PolizaList() {
   // las opciones de los filtros de encabezado, que así no se reducen al filtrar.
   const {
     polizas: allPolizas,
+    hasLoaded: hasLoadedAll,
     isFetching: isFetchingAll,
     isInitialError: isErrorAll,
     refetch: refetchAll,
@@ -216,8 +217,14 @@ export default function PolizaList() {
 
   // Columnas estáticas: callbacks y "en vuelo" van por `PolizaRowActionsProvider`
   // (sin `useMemo`/`useCallback`: el React Compiler memoiza el componente). Las
-  // opciones de los filtros se arman con el listado completo.
-  const columns = withHeaderFilters(getColumns(), allRows, POLIZA_HEADER_FILTERS);
+  // opciones de los filtros se arman con el listado completo; mientras no carga
+  // (o si falló), con las filas en pantalla, y Responsable avisa del fallo.
+  const columns = withHeaderFilters(
+    getColumns(),
+    hasLoadedAll ? allRows : rows,
+    POLIZA_HEADER_FILTERS,
+    { rowsError: isErrorAll },
+  );
 
   // Excel/PDF: EXACTAMENTE las filas que deja ver la tabla (filtros, búsqueda y
   // orden), y solo si son las del filtro vigente. `hasLoaded` es `false` en la

@@ -76,6 +76,8 @@ declare module "@tanstack/react-table" {
       label: string;
       searchable: boolean | { placeholder?: string };
       menuAlign: "start" | "end";
+      /** Las filas de las que salen las opciones no se pudieron cargar. */
+      isError?: boolean;
     };
   }
 }

@@ -256,6 +256,20 @@ test.describe("columnas", () => {
     expect(ids("usuario_creacion_nombre", "2")).toEqual([33]);
     expect(ids("usuario_creacion_nombre", sin.value ?? "")).toEqual([31]);
   });
+
+  test("si las filas de las opciones fallaron, solo responsable lo dice: las demás salen del catálogo", () => {
+    const withError = withHeaderFilters(
+      getColumns() as ColumnDef<PolizaListRow, unknown>[],
+      rows,
+      POLIZA_HEADER_FILTERS,
+      { rowsError: true },
+    );
+    const isError = (id: string) =>
+      withError.find((definition) => idOf(definition) === id)?.meta?.headerFilter?.isError;
+    expect(isError("usuario_creacion_nombre")).toBe(true);
+    expect(["fecha", "folio", "tipo"].map(isError)).toEqual([false, false, false]);
+    expect(column("usuario_creacion_nombre").meta?.headerFilter?.isError).toBe(false);
+  });
 });
 
 test.describe("exportación", () => {

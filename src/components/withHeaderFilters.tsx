@@ -192,11 +192,16 @@ const columnKey = <T,>(column: ColumnDef<T, unknown>): string | undefined =>
  * El título es el `header` string de la columna o, si es un componente, su
  * `meta.label`. Una columna alineada a la derecha abre su menú hacia la
  * izquierda para no salirse del marco de la tabla.
+ *
+ * `rowsError`: las filas de las opciones no se pudieron cargar (p. ej. la lista
+ * completa de un listado con filtros de servidor). Los filtros `distinct`, cuyas
+ * opciones salen solo de las filas, lo dicen en su menú en vez de verse vacíos.
  */
 export function withHeaderFilters<T>(
   columns: ColumnDef<T, unknown>[],
   rows: T[],
   specs: Partial<Record<string, HeaderFilterSpec<T>>>,
+  { rowsError = false }: { rowsError?: boolean } = {},
 ): ColumnDef<T, unknown>[] {
   return columns.map((column) => {
     const key = columnKey(column);
@@ -223,6 +228,7 @@ export function withHeaderFilters<T>(
               ? { placeholder: `Buscar ${title.toLowerCase()}…` }
               : false,
           menuAlign: column.meta?.align === "right" ? "end" : "start",
+          isError: rowsError && spec.type === "distinct",
         },
       },
       header: HeaderFilterCell<T>,
