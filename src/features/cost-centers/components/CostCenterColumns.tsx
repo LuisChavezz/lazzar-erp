@@ -42,13 +42,17 @@ const CostCenterNameCell = ({ centro }: { centro: CostCenter }) => {
     },
   ];
 
+  // En azul (`accent`), como el resto de los listados de Finanzas (EC-1011).
   return (
-    <FolioActionMenu
-      name={getCostCenterLabel(centro)}
-      detail={{ onSelect: () => onViewDetail(centro) }}
-      items={items}
-      active={centro.activo}
-    />
+    <div className="text-[13px]">
+      <FolioActionMenu
+        name={getCostCenterLabel(centro)}
+        detail={{ onSelect: () => onViewDetail(centro) }}
+        items={items}
+        active={centro.activo}
+        accent
+      />
+    </div>
   );
 };
 
@@ -74,7 +78,7 @@ export const getColumns = () => {
       id: "codigo",
       header: "Código",
       cell: (info) => (
-        <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
+        <span className="font-mono text-[13px] whitespace-nowrap text-slate-600 dark:text-slate-300">
           {info.getValue() || "—"}
         </span>
       ),
@@ -84,7 +88,7 @@ export const getColumns = () => {
       header: "Descripción",
       cell: (info) => (
         <span
-          className="block max-w-xs truncate text-xs text-slate-500 dark:text-slate-400"
+          className="block max-w-xs truncate text-[13px] text-slate-600 dark:text-slate-300"
           // El texto libre puede ser largo: se recorta en la celda y el valor
           // completo queda en el `title` y en el diálogo de detalle.
           title={info.getValue() || undefined}
@@ -100,6 +104,8 @@ export const getColumns = () => {
 
 /**
  * Filtros de encabezado (estilo Excel) de esta tabla, para `withHeaderFilters`.
+ * Filtran EN MEMORIA lo que devolvió el servidor (decisión de EC-1011, igual
+ * que los de Pagos): el listado se pide completo.
  * El nombre filtra por `activo` (su punto), con ficha "Estatus: …". Código y
  * descripción no llevan filtro: son casi únicos por fila, los cubre la búsqueda.
  */
