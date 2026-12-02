@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useIsFetching, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "next-auth/react";
 import toast from "react-hot-toast";
 import { DataTable, type DataTableHandle } from "@/src/components/DataTable";
@@ -18,6 +18,7 @@ import { getStaleRowDialogNotice } from "@/src/utils/staleRowDialogNotice";
 import { useStaleNoticeToast } from "@/src/hooks/useStaleNoticeToast";
 import { useRowActionLock } from "@/src/hooks/useRowActionLock";
 import { useDialogSession } from "@/src/hooks/useDialogSession";
+import { useDialogRecord } from "@/src/hooks/useDialogRecord";
 import { useUrlFilters } from "@/src/hooks/useUrlFilters";
 import { useListExport } from "@/src/hooks/useListExport";
 import { urlFiltersMatch } from "@/src/utils/urlFiltersMatch";
@@ -39,14 +40,10 @@ import {
 import type {
   ConciliacionBancaria,
   ConciliacionEstatus,
-  ConciliacionEnDetalle,
   PrepararConciliacionResponse,
 } from "../interfaces/bank-reconciliation.interface";
-import {
-  conciliacionEnDetalleDesdePreparar,
-  llaveDeFiltro,
-} from "../utils/conciliacionEnDetalle";
 import { useConciliaciones } from "../hooks/useConciliaciones";
+import { conciliacionDetailKey, conciliacionDetailOptions } from "../hooks/conciliacionDetailOptions";
 import { CONCILIACIONES_TABLE } from "../constants/conciliacionesTable";
 import { useCerrarConciliacion } from "../hooks/useCerrarConciliacion";
 import { fetchFreshConciliacion } from "../hooks/fetchFreshConciliacion";
@@ -177,6 +174,7 @@ export function BankReconciliationView() {
     refetch,
     isFetching,
     isPlaceholderData,
+    dataUpdatedAt,
   } = useConciliaciones(params, { enabled: filtrosListos });
 
   /**
@@ -288,46 +286,33 @@ export function BankReconciliationView() {
   const findById = (id: number | null) =>
     id !== null ? conciliaciones.find((c) => c.id === id) ?? null : null;
 
-  // ── Detalle "fijado" ─────────────────────────────────────────────────────
-  // Al preparar —o al abrir la conciliación cerrada que ofrece la tarjeta de
-  // conflicto— la vista cambia de filtro Y abre el detalle en el mismo gesto.
-  // El filtro vive en la URL y el listado del filtro nuevo llega de forma
-  // ASÍNCRONA: durante ese intervalo el listado sigue siendo el del filtro
-  // ANTERIOR, ya asentado, y ahí la fila buscada no está. Resolver el detalle solo contra el
-  // listado hacía que la limpieza del id colgado lo cerrara antes de abrirse.
-  //
-  // Por eso esos dos caminos FIJAN el objeto que ya tienen en mano, junto con el
-  // filtro al que pertenece. El detalle lo usa hasta que la fila llega al
-  // listado (y entonces manda la fila, que es la fuente de verdad) o hasta que
-  // el listado se asienta sobre ESE filtro sin ella (y entonces el objeto quedó
-  // obsoleto y se suelta).
-  const [pinnedDetail, setPinnedDetail] = useState<{
-    conciliacion: ConciliacionEnDetalle;
-    filtroKey: string;
-  } | null>(null);
-
-  const filtroActualKey = params
-    ? llaveDeFiltro(params.cuenta_bancaria, params.fecha_inicio, params.fecha_fin)
-    : null;
   // "Asentada" = sin petición en vuelo, con datos, y que esos datos sean los del
   // filtro ACTUAL (no el `placeholderData` del anterior mientras llega el nuevo).
   const listaAsentada = !isFetching && hasLoaded && !isPlaceholderData;
 
-  const pinnedRow = pinnedDetail ? findById(pinnedDetail.conciliacion.id) : null;
-  // Ajustes en RENDER, no en un efecto (`react-hooks/set-state-in-effect`).
-  if (
-    pinnedDetail !== null &&
-    (pinnedRow !== null ||
-      (listaAsentada && filtroActualKey === pinnedDetail.filtroKey))
-  ) {
-    setPinnedDetail(null);
+  // ── Detalle ──────────────────────────────────────────────────────────────
+  // Su estado sale de SU consulta (`conciliacionDetailOptions`), no de la lista:
+  // con filtros de servidor la lista puede no traer la conciliación (otro
+  // periodo, o el del filtro anterior mientras llega el nuevo). La fila solo lo
+  // abre al instante; sin fila (recién preparada, o abierta desde la tarjeta de
+  // conflicto del alta) se abre en cuanto responde el retrieve. Se cierra solo
+  // con un `404` de ESTA apertura, nunca porque la lista no la incluya.
+  const { record: detailConciliacion, isGone: isDetailGone } = useDialogRecord(openDetailId, {
+    options: conciliacionDetailOptions(openDetailId),
+    row: findById(openDetailId) ?? undefined,
+    rowUpdatedAt: dataUpdatedAt,
+    toastId: "conciliacion-dialog-refetch-error",
+  });
+  const isRereadingDetail =
+    useIsFetching({ queryKey: conciliacionDetailKey(openDetailId), exact: true }) > 0;
+  if (isDetailGone && openDetailId !== null && !isRereadingDetail) {
+    setOpenDetailId(null);
+    setStaleNotice({
+      key: `conciliacion-detail-gone-${openDetailId}`,
+      message: "La conciliación ya no está disponible.",
+    });
   }
 
-  const detailConciliacion: ConciliacionEnDetalle | null =
-    findById(openDetailId) ??
-    (pinnedDetail !== null && pinnedDetail.conciliacion.id === openDetailId
-      ? pinnedDetail.conciliacion
-      : null);
   const cerrarConciliacionTarget = findById(cerrarTargetId);
   // La conciliación tal como estaba al ABRIR la cancelación (`useDialogSession`).
   // Su efecto depende del estatus (un `Borrador` solo se cancela; una `Cerrada`
@@ -345,15 +330,6 @@ export function BankReconciliationView() {
       ? cancelarVerificado
       : null;
   const cancelarEstatus = cancelarVerificadoVigente?.estatus ?? cancelarSnapshot?.estatus ?? null;
-
-  // Si la fila desaparece del payload, el id no puede quedar colgado: un
-  // refetch posterior reabriría el diálogo solo. Es el caso LEGÍTIMO —p. ej. la
-  // conciliación se eliminó en el servidor mientras su detalle estaba abierto—.
-  // Solo se aplica con la lista ASENTADA; el detalle fijado de arriba cubre el
-  // intervalo en que el filtro todavía está cambiando.
-  if (listaAsentada && openDetailId !== null && detailConciliacion === null) {
-    setOpenDetailId(null);
-  }
 
   // Cerrar se ofrece sobre un `Borrador`; cancelar, sobre el estatus que la
   // conciliación tenía al abrir (`Borrador` o `Cerrada`). Si la lista ASENTADA
@@ -394,20 +370,18 @@ export function BankReconciliationView() {
   }
 
   /**
-   * Apunta la vista al periodo de `conciliacion` y abre su detalle desde el
-   * objeto que ya se tiene, sin esperar a que el listado cambie de filtro.
+   * Apunta la vista a la cuenta y el periodo de una conciliación y abre su
+   * detalle, sin esperar a que el listado cambie de filtro: el detalle lee su
+   * propia consulta.
    */
-  const openPinnedDetail = (conciliacion: ConciliacionEnDetalle) => {
+  const openDetailInPeriodo = (conciliacion: {
+    id: number;
+    cuenta_bancaria: number;
+    fecha_inicio: string | null;
+    fecha_final: string | null;
+  }) => {
     showPeriodo(conciliacion.cuenta_bancaria, conciliacion.fecha_inicio, conciliacion.fecha_final);
     setIsFormOpen(false);
-    setPinnedDetail({
-      conciliacion,
-      filtroKey: llaveDeFiltro(
-        conciliacion.cuenta_bancaria,
-        conciliacion.fecha_inicio,
-        conciliacion.fecha_final,
-      ),
-    });
     setOpenDetailId(conciliacion.id);
   };
 
@@ -417,7 +391,7 @@ export function BankReconciliationView() {
 
   /** Tras preparar: se aterriza en el detalle del borrador preparado. */
   const handlePrepared = (resultado: PrepararConciliacionResponse) =>
-    openPinnedDetail(conciliacionEnDetalleDesdePreparar(resultado));
+    openDetailInPeriodo({ ...resultado, cuenta_bancaria: resultado.cuenta_bancaria.id });
 
   const handleCerrar = (conciliacion: ConciliacionBancaria) => {
     if (guardWrite()) setCerrarTargetId(conciliacion.id);
@@ -581,7 +555,7 @@ export function BankReconciliationView() {
                   // La conciliación cerrada ya viene completa de la consulta de
                   // solapamiento: se fija ese objeto en vez de ir a buscar la fila
                   // a un listado que todavía muestra otro periodo.
-                  onOpenExisting={openPinnedDetail}
+                  onOpenExisting={openDetailInPeriodo}
                   submitLockRef={prepararSubmitLockRef}
                 />
               )}
@@ -600,10 +574,6 @@ export function BankReconciliationView() {
           onOpenChange={(open) => {
             if (!open) {
               setOpenDetailId(null);
-              // Cerrar el diálogo suelta también el objeto fijado: ya no hay
-              // nada que sostener, y así no queda una copia vieja esperando a
-              // pintarse si el usuario reabre ese mismo detalle más tarde.
-              setPinnedDetail(null);
             }
           }}
         />

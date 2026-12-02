@@ -3,6 +3,7 @@ import toast from "react-hot-toast";
 import { firstDrfFieldMessage } from "@/src/utils/firstDrfFieldMessage";
 import { cerrarConciliacion } from "../services/actions";
 import { CONCILIACIONES_KEY_ROOT } from "./useConciliaciones";
+import { CONCILIACION_DETAIL_KEY_ROOT } from "./conciliacionDetailOptions";
 import { invalidateMovimientoQueries } from "./invalidateMovimientoQueries";
 
 const FALLBACK = "Error al cerrar la conciliación";
@@ -45,6 +46,7 @@ export const useCerrarConciliacion = () => {
     // movimientos (que pasan a `Conciliado`) se refrescan sin bloquearla.
     onSettled: () => {
       void invalidateMovimientoQueries(queryClient);
+      void queryClient.invalidateQueries({ queryKey: CONCILIACION_DETAIL_KEY_ROOT });
       return queryClient.invalidateQueries({ queryKey: CONCILIACIONES_KEY_ROOT });
     },
   });

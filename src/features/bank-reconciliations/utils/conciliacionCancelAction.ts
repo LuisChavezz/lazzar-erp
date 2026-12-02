@@ -7,6 +7,7 @@ import type { ConciliacionBancaria, ConciliacionEstatus } from "../interfaces/ba
 import { fetchFreshConciliacion } from "../hooks/fetchFreshConciliacion";
 import { invalidateMovimientoQueries } from "../hooks/invalidateMovimientoQueries";
 import { CONCILIACIONES_KEY_ROOT } from "../hooks/useConciliaciones";
+import { CONCILIACION_DETAIL_KEY_ROOT } from "../hooks/conciliacionDetailOptions";
 
 /**
  * Prefijo de la llave de la cancelación: `usePendingConciliacionIds` lee de él
@@ -82,6 +83,7 @@ export const conciliacionCancelDialogContent = (
     refresh: (client) => {
       void invalidateMovimientoQueries(client);
       void client.invalidateQueries({ queryKey: CONCILIACIONES_KEY_ROOT });
+      void client.invalidateQueries({ queryKey: CONCILIACION_DETAIL_KEY_ROOT });
     },
     blockingKeys: ["movimiento_bancario"],
     documentLabel: "la conciliación",

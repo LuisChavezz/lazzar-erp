@@ -15,20 +15,14 @@ import { formatShortDate } from "@/src/utils/formatDate";
 import { formatSaldo } from "@/src/features/bank-accounts/utils/bankAccountMoney";
 import { CONCILIACION_ESTATUS_CONFIG } from "../constants/conciliacionEstatus";
 import { conciliacionCuadra } from "../schemas/bank-reconciliation.schema";
-import type { ConciliacionEnDetalle } from "../interfaces/bank-reconciliation.interface";
+import type { ConciliacionBancaria } from "../interfaces/bank-reconciliation.interface";
 
 interface BankReconciliationDetailDialogProps {
   /**
-   * La conciliación a mostrar, ya en memoria — SIN fetch propio.
-   *
-   * Normalmente es la fila del listado: listado y detalle comparten
-   * `ConciliacionBancariaSerializer`, así que la fila trae lo mismo que el
-   * retrieve. Justo después de preparar puede ser, en cambio, la respuesta de
-   * `preparar` normalizada (ver `conciliacionEnDetalleDesdePreparar`), porque la
-   * fila todavía no llegó al listado. Por eso el tipo es solo lo que este diálogo
-   * lee, y no el modelo completo.
+   * La conciliación a mostrar, ya resuelta por la vista (`useDialogRecord`):
+   * su retrieve, o la fila del listado mientras ese llega.
    */
-  conciliacion: ConciliacionEnDetalle;
+  conciliacion: ConciliacionBancaria;
   /**
    * Código ISO de la moneda de la cuenta conciliada. No viaja en la fila y cada
    * cuenta tiene la suya, así que lo resuelve la vista contra el catálogo.

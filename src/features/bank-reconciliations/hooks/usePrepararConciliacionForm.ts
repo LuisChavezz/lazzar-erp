@@ -43,9 +43,8 @@ interface PrepararSubmitMeta {
 
 interface UsePrepararConciliacionFormParams {
   /**
-   * Se invoca con la respuesta COMPLETA de `preparar`, no solo con el id: la
-   * vista abre el detalle con ese objeto en vez de esperar a que la fila llegue
-   * al listado (ver `conciliacionEnDetalleDesdePreparar`).
+   * Se invoca con la respuesta de `preparar`: la vista apunta el filtro a su
+   * cuenta y periodo y abre su detalle.
    */
   onPrepared: (resultado: PrepararConciliacionResponse) => void;
   /**

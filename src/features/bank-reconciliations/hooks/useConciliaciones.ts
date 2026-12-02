@@ -39,6 +39,7 @@ export const useConciliaciones = (
 
   const {
     data: queryData,
+    dataUpdatedAt,
     isLoading,
     isError,
     errorUpdatedAt,
@@ -77,6 +78,7 @@ export const useConciliaciones = (
 
   return {
     conciliaciones: data ?? [],
+    dataUpdatedAt: enabled ? dataUpdatedAt : 0,
     hasLoaded,
     isLoading,
     isError,
