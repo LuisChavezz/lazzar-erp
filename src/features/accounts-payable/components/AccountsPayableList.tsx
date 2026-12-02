@@ -361,7 +361,9 @@ export default function AccountsPayableList() {
             data={rows}
             // Las del filtro anterior ya no se actualizan: no se actúa sobre ellas.
             rowsInert={isPlaceholderData}
-            paginationResetKey={JSON.stringify(filters)}
+            // También con el número de filas: un alta ("Registrar CxP faltante")
+            // vuelve a la página 1, donde aparece la cuenta nueva.
+            paginationResetKey={JSON.stringify([filters, cuentasPorPagar.length])}
             emptyMessage={
               hasActiveFilters
                 ? "No hay cuentas por pagar con estos filtros."
