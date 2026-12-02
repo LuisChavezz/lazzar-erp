@@ -316,6 +316,14 @@ test.describe("PDF del embarque (packing)", () => {
     expect(doc.cells[0]).toMatchObject({ SKU: "6000100M", Producto: "BATA EJECUTIVA DAMA BLANCO", Color: "BLANCO", Talla: "M", Empacada: "1" });
   });
 
+  test("el volumen sale en m³ con los 6 decimales del backend: una caja de 5×5×5 cm no se vuelve 0", () => {
+    const card = (volumen_total: string) =>
+      read(PackingPdfDocument({ packing: packing({ volumen_total }), company: COMPANY })).card("DATOS DEL EMBARQUE");
+    expect(card("0.000125")).toMatchObject({ "Volumen total": "0.000125 m³" });
+    expect(card("0.036400")).toMatchObject({ "Volumen total": "0.0364 m³" });
+    expect(card("0.000000")).toMatchObject({ "Volumen total": "0 m³" });
+  });
+
   test("ubicación y caja solo si algún renglón las trae; la línea de muestra sale con sus datos", () => {
     const doc = read(
       PackingPdfDocument({
