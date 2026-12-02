@@ -220,7 +220,7 @@ export function BankAccountSummaryDialog({
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 {/* El saldo sale del RENGLÓN, no del resumen. La acción
                     `/resumen/` también lo devuelve, pero son dos cachés
-                    distintas (`["bank-accounts"]` y
+                    distintas (`["bank-accounts", "list"]` y
                     `["bank-account-summary", id]`) que se refrescan por separado:
                     leyendo cada superficie la suya, el diálogo y la fila que
                     asoma detrás podían mostrar dos saldos distintos de la misma

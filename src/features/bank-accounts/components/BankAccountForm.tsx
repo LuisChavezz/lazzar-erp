@@ -1,5 +1,7 @@
 "use client";
 
+import type { RefObject } from "react";
+
 import { FormInput } from "@/src/components/FormInput";
 import { FormSelect } from "@/src/components/FormSelect";
 import { FormTextarea } from "@/src/components/FormTextarea";
@@ -14,6 +16,8 @@ const GRID_CLS = "grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-3";
 interface BankAccountFormProps {
   onSuccess: () => void;
   accountToEdit?: CuentaBancaria | null;
+  /** Candado del envío, del diálogo (ver `useBankAccountForm`). */
+  submitLockRef: RefObject<boolean>;
 }
 
 /**
@@ -25,13 +29,13 @@ interface BankAccountFormProps {
 export default function BankAccountForm({
   onSuccess,
   accountToEdit,
+  submitLockRef,
 }: BankAccountFormProps) {
   const {
     form,
     formRef,
-    formKey,
     isPending,
-    banks,
+    bankOptions,
     isLoadingBanks,
     currencies,
     isLoadingCurrencies,
@@ -43,10 +47,11 @@ export default function BankAccountForm({
   } = useBankAccountForm({
     onSuccess,
     accountToEdit,
+    submitLockRef,
   });
 
   return (
-    <form ref={formRef} key={formKey} onSubmit={handleFormSubmit} className="w-full">
+    <form ref={formRef} onSubmit={handleFormSubmit} className="w-full">
       <fieldset disabled={isPending} className="space-y-5 group-disabled:opacity-50">
         <FormSection title="Cuenta" description="Alias, banco, moneda, titular y apertura">
           <div className={GRID_CLS}>
@@ -95,24 +100,17 @@ export default function BankAccountForm({
                     <option value="0" disabled>
                       {isLoadingBanks ? "Cargando bancos..." : "Seleccionar..."}
                     </option>
-                    {banks.map((banco) => {
-                      // `nombre` y `codigo` son nullable por separado. El
-                      // respaldo se resuelve ANTES de componer la etiqueta:
-                      // colgarlo solo de la rama sin código dejaba "012 — "
-                      // con el guion colgando para un banco con código y sin
-                      // nombre. Mismo respaldo que usan las opciones del
-                      // filtro por banco en `BankAccountList`.
-                      const nombre = banco.nombre ?? `Banco #${banco.id}`;
-                      return (
-                        <option
-                          key={banco.id}
-                          value={banco.id}
-                          className="bg-white dark:bg-zinc-900 text-slate-900 dark:text-white"
-                        >
-                          {banco.codigo ? `${banco.codigo} — ${nombre}` : nombre}
-                        </option>
-                      );
-                    })}
+                    {/* Solo bancos activos, más el ya elegido aunque esté
+                        inactivo (ver `bankSelectorOptions`). */}
+                    {bankOptions.map((option) => (
+                      <option
+                        key={option.value}
+                        value={option.value}
+                        className="bg-white dark:bg-zinc-900 text-slate-900 dark:text-white"
+                      >
+                        {option.label}
+                      </option>
+                    ))}
                   </FormSelect>
                 )}
               </form.Field>

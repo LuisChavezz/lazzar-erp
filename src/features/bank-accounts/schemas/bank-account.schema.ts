@@ -59,3 +59,24 @@ export const BankAccountFormSchema = z.object({
 });
 
 export type BankAccountFormValues = z.infer<typeof BankAccountFormSchema>;
+
+export type BankAccountFormField = keyof BankAccountFormValues;
+
+/**
+ * Campos del formulario: un 400 en ellos se pinta bajo su input (p. ej. la
+ * moneda fija de una cuenta con operaciones, nucleo-erp#1552); en otra llave va
+ * al toast (`handleDrfWriteError`).
+ */
+export const BANK_ACCOUNT_FORM_FIELDS: readonly BankAccountFormField[] = [
+  "banco",
+  "moneda",
+  "alias",
+  "titular",
+  "sucursal_bancaria",
+  "numero_cuenta",
+  "clabe",
+  "numero_cliente",
+  "convenio",
+  "fecha_apertura",
+  "observaciones",
+];
