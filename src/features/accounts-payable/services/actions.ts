@@ -10,9 +10,6 @@ import type {
  * backend ya acota los resultados a la empresa del usuario autenticado, y los
  * parámetros son opcionales — Axios omite las llaves `undefined`, así que solo
  * viajan las que se fijen.
- *
- * No hay acción de detalle a propósito: `GET /{id}/` usa el mismo serializer que
- * el listado, así que el renglón ya cargado ES el detalle.
  */
 export const getCuentasPorPagar = async (
   params?: CuentaPorPagarQueryParams,
@@ -21,6 +18,16 @@ export const getCuentasPorPagar = async (
     "/finanzas/cuentas-por-pagar/",
     { params },
   );
+  return data;
+};
+
+/**
+ * Una cuenta por pagar: `GET /finanzas/cuentas-por-pagar/{id}/`. Mismo
+ * serializer que el listado, sin sus filtros (el detalle solo se acota por
+ * empresa). `404` si no existe o es de otra empresa.
+ */
+export const getCuentaPorPagar = async (id: number): Promise<CuentaPorPagar> => {
+  const { data } = await v1_api.get<CuentaPorPagar>(`/finanzas/cuentas-por-pagar/${id}/`);
   return data;
 };
 
