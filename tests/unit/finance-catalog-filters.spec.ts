@@ -112,8 +112,8 @@ test.describe("plan de cuentas: tipo y movimientos", () => {
     expect(t.matching("tipo", "Ingreso").map((r) => r.id)).toEqual([2]);
   });
 
-  test("movimientos filtra Acepta/Agrupación", () => {
-    expect(labels(t.options("acepta_movimientos"))).toEqual(["Todos", "Acepta", "Agrupación"]);
-    expect(t.matching("acepta_movimientos", "no").map((r) => r.id)).toEqual([2]);
+  // EC-1011: solo los filtros útiles del ticket (estatus y tipo); la columna sigue.
+  test("movimientos ya no lleva filtro de encabezado", () => {
+    expect(t.options("acepta_movimientos")).toEqual([]);
   });
 });
