@@ -317,7 +317,11 @@ test.describe("cuenta por pagar: eliminar o cancelar según tiene_pagos (EC-974)
   });
 
   test("el 400 de un pago aplicado se queda en el diálogo; el 409, tal cual y abierto", () => {
-    const content = cuentaPorPagarCancelDialogContent({ id: 737, factura_proveedor_folio: "EC950" });
+    const content = cuentaPorPagarCancelDialogContent({
+      id: 737,
+      factura_proveedor: 1263,
+      factura_proveedor_folio: "EC950",
+    });
     expect(content.keepOpenOnBlocked).toBe(true);
     expect(content.action.mutationKey).toEqual(["cancelar-cuenta-por-pagar", 737]);
     const aplicado = "No se puede eliminar una cuenta por pagar con pagos aplicados. Cancele los pagos primero.";

@@ -4,6 +4,7 @@ import { financeCancelAction } from "@/src/features/finance-cancellation/utils/f
 import { cancelCuentaPorPagar } from "../services/actions";
 import type { CuentaPorPagar } from "../interfaces/accounts-payable.interface";
 import { canDeleteCuentaPorPagar, hasAppliedPayments } from "./accounts-payable.utils";
+import { canOpenFacturaProveedor, getFacturaProveedorLabel } from "./cxpLabels";
 
 /** Prefijo de la llave de la cancelación (el id va en el segundo segmento). */
 export const cancelCuentaPorPagarMutationKey = ["cancelar-cuenta-por-pagar"] as const;
@@ -32,10 +33,16 @@ export const cuentaPorPagarRemoval = (
 };
 
 /** Lo mínimo para cancelar y nombrar la cuenta. */
-export type CuentaPorPagarCancelTarget = Pick<CuentaPorPagar, "id" | "factura_proveedor_folio">;
+export type CuentaPorPagarCancelTarget = Pick<
+  CuentaPorPagar,
+  "id" | "factura_proveedor" | "factura_proveedor_folio"
+>;
 
-const label = ({ id, factura_proveedor_folio: folio }: CuentaPorPagarCancelTarget) =>
-  folio ? `cuenta por pagar #${id} (factura ${folio})` : `cuenta por pagar #${id}`;
+/** Misma regla que el listado: sin folio `null`, la factura se nombra (folio o `Factura #N`). */
+const label = (cuenta: CuentaPorPagarCancelTarget) =>
+  canOpenFacturaProveedor(cuenta)
+    ? `cuenta por pagar #${cuenta.id} (factura ${getFacturaProveedorLabel(cuenta)})`
+    : `cuenta por pagar #${cuenta.id}`;
 
 /**
  * Lo que mueve cancelarla: las CxP (listado y detalle, por prefijo), los pagos

@@ -23,16 +23,15 @@ import {
   isCuentaPorPagarVencida,
 } from "../utils/accounts-payable.utils";
 import type { CuentaPorPagar } from "../interfaces/accounts-payable.interface";
+import { getFacturaProveedorLabel } from "../utils/cxpLabels";
 
 interface AccountsPayableDetailDialogProps {
   /**
-   * La cuenta ya cargada por el listado — SIN fetch propio: `GET
-   * /finanzas/cuentas-por-pagar/` y el retrieve comparten el mismo
-   * `CuentaPorPagarSerializer`, así que el renglón ES el documento completo.
-   *
-   * La vista la busca en su arreglo en cada render, de modo que si un pago
-   * aplicado en otra pantalla invalida el listado, este diálogo refleja el saldo
-   * y el estatus nuevos sin cerrarse.
+   * La cuenta de `useCuentaPorPagarDialogRecord`: la fila al abrir y, en cuanto
+   * llega, su detalle (`GET /finanzas/cuentas-por-pagar/{id}/`), releído en cada
+   * apertura y con cada invalidación del prefijo `["cuentas-por-pagar"]`. Así,
+   * si un pago aplicado en otra pantalla mueve el saldo, el diálogo lo refleja
+   * sin cerrarse, aunque un filtro saque la cuenta del listado.
    */
   cuenta: CuentaPorPagar;
   /** "Hoy" en la zona del backend, el mismo que usa la tabla. */
@@ -47,7 +46,9 @@ export function AccountsPayableDetailDialog({
   open,
   onOpenChange,
 }: AccountsPayableDetailDialogProps) {
-  const money = (value: string) =>
+  // `subtotal` e `impuestos` llegan en `null` si la factura es de otra empresa:
+  // "—", nunca un cero que no existe.
+  const money = (value: string | null) =>
     formatMoneyValueOrDash(value, cuenta.moneda_codigo);
   const vencida = isCuentaPorPagarVencida(cuenta, today);
 
@@ -81,10 +82,11 @@ export function AccountsPayableDetailDialog({
           <InfoTile label="Saldo">
             <span className="tabular-nums">{money(cuenta.saldo)}</span>
           </InfoTile>
-          <InfoTile label="Factura">
-            <span className="font-mono">
-              {cuenta.factura_proveedor_folio || `#${cuenta.factura_proveedor}`}
-            </span>
+          <InfoTile label="Subtotal">
+            <span className="tabular-nums">{money(cuenta.subtotal)}</span>
+          </InfoTile>
+          <InfoTile label="IVA">
+            <span className="tabular-nums">{money(cuenta.impuestos)}</span>
           </InfoTile>
           <InfoTile label="Total">
             <span className="tabular-nums">{money(cuenta.total)}</span>
@@ -92,6 +94,15 @@ export function AccountsPayableDetailDialog({
           <InfoTile label="Pagado">
             {/* Calculado por el BACKEND (`total − saldo`): se muestra tal cual. */}
             <span className="tabular-nums">{money(cuenta.total_pagado)}</span>
+          </InfoTile>
+          <InfoTile label="Último pago">
+            {formatShortDate(cuenta.fecha_ultimo_pago, { timeZone: "UTC" })}
+          </InfoTile>
+          <InfoTile label="Moneda">{textOrDash(cuenta.moneda_codigo)}</InfoTile>
+          <InfoTile label="Factura">
+            <span className="font-mono">
+              {getFacturaProveedorLabel(cuenta)}
+            </span>
           </InfoTile>
           <InfoTile label="Fecha de emisión">
             {/* `timeZone: "UTC"`: fecha-calendario "YYYY-MM-DD". */}
@@ -102,10 +113,8 @@ export function AccountsPayableDetailDialog({
               {formatShortDate(cuenta.fecha_vencimiento, { timeZone: "UTC" })}
             </span>
           </InfoTile>
-          <InfoTile label="Último pago">
-            {formatShortDate(cuenta.fecha_ultimo_pago, { timeZone: "UTC" })}
-          </InfoTile>
-          <InfoTile label="Moneda">{textOrDash(cuenta.moneda_codigo)}</InfoTile>
+          {/* `null` en las de maquila, sin OC o con la OC de otra empresa. */}
+          <InfoTile label="Responsable">{textOrDash(cuenta.responsable_nombre)}</InfoTile>
         </InfoTileGrid>
 
         {cuenta.fecha_vencimiento === null && (

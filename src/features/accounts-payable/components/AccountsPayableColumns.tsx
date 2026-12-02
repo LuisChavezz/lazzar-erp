@@ -1,70 +1,48 @@
+"use client";
+
+import Link from "next/link";
 import { ColumnDef, createColumnHelper } from "@tanstack/react-table";
 import { type ActionMenuItem } from "@/src/components/ActionMenu";
+import { amountColumn } from "@/src/components/amountColumn";
 import { FolioActionMenu } from "@/src/components/FolioActionMenu";
 import { FINANCE_WRITE_PERMISSION_REASON } from "@/src/constants/financePermissions";
 import { financeWriteBlock } from "@/src/utils/financeWrite";
 import { StatusBadge } from "@/src/components/StatusBadge";
 import type { HeaderFilterSpec } from "@/src/components/withHeaderFilters";
 import { BanIcon, DeleteIcon, ExternalLinkIcon, ViewIcon } from "@/src/components/Icons";
-import { cuentaPorPagarRemoval } from "../utils/cuentaPorPagarCancelAction";
 import { optionsFromConfig } from "@/src/utils/columnFilterOptions";
-import { formatMoneyValueOrDash } from "@/src/utils/formatCurrency";
-import { formatShortDate } from "@/src/utils/formatDate";
-import {
-  CXP_ESTATUS_CONFIG,
-  CXP_VENCIDA_BADGE_CONFIG,
-  CXP_VENCIDA_BADGE_KEY,
-} from "../constants/cxpEstatus";
-import { isCuentaPorPagarVencida } from "../utils/accounts-payable.utils";
-import type { CuentaPorPagar } from "../interfaces/accounts-payable.interface";
+import { formatShortCalendarDate } from "@/src/utils/formatDate";
+import { supplierInvoicesHref } from "@/src/features/supplier-invoices/utils/supplierInvoicesListQuery";
+import { cuentaPorPagarRemoval } from "../utils/cuentaPorPagarCancelAction";
+import { CXP_ESTATUS_CONFIG } from "../constants/cxpEstatus";
+import type { CuentaPorPagarRow } from "../interfaces/accounts-payable.interface";
 import { useAccountsPayableRowActionsContext } from "../hooks/useAccountsPayableRowActions";
+import {
+  CXP_VENCIMIENTO_ESTADO_OPTIONS,
+  canOpenFacturaProveedor,
+  getCxpVencimientoEstado,
+  getCxpVencimientoSituacion,
+  getFacturaProveedorLabel,
+  getProveedorLabel,
+} from "../utils/cxpLabels";
 
-const columnHelper = createColumnHelper<CuentaPorPagar>();
-
-/** Texto del proveedor: su nombre resuelto, o `Proveedor #N` si llega vacío. */
-const getProveedorLabel = (cuenta: CuentaPorPagar): string =>
-  cuenta.proveedor_nombre || `Proveedor #${cuenta.proveedor}`;
-
-/**
- * Vencimiento resaltado con la definición ÚNICA de vencida, la misma del badge
- * y del filtro «Vencida / Al corriente». "Hoy" llega por el contexto del menú.
- */
-function VencimientoCell({ cuenta }: { cuenta: CuentaPorPagar }) {
-  const { today } = useAccountsPayableRowActionsContext();
-  if (!cuenta.fecha_vencimiento) {
-    return <span className="text-slate-400 dark:text-slate-600">—</span>;
-  }
-  const vencida = isCuentaPorPagarVencida(cuenta, today);
-  return (
-    <span
-      className={`whitespace-nowrap tabular-nums ${
-        vencida ? "text-red-600 dark:text-red-400 font-semibold" : "text-slate-500 dark:text-slate-400"
-      }`}
-    >
-      {formatShortDate(cuenta.fecha_vencimiento, { timeZone: "UTC" })}
-    </span>
-  );
-}
+// ── Identificador: menú de la fila ────────────────────────────────────────────
 
 /**
  * Celda del identificador: la CxP NO tiene folio propio, así que su `#id` ES el
- * menú de la fila (`FolioActionMenu`, modo folio) y debajo va su estatus, más la
- * marca DERIVADA de vencida cuando aplica (no es un estatus: va junto al badge,
- * nunca en su lugar). "Ver detalle" es siempre la primera acción. Callbacks,
- * "hoy" y "en vuelo" llegan por contexto (`AccountsPayableRowActionsProvider`).
+ * menú de la fila (`FolioActionMenu`, modo folio, excepción temporal a la
+ * convención de folios). "Ver detalle" es siempre la primera acción. El estatus
+ * va en la primera columna y el vencimiento en la suya. Callbacks y "en vuelo"
+ * llegan por contexto (`AccountsPayableRowActionsProvider`).
  */
-function AccountsPayableIdCell({ cuenta }: { cuenta: CuentaPorPagar }) {
-  const { onViewDetail, onDelete, onCancel, onGoToPayments, today, busyIds, write, cancel } =
+function AccountsPayableIdCell({ cuenta }: { cuenta: CuentaPorPagarRow }) {
+  const { onViewDetail, onDelete, onCancel, onGoToPayments, busyIds, write, cancel } =
     useAccountsPayableRowActionsContext();
 
   const items: ActionMenuItem[] = [
     { label: "Ver detalle", icon: ViewIcon, onSelect: () => onViewDetail(cuenta) },
   ];
   const writeBlock = financeWriteBlock(write, FINANCE_WRITE_PERMISSION_REASON);
-  // Sin permiso de escritura, "Eliminar cuenta" se muestra deshabilitado con su
-  // motivo (convención de los flujos de Finanzas).
-  // Eliminar, cancelar o (backend sin `tiene_pagos`) la pista de los pagos
-  // aplicados: `cuentaPorPagarRemoval`.
   const removal = cuentaPorPagarRemoval(cuenta);
   if (removal === "delete") {
     items.push({
@@ -75,8 +53,6 @@ function AccountsPayableIdCell({ cuenta }: { cuenta: CuentaPorPagar }) {
       description: writeBlock.description,
     });
   } else if (removal === "cancel") {
-    // Con pagos ligados (aunque estén cancelados u ocultos) el backend la
-    // cancela con motivo; un pago `Aplicado` da su `400`, que se muestra tal cual.
     const cancelBlock = financeWriteBlock(cancel, cancel.reason);
     items.push({
       label: "Cancelar cuenta",
@@ -86,11 +62,6 @@ function AccountsPayableIdCell({ cuenta }: { cuenta: CuentaPorPagar }) {
       description: cancelBlock.description,
     });
   } else if (removal === "pay-first") {
-    // Eliminar queda OCULTO con pagos aplicados (el backend respondería 400); en
-    // su lugar se dice qué hacer y se lleva a Pagos. Una cuenta `Cancelada` sin
-    // pagos no recibe esta pista: no es el motivo. Sin permiso de escritura la
-    // pista no aplica —tampoco puede cancelar pagos—: se muestra el motivo del
-    // permiso, como en una cuenta sin pagos.
     items.push(
       writeBlock.disabled
         ? {
@@ -107,138 +78,195 @@ function AccountsPayableIdCell({ cuenta }: { cuenta: CuentaPorPagar }) {
     );
   }
 
-  const vencida = isCuentaPorPagarVencida(cuenta, today);
-  return (
-    <FolioActionMenu
-      folio={`#${cuenta.id}`}
-      items={items}
-      status={
-        <div className="flex flex-wrap items-center gap-1">
-          <StatusBadge status={cuenta.estatus} config={CXP_ESTATUS_CONFIG} />
-          {vencida && (
-            <StatusBadge status={CXP_VENCIDA_BADGE_KEY} config={CXP_VENCIDA_BADGE_CONFIG} />
-          )}
-        </div>
-      }
-    />
-  );
+  return <FolioActionMenu folio={`#${cuenta.id}`} items={items} accent />;
 }
 
+// ── Columnas ──────────────────────────────────────────────────────────────────
+
+const columnHelper = createColumnHelper<CuentaPorPagarRow>();
+
+/** La factura como texto: de otra empresa (folio `null`). */
+const FACTURA_TEXT_CLASS =
+  "whitespace-nowrap font-mono text-xs font-semibold text-slate-600 dark:text-slate-300";
+
+/** Importe de la CxP en la moneda de su factura (`moneda_codigo`). */
+const cxpAmountColumn = (
+  field: "subtotal" | "impuestos" | "total" | "saldo",
+  header: string,
+  strong = false,
+) =>
+  amountColumn<CuentaPorPagarRow>({
+    id: field,
+    header,
+    getAmount: (row) => row[field],
+    getCurrency: (row) => row.moneda_codigo,
+    strong,
+  });
+
 /**
- * Columnas del listado de cuentas por pagar. No reciben nada: callbacks, "hoy"
- * y "en vuelo" llegan al menú por `AccountsPayableRowActionsProvider`, así una
- * acción no remonta las celdas. La única que necesita "hoy" fuera del menú es
- * el resaltado del vencimiento, que lo lee del mismo contexto.
+ * Columnas del listado de cuentas por pagar, con el formato de Facturación
+ * (EC-1009, molde de CxC). No reciben nada: callbacks y "en vuelo" llegan al
+ * menú por `AccountsPayableRowActionsProvider`, así una acción no remonta las
+ * celdas. El vencimiento ya viene calculado en la fila (`mapCuentasPorPagarToRows`).
  *
- * La CxP NO tiene folio propio en el contrato: el identificador visible es el
- * `id`, y el folio que se muestra aparte es el de su factura de proveedor.
+ * Proveedor y responsable se filtran en el SERVIDOR desde la barra: sus
+ * columnas no llevan filtro de encabezado. Las ocultas (`hiddenByDefault`)
+ * mantienen estatus, factura y moneda en la búsqueda global.
  *
- * Las columnas nullables (`proveedor_nombre`, `factura_proveedor_folio`,
- * `fecha_vencimiento`) usan un `accessorFn` que colapsa `null` a `''`: la
+ * Toda columna con `accessorFn` sobre un campo nullable lo colapsa a `""`: la
  * búsqueda global decide si una columna es filtrable mirando el valor de la
- * primera fila, y un `null` ahí la dejaba fuera de la búsqueda (mismo caso que
- * documenta `ProductionOrderColumns`).
- *
- * Los diálogos de detalle y de borrado se montan en `AccountsPayableList`, no
- * aquí: una celda se desmonta al ordenar, filtrar o paginar, y el borrado
- * optimista saca la fila de la tabla.
+ * primera fila, y un `null` ahí la dejaría fuera.
  */
 export const getColumns = () =>
   [
+    // Fecha de emisión de la CxP + su factura de proveedor + estatus en una celda.
+    columnHelper.accessor("fecha_emision", {
+      header: "Fecha / Factura",
+      size: 190,
+      cell: (info) => {
+        const cuenta = info.row.original;
+        const factura = getFacturaProveedorLabel(cuenta);
+        return (
+          <div className="flex flex-col gap-0.5 text-[13px] leading-tight">
+            <span className="text-slate-700 dark:text-slate-200 tabular-nums">
+              {formatShortCalendarDate(cuenta.fecha_emision)}
+            </span>
+            <span className="flex items-center gap-1.5">
+              {/* La factura de proveedor no tiene página propia: el enlace abre su
+                  diálogo en el listado de facturas (necesita el proveedor). Con
+                  folio `null` (de otra empresa) es texto; en blanco, enlaza
+                  como `Factura #N`. */}
+              {canOpenFacturaProveedor(cuenta) ? (
+                <Link
+                  href={supplierInvoicesHref(cuenta.proveedor, {
+                    facturaId: cuenta.factura_proveedor,
+                  })}
+                  title={`Ver la factura ${factura}`}
+                  className="whitespace-nowrap font-mono text-xs font-semibold text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 hover:underline transition-colors"
+                >
+                  {factura}
+                </Link>
+              ) : (
+                <span className={FACTURA_TEXT_CLASS}>{factura}</span>
+              )}
+              <StatusBadge status={cuenta.estatus} config={CXP_ESTATUS_CONFIG} />
+            </span>
+          </div>
+        );
+      },
+    }),
+    // Identificador (menú de la fila).
+    // Ordena como número (`id`); la búsqueda encuentra "12" en "#12".
     columnHelper.accessor("id", {
       header: "CxP",
-      size: 170,
+      size: 90,
       cell: (info) => <AccountsPayableIdCell cuenta={info.row.original} />,
     }),
-    // Mismo texto en la celda, la búsqueda y la opción del filtro.
+    // Ocultas: mantienen estatus y factura en la búsqueda global.
+    columnHelper.accessor("estatus", {
+      header: "Estatus",
+      meta: { hiddenByDefault: true },
+      cell: (info) => <StatusBadge status={info.getValue()} config={CXP_ESTATUS_CONFIG} />,
+    }),
+    columnHelper.accessor((row) => getFacturaProveedorLabel(row), {
+      id: "factura_proveedor_folio",
+      header: "Factura",
+      meta: { hiddenByDefault: true },
+    }),
     columnHelper.accessor((row) => getProveedorLabel(row), {
       id: "proveedor_nombre",
       header: "Proveedor",
+      size: 160,
       cell: (info) => (
-        <span className="font-medium text-slate-600 dark:text-slate-300">
+        <span
+          className="block truncate text-[13px] font-medium text-slate-700 dark:text-slate-200"
+          title={info.getValue()}
+        >
           {info.getValue()}
         </span>
       ),
     }),
-    columnHelper.accessor((row) => row.factura_proveedor_folio ?? "", {
-      id: "factura_proveedor_folio",
-      header: "Factura",
-      cell: (info) => (
-        <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
-          {info.getValue() || `#${info.row.original.factura_proveedor}`}
-        </span>
-      ),
-    }),
-    columnHelper.accessor("fecha_emision", {
-      header: "Emisión",
-      cell: (info) => (
-        // `timeZone: "UTC"`: fecha-calendario "YYYY-MM-DD" — sin esto un
-        // navegador al oeste de Greenwich pinta el día anterior.
-        <span className="whitespace-nowrap text-slate-500 dark:text-slate-400">
-          {formatShortDate(info.getValue(), { timeZone: "UTC" })}
-        </span>
-      ),
-    }),
+    // Vencimiento + situación ("N días vencida" / "Al corriente"). Ordena por la
+    // fecha; su filtro de encabezado es «Vencida / Al corriente / Cerrada».
     columnHelper.accessor((row) => row.fecha_vencimiento ?? "", {
       id: "fecha_vencimiento",
       header: "Vencimiento",
-      cell: (info) => <VencimientoCell cuenta={info.row.original} />,
+      size: 150,
+      cell: (info) => {
+        const cuenta = info.row.original;
+        const situacion = getCxpVencimientoSituacion(cuenta);
+        return (
+          <div className="flex flex-col gap-0.5 text-[13px] leading-tight">
+            <span
+              className={`tabular-nums ${
+                cuenta.esta_vencida
+                  ? "font-semibold text-red-600 dark:text-red-400"
+                  : "text-slate-700 dark:text-slate-200"
+              }`}
+            >
+              {formatShortCalendarDate(cuenta.fecha_vencimiento)}
+            </span>
+            {situacion && (
+              <span
+                className={`text-xs ${
+                  cuenta.esta_vencida
+                    ? "text-red-600 dark:text-red-400"
+                    : "text-slate-500 dark:text-slate-400"
+                }`}
+              >
+                {situacion}
+              </span>
+            )}
+          </div>
+        );
+      },
     }),
-    columnHelper.accessor("total", {
-      header: "Total",
-      meta: { align: "right" },
+    cxpAmountColumn("subtotal", "Subtotal"),
+    cxpAmountColumn("impuestos", "IVA"),
+    cxpAmountColumn("total", "Total", true),
+    cxpAmountColumn("saldo", "Saldo"),
+    // `null` en las de maquila, sin OC o con la OC de otra empresa.
+    columnHelper.accessor((row) => row.responsable_nombre ?? "", {
+      id: "responsable_nombre",
+      header: "Responsable",
+      size: 120,
       cell: (info) => (
-        // En la moneda de la FACTURA; sin moneda resuelta, sin símbolo.
-        <div className="tabular-nums text-slate-600 dark:text-slate-300">
-          {formatMoneyValueOrDash(
-            info.getValue(),
-            info.row.original.moneda_codigo,
-          )}
-        </div>
+        <span
+          className="block truncate text-[13px] text-slate-600 dark:text-slate-300"
+          title={info.getValue() || undefined}
+        >
+          {info.getValue() || "—"}
+        </span>
       ),
     }),
-    columnHelper.accessor("saldo", {
-      header: "Saldo",
-      meta: { align: "right" },
-      cell: (info) => (
-        <div className="tabular-nums font-semibold text-slate-800 dark:text-white">
-          {formatMoneyValueOrDash(
-            info.getValue(),
-            info.row.original.moneda_codigo,
-          )}
-        </div>
-      ),
+    columnHelper.accessor((row) => row.moneda_codigo ?? "", {
+      id: "moneda_codigo",
+      header: "Moneda",
+      meta: { hiddenByDefault: true },
     }),
-  ] as ColumnDef<CuentaPorPagar>[];
+  ] as ColumnDef<CuentaPorPagarRow>[];
 
 /**
  * Filtros de encabezado (estilo Excel) de esta tabla, para `withHeaderFilters`.
- * Se arman con "hoy" porque la vencida es DERIVADA:
- * - El `#id` filtra por `estatus` (su badge), con ficha "Estatus: …": el
- *   catálogo completo y, al final, cada valor desconocido de las filas, crudo.
- * - El proveedor es un FK: sus opciones salen de las filas, comparan contra el
- *   id crudo y se rotulan con el nombre (o `Proveedor #N`), con buscador; dos
- *   homónimos no se mezclan. Es obligatorio en el modelo: no hay "Sin proveedor".
- * - La emisión filtra por mes.
- * - El vencimiento filtra «Vencida / Al corriente» con `isCuentaPorPagarVencida`,
- *   la misma regla que pinta la marca (reemplaza al botón "Solo vencidas"). Una
- *   cuenta sin vencimiento, pagada o cancelada cuenta como al corriente.
+ * Filtran en MEMORIA las filas ya pedidas al servidor:
+ * - La primera columna filtra por `estatus` (su badge), con ficha "Estatus: …".
+ *   No va al servidor: `?estatus=` no se valida allá.
+ * - El vencimiento filtra «Vencida / Al corriente / Cerrada» con la misma regla
+ *   que pinta la celda (`getCxpVencimientoEstado`).
  */
-export const getAccountsPayableHeaderFilters = (
-  today: string,
-): Partial<Record<string, HeaderFilterSpec<CuentaPorPagar>>> => ({
-  id: {
+export const getAccountsPayableHeaderFilters = (): Partial<
+  Record<string, HeaderFilterSpec<CuentaPorPagarRow>>
+> => ({
+  fecha_emision: {
     type: "options",
     filterLabel: "estatus",
     get: (r) => r.estatus,
     options: optionsFromConfig(CXP_ESTATUS_CONFIG),
   },
-  proveedor_nombre: { type: "distinct", get: (r) => r.proveedor, label: getProveedorLabel, searchable: true },
-  fecha_emision: { type: "month", get: (r) => r.fecha_emision },
   fecha_vencimiento: {
-    type: "boolean",
-    get: (r) => isCuentaPorPagarVencida(r, today),
-    yes: "Vencida",
-    no: "Al corriente",
+    type: "options",
+    filterLabel: "vencimiento",
+    get: (r) => getCxpVencimientoEstado(r),
+    options: CXP_VENCIMIENTO_ESTADO_OPTIONS,
   },
 });
