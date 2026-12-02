@@ -36,9 +36,14 @@ export function PackingWizardStep1({ initialSelected, onNext }: PackingWizardSte
   // de una búsqueda de esta misma apertura.
   const verifyId = selected !== null && selected.id === initialSelected?.id ? selected.id : null;
   const verification = usePickingsByIds(verifyId !== null ? [verifyId] : []);
+  // La confirmación se relee en cada vuelta (`WMS_SELECTOR_FRESHNESS.byIds`):
+  // mientras va en camino no se decide con la respuesta anterior ni se avanza.
+  const isVerifying = verifyId !== null && verification.isFetching;
   const isSelectedUnavailable =
-    verifyId !== null && verification.isResolved && !verification.itemsById.has(verifyId);
-  const isVerifying = verifyId !== null && !verification.isResolved && !verification.isInitialError;
+    verifyId !== null &&
+    !isVerifying &&
+    verification.isResolved &&
+    !verification.itemsById.has(verifyId);
 
   const canAdvance = selected !== null && !isSelectedUnavailable && !isVerifying;
 

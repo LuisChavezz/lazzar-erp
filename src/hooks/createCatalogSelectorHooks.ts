@@ -33,7 +33,35 @@ interface CatalogSelectorHooksConfig<TItem extends { id: number }, TParams exten
   toastIds: { search: string; total: string; byIds?: string };
   /** Copia del toast cuando falla el refetch de una búsqueda ya cargada. */
   searchErrorMessage: string;
+  /**
+   * OPCIONAL. Frescura de las consultas, para selectores cuyos candidatos cambian
+   * con lo que hacen otros usuarios (los de WMS, EC-996). `search` aplica a la
+   * búsqueda y al conteo; `byIds`, a `useByIds`. Sin la opción se usan los
+   * defaults del `QueryClient` (15 min), como hasta ahora.
+   */
+  freshness?: {
+    search?: SelectorQueryFreshness;
+    byIds?: SelectorQueryFreshness;
+  };
 }
+
+/** `staleTime` y `refetchOnMount` de una consulta del selector. */
+export interface SelectorQueryFreshness {
+  staleTime: number;
+  refetchOnMount: boolean | "always";
+}
+
+/**
+ * Frescura de los selectores de documentos WMS (`pickings/selector/`,
+ * `packings/selector/`): otros usuarios crean y consumen candidatos, así que la
+ * búsqueda se relee al abrir si tiene más de 10 s (como los catálogos que
+ * reemplaza), y la confirmación por `ids` de lo ya elegido se relee SIEMPRE al
+ * montarse: decide si se puede avanzar con ello.
+ */
+export const WMS_SELECTOR_FRESHNESS = {
+  search: { staleTime: 10_000, refetchOnMount: true },
+  byIds: { staleTime: 0, refetchOnMount: "always" },
+} as const satisfies CatalogSelectorHooksConfig<{ id: number }, CatalogSelectorBaseParams>["freshness"];
 
 /**
  * Los tres hooks de un selector de catálogo ligero (EC-886): búsqueda en el
@@ -58,6 +86,8 @@ interface CatalogSelectorHooksConfig<TItem extends { id: number }, TParams exten
  *   exclusiones: dejó de ser candidato). Sin ids no consulta. Los ids se
  *   ordenan, se quitan repetidos y no positivos (la llave no depende del orden)
  *   y se recortan a `CATALOG_SELECTOR_MAX_IDS`, el tope del backend.
+ *   `isFetching` dice que la confirmación sigue en camino (con `freshness.byIds`
+ *   que relee al montarse, lo pintado puede ser la respuesta anterior).
  *
  * Un 4xx no se reintenta (`retryUnlessClientError`).
  */
@@ -66,6 +96,7 @@ export function createCatalogSelectorHooks<TItem extends { id: number }, TParams
   fetcher,
   toastIds,
   searchErrorMessage,
+  freshness,
 }: CatalogSelectorHooksConfig<TItem, TParams>) {
   const useSearch = (
     filters: CatalogSearchFilters<TParams>,
@@ -80,6 +111,7 @@ export function createCatalogSelectorHooks<TItem extends { id: number }, TParams
           retry: retryUnlessClientError,
           enabled,
           placeholderData: enabled ? keepPreviousData : undefined,
+          ...freshness?.search,
         },
         { toastId: toastIds.search, errorMessage: searchErrorMessage },
       );
@@ -116,6 +148,7 @@ export function createCatalogSelectorHooks<TItem extends { id: number }, TParams
         queryKey: queryKey(params),
         queryFn: () => fetcher(params),
         retry: retryUnlessClientError,
+        ...freshness?.search,
       },
       { toastId: toastIds.total },
     );
@@ -136,6 +169,7 @@ export function createCatalogSelectorHooks<TItem extends { id: number }, TParams
         queryFn: () => fetcher(params),
         retry: retryUnlessClientError,
         enabled: uniqueIds.length > 0,
+        ...freshness?.byIds,
       },
       { toastId: toastIds.byIds ?? `${toastIds.search}-by-ids` },
     );

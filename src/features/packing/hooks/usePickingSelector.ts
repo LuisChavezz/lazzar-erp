@@ -1,5 +1,8 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { createCatalogSelectorHooks } from "@/src/hooks/createCatalogSelectorHooks";
+import {
+  createCatalogSelectorHooks,
+  WMS_SELECTOR_FRESHNESS,
+} from "@/src/hooks/createCatalogSelectorHooks";
 import type { PaginatedListResponse } from "@/src/utils/serverListAdapters";
 import {
   CATALOG_SELECTOR_PAGE_SIZE,
@@ -35,6 +38,8 @@ const pickingSelector = createCatalogSelectorHooks<PackingOnboardingPicking, Cat
   },
   searchErrorMessage:
     "No se pudo actualizar la búsqueda de surtidos. Mostrando los resultados anteriores.",
+  // Candidatos que cambian con lo que hacen otros usuarios (EC-996).
+  freshness: WMS_SELECTOR_FRESHNESS,
 });
 
 /**
