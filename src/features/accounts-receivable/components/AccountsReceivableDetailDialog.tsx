@@ -14,11 +14,8 @@ import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
 import { useBackendToday } from "@/src/hooks/useBackendToday";
 import { CXC_ESTATUS_CONFIG } from "../constants/cxcEstatus";
 import { useCuentaPorCobrarDetail } from "../hooks/useCuentaPorCobrarDetail";
-import {
-  daysUntilDue,
-  formatFolioCxc,
-  isCuentaVencida,
-} from "../utils/accounts-receivable.utils";
+import { daysUntilDue } from "@/src/utils/dueDays";
+import { formatFolioCxc, isCuentaVencida } from "../utils/accounts-receivable.utils";
 import { AccountsReceivableFacturaSection } from "./AccountsReceivableFacturaSection";
 import { AccountsReceivablePolizasSection } from "./AccountsReceivablePolizasSection";
 import { AccountsReceivableCobrosSection } from "./AccountsReceivableCobrosSection";
