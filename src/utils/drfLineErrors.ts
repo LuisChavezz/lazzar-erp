@@ -1,4 +1,4 @@
-import { firstDrfMessage } from "./firstDrfMessage";
+import { firstDrfMessage, firstNestedFieldMessage } from "./firstDrfMessage";
 import { isWholeArrayDrfError } from "./isWholeArrayDrfError";
 
 /** El error de UNA línea, con su posición (base 0) en el arreglo enviado. */
@@ -93,14 +93,22 @@ export function readDrfLineErrors(value: unknown): DrfLineErrors {
  * en orden de posición. Vacío si no trae ninguno.
  */
 export function drfLineMessages(value: unknown): string[] {
-  const flat = firstDrfMessage(value);
-  if (flat) return [flat];
+  // Solo un mensaje plano de verdad (string o lista SOLO de strings) sale como
+  // antes; una lista que mezcla strings y objetos de línea se lee entera.
+  if (typeof value === "string" || (Array.isArray(value) && isWholeArrayDrfError(value))) {
+    const flat = firstDrfMessage(value);
+    return flat ? [flat] : [];
+  }
   const { lines, listMessages } = readDrfLineErrors(value);
   const lineMessages = lines.flatMap(({ error }) => {
     const first = lineFieldMessages(error)[0];
     return first ? [first.message] : [];
   });
-  return [...listMessages, ...lineMessages];
+  // Sin prefijo de renglón: en picking, packing y despacho la posición en el
+  // payload no coincide con la fila que ve el usuario (se omiten las filas sin
+  // cantidad, no disponibles o desmarcadas, y packing ni manda sus líneas).
+  // Por eso los mensajes repetidos se dicen una sola vez.
+  return [...new Set([...listMessages, ...lineMessages])];
 }
 
 /**
@@ -114,7 +122,8 @@ export function lineFieldMessages(error: unknown): { field?: string; message: st
   if (flat) return [{ message: flat }];
   if (!error || typeof error !== "object" || Array.isArray(error)) return [];
   return Object.entries(error as Record<string, unknown>).flatMap(([field, value]) => {
-    const message = firstDrfMessage(value);
+    // Un campo anidado (`tallas: {"0": {...}}`) también trae su mensaje.
+    const message = firstNestedFieldMessage(value);
     if (!message) return [];
     return [{ field: field === "non_field_errors" ? undefined : field, message }];
   });
