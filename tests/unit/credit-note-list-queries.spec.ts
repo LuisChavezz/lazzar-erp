@@ -44,6 +44,7 @@ const STUBS = {
     exports.getNotaCredito = function (id) { return window.__detail(id); };
     exports.emitirNotaCredito = function (id) { return window.__emit(id); };
     exports.timbrarNotaCredito = function (id) { return window.__stamp(id); };
+    exports.cancelarNotaCredito = function (id, motivo) { return window.__cancel(id, motivo); };
   `,
   "@/src/features/invoicing/services/actions": `
     exports.getInvoiceDetail = function (id) {
@@ -66,6 +67,7 @@ const STUBS = {
       return React.createElement("div", { role: "dialog" },
         "Detalle de " + nota.folio + " · " + nota.estatus + " · " + nota.vendedor_nombre
           + " · CFDI " + nota.cfdi_uuid,
+        React.createElement("button", { onClick: function () { props.onOpenChange(false); } }, "Cerrar detalle"),
         nota.estatus === "Borrador"
           && React.createElement("button", { onClick: props.onEmitir }, "Emitir desde el detalle"),
         nota.estatus === "Emitida"
@@ -183,6 +185,11 @@ const HARNESS = `
   };
   window.__emit = function (id) { return applyAction(id, { estatus: "Emitida" }); };
   window.__stamp = function (id) { return applyAction(id, { cfdi_uuid: "UUID-1" }); };
+  window.__cancels = [];
+  window.__cancel = function (id, motivo) {
+    window.__cancels.push([id, motivo]);
+    return applyAction(id, { estatus: "Cancelada" });
+  };
   window.__rename = function (id, folio) {
     rows = rows.map(function (row) { return row.id === id ? Object.assign({}, row, { folio: folio }) : row; });
   };
@@ -213,6 +220,7 @@ interface HarnessWindow {
   __hidden: Record<string, number[]>;
   __requests: string[];
   __details: number[];
+  __cancels: [number, string][];
   __rename: (id: number, folio: string) => void;
   __probe: (updatedAt: number) => void;
   __exports: string[];
@@ -816,4 +824,93 @@ test("la confirmación de emitir conserva el folio con el que se abrió", async 
   await invalidateDetail(page);
   await expect(folio(page, "OTRO-FOLIO")).toHaveCount(1);
   await expect(dialog(page)).toContainText("¿Deseas emitir la nota NC-1?");
+});
+
+/**
+ * Una acción termina y enseguida se abre otro diálogo de la MISMA nota. En la
+ * pasada de render en que se abre, `useDialogRecord` aún trae la copia de la
+ * apertura anterior (`useDialogSession` ajusta en render): lo que se copie en
+ * esa pasada no debe salir de ahí (EC-1006, pólizas).
+ */
+test.describe("otra acción sobre el MISMO registro", () => {
+  const goneToast = (page: Page) => page.getByText(/ya no existe o no tienes acceso/);
+  const cancels = (page: Page) =>
+    page.evaluate(() => (window as unknown as HarnessWindow).__cancels);
+  const detailOf = (page: Page) => dialogs(page).filter({ hasText: "Detalle de NC-1" });
+  const cancelOf = (page: Page) =>
+    dialogs(page).filter({ hasText: "La nota NC-1 quedará como Cancelada" });
+  const emitFromRow = async (page: Page) => {
+    await chooseAction(page, "NC-1", "Emitir nota");
+    await expect(dialog(page)).toContainText("¿Deseas emitir la nota NC-1?");
+    await page.getByRole("button", { name: "Emitir nota" }).click();
+    await expect(page.getByText("Nota de crédito emitida correctamente")).toBeVisible();
+    await expect(dialogs(page)).toHaveCount(0);
+  };
+  const cancelFromRow = async (page: Page) => {
+    await chooseAction(page, "NC-1", "Cancelar nota");
+    await expect(cancelOf(page)).toHaveCount(1);
+    await page.waitForTimeout(100);
+    await expect(cancelOf(page)).toHaveCount(1);
+    await expect(goneToast(page)).toHaveCount(0);
+    await cancelOf(page).getByRole("textbox").fill("Se duplicó");
+    await cancelOf(page).getByRole("button", { name: "Cancelar nota" }).click();
+    await expect(page.getByText("Nota de crédito cancelada correctamente")).toBeVisible();
+    await expect(dialogs(page)).toHaveCount(0);
+  };
+
+  test("emitir y enseguida cancelar: la cancelación sigue abierta, nombra la nota y cancela una vez", async ({ page }) => {
+    await open(page);
+    await emitFromRow(page);
+    await cancelFromRow(page);
+    expect(await cancels(page)).toEqual([[1, "Se duplicó"]]);
+    await expect(goneToast(page)).toHaveCount(0);
+  });
+
+  test("emitir y enseguida ver detalle: abre con «Emitida», sigue abierto y timbra una vez", async ({ page }) => {
+    await open(page);
+    await emitFromRow(page);
+    await chooseAction(page, "NC-1", "Ver detalle");
+    await expect(detailOf(page)).toContainText("NC-1 · Emitida · Ana");
+    await page.waitForTimeout(100);
+    await expect(dialogs(page)).toHaveCount(1);
+    await expect(detailOf(page)).toContainText("NC-1 · Emitida · Ana");
+    await expect(detailOf(page).getByRole("button", { name: "Emitir desde el detalle" })).toHaveCount(0);
+    await expect(goneToast(page)).toHaveCount(0);
+    await detailOf(page).getByRole("button", { name: "Timbrar desde el detalle" }).click();
+    await expect(detailOf(page)).toContainText("CFDI UUID-1");
+    await expect(dialogs(page)).toHaveCount(1);
+  });
+
+  test("cancelar y enseguida ver detalle: abre con «Cancelada» y sin acciones", async ({ page }) => {
+    await open(page);
+    await cancelFromRow(page);
+    await chooseAction(page, "NC-1", "Ver detalle");
+    await expect(detailOf(page)).toContainText("NC-1 · Cancelada · Ana");
+    await page.waitForTimeout(100);
+    await expect(dialogs(page)).toHaveCount(1);
+    await expect(detailOf(page)).toContainText("NC-1 · Cancelada · Ana");
+    await expect(detailOf(page).getByRole("button", { name: /desde el detalle/ })).toHaveCount(0);
+    await expect(goneToast(page)).toHaveCount(0);
+    expect(await cancels(page)).toEqual([[1, "Se duplicó"]]);
+  });
+
+  // La confirmación de emitir copia su etiqueta (`emitSession`) en la MISMA
+  // pasada en que `useDialogRecord` se abre: sin la fila de la apertura anterior.
+  test("tras ver el detalle y cerrarlo, la confirmación de emitir nombra el folio actual", async ({ page }) => {
+    await open(page);
+    await chooseAction(page, "NC-1", "Ver detalle");
+    await expect(detailOf(page)).toContainText("Borrador · Ana");
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as HarnessWindow).__details))
+      .toEqual([1]);
+    await detailOf(page).getByRole("button", { name: "Cerrar detalle" }).click();
+    await expect(dialogs(page)).toHaveCount(0);
+    // Otra sesión le cambió el folio; la lista se relee, el detalle (cerrado) no.
+    await page.evaluate(() => (window as unknown as HarnessWindow).__rename(1, "NC-77"));
+    await invalidate(page);
+    await expect(folio(page, "NC-77")).toHaveCount(1);
+    await chooseAction(page, "NC-77", "Emitir nota");
+    await expect(dialogs(page)).toHaveCount(1);
+    await expect(dialogs(page)).toContainText("¿Deseas emitir la nota NC-77?");
+  });
 });
