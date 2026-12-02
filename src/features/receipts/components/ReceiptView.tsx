@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import toast from "react-hot-toast";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -30,6 +31,8 @@ import { RECEIPT_EXPORT_COLUMNS } from "../utils/receiptExport";
 import { hasPermission } from "@/src/utils/permissions";
 import { receiptFlowSubtitle } from "../utils/receiptCandidates";
 import type { ReceiptOrderCandidate } from "../interfaces/receipt-onboarding.interface";
+import { RECEIPT_RECONCILIATION_PARAM } from "../utils/receiptReconciliationLink";
+import { parsePositiveId } from "@/src/utils/parsePositiveId";
 
 const EMPTY_MESSAGE: Record<ReceiptTab, string> = {
   pendientes: "No hay recepciones pendientes.",
@@ -76,17 +79,52 @@ export function ReceiptView() {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   // Lo elegido en el paso 1, solo para el subtítulo del diálogo (OC, OP o SM).
   const [selectedCandidate, setSelectedCandidate] = useState<ReceiptOrderCandidate | null>(null);
-  // Al cerrar, el asistente se desmonta y vuelve a empezar sin selección.
+  /** Encuadre RFID con que se abrió esta vez (`?encuadre=`, EC-985); `null` = alta normal. */
+  const [entryReconciliationId, setEntryReconciliationId] = useState<number | null>(null);
+  // Al cerrar, el asistente se desmonta y vuelve a empezar sin selección. El
+  // `?encuadre=` sale de la URL: recargar no vuelve a abrir el alta.
+  const removeEntryParam = () => {
+    const query = new URLSearchParams(window.location.search);
+    if (!query.has(RECEIPT_RECONCILIATION_PARAM)) return;
+    query.delete(RECEIPT_RECONCILIATION_PARAM);
+    const search = query.toString();
+    window.history.replaceState(null, "", search ? `${pathname}?${search}` : pathname);
+  };
   const handleDialogOpenChange = (open: boolean) => {
     setIsDialogOpen(open);
-    if (!open) setSelectedCandidate(null);
+    if (open) return;
+    setSelectedCandidate(null);
+    setEntryReconciliationId(null);
+    removeEntryParam();
   };
 
   // Ver el listado exige `R-WMS-RECEPCIONES` (ver `routePermissions`); dar de
   // alta exige además `C-WMS-RECEPCIONES`. `hasPermission` ya cortocircuita
   // para el rol "admin".
-  const { data: session } = useSession();
+  const { data: session, status: sessionStatus } = useSession();
   const canCreate = hasPermission("C-WMS-RECEPCIONES", session?.user);
+
+  // `?encuadre=<id>` (el aviso de encuadre aceptado, EC-985) abre Nueva
+  // Recepción con ese encuadre, una vez por valor y solo con permiso de alta
+  // (la sesión puede llegar después del primer render). Ajuste en render, no en
+  // un efecto. Sin permiso, en cuanto se sabe (sesión cargada), el parámetro
+  // sale de la URL con un aviso.
+  const urlEntryId = parsePositiveId(searchParams.get(RECEIPT_RECONCILIATION_PARAM));
+  const deniedEntry = sessionStatus !== "loading" && !canCreate && urlEntryId !== null;
+  useEffect(() => {
+    if (!deniedEntry) return;
+    removeEntryParam();
+    toast.error("No tienes permiso para registrar recepciones.", { id: "receipt-entry-no-permission" });
+    // `removeEntryParam` solo lee la URL y `pathname`, que no cambia en esta vista.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deniedEntry]);
+  const [handledEntryId, setHandledEntryId] = useState<number | null>(null);
+  if (canCreate && urlEntryId !== null && urlEntryId !== handledEntryId) {
+    setHandledEntryId(urlEntryId);
+    setEntryReconciliationId(urlEntryId);
+    setSelectedCandidate(null);
+    setIsDialogOpen(true);
+  }
 
   // Un solo diálogo de detalle para las tres pestañas. `open` va aparte del id
   // para que el contenido no se vacíe durante la animación de cierre.
@@ -148,6 +186,7 @@ export function ReceiptView() {
               <ReceiptStepManager
                 onClose={() => handleDialogOpenChange(false)}
                 onSelectionChange={setSelectedCandidate}
+                entryReconciliationId={entryReconciliationId}
               />
             </MainDialog>
           )

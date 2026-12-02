@@ -43,7 +43,13 @@ import {
   rfidReconciliationInlineLabel,
   rfidReconciliationLabel,
   rfidReconciliationOriginFolio,
+  receiptWithReconciliationHref,
 } from "../constants/rfidReconciliations";
+import { ReceiptDetailDialog } from "@/src/features/receipts/components/ReceiptDetailDialog";
+import {
+  getReceiptEstatusLabel,
+  RECEIPT_STATUS_CONFIG,
+} from "@/src/features/receipts/constants/receiptStatus";
 import type { RfidReconciliationDetail } from "../interfaces/rfid-reconciliation.interface";
 import { RfidReconciliationReads } from "./RfidReconciliationReads";
 import { RfidReconciliationScanPanel } from "./RfidReconciliationScanPanel";
@@ -79,9 +85,9 @@ interface RfidReconciliationDetailDialogProps {
  * aparte, por bloques (`RfidReconciliationReads`).
  *
  * Con `C-WMS-RECEPCIONES`: leer con la antena y "Aceptar" mientras está PENDIENTE;
- * "Cancelar" en PENDIENTE y ACEPTADO. Aceptar no crea la recepción: el aviso
- * de aceptado lleva a Nueva Recepción, donde se elige la misma orden y el
- * almacén (esa pantalla no recibe valores iniciales todavía).
+ * "Cancelar" en PENDIENTE y ACEPTADO sin recepción. Aceptar no crea la
+ * recepción: el aviso de aceptado abre Nueva Recepción con este encuadre
+ * ligado, su orden y su almacén (EC-985), y una vez ligado muestra la recepción.
  *
  * Las lecturas van por tandas (`useRfidReadQueue`, EC-999) y cada una refresca
  * el detalle. "Aceptar" espera a que la lectura con la antena esté en pausa, no
@@ -192,7 +198,7 @@ function DetailDialogSession({
     setIsCancelOpen(true);
   };
 
-  const actions = data ? rfidReconciliationActions(data.estatus) : null;
+  const actions = data ? rfidReconciliationActions(data.estatus, data.recepcion) : null;
   const acceptState = data
     ? acceptAvailability({
         estatus: data.estatus,
@@ -532,15 +538,24 @@ function TotalTile({ label, value, tone }: { label: string; value: number; tone?
 }
 
 /**
- * Aviso de encuadre aceptado: quién y cuándo, y el siguiente paso. Nueva
- * Recepción no recibe la orden ni el almacén por la URL, así que el aviso los
- * nombra para elegirlos allá.
+ * Aviso de encuadre aceptado: quién y cuándo, y el siguiente paso (EC-985).
+ * Sin recepción, "Registrar recepción" abre Nueva Recepción con este encuadre
+ * ligado, su orden y su almacén (`?encuadre=`); sin permiso de alta solo lleva
+ * a Recepciones. Ligado, muestra la recepción (folio y estatus), que abre su
+ * detalle.
  */
 function AcceptedNotice({ data, onNavigate }: Pick<ReconciliationBodyProps, "data" | "onNavigate">) {
   const { data: session } = useSession();
   const canOpenReceipts = canAccessRoute(RECEIPTS_PATH, session?.user);
+  const canCreateReceipt = canOpenReceipts && hasPermission(RFID_RECONCILIATION_WRITE_PERMISSION, session?.user);
+  const [receiptOpen, setReceiptOpen] = useState(false);
   const folio = rfidReconciliationOriginFolio(data) ?? "la orden";
   const almacen = data.almacen_nombre?.trim() || "el almacén del encuadre";
+  const receiptHref = receiptWithReconciliationHref(data.id);
+  const linkedReceipt = data.recepcion;
+  // La recepción con que se abrió su detalle: cancelarla libera el encuadre
+  // (`recepcion` vuelve a null) y el detalle debe seguir abierto con su estado.
+  const receiptSession = useDialogSession(receiptOpen, linkedReceipt);
   return (
     <section
       aria-label="Encuadre aceptado"
@@ -549,10 +564,31 @@ function AcceptedNotice({ data, onNavigate }: Pick<ReconciliationBodyProps, "dat
       <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
         Encuadre aceptado
       </h3>
-      <p className="text-sm text-slate-700 dark:text-slate-200">
-        El conteo quedó validado, pero todavía no entra nada al inventario. Registra la recepción de{" "}
-        <b className="font-mono">{folio}</b> en <b>{almacen}</b> desde Nueva Recepción.
-      </p>
+      {linkedReceipt !== null ? (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-700 dark:text-slate-200">
+          <span>Se recibió con la recepción</span>
+          {canOpenReceipts ? (
+            <button
+              type="button"
+              title="Ver detalle"
+              onClick={() => setReceiptOpen(true)}
+              className="font-mono font-semibold text-sky-600 dark:text-sky-400 hover:underline cursor-pointer"
+            >
+              {data.recepcion_folio?.trim() || `#${linkedReceipt}`}
+            </button>
+          ) : (
+            <span className="font-mono font-semibold">{data.recepcion_folio?.trim() || `#${linkedReceipt}`}</span>
+          )}
+          {data.recepcion_estatus !== null && (
+            <StatusBadge status={getReceiptEstatusLabel(data.recepcion_estatus)} config={RECEIPT_STATUS_CONFIG} />
+          )}
+        </div>
+      ) : (
+        <p className="text-sm text-slate-700 dark:text-slate-200">
+          El conteo quedó validado, pero todavía no entra nada al inventario. Registra la recepción de{" "}
+          <b className="font-mono">{folio}</b> en <b>{almacen}</b> desde Nueva Recepción.
+        </p>
+      )}
       <dl className="flex flex-wrap gap-x-6 gap-y-1 text-xs text-slate-600 dark:text-slate-300">
         <div className="flex gap-1.5">
           <dt className="text-slate-500 dark:text-slate-400">Fecha:</dt>
@@ -563,14 +599,22 @@ function AcceptedNotice({ data, onNavigate }: Pick<ReconciliationBodyProps, "dat
           <dd>{data.aceptado_por_nombre?.trim() || "—"}</dd>
         </div>
       </dl>
-      {canOpenReceipts && (
+      {linkedReceipt === null && canOpenReceipts && (
         <Link
-          href={RECEIPTS_PATH}
-          onClick={(event) => onNavigate(event, RECEIPTS_PATH)}
+          href={canCreateReceipt ? receiptHref : RECEIPTS_PATH}
+          onClick={(event) => onNavigate(event, canCreateReceipt ? receiptHref : RECEIPTS_PATH)}
           className="inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-700 dark:text-emerald-300 hover:underline"
         >
-          Ir a Recepciones
+          {canCreateReceipt ? "Registrar recepción con este encuadre" : "Ir a Recepciones"}
         </Link>
+      )}
+      {receiptSession.snapshot !== null && canOpenReceipts && (
+        <ReceiptDetailDialog
+          key={receiptSession.id}
+          receiptId={receiptSession.snapshot}
+          open={receiptOpen}
+          onOpenChange={setReceiptOpen}
+        />
       )}
     </section>
   );

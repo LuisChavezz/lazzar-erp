@@ -21,8 +21,15 @@ export type ReceiptOnboardingQueryData = ReceiptOnboardingData & {
  * `["receipt-onboarding-data"]`, el prefijo que invalidan el alta, la
  * cancelación, Calidad, las notificaciones y las OC.
  */
-export const receiptOnboardingQueryKey = ({ q, tipoCompra }: ReceiptOnboardingParams) =>
-  ["receipt-onboarding-data", q, tipoCompra ?? ""] as const;
+export const receiptOnboardingQueryKey = ({
+  q,
+  tipoCompra,
+  ordenCompraId,
+  ordenProduccionId,
+}: ReceiptOnboardingParams) =>
+  ordenCompraId || ordenProduccionId
+    ? (["receipt-onboarding-data", q, tipoCompra ?? "", { ordenCompraId, ordenProduccionId }] as const)
+    : (["receipt-onboarding-data", q, tipoCompra ?? ""] as const);
 
 /**
  * Órdenes recibibles del wizard de recepción (`GET /compras/recepciones/onboarding/`).
@@ -60,3 +67,23 @@ export const useReceiptOnboardingData = (params: ReceiptOnboardingParams) => {
     refetch,
   };
 };
+
+/**
+ * Una sola orden del onboarding (`?orden_compra_id=` / `?orden_produccion_id=`):
+ * la del encuadre RFID con que se abre Nueva Recepción (EC-985). Misma llave y
+ * forma que `useReceiptOnboardingData` con esos filtros, así que el formulario
+ * la lee de caché; sin `keepPreviousData` (nunca muestra otra búsqueda).
+ * `null` = no se pide.
+ */
+export const useReceiptOnboardingOrder = (params: ReceiptOnboardingParams | null) =>
+  useGuardedQuery<ReceiptOnboardingQueryData>(
+    {
+      // Sin orden, una llave propia: la de los filtros vacíos tiene datos en
+      // caché (la lista del paso 1) que una consulta apagada devolvería.
+      queryKey: params ? receiptOnboardingQueryKey(params) : ["receipt-onboarding-data", "sin-orden"],
+      queryFn: async () => ({ ...(await getReceiptOnboargingData(params!)), requestParams: params! }),
+      retry: retryUnlessClientError,
+      enabled: params !== null,
+    },
+    { toastId: "receipt-onboarding-order-refetch-error" },
+  );

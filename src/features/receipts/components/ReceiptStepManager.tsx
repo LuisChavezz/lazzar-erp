@@ -21,9 +21,11 @@
 
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowRight } from "lucide-react";
 import { StepProgressBar } from "@/src/components/StepProgressBar";
+import { Loader } from "@/src/components/Loader";
+import { useReceiptEntryReconciliation } from "../hooks/useReceiptEntryReconciliation";
 import { useReceiptStepper, STEP_LABELS } from "../hooks/useReceiptStepper";
 import { ReceiptOrderSelector } from "./ReceiptOrderSelector";
 import { useServerSearchTerm } from "@/src/hooks/useServerSearchTerm";
@@ -41,9 +43,20 @@ interface ReceiptStepManagerProps {
   onClose?: () => void;
   /** Avisa cada cambio de la orden elegida (el diálogo ajusta su subtítulo). */
   onSelectionChange?: (candidate: ReceiptOrderCandidate | null) => void;
+  /**
+   * Encuadre RFID con que se abre (`?encuadre=`, desde su aviso de aceptado,
+   * EC-985): su orden se carga sola y el paso 2 abre con el encuadre ligado.
+   * Si no se puede (ya ligado, cancelado, orden sin pendiente…), el paso 1 lo
+   * dice y sigue el flujo normal.
+   */
+  entryReconciliationId?: number | null;
 }
 
-export function ReceiptStepManager({ onClose, onSelectionChange }: ReceiptStepManagerProps) {
+export function ReceiptStepManager({
+  onClose,
+  onSelectionChange,
+  entryReconciliationId = null,
+}: ReceiptStepManagerProps) {
   const [orderType, setOrderType] = useState<ReceiptOrderType>("compra");
   const [selection, setSelection] = useState<{
     candidate: ReceiptOrderCandidate;
@@ -63,10 +76,43 @@ export function ReceiptStepManager({ onClose, onSelectionChange }: ReceiptStepMa
   };
 
   const canAdvance = selectedOrder !== null;
-  const { currentStep, steps, goNext, goBack, reset } =
+  const { currentStep, steps, goNext, goBack, reset, goToForm } =
     useReceiptStepper(canAdvance);
 
+  // ── Encuadre RFID de entrada (EC-985) ─────────────────────────────────
+  // `0` = sin encuadre. Se suelta al volver al paso 1: elegir otra orden (o
+  // la misma) es el flujo normal, con su propia oferta de encuadres.
+  const [entryId, setEntryId] = useState(entryReconciliationId ?? 0);
+  const entry = useReceiptEntryReconciliation(entryId);
+  const [appliedEntryId, setAppliedEntryId] = useState(0);
+  // La orden del encuadre entra como si el usuario la hubiera elegido (ajuste
+  // en render, no en un efecto: `react-hooks/set-state-in-effect`).
+  if (entry.status === "ready" && appliedEntryId !== entryId) {
+    setAppliedEntryId(entryId);
+    setSelection({ candidate: entry.candidate, params: entry.params });
+    setOrderType(entry.candidate.type === "compra" ? "compra" : "produccion");
+    goToForm();
+  }
+  // El subtítulo del diálogo vive en el padre: se le avisa después del render,
+  // con la orden ya guardada en el estado (misma identidad entre renders).
+  const appliedEntryCandidate = appliedEntryId > 0 ? (selection?.candidate ?? null) : null;
+  useEffect(() => {
+    if (appliedEntryCandidate) onSelectionChange?.(appliedEntryCandidate);
+  }, [appliedEntryCandidate, onSelectionChange]);
+  const entryReconciliation =
+    entry.status === "ready" && appliedEntryId === entryId ? entry.reconciliation : null;
+  const dropEntry = () => {
+    setEntryId(0);
+    setAppliedEntryId(0);
+  };
+
+  const handleBack = () => {
+    dropEntry();
+    goBack();
+  };
+
   const handleFormSuccess = () => {
+    dropEntry();
     reset();
     setSelectedOrder(null, null);
     setOrderType("compra");
@@ -77,6 +123,7 @@ export function ReceiptStepManager({ onClose, onSelectionChange }: ReceiptStepMa
   // vuelve al paso 1 sin selección, con la lista ya refrescada y el toast del
   // backend a la vista. Se queda en la pestaña de Producción.
   const handleSalidaMaquilaRejected = () => {
+    dropEntry();
     reset();
     setSelectedOrder(null, null);
   };
@@ -89,6 +136,7 @@ export function ReceiptStepManager({ onClose, onSelectionChange }: ReceiptStepMa
       setSelectedOrder(candidate, selection.params);
       return;
     }
+    dropEntry();
     reset();
     setSelectedOrder(null, null);
   };
@@ -104,7 +152,20 @@ export function ReceiptStepManager({ onClose, onSelectionChange }: ReceiptStepMa
 
       {/* Step content */}
       <div className="space-y-6">
-        {currentStep === "select-po" && (
+        {currentStep === "select-po" && entry.status === "failed" && (
+          <p
+            role="alert"
+            className="rounded-xl border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-800 dark:text-amber-300"
+          >
+            {entry.message}
+          </p>
+        )}
+
+        {currentStep === "select-po" && entry.status === "loading" && (
+          <Loader title="Cargando el encuadre RFID y su orden..." className="py-16" />
+        )}
+
+        {currentStep === "select-po" && entry.status !== "loading" && (
           <ReceiptOrderSelector
             orderType={orderType}
             onOrderTypeChange={setOrderType}
@@ -124,7 +185,7 @@ export function ReceiptStepManager({ onClose, onSelectionChange }: ReceiptStepMa
             {/* Back link */}
             <button
               type="button"
-              onClick={goBack}
+              onClick={handleBack}
               className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-sky-600 dark:hover:text-sky-400 transition-colors cursor-pointer bg-transparent border-none p-0"
             >
               <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m15 18-6-6 6-6"/></svg>
@@ -137,6 +198,7 @@ export function ReceiptStepManager({ onClose, onSelectionChange }: ReceiptStepMa
               onCandidateRefreshed={handleCandidateRefreshed}
               candidate={selection.candidate}
               onboardingParams={selection.params}
+              entryReconciliation={entryReconciliation}
             />
           </div>
         )}

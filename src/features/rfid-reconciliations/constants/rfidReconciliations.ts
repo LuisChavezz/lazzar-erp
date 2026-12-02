@@ -1,4 +1,5 @@
 import type { StatusBadgeConfigEntry } from "@/src/components/StatusBadge";
+import { RECEIPT_RECONCILIATION_PARAM } from "@/src/features/receipts/utils/receiptReconciliationLink";
 import type {
   RfidReconciliationBase,
   RfidReconciliationEstatus,
@@ -89,9 +90,20 @@ export const rfidReconciliationInlineLabel = (
   row: Pick<RfidReconciliationBase, "id" | "tipo_origen" | "orden_compra_folio" | "op_folio">,
 ): string => rfidReconciliationLabel(row).replace(/^Encuadre/, "encuadre");
 
-/** Qué se puede hacer con un encuadre en su estatus (además del permiso). */
-export const rfidReconciliationActions = (estatus: RfidReconciliationEstatus) => ({
+/**
+ * Qué se puede hacer con un encuadre en su estatus (además del permiso). Uno
+ * ligado a una recepción (`recepcion`, EC-985) no se cancela: el backend pide
+ * cancelar primero la recepción (`400 {"recepcion"}`), que lo libera.
+ */
+export const rfidReconciliationActions = (
+  estatus: RfidReconciliationEstatus,
+  recepcion: number | null = null,
+) => ({
   canScan: estatus === "PENDIENTE",
   canAccept: estatus === "PENDIENTE",
-  canCancel: estatus === "PENDIENTE" || estatus === "ACEPTADO",
+  canCancel: (estatus === "PENDIENTE" || estatus === "ACEPTADO") && recepcion === null,
 });
+
+/** `/wms/receipts?encuadre=<id>`: Nueva Recepción abierta con ese encuadre ligado (EC-985). */
+export const receiptWithReconciliationHref = (reconciliationId: number): string =>
+  `${RECEIPTS_PATH}?${RECEIPT_RECONCILIATION_PARAM}=${reconciliationId}`;

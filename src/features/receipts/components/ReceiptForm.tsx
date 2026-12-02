@@ -31,6 +31,8 @@ import {
 } from "../utils/receiptCandidates";
 import { useOpParaSalidaMaquila } from "@/src/features/maquila-outputs/hooks/useOpParaSalidaMaquila";
 import { describeRenglon } from "@/src/features/maquila-outputs/utils/salidaMaquilaDraft";
+import type { RfidReconciliationBase } from "@/src/features/rfid-reconciliations/interfaces/rfid-reconciliation.interface";
+import { ReceiptReconciliationOffer } from "./ReceiptReconciliationOffer";
 
 interface ReceiptFormProps {
   onSuccess: () => void;
@@ -41,6 +43,8 @@ interface ReceiptFormProps {
   candidate: ReceiptOrderCandidate;
   /** Filtros de la consulta de la que salió la orden: el formulario lee esa MISMA consulta. */
   onboardingParams: ReceiptOnboardingParams;
+  /** Encuadre RFID con que se abrió desde su aviso de aceptado (EC-985). */
+  entryReconciliation?: RfidReconciliationBase | null;
 }
 
 /** "2026-OB-00033 — SM-00006 · Bordado · Maquilero". */
@@ -67,6 +71,7 @@ export default function ReceiptForm({
   onCandidateRefreshed,
   candidate,
   onboardingParams,
+  entryReconciliation = null,
 }: ReceiptFormProps) {
   const {
     form,
@@ -84,12 +89,15 @@ export default function ReceiptForm({
     handleCantidadChange,
     handleReset,
     handleFormSubmit,
+    reconciliation,
+    handleAlmacenChange,
   } = useReceiptForm({
     onSuccess,
     candidate,
     onboardingParams,
     onSalidaMaquilaRejected,
     onCandidateRefreshed,
+    entryReconciliation,
   });
 
   // Forma base del detalle (OC/OP, o la SM de OB/OR normalizada).
@@ -223,16 +231,21 @@ export default function ReceiptForm({
               {/* Almacén */}
               <form.Field name="almacen">
                 {(field) => (
+                  <div className="w-full">
                   <FormSelect
                     label="Almacén"
                     name={field.name}
                     value={field.state.value}
+                    // Con un encuadre RFID ligado, el almacén es el suyo (EC-985).
+                    disabled={reconciliation.almacenLocked}
+                    aria-describedby={reconciliation.almacenLocked ? "receipt-almacen-locked" : undefined}
                     onChange={(event) => {
                       const next = Number(event.target.value);
                       field.handleChange(
                         Number.isNaN(next) ? 0 : next,
                       );
                       clearFieldErrors("almacen");
+                      handleAlmacenChange();
                     }}
                     onBlur={() => {
                       field.handleBlur();
@@ -258,6 +271,12 @@ export default function ReceiptForm({
                       </option>
                     ))}
                   </FormSelect>
+                  {reconciliation.almacenLocked && (
+                    <p id="receipt-almacen-locked" className="mt-1 ml-1 text-xs text-slate-500 dark:text-slate-400">
+                      Es el almacén del encuadre RFID ligado. Para cambiarlo, recibe sin encuadre.
+                    </p>
+                  )}
+                  </div>
                 )}
               </form.Field>
 
@@ -377,6 +396,23 @@ export default function ReceiptForm({
             </div>
           </div>
         </section>
+
+        {/* ── Encuadre RFID aceptado de la orden (EC-985) ─────────────── */}
+        <ReceiptReconciliationOffer
+          enabled={reconciliation.enabled}
+          offers={reconciliation.offers}
+          isLoading={reconciliation.isLoading}
+          isError={reconciliation.isError}
+          onRetry={reconciliation.refetch}
+          linked={reconciliation.linked}
+          choice={reconciliation.choice}
+          chosenUnavailable={reconciliation.chosenUnavailable}
+          error={reconciliation.error}
+          entryNotice={reconciliation.entryNotice}
+          linkedWithoutOfferLabel={reconciliation.linkedWithoutOfferLabel}
+          onSelect={reconciliation.select}
+          disabled={isPending}
+        />
 
         {/* ── SM de OB/OR: sin renglones (EC-912) ────────────────────── */}
         {candidate.type === "salida-maquila" && !conRenglones && (
@@ -500,7 +536,9 @@ export default function ReceiptForm({
           <FormCancelButton onClick={handleReset} disabled={isPending} />
           <FormSubmitButton
             isPending={isPending}
-            disabled={seriesDisponibles.length === 0}
+            // Mientras se buscan encuadres no se registra: lo enviado podría no
+            // llevar el que se iba a ligar.
+            disabled={seriesDisponibles.length === 0 || reconciliation.isLoading}
             loadingLabel="Registrando..."
           >
             Registrar Recepción

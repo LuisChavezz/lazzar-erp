@@ -197,6 +197,13 @@ export interface ReceiptOnboardingSearch {
 export interface ReceiptOnboardingParams {
   q: string;
   tipoCompra: "MP" | "PT" | null;
+  /**
+   * Solo esa OC (`?orden_compra_id=`) u OP (`?orden_produccion_id=`): Nueva
+   * Recepción abierta desde un encuadre aceptado (EC-985) carga así su orden.
+   * Nunca los dos.
+   */
+  ordenCompraId?: number;
+  ordenProduccionId?: number;
 }
 
 export interface ReceiptOnboardingData {
@@ -238,13 +245,22 @@ interface ReceiptCreateRecepcionBase {
   transportista: number | null;
 }
 
+/**
+ * Encuadre RFID ACEPTADO con que se recibe (nucleo-erp#1441, EC-985): queda
+ * ligado a la recepción en la misma transacción. Solo OC y OP; ausente sin
+ * encuadre.
+ */
+interface ReceiptCreateReconciliationLink {
+  encuadre_rfid?: number;
+}
+
 export interface ReceiptCreatePurchaseOrderRecepcion
-  extends ReceiptCreateRecepcionBase {
+  extends ReceiptCreateRecepcionBase, ReceiptCreateReconciliationLink {
   orden_compra: number;
 }
 
 export interface ReceiptCreateProductionOrderRecepcion
-  extends ReceiptCreateRecepcionBase {
+  extends ReceiptCreateRecepcionBase, ReceiptCreateReconciliationLink {
   orden_produccion: number;
   /** SM de esta OP que se recibe con ella (EC-912). */
   salida_maquila?: number;
