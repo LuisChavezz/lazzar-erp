@@ -3,6 +3,7 @@ import toast from "react-hot-toast";
 import { AxiosError } from "axios";
 import { looksLikeHtml } from "@/src/utils/drfWriteErrors";
 import { firstDrfMessage } from "@/src/utils/firstDrfMessage";
+import { drfLineMessages, readDrfLineErrors } from "@/src/utils/drfLineErrors";
 import { isRequestTimeoutError, REQUEST_TIMEOUT_MESSAGE } from "@/src/utils/requestTimeout";
 import { createPacking } from "../services/actions";
 import { invalidateAfterPackingCreation } from "../utils/invalidateAfterPackingCreation";
@@ -49,25 +50,14 @@ const PACKING_HEADER_ERROR_FIELDS = [
  *     servicio siempre llega como arreglo plano a nivel raíz, no anidado bajo
  *     una clave). `firstDrfMessage` ya cubre AMBAS (1) y (2): acepta tanto un
  *     string como un arreglo de strings.
- *  3. Arreglo con UN OBJETO POR LÍNEA enviada (forma estándar de un
- *     `ListSerializer` cuando el rechazo es de un CAMPO dentro de una línea,
- *     p. ej. `cantidad_empacada` bajo `min_value=0.0001`): `{}` si esa línea
- *     es válida, `{campo: ["msg"]}` si no. Esta es la única forma que
- *     `firstDrfMessage` no resuelve por sí solo.
+ *  3. Un error POR LÍNEA enviada (forma estándar de un `ListSerializer`
+ *     cuando el rechazo es de un CAMPO dentro de una línea, p. ej.
+ *     `cantidad_empacada` bajo `min_value=0.0001`): dict con solo las líneas
+ *     que fallaron (`{"1": {campo: ["msg"]}}`, DRF 3.18) o lista alineada
+ *     (`[{}, {campo: ["msg"]}]`). Es la única forma que `firstDrfMessage` no
+ *     resuelve por sí solo; aquí sale el primer mensaje de CADA línea.
  */
-function firstPackingDetalleMessage(value: unknown): string | undefined {
-  const flat = firstDrfMessage(value);
-  if (flat) return flat;
-  if (!Array.isArray(value)) return undefined;
-  for (const entry of value) {
-    if (!entry || typeof entry !== "object") continue;
-    for (const fieldValue of Object.values(entry as Record<string, unknown>)) {
-      const message = firstDrfMessage(fieldValue);
-      if (message) return message;
-    }
-  }
-  return undefined;
-}
+const packingDetalleMessages = (value: unknown): string[] => drfLineMessages(value);
 
 /** Primer mensaje de un error DRF anidado, a cualquier profundidad. */
 function deepFirstMessage(value: unknown): string | undefined {
@@ -87,16 +77,27 @@ function deepFirstMessage(value: unknown): string | undefined {
   return undefined;
 }
 
-/** Error de `cajas`: string, arreglo plano o uno por caja (se antepone "Caja N:"). */
-export function firstCajasMessage(value: unknown): string | undefined {
+/**
+ * Errores de `cajas`: string o arreglo plano (sale tal cual), error de la lista
+ * entera (`{"non_field_errors": [...]}`) o uno por caja, en dict (`{"1":
+ * {"contenido": {"0": {...}}}}`, DRF 3.18) o en lista alineada. De cada caja
+ * que falló sale su primer mensaje, a cualquier profundidad (`contenido` es a
+ * su vez un error por línea), con "Caja N:" antepuesto.
+ */
+export function cajasMessages(value: unknown): string[] {
   const flat = firstDrfMessage(value);
-  if (flat) return flat;
-  if (!Array.isArray(value)) return deepFirstMessage(value);
-  for (const [i, entry] of value.entries()) {
-    const m = deepFirstMessage(entry);
-    if (m) return `Caja ${i + 1}: ${m}`;
-  }
-  return undefined;
+  if (flat) return [flat];
+  const { lines, listMessages } = readDrfLineErrors(value);
+  const porCaja = lines.flatMap(({ index, error }) => {
+    const m = deepFirstMessage(error);
+    return m ? [`Caja ${index + 1}: ${m}`] : [];
+  });
+  return [...listMessages, ...porCaja];
+}
+
+/** El primero de `cajasMessages`. */
+export function firstCajasMessage(value: unknown): string | undefined {
+  return cajasMessages(value)[0];
 }
 
 /**
@@ -149,7 +150,7 @@ export const mayHaveSavedPacking = (error: unknown): boolean =>
  * contrato: arreglo plano a nivel raíz (`["mensaje"]`, validaciones de
  * contexto o de folio) y objeto con clave (`{"picking": "mensaje"}` /
  * `{"packing_detalle": ...}`, en cualquiera de sus tres formas — ver
- * `firstPackingDetalleMessage`).
+ * `packingDetalleMessages`).
  *
  * Siempre devuelve un objeto (nunca `null`): ante un error inesperado deja un
  * `formError` genérico para que el banner de error siempre aparezca.
@@ -231,21 +232,21 @@ export function parsePackingError(error: unknown): ParsedPackingError {
 
   // `packing_detalle` es el arreglo de líneas: aquí llegan los errores de
   // pendiente desactualizado, de línea ajena al picking, de "al menos una
-  // línea" y (vía `firstPackingDetalleMessage`) los de campo por línea que DRF
-  // rechaza antes del servicio (cantidad inválida). No hay un input único; va
-  // al banner.
-  const detalleMessage = firstPackingDetalleMessage(record.packing_detalle);
-  if (detalleMessage) {
-    result.formError = result.formError ?? detalleMessage;
-    result.messages.push(detalleMessage);
+  // línea" y (vía `packingDetalleMessages`) los de campo por línea que DRF
+  // rechaza antes del servicio (cantidad inválida). No hay un input único: el
+  // primero va al banner y todos al toast.
+  const detalleMessages = packingDetalleMessages(record.packing_detalle);
+  if (detalleMessages.length > 0) {
+    result.formError = result.formError ?? detalleMessages[0];
+    result.messages.push(...detalleMessages);
   }
 
-  // `cajas`: arreglo por caja, cada una con su `contenido` por línea. Se
-  // busca el primer mensaje a cualquier profundidad y se antepone la caja.
-  const cajasMessage = firstCajasMessage(record.cajas);
-  if (cajasMessage) {
-    result.formError = result.formError ?? cajasMessage;
-    result.messages.push(cajasMessage);
+  // `cajas`: error por caja, cada una con su `contenido` por línea. De cada
+  // caja que falló sale su primer mensaje, con la caja antepuesta.
+  const cajasErrors = cajasMessages(record.cajas);
+  if (cajasErrors.length > 0) {
+    result.formError = result.formError ?? cajasErrors[0];
+    result.messages.push(...cajasErrors);
   }
 
   // Campos del ENCABEZADO que el backend puede rechazar por separado. Se

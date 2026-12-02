@@ -1,5 +1,6 @@
 import { AxiosError } from "axios";
 import { firstDrfMessage } from "@/src/utils/firstDrfMessage";
+import { drfLineMessages } from "@/src/utils/drfLineErrors";
 
 /** Campos del encabezado que el backend puede señalar en un `400`. */
 export type PickingFormErrorField =
@@ -51,25 +52,12 @@ const DETERMINISTIC_STOCK_RE = /existencia disponible agregada/i;
  * cubre: si el rechazo ocurre a nivel de CAMPO del serializer anidado —p. ej.
  * `cantidad_asignada` bajo el `min_value=0.0001` o `pedido_detalle_talla` bajo
  * `min_value=1`, ambos validados por DRF antes de llegar al servicio—, la
- * respuesta es la forma estándar de un `ListSerializer`: un arreglo con UN
- * OBJETO POR LÍNEA enviada (`{}` si esa línea es válida, `{campo: ["msg"]}` si
- * no). Se busca el primer mensaje en esa forma anidada; si no la hay, cae al
- * comportamiento normal de `firstDrfMessage` (el string plano que arma el
- * servicio para sus propias validaciones).
+ * respuesta trae un error POR LÍNEA enviada: dict con solo las que fallaron
+ * (`{"1": {campo: ["msg"]}}`, DRF 3.18) o lista alineada (`[{}, {campo:
+ * ["msg"]}]`). Se toma el primer mensaje de CADA línea que falló; un string
+ * plano del servicio sale como antes (`drfLineMessages`).
  */
-function firstPickingDetalleMessage(value: unknown): string | undefined {
-  const flat = firstDrfMessage(value);
-  if (flat) return flat;
-  if (!Array.isArray(value)) return undefined;
-  for (const entry of value) {
-    if (!entry || typeof entry !== "object") continue;
-    for (const fieldValue of Object.values(entry as Record<string, unknown>)) {
-      const message = firstDrfMessage(fieldValue);
-      if (message) return message;
-    }
-  }
-  return undefined;
-}
+const pickingDetalleMessages = (value: unknown): string[] => drfLineMessages(value);
 
 /**
  * Error de creación de picking, normalizado desde el contrato del backend.
@@ -195,13 +183,13 @@ export function parsePickingError(error: unknown): ParsedPickingError {
 
   // `picking_detalle` es el arreglo de líneas: aquí llegan los errores de
   // pendiente desactualizado, de línea ajena al pedido, de "al menos una
-  // línea" y (vía `firstPickingDetalleMessage`) los de campo por línea que DRF
+  // línea" y (vía `pickingDetalleMessages`) los de campo por línea que DRF
   // rechaza antes del servicio (cantidad/talla inválida). No hay un input
-  // único; va al banner.
-  const detalleMessage = firstPickingDetalleMessage(record.picking_detalle);
-  if (detalleMessage) {
-    result.formError = result.formError ?? detalleMessage;
-    result.messages.push(detalleMessage);
+  // único: el primero va al banner y todos al toast.
+  const detalleMessages = pickingDetalleMessages(record.picking_detalle);
+  if (detalleMessages.length > 0) {
+    result.formError = result.formError ?? detalleMessages[0];
+    result.messages.push(...detalleMessages);
   }
 
   // ── Errores de campo (atribuibles a un input del encabezado) ─────────────
