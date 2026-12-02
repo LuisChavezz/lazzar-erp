@@ -38,7 +38,12 @@ const BankNameCell = ({ banco }: { banco: Banco }) => {
     },
   ];
 
-  return <FolioActionMenu name={getBankLabel(banco)} items={items} active={banco.activo} />;
+  // En azul (`accent`), como el resto de los listados de Finanzas (EC-1011).
+  return (
+    <div className="text-[13px]">
+      <FolioActionMenu name={getBankLabel(banco)} items={items} active={banco.activo} accent />
+    </div>
+  );
 };
 
 /**
@@ -56,13 +61,13 @@ export const getColumns = () => {
     columnHelper.accessor("codigo", {
       header: "Código",
       cell: (info) => (
-        <span className="text-slate-500 dark:text-slate-400">{info.getValue() || "—"}</span>
+        <span className="text-[13px] text-slate-600 dark:text-slate-300">{info.getValue() || "—"}</span>
       ),
     }),
     columnHelper.accessor("swift", {
       header: "SWIFT",
       cell: (info) => (
-        <span className="text-slate-500 dark:text-slate-400 font-mono text-xs">
+        <span className="text-slate-600 dark:text-slate-300 font-mono text-[13px] whitespace-nowrap">
           {info.getValue() || "—"}
         </span>
       ),
@@ -76,7 +81,7 @@ export const getColumns = () => {
           // una línea para no descuadrar la fila y el texto completo queda en el
           // `title`.
           <span
-            className="block max-w-xs truncate text-slate-500 dark:text-slate-400"
+            className="block max-w-xs truncate text-[13px] text-slate-600 dark:text-slate-300"
             title={value ?? undefined}
           >
             {value || "—"}
@@ -91,6 +96,8 @@ export const getColumns = () => {
 
 /**
  * Filtros de encabezado (estilo Excel) de esta tabla, para `withHeaderFilters`.
+ * Filtran EN MEMORIA lo que devolvió el servidor (decisión de EC-1011, igual
+ * que los de Pagos): el listado se pide completo.
  * El nombre filtra por `activo` (su punto), con ficha "Estatus: …". Código,
  * SWIFT y observaciones no llevan filtro: los cubre la búsqueda.
  */

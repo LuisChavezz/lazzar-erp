@@ -47,6 +47,15 @@ export const CostCenterFormSchema = z.object({
 
 export type CostCenterFormValues = z.infer<typeof CostCenterFormSchema>;
 
+export type CostCenterFormField = keyof CostCenterFormValues;
+
+/**
+ * Campos del formulario: un 400 en ellos se pinta bajo su input (sobre todo el
+ * `codigo` duplicado entre los activos); en otra llave va al toast
+ * (`handleDrfWriteError`).
+ */
+export const COST_CENTER_FORM_FIELDS: readonly CostCenterFormField[] = ["codigo", "nombre", "descripcion"];
+
 /** Valores iniciales del alta. */
 export const createEmptyCostCenterForm = (): CostCenterFormValues => ({
   codigo: "",

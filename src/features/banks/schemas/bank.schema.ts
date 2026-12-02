@@ -27,3 +27,8 @@ export const BankFormSchema = z.object({
 });
 
 export type BankFormValues = z.infer<typeof BankFormSchema>;
+
+export type BankFormField = keyof BankFormValues;
+
+/** Campos del formulario: un 400 en otra llave va al toast (`handleDrfWriteError`). */
+export const BANK_FORM_FIELDS: readonly BankFormField[] = ["nombre", "codigo", "swift", "observaciones"];

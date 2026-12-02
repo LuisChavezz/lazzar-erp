@@ -1,11 +1,16 @@
 "use client";
 
+import type { RefObject } from "react";
+
 import { FormInput } from "@/src/components/FormInput";
 import { FormSelect } from "@/src/components/FormSelect";
 import { FormTextarea } from "@/src/components/FormTextarea";
 import { FormCancelButton, FormSubmitButton } from "@/src/components/FormButtons";
 import { FormSection } from "@/src/components/FormSection";
 import { COMPACT_FIELD_CLS } from "@/src/constants/formStyles";
+// Un blur hacia «Cerrar», la X o «Limpiar» no valida el campo: el aviso
+// movería el botón y el primer clic no llegaría (`isBlurTowardDismiss`).
+import { isBlurTowardDismiss } from "@/src/utils/blurValidation";
 import { CuentaBancaria } from "../interfaces/bank-account.interface";
 import { useBankAccountForm } from "../hooks/useBankAccountForm";
 
@@ -14,6 +19,8 @@ const GRID_CLS = "grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-3";
 interface BankAccountFormProps {
   onSuccess: () => void;
   accountToEdit?: CuentaBancaria | null;
+  /** Candado del envío, del diálogo (ver `useBankAccountForm`). */
+  submitLockRef: RefObject<boolean>;
 }
 
 /**
@@ -25,13 +32,13 @@ interface BankAccountFormProps {
 export default function BankAccountForm({
   onSuccess,
   accountToEdit,
+  submitLockRef,
 }: BankAccountFormProps) {
   const {
     form,
     formRef,
-    formKey,
     isPending,
-    banks,
+    bankOptions,
     isLoadingBanks,
     currencies,
     isLoadingCurrencies,
@@ -43,10 +50,11 @@ export default function BankAccountForm({
   } = useBankAccountForm({
     onSuccess,
     accountToEdit,
+    submitLockRef,
   });
 
   return (
-    <form ref={formRef} key={formKey} onSubmit={handleFormSubmit} className="w-full">
+    <form ref={formRef} onSubmit={handleFormSubmit} className="w-full">
       <fieldset disabled={isPending} className="space-y-5 group-disabled:opacity-50">
         <FormSection title="Cuenta" description="Alias, banco, moneda, titular y apertura">
           <div className={GRID_CLS}>
@@ -64,9 +72,9 @@ export default function BankAccountForm({
                       field.handleChange(event.target.value);
                       clearFieldErrors("alias");
                     }}
-                    onBlur={() => {
+                    onBlur={(event) => {
                       field.handleBlur();
-                      validateField("alias", field.state.value);
+                      if (!isBlurTowardDismiss(event)) validateField("alias", field.state.value);
                     }}
                     error={getError("alias")}
                   />
@@ -86,33 +94,26 @@ export default function BankAccountForm({
                       field.handleChange(Number(event.target.value));
                       clearFieldErrors("banco");
                     }}
-                    onBlur={() => {
+                    onBlur={(event) => {
                       field.handleBlur();
-                      validateField("banco", field.state.value);
+                      if (!isBlurTowardDismiss(event)) validateField("banco", field.state.value);
                     }}
                     error={getError("banco")}
                   >
                     <option value="0" disabled>
                       {isLoadingBanks ? "Cargando bancos..." : "Seleccionar..."}
                     </option>
-                    {banks.map((banco) => {
-                      // `nombre` y `codigo` son nullable por separado. El
-                      // respaldo se resuelve ANTES de componer la etiqueta:
-                      // colgarlo solo de la rama sin código dejaba "012 — "
-                      // con el guion colgando para un banco con código y sin
-                      // nombre. Mismo respaldo que usan las opciones del
-                      // filtro por banco en `BankAccountList`.
-                      const nombre = banco.nombre ?? `Banco #${banco.id}`;
-                      return (
-                        <option
-                          key={banco.id}
-                          value={banco.id}
-                          className="bg-white dark:bg-zinc-900 text-slate-900 dark:text-white"
-                        >
-                          {banco.codigo ? `${banco.codigo} — ${nombre}` : nombre}
-                        </option>
-                      );
-                    })}
+                    {/* Solo bancos activos, más el ya elegido aunque esté
+                        inactivo (ver `bankSelectorOptions`). */}
+                    {bankOptions.map((option) => (
+                      <option
+                        key={option.value}
+                        value={option.value}
+                        className="bg-white dark:bg-zinc-900 text-slate-900 dark:text-white"
+                      >
+                        {option.label}
+                      </option>
+                    ))}
                   </FormSelect>
                 )}
               </form.Field>
@@ -130,9 +131,9 @@ export default function BankAccountForm({
                       field.handleChange(Number(event.target.value));
                       clearFieldErrors("moneda");
                     }}
-                    onBlur={() => {
+                    onBlur={(event) => {
                       field.handleBlur();
-                      validateField("moneda", field.state.value);
+                      if (!isBlurTowardDismiss(event)) validateField("moneda", field.state.value);
                     }}
                     error={getError("moneda")}
                   >
@@ -167,9 +168,9 @@ export default function BankAccountForm({
                       field.handleChange(event.target.value);
                       clearFieldErrors("titular");
                     }}
-                    onBlur={() => {
+                    onBlur={(event) => {
                       field.handleBlur();
-                      validateField("titular", field.state.value);
+                      if (!isBlurTowardDismiss(event)) validateField("titular", field.state.value);
                     }}
                     error={getError("titular")}
                   />
@@ -194,9 +195,9 @@ export default function BankAccountForm({
                       field.handleChange(event.target.value);
                       clearFieldErrors("fecha_apertura");
                     }}
-                    onBlur={() => {
+                    onBlur={(event) => {
                       field.handleBlur();
-                      validateField("fecha_apertura", field.state.value);
+                      if (!isBlurTowardDismiss(event)) validateField("fecha_apertura", field.state.value);
                     }}
                     error={getError("fecha_apertura")}
                   />
@@ -236,9 +237,9 @@ export default function BankAccountForm({
                       field.handleChange(event.target.value);
                       clearFieldErrors("numero_cuenta");
                     }}
-                    onBlur={() => {
+                    onBlur={(event) => {
                       field.handleBlur();
-                      validateField("numero_cuenta", field.state.value);
+                      if (!isBlurTowardDismiss(event)) validateField("numero_cuenta", field.state.value);
                     }}
                     error={getError("numero_cuenta")}
                   />
@@ -260,9 +261,9 @@ export default function BankAccountForm({
                       field.handleChange(event.target.value);
                       clearFieldErrors("clabe");
                     }}
-                    onBlur={() => {
+                    onBlur={(event) => {
                       field.handleBlur();
-                      validateField("clabe", field.state.value);
+                      if (!isBlurTowardDismiss(event)) validateField("clabe", field.state.value);
                     }}
                     error={getError("clabe")}
                   />
@@ -284,9 +285,9 @@ export default function BankAccountForm({
                       field.handleChange(event.target.value);
                       clearFieldErrors("numero_cliente");
                     }}
-                    onBlur={() => {
+                    onBlur={(event) => {
                       field.handleBlur();
-                      validateField("numero_cliente", field.state.value);
+                      if (!isBlurTowardDismiss(event)) validateField("numero_cliente", field.state.value);
                     }}
                     error={getError("numero_cliente")}
                   />
@@ -308,9 +309,9 @@ export default function BankAccountForm({
                       field.handleChange(event.target.value);
                       clearFieldErrors("convenio");
                     }}
-                    onBlur={() => {
+                    onBlur={(event) => {
                       field.handleBlur();
-                      validateField("convenio", field.state.value);
+                      if (!isBlurTowardDismiss(event)) validateField("convenio", field.state.value);
                     }}
                     error={getError("convenio")}
                   />
@@ -335,9 +336,9 @@ export default function BankAccountForm({
                       field.handleChange(event.target.value);
                       clearFieldErrors("sucursal_bancaria");
                     }}
-                    onBlur={() => {
+                    onBlur={(event) => {
                       field.handleBlur();
-                      validateField("sucursal_bancaria", field.state.value);
+                      if (!isBlurTowardDismiss(event)) validateField("sucursal_bancaria", field.state.value);
                     }}
                     error={getError("sucursal_bancaria")}
                   />
@@ -359,9 +360,9 @@ export default function BankAccountForm({
                       field.handleChange(event.target.value);
                       clearFieldErrors("observaciones");
                     }}
-                    onBlur={() => {
+                    onBlur={(event) => {
                       field.handleBlur();
-                      validateField("observaciones", field.state.value);
+                      if (!isBlurTowardDismiss(event)) validateField("observaciones", field.state.value);
                     }}
                     error={getError("observaciones")}
                   />

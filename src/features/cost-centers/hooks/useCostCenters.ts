@@ -1,5 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
+import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
 import { useHasLoadedQuery } from "@/src/hooks/useHasLoadedQuery";
+import { retryUnlessClientError } from "@/src/utils/retryUnlessClientError";
 import { getCostCenters } from "../services/actions";
 import type {
   CostCenter,
@@ -8,42 +10,30 @@ import type {
 
 /**
  * Raíz de la llave del recurso. Invalidar por este PREFIJO alcanza a todas las
- * vistas del catálogo sin importar sus parámetros: la pantalla completa y los
- * selectores de centro de costo de la póliza, que piden solo los activos.
- * Cualquier escritura de este módulo invalida por aquí.
+ * vistas del catálogo sin importar sus parámetros: el listado y los selectores
+ * de centro de costo de la póliza, que piden solo los activos. Cualquier
+ * escritura de este módulo invalida por aquí, y el optimista de dar de
+ * baja/reactivar escribe en cada variante bajo ella.
  */
 export const COST_CENTERS_KEY_ROOT = ["centros-costo"] as const;
 
 /**
- * Llave EXACTA del catálogo COMPLETO (sin parámetros de servidor). La usa la
- * actualización optimista del toggle, que tiene que escribir sobre esa lista
- * concreta —no sobre una vista filtrada, donde el centro puede ni estar—.
+ * Llave del listado de la pestaña (EC-1011). Lleva `"list"` para no chocar con
+ * la de un selector: `["centros-costo", { activo: true }]` (Pólizas) es otra
+ * entrada aunque algún día el listado filtrara por `activo`.
  */
-export const COST_CENTERS_LIST_KEY = ["centros-costo", {}] as const;
+export const COST_CENTERS_LIST_KEY = ["centros-costo", "list"] as const;
 
 /**
- * Catálogo de centros de costo.
+ * Catálogo de centros de costo para los SELECTORES de otros módulos (Pólizas
+ * pide `{ activo: true }`).
  *
- * La respuesta es un arreglo plano (sin paginación), así que el hook expone la
- * lista entera y quien la consuma decide qué hacer con ella —`DataTable` busca,
- * filtra y pagina en memoria, mismo trato que `useBanks` y `useChartOfAccounts`—.
+ * `params` se manda tal cual al `get_queryset` y forma parte de la LLAVE DE
+ * CACHÉ (`["centros-costo", params]`): cada vista del recurso es su propia
+ * entrada y no se pisan. El listado de la pestaña usa `useCostCenterList`.
  *
- * ─── LOS PARÁMETROS VAN AL SERVIDOR Y A LA LLAVE ─────────────────────────────
- *
- * `params` se manda tal cual al `get_queryset` (no es una aproximación en
- * cliente) y forma parte de la LLAVE DE CACHÉ. Eso es lo que permite que
- * convivan dos vistas distintas del mismo recurso sin pisarse: la pantalla del
- * catálogo, que no pasa parámetros y muestra también los dados de baja, y los
- * selectores de la póliza, que piden `{ activo: true }` porque un centro
- * retirado no debe ofrecerse en una captura nueva.
- *
- * Con una llave fija, ambas compartirían una sola entrada y la última en montar
- * decidiría lo que ve la otra.
- *
- * OJO al omitir: para pedir TODO el catálogo se llama sin argumentos. Mandar
- * `{ activo: undefined }` es equivalente (Axios descarta la llave), pero
- * `{ activo: false }` NO es "todos" — el backend devolvería solo los inactivos
- * (ver `CostCenterQueryParams`).
+ * OJO al omitir: `{ activo: false }` NO es "todos" — el backend devolvería solo
+ * los inactivos (ver `CostCenterQueryParams`).
  */
 export const useCostCenters = (params?: CostCenterQueryParams) => {
   const { data, isLoading, isError, errorUpdatedAt, error, refetch, isFetching } = useQuery<
@@ -68,5 +58,33 @@ export const useCostCenters = (params?: CostCenterQueryParams) => {
     error,
     refetch,
     isFetching,
+  };
+};
+
+/**
+ * Listado de la pestaña Centros de costo (EC-1011): el catálogo COMPLETO, con
+ * los dados de baja, SIN parámetros. El filtro de estatus es de encabezado y se
+ * aplica en memoria (decisión de EC-1011, como Pagos). Un 4xx no se reintenta.
+ * No expone el `isError` crudo (ver `useGuardedQuery`).
+ */
+export const useCostCenterList = () => {
+  const { data, hasLoaded, isLoading, isFetching, isInitialError, error, refetch } =
+    useGuardedQuery<CostCenter[]>(
+      {
+        queryKey: COST_CENTERS_LIST_KEY,
+        queryFn: () => getCostCenters(),
+        retry: retryUnlessClientError,
+      },
+      { toastId: "centros-costo-list-refetch-error" },
+    );
+
+  return {
+    centrosCosto: data ?? [],
+    hasLoaded,
+    isLoading,
+    isFetching,
+    isInitialError,
+    error,
+    refetch,
   };
 };

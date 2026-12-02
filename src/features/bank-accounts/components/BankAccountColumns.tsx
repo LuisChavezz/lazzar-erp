@@ -1,12 +1,12 @@
 import { ColumnDef, createColumnHelper } from "@tanstack/react-table";
 import { EditIcon, BanIcon, CheckCircleIcon } from "@/src/components/Icons";
 import { type ActionMenuItem } from "@/src/components/ActionMenu";
+import { amountColumn } from "@/src/components/amountColumn";
 import { FolioActionMenu } from "@/src/components/FolioActionMenu";
 import { FINANCE_WRITE_PERMISSION } from "@/src/constants/financePermissions";
 import type { HeaderFilterSpec } from "@/src/components/withHeaderFilters";
 import { CuentaBancaria } from "../interfaces/bank-account.interface";
 import { useBankAccountRowActionsContext } from "../hooks/useBankAccountRowActions";
-import { formatSaldo } from "../utils/bankAccountMoney";
 
 const columnHelper = createColumnHelper<CuentaBancaria>();
 
@@ -15,8 +15,22 @@ export const getBankAccountLabel = (cuenta: CuentaBancaria): string =>
   cuenta.alias || cuenta.numero_cuenta || `#${cuenta.id}`;
 
 /** Nombre del banco de la fila; `Banco.nombre` es nullable. */
-const getBancoLabel = (cuenta: CuentaBancaria): string =>
+export const getBancoLabel = (cuenta: CuentaBancaria): string =>
   cuenta.banco_nombre || `Banco #${cuenta.banco}`;
+
+/** Código de la moneda de la fila; `moneda_codigo` es nullable. */
+export const getMonedaLabel = (cuenta: CuentaBancaria): string =>
+  cuenta.moneda_codigo || `Moneda #${cuenta.moneda}`;
+
+/** Texto secundario en una sola línea, o «—». */
+const secondaryText = (value: string | null | undefined, extra = "") => (
+  <span
+    className={`block max-w-56 truncate text-[13px] text-slate-600 dark:text-slate-300${extra}`}
+    title={value || undefined}
+  >
+    {value || "—"}
+  </span>
+);
 
 /**
  * El alias ES el menú de la fila y lleva el punto de `activo`: sin columnas
@@ -45,13 +59,17 @@ const BankAccountNameCell = ({ cuenta }: { cuenta: CuentaBancaria }) => {
     },
   ];
 
+  // En azul (`accent`), como el resto de los listados de Finanzas (EC-1011).
   return (
-    <FolioActionMenu
-      name={getBankAccountLabel(cuenta)}
-      detail={{ onSelect: () => onViewSummary(cuenta) }}
-      items={items}
-      active={cuenta.activo}
-    />
+    <div className="text-[13px]">
+      <FolioActionMenu
+        name={getBankAccountLabel(cuenta)}
+        detail={{ onSelect: () => onViewSummary(cuenta) }}
+        items={items}
+        active={cuenta.activo}
+        accent
+      />
+    </div>
   );
 };
 
@@ -73,40 +91,35 @@ export const getColumns = () => {
     columnHelper.accessor((row) => getBancoLabel(row), {
       id: "banco",
       header: "Banco",
-      cell: (info) => (
-        <span className="text-slate-500 dark:text-slate-400">{info.getValue()}</span>
-      ),
+      cell: (info) => secondaryText(info.getValue()),
     }),
-    columnHelper.accessor("titular", {
+    // Accessor de FUNCIÓN que colapsa `null` a `""`: un `null` en la primera
+    // fila sacaría la columna de la búsqueda global (ver `DataTable`).
+    columnHelper.accessor((row) => row.titular ?? "", {
+      id: "titular",
       header: "Titular",
-      cell: (info) => (
-        <span className="text-slate-500 dark:text-slate-400">{info.getValue() || "—"}</span>
-      ),
+      cell: (info) => secondaryText(info.getValue()),
     }),
-    columnHelper.accessor("numero_cuenta", {
+    columnHelper.accessor((row) => row.numero_cuenta ?? "", {
+      id: "numero_cuenta",
       header: "No. de cuenta",
-      cell: (info) => (
-        <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
-          {info.getValue() || "—"}
-        </span>
-      ),
+      cell: (info) => secondaryText(info.getValue(), " font-mono"),
     }),
-    columnHelper.accessor("moneda_codigo", {
+    // El filtro compara contra el id de la moneda; la celda pinta su código.
+    columnHelper.accessor((row) => row.moneda_codigo ?? "", {
+      id: "moneda_codigo",
       header: "Moneda",
-      cell: (info) => (
-        <span className="text-slate-500 dark:text-slate-400">{info.getValue() || "—"}</span>
-      ),
+      size: 100,
+      cell: (info) => secondaryText(info.getValue()),
     }),
-    columnHelper.accessor("saldo_actual", {
+    // En LA MONEDA DE LA CUENTA; sin código, sin símbolo (nunca un "$" que
+    // afirme pesos). El saldo lo mantiene el backend al aplicar pagos y cobros.
+    amountColumn<CuentaBancaria>({
+      id: "saldo_actual",
       header: "Saldo actual",
-      meta: { align: "right" },
-      cell: (info) => (
-        // Importe en LA MONEDA DE LA CUENTA, vía `formatSaldo`. El saldo lo
-        // mantiene el backend al aplicar pagos y cobros; aquí solo se muestra.
-        <div className="tabular-nums font-semibold text-slate-800 dark:text-white">
-          {formatSaldo(info.getValue(), info.row.original.moneda_codigo)}
-        </div>
-      ),
+      getAmount: (row) => row.saldo_actual,
+      getCurrency: (row) => row.moneda_codigo,
+      strong: true,
     }),
   ] as ColumnDef<CuentaBancaria>[];
 
@@ -115,13 +128,17 @@ export const getColumns = () => {
 
 /**
  * Filtros de encabezado (estilo Excel) de esta tabla, para `withHeaderFilters`.
+ * Filtran EN MEMORIA lo que devolvió el servidor (decisión de EC-1011, igual
+ * que los de Pagos): el listado se pide completo.
  * - El alias filtra por `activo` (su punto), con ficha "Estatus: …".
  * - El banco es un FK de catálogo, no un enum: sus opciones salen de las filas
  *   (solo los bancos que tienen alguna cuenta), comparan contra el id crudo y
  *   se rotulan con el nombre resuelto, así dos bancos homónimos no se mezclan.
  *   `banco` es obligatorio en el modelo, así que no hay opción "Sin banco".
+ * - La moneda, igual: por el id de la fila y rotulada con su código.
  */
 export const BANK_ACCOUNT_HEADER_FILTERS: Partial<Record<string, HeaderFilterSpec<CuentaBancaria>>> = {
   alias: { type: "boolean", filterLabel: "estatus", get: (r) => r.activo, yes: "Activo", no: "Inactivo" },
   banco: { type: "distinct", get: (r) => r.banco, label: getBancoLabel },
+  moneda_codigo: { type: "distinct", get: (r) => r.moneda, label: getMonedaLabel },
 };

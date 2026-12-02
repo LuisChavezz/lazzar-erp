@@ -1,53 +1,41 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { createBankAccount } from "../services/actions";
-import { BankAccountFormValues } from "../schemas/bank-account.schema";
 import toast from "react-hot-toast";
-import { AxiosError } from "axios";
-import { forbiddenDetailMessage } from "@/src/utils/drfWriteErrors";
+import { handleDrfWriteError } from "@/src/utils/drfWriteErrors";
 import { invalidateCobroBankAccountData } from "@/src/features/collections/hooks/cobroQueryCache";
-import { firstNestedFieldMessage } from "@/src/utils/firstDrfMessage";
+import { createBankAccount } from "../services/actions";
+import {
+  BANK_ACCOUNT_FORM_FIELDS,
+  type BankAccountFormField,
+} from "../schemas/bank-account.schema";
+import { BANK_ACCOUNTS_KEY_ROOT } from "./useBankAccounts";
 
-type SetBankAccountError = (
-  field: keyof BankAccountFormValues,
-  error: { type?: string; message?: string }
-) => void;
-
-export const useCreateBankAccount = (setError?: SetBankAccountError) => {
+/**
+ * Alta de una cuenta bancaria. Un 400 pinta cada mensaje bajo su campo y el
+ * toast lleva el del backend que no tiene campo; un 403, su motivo
+ * (`handleDrfWriteError`). Invalida por la raíz: listado y selectores.
+ */
+export const useCreateBankAccount = (
+  setFieldError?: (field: BankAccountFormField, message: string) => void,
+) => {
   const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: createBankAccount,
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["bank-accounts"] });
+      void queryClient.invalidateQueries({ queryKey: BANK_ACCOUNTS_KEY_ROOT });
       // Una moneda nueva aparece en el resumen de Cobros (EC-746).
       void invalidateCobroBankAccountData(queryClient);
       toast.success("Cuenta bancaria registrada correctamente");
     },
     onError: (error) => {
-      if (error instanceof AxiosError && setError) {
-        const statusCode = error.response?.status;
-        const data = error.response?.data;
-
-        if (statusCode === 400 && data) {
-          const validationErrors = data as Record<string, string[]>;
-
-          Object.keys(validationErrors).forEach((key) => {
-            // El 400 puede traer llaves que NO son campos del formulario
-            // (`empresa`, `saldo_actual`). Esas no tienen dónde pintarse; el
-            // toast de abajo las cubre.
-            const fieldKey = key as keyof BankAccountFormValues;
-            const errorMessage = firstNestedFieldMessage(validationErrors[key]);
-
-            if (errorMessage) {
-              setError(fieldKey, {
-                type: "server",
-                message: errorMessage,
-              });
-            }
-          });
-        }
-      }
-      toast.error(forbiddenDetailMessage(error) ?? "Error al registrar la cuenta bancaria");
+      toast.error(
+        handleDrfWriteError(
+          error,
+          "Error al registrar la cuenta bancaria",
+          BANK_ACCOUNT_FORM_FIELDS,
+          setFieldError,
+        ),
+      );
     },
   });
 };

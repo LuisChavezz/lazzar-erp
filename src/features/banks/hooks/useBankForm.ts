@@ -1,10 +1,12 @@
 "use client";
 
 import { useForm } from "@tanstack/react-form";
-import { useEffect, useMemo, useRef, useState } from "react";
-import type { FormEvent } from "react";
-import type { FormFieldError } from "@/src/utils/getFieldError";
-import { BankFormSchema, BankFormValues } from "../schemas/bank.schema";
+import { useRef, useState } from "react";
+import type { FormEvent, RefObject } from "react";
+import { useFormFieldErrors } from "@/src/hooks/useFormFieldErrors";
+import { runWithSubmitLock } from "@/src/utils/actionLocks";
+import { scrollToFirstValidationError } from "@/src/utils/scrollToFirstValidationError";
+import { BankFormSchema, type BankFormField, type BankFormValues } from "../schemas/bank.schema";
 import { useCreateBank } from "./useCreateBank";
 import { useUpdateBank } from "./useUpdateBank";
 import { Banco } from "../interfaces/bank.interface";
@@ -12,147 +14,89 @@ import { Banco } from "../interfaces/bank.interface";
 interface UseBankFormParams {
   onSuccess: () => void;
   bankToEdit?: Banco | null;
+  /**
+   * Candado del envío, del diálogo: se toma de forma síncrona al enviar (antes
+   * de la validación) y se suelta al terminar. El diálogo lo lee para no
+   * cerrarse a media petición (`runWithSubmitLock`).
+   */
+  submitLockRef: RefObject<boolean>;
 }
 
-type BankFormField = keyof BankFormValues;
+const EMPTY_VALUES: BankFormValues = { nombre: "", codigo: "", swift: "", observaciones: "" };
 
-export function useBankForm({ onSuccess, bankToEdit }: UseBankFormParams) {
-  // Determina modo creación/edición.
+/** Los campos nullable del backend se muestran como `""` y vuelven a `null` en el payload. */
+const valuesFromBank = (banco: Banco): BankFormValues => ({
+  nombre: banco.nombre ?? "",
+  codigo: banco.codigo ?? "",
+  swift: banco.swift ?? "",
+  observaciones: banco.observaciones ?? "",
+});
+
+/**
+ * Alta y edición de un banco (mismo formulario). No sincroniza valores con un
+ * efecto: la lista monta el formulario con un `key` por apertura
+ * (`useDialogSession`), así que cada registro arranca de cero.
+ */
+export function useBankForm({ onSuccess, bankToEdit, submitLockRef }: UseBankFormParams) {
   const isEditing = Boolean(bankToEdit?.id);
-
-  // Conserva referencia al form para scroll superior suave al limpiar.
   const formRef = useRef<HTMLFormElement | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Mantiene estado local de envío para bloquear controles durante submit.
-  const [isLoading, setIsLoading] = useState(false);
+  // Errores por campo (de cliente y de servidor): ver `useFormFieldErrors`.
+  const {
+    getError,
+    setServerFieldError,
+    setClientFieldError,
+    clearClientFieldError,
+    clearFieldErrors,
+    replaceClientErrors,
+    clearServerErrors,
+    clearAllErrors,
+  } = useFormFieldErrors<BankFormField>();
 
-  // Separa errores de validación cliente y servidor para cada campo.
-  const [clientErrors, setClientErrors] = useState<Partial<Record<BankFormField, string>>>({});
-  const [serverErrors, setServerErrors] = useState<Partial<Record<BankFormField, string>>>({});
-
-  const emptyValues = useMemo<BankFormValues>(
-    () => ({
-      nombre: "",
-      codigo: "",
-      swift: "",
-      observaciones: "",
-    }),
-    []
+  const [defaultValues] = useState<BankFormValues>(() =>
+    bankToEdit ? valuesFromBank(bankToEdit) : EMPTY_VALUES,
   );
 
-  // Deriva valores de edición. Los campos nullable del backend se muestran como
-  // cadena vacía en el formulario y vuelven a `null` al armar el payload.
-  const editValues = useMemo<BankFormValues>(
-    () =>
-      bankToEdit
-        ? {
-            nombre: bankToEdit.nombre ?? "",
-            codigo: bankToEdit.codigo ?? "",
-            swift: bankToEdit.swift ?? "",
-            observaciones: bankToEdit.observaciones ?? "",
-          }
-        : emptyValues,
-    [bankToEdit, emptyValues]
-  );
+  const { mutateAsync: createBank, isPending: isCreating } = useCreateBank(setServerFieldError);
+  const { mutateAsync: updateBank, isPending: isUpdating } = useUpdateBank(setServerFieldError);
 
-  // Recibe errores de mutaciones y los asigna al estado de servidor.
-  const setHookError = (field: BankFormField, error: { message?: string }) => {
-    if (!error.message) {
-      return;
-    }
-    setServerErrors((prev) => ({ ...prev, [field]: error.message as string }));
-  };
-
-  const { mutateAsync: createBank, isPending: isCreating } = useCreateBank(setHookError);
-  const { mutateAsync: updateBank, isPending: isUpdating } = useUpdateBank(setHookError);
-
-  // Limpia errores del campo cuando cambia su valor.
-  const clearFieldErrors = (field: BankFormField) => {
-    setClientErrors((prev) => {
-      if (!(field in prev)) {
-        return prev;
-      }
-      const next = { ...prev };
-      delete next[field];
-      return next;
-    });
-    setServerErrors((prev) => {
-      if (!(field in prev)) {
-        return prev;
-      }
-      const next = { ...prev };
-      delete next[field];
-      return next;
-    });
-  };
-
-  // Valida un solo campo en blur.
+  /** Valida un solo campo en blur. */
   const validateField = (field: BankFormField, value: BankFormValues[BankFormField]) => {
-    const fieldSchema = BankFormSchema.shape[field];
-    const parsed = fieldSchema.safeParse(value);
-
+    const parsed = BankFormSchema.shape[field].safeParse(value);
     if (parsed.success) {
-      setClientErrors((prev) => {
-        if (!(field in prev)) {
-          return prev;
-        }
-        const next = { ...prev };
-        delete next[field];
-        return next;
-      });
+      clearClientFieldError(field);
       return true;
     }
-
-    const message = parsed.error.issues[0]?.message ?? "Valor inválido";
-    setClientErrors((prev) => ({ ...prev, [field]: message }));
+    setClientFieldError(field, parsed.error.issues[0]?.message ?? "Valor inválido");
     return false;
-  };
-
-  // Valida todo el formulario antes de mutar.
-  const validateForm = (values: BankFormValues) => {
-    const parsed = BankFormSchema.safeParse(values);
-    if (parsed.success) {
-      setClientErrors({});
-      return true;
-    }
-
-    const nextErrors: Partial<Record<BankFormField, string>> = {};
-    parsed.error.issues.forEach((issue) => {
-      const field = issue.path[0] as BankFormField;
-      if (!field || nextErrors[field]) {
-        return;
-      }
-      nextErrors[field] = issue.message;
-    });
-
-    setClientErrors(nextErrors);
-    return false;
-  };
-
-  // Entrega error compatible con los componentes de formulario compartidos.
-  const getError = (field: BankFormField) => {
-    const message = serverErrors[field] ?? clientErrors[field];
-    return message ? ({ message } as FormFieldError) : undefined;
   };
 
   const form = useForm({
-    defaultValues: isEditing ? editValues : emptyValues,
+    defaultValues,
     onSubmit: async ({ value }) => {
-      setServerErrors({});
+      clearServerErrors();
 
-      if (!validateForm(value)) {
+      const parsed = BankFormSchema.safeParse(value);
+      if (!parsed.success) {
+        const nextErrors: Partial<Record<BankFormField, string>> = {};
+        parsed.error.issues.forEach((issue) => {
+          const field = issue.path[0] as BankFormField;
+          if (field && !nextErrors[field]) nextErrors[field] = issue.message;
+        });
+        replaceClientErrors(nextErrors);
+        scrollToFirstValidationError(formRef.current, Object.keys(nextErrors));
         return;
       }
+      replaceClientErrors({});
 
-      setIsLoading(true);
+      setIsSubmitting(true);
       try {
-        // Los campos opcionales viajan como null cuando quedan vacíos: el
-        // backend los declara nullable y "" guardaría una cadena basura que
-        // luego se muestra como un dato existente pero en blanco.
+        // Los opcionales viajan como `null` si quedan vacíos: el backend los
+        // declara nullable y "" guardaría un dato en blanco. `empresa` NO se
+        // envía: la resuelve el backend a partir del usuario.
         const swift = value.swift.trim().toUpperCase();
         const observaciones = value.observaciones.trim();
-        // `empresa` NO se envía: la resuelve el backend a partir del usuario
-        // autenticado, y su serializer rechaza una empresa ajena.
         const payload = {
           nombre: value.nombre.trim().toUpperCase(),
           codigo: value.codigo.trim().toUpperCase(),
@@ -167,26 +111,21 @@ export function useBankForm({ onSuccess, bankToEdit }: UseBankFormParams) {
         }
 
         onSuccess();
+      } catch {
+        // El `onError` de la mutación ya avisó con el toast y pintó los errores
+        // por campo; el diálogo sigue abierto con lo capturado.
       } finally {
-        setIsLoading(false);
+        setIsSubmitting(false);
       }
     },
   });
 
-  // Sincroniza valores cuando cambia la entidad en edición.
-  useEffect(() => {
-    const nextValues = isEditing ? editValues : emptyValues;
-    form.reset(nextValues);
-  }, [editValues, emptyValues, form, isEditing]);
+  const isPending = isSubmitting || isCreating || isUpdating;
 
-  const isPending = isCreating || isUpdating || isLoading;
-
-  // Limpia estado y hace scroll superior suave.
   const handleReset = () => {
-    const nextValues = isEditing ? editValues : emptyValues;
-    form.reset(nextValues);
-    setClientErrors({});
-    setServerErrors({});
+    if (submitLockRef.current) return;
+    form.reset(defaultValues);
+    clearAllErrors();
     setTimeout(() => {
       formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     }, 0);
@@ -195,16 +134,12 @@ export function useBankForm({ onSuccess, bankToEdit }: UseBankFormParams) {
   const handleFormSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     event.stopPropagation();
-    void form.handleSubmit();
+    void runWithSubmitLock(submitLockRef, () => form.handleSubmit());
   };
-
-  // Mantiene key estable para remount entre crear y editar.
-  const formKey = isEditing ? `bank-edit-${bankToEdit?.id ?? "ready"}` : "bank-new";
 
   return {
     form,
     formRef,
-    formKey,
     isPending,
     isEditing,
     getError,

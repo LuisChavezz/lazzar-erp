@@ -1,13 +1,15 @@
 "use client";
 
 import { useRef, useState } from "react";
-import type { FormEvent } from "react";
+import type { FormEvent, RefObject } from "react";
 import { useForm } from "@tanstack/react-form";
-import type { FormFieldError } from "@/src/utils/getFieldError";
+import { useFormFieldErrors } from "@/src/hooks/useFormFieldErrors";
+import { runWithSubmitLock } from "@/src/utils/actionLocks";
 import { scrollToFirstValidationError } from "@/src/utils/scrollToFirstValidationError";
 import {
   ChartOfAccountFormSchema,
   createEmptyChartOfAccountForm,
+  type ChartOfAccountFormField,
   type ChartOfAccountFormValues,
 } from "../schemas/chart-of-account.schema";
 import type {
@@ -16,11 +18,16 @@ import type {
 } from "../interfaces/chart-of-account.interface";
 import { useCreateChartOfAccount } from "./useCreateChartOfAccount";
 import { useUpdateChartOfAccount } from "./useUpdateChartOfAccount";
-import type { ChartOfAccountFormField } from "./setChartOfAccountFieldErrors";
 
 interface UseChartOfAccountFormParams {
   onSuccess: () => void;
   cuentaToEdit?: CuentaContable | null;
+  /**
+   * Candado del envío, del diálogo: se toma de forma síncrona al enviar (antes
+   * de la validación) y se suelta al terminar. El diálogo lo lee para no
+   * cerrarse a media petición (`runWithSubmitLock`).
+   */
+  submitLockRef: RefObject<boolean>;
 }
 
 /**
@@ -39,66 +46,43 @@ const valuesFromCuenta = (cuenta: CuentaContable): ChartOfAccountFormValues => (
 /**
  * Formulario de alta y edición de una cuenta contable.
  *
- * Los errores de CLIENTE (Zod) y de SERVIDOR (el 400 por campo) se guardan por
- * separado y `getError` da prioridad al del servidor: es el más reciente y el
- * que el usuario acaba de provocar. Editar el campo limpia los dos.
+ * Errores de cliente (Zod) y de servidor (el 400 por campo) con
+ * `useFormFieldErrors`: gana el del servidor y editar el campo limpia los dos.
  *
- * NO sincroniza valores con un efecto: quien lo monta le pasa un `key` que
- * distingue alta de edición y la cuenta concreta, así que cambiar de registro
- * REMONTA el componente y los valores iniciales se leen de cero. Eso evita el
- * `form.reset` dentro de un `useEffect` que arrastra el precedente de bancos.
+ * NO sincroniza valores con un efecto: quien lo monta le pasa un `key` por
+ * apertura (`useDialogSession`), así que cada registro arranca de cero.
  */
 export function useChartOfAccountForm({
   onSuccess,
   cuentaToEdit,
+  submitLockRef,
 }: UseChartOfAccountFormParams) {
   const isEditing = Boolean(cuentaToEdit?.id);
 
   const formRef = useRef<HTMLFormElement | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const [clientErrors, setClientErrors] = useState<
-    Partial<Record<ChartOfAccountFormField, string>>
-  >({});
-  const [serverErrors, setServerErrors] = useState<
-    Partial<Record<ChartOfAccountFormField, string>>
-  >({});
+  const {
+    getError,
+    setServerFieldError,
+    setClientFieldError,
+    clearClientFieldError,
+    clearFieldErrors,
+    replaceClientErrors,
+    clearServerErrors,
+    clearAllErrors,
+  } = useFormFieldErrors<ChartOfAccountFormField>();
 
   // `useState` con inicializador: una sola instancia estable de los valores
-  // iniciales, sin memoización manual (el React Compiler está activo). Mismo
-  // recurso que `useAccountPayableForm`.
+  // iniciales, sin memoización manual (el React Compiler está activo).
   const [defaultValues] = useState<ChartOfAccountFormValues>(() =>
     cuentaToEdit ? valuesFromCuenta(cuentaToEdit) : createEmptyChartOfAccountForm(),
   );
 
-  const setHookError = (
-    field: ChartOfAccountFormField,
-    error: { message?: string },
-  ) => {
-    if (!error.message) return;
-    setServerErrors((prev) => ({ ...prev, [field]: error.message as string }));
-  };
-
   const { mutateAsync: createCuenta, isPending: isCreating } =
-    useCreateChartOfAccount(setHookError);
+    useCreateChartOfAccount(setServerFieldError);
   const { mutateAsync: updateCuenta, isPending: isUpdating } =
-    useUpdateChartOfAccount(setHookError);
-
-  /** Editar un campo retira su aviso, venga del cliente o del servidor. */
-  const clearFieldErrors = (field: ChartOfAccountFormField) => {
-    setClientErrors((prev) => {
-      if (!(field in prev)) return prev;
-      const next = { ...prev };
-      delete next[field];
-      return next;
-    });
-    setServerErrors((prev) => {
-      if (!(field in prev)) return prev;
-      const next = { ...prev };
-      delete next[field];
-      return next;
-    });
-  };
+    useUpdateChartOfAccount(setServerFieldError);
 
   /** Valida UN campo (en blur) contra su propio esquema. */
   const validateField = (
@@ -107,44 +91,32 @@ export function useChartOfAccountForm({
   ) => {
     const parsed = ChartOfAccountFormSchema.shape[field].safeParse(value);
     if (parsed.success) {
-      setClientErrors((prev) => {
-        if (!(field in prev)) return prev;
-        const next = { ...prev };
-        delete next[field];
-        return next;
-      });
+      clearClientFieldError(field);
       return true;
     }
-    const message = parsed.error.issues[0]?.message ?? "Valor inválido";
-    setClientErrors((prev) => ({ ...prev, [field]: message }));
+    setClientFieldError(field, parsed.error.issues[0]?.message ?? "Valor inválido");
     return false;
-  };
-
-  const getError = (field: ChartOfAccountFormField): FormFieldError | undefined => {
-    const message = serverErrors[field] ?? clientErrors[field];
-    return message ? { message } : undefined;
   };
 
   const form = useForm({
     defaultValues,
     onSubmit: async ({ value }) => {
-      setServerErrors({});
+      clearServerErrors();
 
       const parsed = ChartOfAccountFormSchema.safeParse(value);
       if (!parsed.success) {
         const nextErrors: Partial<Record<ChartOfAccountFormField, string>> = {};
         parsed.error.issues.forEach((issue) => {
           const field = issue.path[0] as ChartOfAccountFormField;
-          if (!field || nextErrors[field]) return;
-          nextErrors[field] = issue.message;
+          if (field && !nextErrors[field]) nextErrors[field] = issue.message;
         });
-        setClientErrors(nextErrors);
+        replaceClientErrors(nextErrors);
         // Todos los campos son de primer nivel, así que la llave del error ya es
         // el `name` del control en el DOM.
         scrollToFirstValidationError(formRef.current, Object.keys(nextErrors));
         return;
       }
-      setClientErrors({});
+      replaceClientErrors({});
 
       setIsSubmitting(true);
       try {
@@ -167,11 +139,9 @@ export function useChartOfAccountForm({
 
         onSuccess();
       } catch {
-        // Los errores de campo ya se repartieron en `setHookError` y el toast
-        // salió desde la mutación. Se captura para que el rechazo de
-        // `mutateAsync` no escape por `void form.handleSubmit()` como unhandled
-        // rejection — y, sobre todo, para NO cerrar el diálogo: el usuario tiene
-        // que ver el aviso bajo el campo (p. ej. el código duplicado).
+        // Los errores de campo ya se pintaron y el toast salió desde la
+        // mutación. Se captura para NO cerrar el diálogo: el usuario tiene que
+        // ver el aviso bajo el campo (p. ej. el código duplicado).
       } finally {
         setIsSubmitting(false);
       }
@@ -181,15 +151,15 @@ export function useChartOfAccountForm({
   const isPending = isSubmitting || isCreating || isUpdating;
 
   const handleReset = () => {
+    if (submitLockRef.current) return;
     form.reset(defaultValues);
-    setClientErrors({});
-    setServerErrors({});
+    clearAllErrors();
   };
 
   const handleFormSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     event.stopPropagation();
-    void form.handleSubmit();
+    void runWithSubmitLock(submitLockRef, () => form.handleSubmit());
   };
 
   return {

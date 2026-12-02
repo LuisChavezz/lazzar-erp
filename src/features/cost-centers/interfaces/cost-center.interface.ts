@@ -39,7 +39,7 @@ export interface CostCenter {
    * ÚNICO POR EMPRESA SOLO ENTRE LOS ACTIVOS: el backend valida la unicidad
    * contra las filas con `activo=true`, así que el código de uno dado de baja
    * queda libre para reutilizarse. Un duplicado devuelve 400 en la llave
-   * `codigo` (ver `setCostCenterFieldErrors`), y eso incluye al PATCH que
+   * `codigo` (ver `useCreateCostCenter`), y eso incluye al PATCH que
    * REACTIVA una fila cuyo código ya lo tomó otra activa (ver
    * `useToggleCostCenterActivo`).
    */

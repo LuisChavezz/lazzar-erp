@@ -1,27 +1,35 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useSession } from "next-auth/react";
-import { DataTable } from "@/src/components/DataTable";
+import { DataTable, type DataTableHandle } from "@/src/components/DataTable";
 import { Button } from "@/src/components/Button";
 import { MainDialog } from "@/src/components/MainDialog";
 import { ConfirmDialog } from "@/src/components/ConfirmDialog";
 import { DialogHeader } from "@/src/components/DialogHeader";
 import { BancosIcon } from "@/src/components/Icons";
+import { ListExportButtons } from "@/src/components/ListExportButtons";
 import { withHeaderFilters } from "@/src/components/withHeaderFilters";
 import { useActivoToggleDialog } from "@/src/hooks/useActivoToggleDialog";
-import { DIALOG_WIDTH_FORM } from "@/src/constants/dialogWidths";
-import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
+import { useDialogSession } from "@/src/hooks/useDialogSession";
+import { useListExport } from "@/src/hooks/useListExport";
+import { DIALOG_WIDTH_SECTIONED_FORM } from "@/src/constants/dialogWidths";
 import { getFinanceWriteState } from "@/src/utils/financeWrite";
-import { isInitialLoadError } from "@/src/utils/isInitialLoadError";
+import { listErrorMessage } from "@/src/utils/listErrorMessage";
 import { BANK_HEADER_FILTERS, getBankLabel, getColumns } from "./BankColumns";
 import { Banco } from "../interfaces/bank.interface";
 import BankForm from "./BankForm";
-import { useBanks } from "../hooks/useBanks";
+import { useBankList } from "../hooks/useBanks";
 import { useToggleBankActivo } from "../hooks/useToggleBankActivo";
 import { BankRowActionsProvider, usePendingBankIds } from "../hooks/useBankRowActions";
+import { BANK_EXPORT_COLUMNS } from "../utils/bankExport";
 import { BANK_STALE_MESSAGES } from "../utils/bankStaleMessages";
 
+/**
+ * Catálogo de bancos con el formato de Facturación (EC-1011). El endpoint
+ * devuelve un arreglo plano: el filtro de estatus es de encabezado y, como la
+ * búsqueda, el orden y la página, se resuelve en memoria.
+ */
 export default function BankList() {
   // Escribir es `FINANCE_WRITE_PERMISSION` (EC-733); leer el catálogo, no.
   const { data: session, status: sessionStatus } = useSession();
@@ -35,7 +43,14 @@ export default function BankList() {
     setIsDialogOpen(false);
     setSelectedBank(null);
   }
-  const { banks, hasLoaded, isLoading, isError, error, refetch, isFetching } = useBanks();
+  // Copia del registro al ABRIR y `key` por apertura: cada alta o edición monta
+  // un formulario nuevo con sus valores.
+  const formSession = useDialogSession(isDialogOpen, selectedBank);
+  // Candado del envío (ver `useBankForm`): el diálogo no se cierra (X, Cerrar,
+  // Esc) a media petición; reabrirlo podría registrar el mismo banco dos veces.
+  const formSubmitLockRef = useRef(false);
+
+  const { banks, hasLoaded, isLoading, isFetching, isInitialError, error, refetch } = useBankList();
   const { mutateAsync: toggleActivoAsync, isPending: isTogglePending } = useToggleBankActivo();
   const busyIds = usePendingBankIds();
 
@@ -51,10 +66,6 @@ export default function BankList() {
   // Copia del registro al abrir: estrecha el tipo dentro de los callbacks del diálogo.
   const toggleSnapshot = toggle.snapshot;
 
-  // Un error de refetch transitorio no debe descartar la tabla ya cargada; solo
-  // se trata como error "de pantalla completa" si la consulta nunca cargó.
-  const showError = isInitialLoadError(isError, hasLoaded);
-
   const handleEdit = (banco: Banco) => {
     setSelectedBank(banco);
     setIsDialogOpen(true);
@@ -69,11 +80,25 @@ export default function BankList() {
   // `BankRowActionsProvider`, así una acción no remonta las celdas.
   const columns = withHeaderFilters(getColumns(), banks, BANK_HEADER_FILTERS);
 
+  // Excel/PDF: EXACTAMENTE las filas que deja ver la tabla (filtro de estatus,
+  // búsqueda y orden), solo con el listado cargado.
+  const tableRef = useRef<DataTableHandle<Banco>>(null);
+  const { exportCsv, exportPdf } = useListExport({
+    getRows: () => {
+      if (!hasLoaded) throw new Error("Los bancos aún se están cargando. Intenta de nuevo.");
+      return tableRef.current?.getFilteredRows() ?? [];
+    },
+    columns: BANK_EXPORT_COLUMNS,
+    title: "Bancos",
+    brand: "ERP LAZZAR · Finanzas",
+    fileName: "bancos",
+    summary: (rows) => `${rows.length} banco${rows.length === 1 ? "" : "s"}`,
+  });
+
   // `DataTable` se monta SIEMPRE: recibe `isLoading`/`isError` y alterna solo su
-  // cuerpo, de modo que el toolbar —búsqueda, filtro, refrescar, columnas y el
-  // botón "+ Nuevo Banco", si hay permiso— sigue disponible durante la carga y
-  // ante un error. Leer el listado no exige el permiso de escritura; el alta,
-  // la edición y activar/desactivar sí (`FINANCE_WRITE_PERMISSION`, EC-711).
+  // cuerpo, de modo que el toolbar sigue disponible durante la carga y ante un
+  // error. Leer el listado no exige el permiso de escritura; el alta, la edición
+  // y activar/desactivar sí (`FINANCE_WRITE_PERMISSION`, EC-711).
   return (
     <BankRowActionsProvider
       value={{
@@ -82,102 +107,122 @@ export default function BankList() {
         busyIds,
       }}
     >
-      <div className="h-full flex flex-col min-h-0">
+      {/* Alto FIJO: la página hace scroll. */}
+      <div className="h-[44rem] flex flex-col">
         <DataTable
+          ref={tableRef}
           columns={columns}
           data={banks}
-          baseDataCount={banks.length}
           searchPlaceholder="Buscar banco por nombre, código o SWIFT..."
           fillHeight
           onRefetch={refetch}
           isRefetching={isFetching}
           emptyMessage="No hay bancos registrados."
           isLoading={isLoading}
-          isError={showError}
+          isError={isInitialError}
           errorTitle="Error al cargar los bancos"
-          errorMessage={extractErrorMessage(error, "No se pudo cargar la información.")}
+          errorMessage={listErrorMessage(error, "No se pudo cargar la información.")}
+          onErrorRetry={refetch}
           loadingAriaLabel="Cargando bancos"
           // Ata la identidad de la fila al id del registro y no a su índice:
           // activar/desactivar cambia `activo`, que es un filtro.
           getRowId={(row) => String(row.id)}
-          // Sin permiso de escritura se oculta el botón y, con él, el diálogo de
-          // alta/edición: "Editar" tampoco se ofrece en el menú de la fila.
+          // Un alta vuelve a la página 1 sin perder orden, búsqueda ni columnas.
+          paginationResetKey={banks.length}
           actionButton={
-            canWrite ? (
-              <MainDialog
-                title={
-                  <DialogHeader
-                    title={selectedBank ? "Editar Banco" : "Alta de Banco"}
-                    subtitle={selectedBank ? "Edición de registro" : "Registro Nuevo"}
-                    statusColor="emerald"
-                    icon={BancosIcon}
+            <div className="flex items-center gap-2 shrink-0">
+              <ListExportButtons
+                subject="bancos"
+                disabled={!hasLoaded}
+                onExcel={() => void exportCsv()}
+                onPdf={() => void exportPdf()}
+              />
+              {/* Sin permiso de escritura se oculta el alta y, con ella, el
+                  diálogo: "Editar" tampoco se ofrece en el menú de la fila. */}
+              {canWrite && (
+                <MainDialog
+                  title={
+                    <DialogHeader
+                      title={formSession.snapshot ? "Editar Banco" : "Alta de Banco"}
+                      subtitle={formSession.snapshot ? "Edición de registro" : "Registro Nuevo"}
+                      statusColor="emerald"
+                      icon={BancosIcon}
+                    />
+                  }
+                  open={isDialogOpen}
+                  onOpenChange={(open) => {
+                    if (!open && formSubmitLockRef.current) return;
+                    setIsDialogOpen(open);
+                  }}
+                  maxWidth={DIALOG_WIDTH_SECTIONED_FORM}
+                  trigger={
+                    <Button
+                      variant="primary"
+                      rounded="full"
+                      onClick={handleNew}
+                      className="hover:scale-105 active:scale-95"
+                    >
+                      + Nuevo Banco
+                    </Button>
+                  }
+                >
+                  <BankForm
+                    key={formSession.id}
+                    onSuccess={() => setIsDialogOpen(false)}
+                    bankToEdit={formSession.snapshot}
+                    submitLockRef={formSubmitLockRef}
                   />
-                }
-                open={isDialogOpen}
-                onOpenChange={setIsDialogOpen}
-                maxWidth={DIALOG_WIDTH_FORM}
-                trigger={
-                  <Button
-                    variant="primary"
-                    rounded="full"
-                    onClick={handleNew}
-                    className="hover:scale-105 active:scale-95"
-                  >
-                    + Nuevo Banco
-                  </Button>
-                }
-              >
-                <BankForm onSuccess={() => setIsDialogOpen(false)} bankToEdit={selectedBank} />
-              </MainDialog>
-            ) : undefined
+                </MainDialog>
+              )}
+            </div>
           }
         />
-
-        {/*
-          Montado mientras haya una copia: `open` sale del objetivo, así que al
-          cerrarse anima su salida con el texto de la apertura.
-        */}
-        {toggleSnapshot && (
-          <ConfirmDialog
-            key={toggle.sessionId}
-            open={toggle.open}
-            onOpenChange={(open) => {
-              if (!open) toggle.close();
-            }}
-            title={toggleSnapshot.activo ? "Desactivar Banco" : "Activar Banco"}
-            description={
-              toggleSnapshot.activo
-                ? `¿Deseas desactivar el banco ${getBankLabel(toggleSnapshot)}? Su información se conserva y seguirá visible en el listado con estatus Inactivo.`
-                : `¿Deseas activar el banco ${getBankLabel(toggleSnapshot)}? Volverá a estar disponible para su uso.`
-            }
-            confirmText={
-              toggleSnapshot.activo
-                ? toggle.isBusy
-                  ? "Desactivando..."
-                  : "Desactivar"
-                : toggle.isBusy
-                  ? "Activando..."
-                  : "Activar"
-            }
-            closeOnConfirm={false}
-            busy={toggle.isBusy}
-            onConfirm={() => {
-              const id = toggleSnapshot.id;
-              if (!toggle.acquire(id)) return;
-              toggleActivoAsync({ id, activo: !toggleSnapshot.activo })
-                // El hook ya avisó del error con su toast; aquí solo se evita el
-                // rechazo no manejado de la promesa.
-                .catch(() => {})
-                .finally(() => {
-                  toggle.release(id);
-                  toggle.close();
-                });
-            }}
-            // `ConfirmDialog` usa la paleta de Radix: "green", no "emerald".
-            confirmColor={toggleSnapshot.activo ? "amber" : "green"}
-          />
-        )}
       </div>
+
+      {/*
+        Montado mientras haya una copia: `open` sale del objetivo, así que al
+        cerrarse anima su salida con el texto de la apertura.
+      */}
+      {toggleSnapshot && (
+        <ConfirmDialog
+          key={toggle.sessionId}
+          open={toggle.open}
+          onOpenChange={(open) => {
+            if (!open) toggle.close();
+          }}
+          title={toggleSnapshot.activo ? "Desactivar Banco" : "Activar Banco"}
+          description={
+            toggleSnapshot.activo
+              ? `¿Deseas desactivar el banco ${getBankLabel(toggleSnapshot)}? Su información se conserva y seguirá visible en el listado con estatus Inactivo.`
+              : `¿Deseas activar el banco ${getBankLabel(toggleSnapshot)}? Volverá a estar disponible para su uso.`
+          }
+          confirmText={
+            toggleSnapshot.activo
+              ? toggle.isBusy
+                ? "Desactivando..."
+                : "Desactivar"
+              : toggle.isBusy
+                ? "Activando..."
+                : "Activar"
+          }
+          closeOnConfirm={false}
+          busy={toggle.isBusy}
+          onConfirm={() => {
+            const id = toggleSnapshot.id;
+            if (!toggle.acquire(id)) return;
+            toggleActivoAsync({ id, activo: !toggleSnapshot.activo })
+              // El hook ya avisó del error con su toast; aquí solo se evita el
+              // rechazo no manejado de la promesa.
+              .catch(() => {})
+              .finally(() => {
+                toggle.release(id);
+                toggle.close();
+              });
+          }}
+          // `ConfirmDialog` usa la paleta de Radix: "green", no "emerald".
+          confirmColor={toggleSnapshot.activo ? "amber" : "green"}
+        />
+      )}
     </BankRowActionsProvider>
   );
 }
