@@ -38,7 +38,8 @@ export interface EtiquetaRFIDDetalle {
   updated_at: string;
 }
 
-/** Un evento de impresión de etiqueta(s) RFID, como lo trae el LISTADO. */
+/** Un evento de impresión de etiqueta(s) RFID, como lo trae el LISTADO y como
+ *  responde su registro (`POST .../onboarding/`, nucleo-erp#1488). */
 export interface EtiquetaRFIDRow {
   id: number;
   folio: string;
@@ -66,8 +67,7 @@ export interface EtiquetaRFIDRow {
   updated_at: string;
 }
 
-/** Un evento de impresión completo: el DETALLE (`GET .../{id}/`) y la respuesta
- *  del registro (`POST .../onboarding/`). */
+/** Un evento de impresión completo: el DETALLE (`GET .../{id}/`). */
 export interface EtiquetaRFID extends EtiquetaRFIDRow {
   /** Provisto por el CLIENTE al registrar la impresión — el backend no genera
    *  ZPL en este flujo (solo en `GET /preview/`, endpoint distinto). Con

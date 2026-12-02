@@ -1,5 +1,5 @@
 import { v1_api } from "@/src/api/v1.api";
-import type { EtiquetaRFID } from "../interfaces/rfid-label.interface";
+import type { EtiquetaRFID, EtiquetaRFIDRow } from "../interfaces/rfid-label.interface";
 import type { RfidLabelsListResponse } from "../utils/rfidLabelsAdapter";
 import type {
   RfidOnboardingParams,
@@ -60,12 +60,14 @@ export const getRfidLabelOnboarding = async (
  * Registra el resultado de una impresión (`POST /wms/etiquetas-rfid/onboarding/`).
  * Mismo `store_impresion` que `registrar-impresion`: hereda el rechazo de
  * EPC duplicado (409 en carrera, 400 en pre-chequeo) y de sucursal faltante
- * (400). Responde el registro creado (`EtiquetaRFID`).
+ * (400). Responde la fila LIGERA del listado (`EtiquetaRFIDRow`), sin
+ * `etiquetas` ni `zpl_enviado` (nucleo-erp#1488): los EPC y el ZPL se piden al
+ * detalle (`getEtiquetaRFID`).
  */
 export const registrarRfidLabelImpresion = async (
   payload: RfidRegisterPayload,
-): Promise<EtiquetaRFID> => {
-  const response = await v1_api.post<EtiquetaRFID>(
+): Promise<EtiquetaRFIDRow> => {
+  const response = await v1_api.post<EtiquetaRFIDRow>(
     "/wms/etiquetas-rfid/onboarding/",
     payload,
   );
