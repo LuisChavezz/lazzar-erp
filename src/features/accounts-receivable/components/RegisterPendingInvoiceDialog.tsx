@@ -528,8 +528,8 @@ function RegisterPendingInvoiceForm({
           }}
           disabled={isPending}
         />
-        <FormSubmitButton isPending={isPending} loadingLabel="Registrando...">
-          Registrar CxC
+        <FormSubmitButton isPending={isPending} loadingLabel="Creando cuenta por cobrar...">
+          Crear cuenta por cobrar
         </FormSubmitButton>
       </div>
     </form>
