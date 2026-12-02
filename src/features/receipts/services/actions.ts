@@ -41,8 +41,17 @@ export const getReceiptDetail = async (id: number): Promise<ReceiptDetail> => {
   return data;
 }
 
-export const getReceiptOnboargingData = async (): Promise<ReceiptOnboardingData> => {
-  const { data } = await v1_api.get<ReceiptOnboardingData>("/compras/recepciones/onboarding/");
+/**
+ * Órdenes recibibles y catálogos de Nueva Recepción
+ * (`GET /compras/recepciones/onboarding/`), en su vista COMPLETA: el paso 2 lee
+ * el `detalle` de la orden y las `salidas_maquila`. `q` (ya recortado; vacío =
+ * sin filtro) busca OC y OP en el servidor (EC-987).
+ */
+export const getReceiptOnboargingData = async (q = ""): Promise<ReceiptOnboardingData> => {
+  const { data } = await v1_api.get<ReceiptOnboardingData>(
+    "/compras/recepciones/onboarding/",
+    q ? { params: { q } } : undefined,
+  );
   return data;
 }
 

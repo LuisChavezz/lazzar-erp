@@ -13,6 +13,8 @@
  *  - Current step state (via useReceiptStepper)
  *  - Active order-type toggle (persisted between steps)
  *  - Selected order candidate + its type (persisted between steps)
+ *  - The search text of Step 1 (`?q=`, EC-987): both steps read the SAME
+ *    onboarding query, so it must survive going to Step 2 and back.
  */
 
 "use client";
@@ -22,7 +24,8 @@ import { ArrowRight } from "lucide-react";
 import { StepProgressBar } from "@/src/components/StepProgressBar";
 import { useReceiptStepper, STEP_LABELS } from "../hooks/useReceiptStepper";
 import { ReceiptOrderSelector } from "./ReceiptOrderSelector";
-import { candidateKey } from "../utils/receiptCandidates";
+import { useServerSearchTerm } from "@/src/hooks/useServerSearchTerm";
+import { CATALOG_SELECTOR_DEBOUNCE_MS } from "@/src/utils/catalogSelectorQuery";
 import ReceiptForm from "./ReceiptForm";
 import type {
   ReceiptOrderCandidate,
@@ -40,6 +43,8 @@ export function ReceiptStepManager({ onClose, onSelectionChange }: ReceiptStepMa
   const [orderType, setOrderType] = useState<ReceiptOrderType>("compra");
   const [selectedOrder, setSelectedOrderState] =
     useState<ReceiptOrderCandidate | null>(null);
+  const [search, setSearch] = useState("");
+  const { term, isDebouncing } = useServerSearchTerm(search, CATALOG_SELECTOR_DEBOUNCE_MS);
   const setSelectedOrder = (candidate: ReceiptOrderCandidate | null) => {
     setSelectedOrderState(candidate);
     onSelectionChange?.(candidate);
@@ -91,8 +96,12 @@ export function ReceiptStepManager({ onClose, onSelectionChange }: ReceiptStepMa
           <ReceiptOrderSelector
             orderType={orderType}
             onOrderTypeChange={setOrderType}
-            selectedKey={selectedOrder ? candidateKey(selectedOrder) : null}
+            selected={selectedOrder}
             onSelect={setSelectedOrder}
+            search={search}
+            onSearchChange={setSearch}
+            isDebouncing={isDebouncing}
+            term={term}
           />
         )}
 
@@ -113,6 +122,7 @@ export function ReceiptStepManager({ onClose, onSelectionChange }: ReceiptStepMa
               onSalidaMaquilaRejected={handleSalidaMaquilaRejected}
               onCandidateRefreshed={handleCandidateRefreshed}
               candidate={selectedOrder}
+              searchTerm={term}
             />
           </div>
         )}

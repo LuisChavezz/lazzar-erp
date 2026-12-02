@@ -7,7 +7,7 @@ import { useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import type { FormFieldError } from "@/src/utils/getFieldError";
 import { buildReceiptFormSchema, type ReceiptFormValues } from "../schemas/receipt.schema";
-import { useReceiptOnboardingData } from "./useReceiptOnboardingData";
+import { receiptOnboardingQueryKey, useReceiptOnboardingData } from "./useReceiptOnboardingData";
 import { useCreateReceipt } from "./useCreateReceipt";
 import type {
   ReceiptOnboardingData,
@@ -39,6 +39,13 @@ import {
 interface UseReceiptFormParams {
   onSuccess: () => void;
   candidate: ReceiptOrderCandidate;
+  /**
+   * Término con que el paso 1 buscó la orden (`?q=`). El formulario lee la MISMA
+   * consulta: no pide nada nuevo y, tras un 400, rearma la orden con lo que esa
+   * búsqueda devuelve ahora (sin el término la orden podría quedar fuera de las
+   * 50 que trae la lista sin filtro).
+   */
+  searchTerm: string;
   /**
    * El backend rechazó la SM (400 en `salida_maquila`: ya recibida, cancelada…).
    * El paso 1 vuelve a mostrar la lista ya refrescada (EC-912).
@@ -104,12 +111,13 @@ const scrollToFirstValidationError = (
 export function useReceiptForm({
   onSuccess,
   candidate,
+  searchTerm,
   onSalidaMaquilaRejected,
   onCandidateRefreshed,
 }: UseReceiptFormParams) {
   const queryClient = useQueryClient();
   // ── Catálogos desde onboarding ────────────────────────────────────────
-  const { onboardingData } = useReceiptOnboardingData();
+  const { onboardingData } = useReceiptOnboardingData(searchTerm);
   const allWarehouses = onboardingData?.catalogos.almacenes ?? [];
   // Solo se ofrecen los almacenes de la sucursal de la orden (EC-796), que
   // son los únicos que el backend acepta al recibir, sea OC u OP (compara
@@ -279,7 +287,9 @@ export function useReceiptForm({
           // Lo capturado se conserva, recortado al tope nuevo de cada renglón.
           void (async () => {
             await queryClient.invalidateQueries({ queryKey: ["receipt-onboarding-data"] });
-            const data = queryClient.getQueryData<ReceiptOnboardingData>(["receipt-onboarding-data"]);
+            const data = queryClient.getQueryData<ReceiptOnboardingData>(
+              receiptOnboardingQueryKey(searchTerm),
+            );
             if (!data) return;
             const fresh = refreshCandidate(candidate, data.busqueda);
             if (!fresh) {

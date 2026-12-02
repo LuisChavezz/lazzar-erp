@@ -51,9 +51,20 @@ export const getRfidReconciliationReadsPage = async ({
   return data;
 };
 
-/** OC/OP con algo por recibir y almacenes: la misma forma que `recepciones/onboarding/`. */
-export const getRfidReconciliationOnboarding = async (): Promise<ReceiptOnboardingData> => {
-  const { data } = await v1_api.get<ReceiptOnboardingData>(`${BASE}onboarding/`);
+/**
+ * OC/OP con algo por recibir y almacenes, en su vista LIGERA (`?vista=lista`,
+ * EC-987): la forma de `recepciones/onboarding/` sin el `detalle` de cada orden
+ * y con `salidas_maquila: []`. El alta del encuadre solo elige la orden y el
+ * almacén: no lee ninguno de los dos. `q` (ya recortado; vacío = sin filtro)
+ * busca OC y OP en el servidor.
+ *
+ * OJO: se tipa con `ReceiptOnboardingData`, cuyas órdenes declaran `detalle`;
+ * aquí NO viene. No leerlo en el flujo del encuadre.
+ */
+export const getRfidReconciliationOnboarding = async (q = ""): Promise<ReceiptOnboardingData> => {
+  const { data } = await v1_api.get<ReceiptOnboardingData>(`${BASE}onboarding/`, {
+    params: q ? { vista: "lista", q } : { vista: "lista" },
+  });
   return data;
 };
 

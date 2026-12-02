@@ -10,6 +10,8 @@ import { FormSelect } from "@/src/components/FormSelect";
 import { FormTextarea } from "@/src/components/FormTextarea";
 import { FormSecondaryButton, FormSubmitButton } from "@/src/components/FormButtons";
 import { ClipboardListIcon } from "@/src/components/Icons";
+import { useServerSearchTerm } from "@/src/hooks/useServerSearchTerm";
+import { CATALOG_SELECTOR_DEBOUNCE_MS } from "@/src/utils/catalogSelectorQuery";
 import { ReceiptOrderSelectorView } from "@/src/features/receipts/components/ReceiptOrderSelector";
 import { candidateKey } from "@/src/features/receipts/utils/receiptCandidates";
 import type {
@@ -107,7 +109,10 @@ function CreateSteps({
   onCandidateChange: (candidate: RfidReconciliationCandidate | null) => void;
   onCreated: (created: RfidReconciliation) => void;
 }) {
-  const source = useRfidReconciliationOnboarding(true);
+  // Búsqueda en el servidor (`?q=`, EC-987), como Nueva Recepción.
+  const [search, setSearch] = useState("");
+  const { term, isDebouncing } = useServerSearchTerm(search, CATALOG_SELECTOR_DEBOUNCE_MS);
+  const source = useRfidReconciliationOnboarding(true, term);
   const [step, setStep] = useState<Step>("select-order");
   const [orderType, setOrderType] = useState<ReceiptOrderType>("compra");
 
@@ -122,8 +127,11 @@ function CreateSteps({
             includeSalidasMaquila={false}
             orderType={orderType}
             onOrderTypeChange={setOrderType}
-            selectedKey={candidate ? candidateKey(candidate) : null}
+            selected={candidate}
             onSelect={(next) => onCandidateChange(isReconciliationCandidate(next) ? next : null)}
+            search={search}
+            onSearchChange={setSearch}
+            isDebouncing={isDebouncing}
           />
           <div className="flex items-center justify-end border-t border-slate-200 dark:border-white/10 pt-4">
             <button

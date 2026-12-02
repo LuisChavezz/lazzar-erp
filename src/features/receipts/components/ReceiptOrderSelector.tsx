@@ -7,12 +7,19 @@
  * toggle DENTRO de este mismo paso, NO como un paso adicional del wizard. Así
  * "PASO 1 DE 2" y el `StepProgressBar` no cambian. Las dos listas NUNCA se
  * mezclan: el toggle decide cuál (`ordenes_compra` u `ordenes_produccion`) se
- * filtra y muestra. Compra es el valor por defecto (preserva el comportamiento
- * previo). Al cambiar de tipo se limpia la selección, ya que pertenece a la
- * otra lista.
+ * muestra. Compra es el valor por defecto (preserva el comportamiento previo).
+ * Al cambiar de tipo se limpia la selección, ya que pertenece a la otra lista.
+ *
+ * La búsqueda corre EN EL SERVIDOR (EC-987): un solo `q` filtra a la vez las OC
+ * (folio, referencia, proveedor) y las OP (folio, pedido, SKU o nombre del
+ * renglón). El texto lo guarda quien monta la lista (el wizard), porque el
+ * paso 2 usa la misma consulta. Cada lista trae como mucho 50 órdenes; si el
+ * backend cortó (`*_truncado`) se avisa para que el usuario acote buscando.
+ * La orden elegida sigue fija arriba aunque la búsqueda ya no la traiga.
  *
  * La pestaña Producción lista también las SM pendientes de recibir (EC-912):
- * ver `utils/receiptCandidates.ts`.
+ * ver `utils/receiptCandidates.ts`. Las SM no se filtran en el servidor: el
+ * mismo término las filtra en memoria.
  */
 
 "use client";
@@ -20,7 +27,7 @@
 import { useMemo, useState } from "react";
 import { useReceiptOnboardingData } from "../hooks/useReceiptOnboardingData";
 import { onboardingLoadErrorMessage } from "@/src/features/purchase-orders/utils/onboardingLoadError";
-import { SearchableSelectList } from "@/src/components/SearchableSelectList";
+import { ServerSearchSelectList } from "@/src/components/ServerSearchSelectList";
 import { SegmentedControl } from "@/src/components/SegmentedControl";
 import { Loader } from "@/src/components/Loader";
 import { renderRadioIndicator } from "@/src/components/RadioIndicator";
@@ -38,7 +45,6 @@ import type {
 } from "../interfaces/receipt-onboarding.interface";
 import {
   buildProductionTabRows,
-  ocRowKey,
   productionTabRowCandidate,
   productionTabRowDisabledReason,
   productionTabRowKey,
@@ -51,9 +57,14 @@ import {
 interface ReceiptOrderSelectorProps {
   orderType: ReceiptOrderType;
   onOrderTypeChange: (type: ReceiptOrderType) => void;
-  /** Llave de la fila elegida (`candidateKey`): los ids de OP y SM pueden coincidir. */
-  selectedKey: string | null;
+  /** La orden elegida (fija arriba aunque la búsqueda no la traiga), o `null`. */
+  selected: ReceiptOrderCandidate | null;
   onSelect: (candidate: ReceiptOrderCandidate | null) => void;
+  /** Texto del buscador TAL CUAL se teclea. */
+  search: string;
+  onSearchChange: (value: string) => void;
+  /** El usuario sigue tecleando: el término de la consulta aún no alcanza al texto. */
+  isDebouncing: boolean;
 }
 
 /** Estado de la consulta de onboarding que alimenta la lista. */
@@ -62,6 +73,8 @@ export interface ReceiptOrderSelectorSource {
   isLoading: boolean;
   isInitialError: boolean;
   error: unknown;
+  /** Lo pintado es de la búsqueda anterior: la nueva sigue en camino. */
+  isPlaceholderData: boolean;
 }
 
 interface ReceiptOrderSelectorViewProps extends ReceiptOrderSelectorProps {
@@ -91,9 +104,30 @@ const PURCHASE_TYPE_FILTER_OPTIONS: { value: PurchaseTypeFilter; label: string }
   ...TIPO_COMPRA_OPTIONS,
 ];
 
-/** Paso 1 de "Nueva Recepción", alimentado por `recepciones/onboarding/`. */
-export function ReceiptOrderSelector(props: ReceiptOrderSelectorProps) {
-  return <ReceiptOrderSelectorView {...props} source={useReceiptOnboardingData()} />;
+/** La fila de la pestaña Producción que corresponde a la orden elegida. */
+const selectedProductionRow = (candidate: ReceiptOrderCandidate | null): ProductionTabRow | null => {
+  if (!candidate) return null;
+  switch (candidate.type) {
+    case "compra":
+      return null;
+    case "produccion":
+      return candidate.salidaMaquila
+        ? { kind: "sm", salidaMaquila: candidate.salidaMaquila, order: candidate.order }
+        : { kind: "op", order: candidate.order };
+    case "salida-maquila":
+      return { kind: "sm", salidaMaquila: candidate.salidaMaquila, order: null };
+  }
+};
+
+/** Paso 1 de "Nueva Recepción", alimentado por `recepciones/onboarding/?q=`. */
+export function ReceiptOrderSelector({
+  term,
+  ...props
+}: ReceiptOrderSelectorProps & {
+  /** Término debounced que viaja como `?q=` (el mismo que usa el paso 2). */
+  term: string;
+}) {
+  return <ReceiptOrderSelectorView {...props} source={useReceiptOnboardingData(term)} />;
 }
 
 /**
@@ -104,28 +138,32 @@ export function ReceiptOrderSelector(props: ReceiptOrderSelectorProps) {
 export function ReceiptOrderSelectorView({
   orderType,
   onOrderTypeChange,
-  selectedKey,
+  selected,
   onSelect,
+  search,
+  onSearchChange,
+  isDebouncing,
   source,
   includeSalidasMaquila = true,
 }: ReceiptOrderSelectorViewProps) {
-  const { onboardingData, isLoading, isInitialError: isError, error } = source;
+  const { onboardingData, isLoading, isInitialError: isError, error, isPlaceholderData } = source;
   const [purchaseTypeFilter, setPurchaseTypeFilter] = useState<PurchaseTypeFilter>("todos");
+  const busqueda = onboardingData?.busqueda;
+  const term = search.trim().toLowerCase();
 
   // Stabilise references so downstream reads don't recalculate every render
-  const purchaseOrders = useMemo(
-    () => onboardingData?.busqueda.ordenes_compra ?? [],
-    [onboardingData?.busqueda.ordenes_compra],
-  );
+  const purchaseOrders = useMemo(() => busqueda?.ordenes_compra ?? [], [busqueda?.ordenes_compra]);
   // OPs y SMs pendientes en una sola lista (EC-912). Cada fila con llave
-  // propia (`op-`/`sm-`): la OP 12 y la SM 12 son filas distintas.
+  // propia (`op-`/`sm-`): la OP 12 y la SM 12 son filas distintas. Las OP ya
+  // vienen filtradas por el servidor; las SM no aceptan `q`, así que el mismo
+  // término las filtra aquí.
   const productionRows = useMemo(
     () =>
       buildProductionTabRows(
-        onboardingData?.busqueda.ordenes_produccion ?? [],
-        includeSalidasMaquila ? (onboardingData?.busqueda.salidas_maquila ?? []) : [],
-      ),
-    [onboardingData?.busqueda.ordenes_produccion, onboardingData?.busqueda.salidas_maquila, includeSalidasMaquila],
+        busqueda?.ordenes_produccion ?? [],
+        includeSalidasMaquila ? (busqueda?.salidas_maquila ?? []) : [],
+      ).filter((row) => row.kind === "op" || term === "" || productionTabRowMatches(row, term)),
+    [busqueda?.ordenes_produccion, busqueda?.salidas_maquila, includeSalidasMaquila, term],
   );
 
   const filteredPurchaseOrders =
@@ -134,22 +172,14 @@ export function ReceiptOrderSelectorView({
       : purchaseOrders.filter((order) => order.tipo_compra === purchaseTypeFilter);
 
   const isCompra = orderType === "compra";
-  const activeCount = isCompra ? purchaseOrders.length : productionRows.length;
-  const bothEmpty = purchaseOrders.length === 0 && productionRows.length === 0;
+  const isSearching = isPlaceholderData || isDebouncing;
+  const pinnedPurchaseOrders = selected?.type === "compra" ? [selected.order] : [];
+  const pinnedProductionRow = selectedProductionRow(selected);
 
   const handleTypeChange = (next: ReceiptOrderType) => {
     if (next === orderType) return;
     onSelect(null); // La selección pertenece a la otra lista — limpiar
     onOrderTypeChange(next);
-  };
-
-  // Mismo mecanismo que el toggle de tipo de orden: la selección podría
-  // quedar fuera de la lista filtrada (`SearchableSelectList` no la fija
-  // arriba, issue #262), así que se limpia antes de cambiar el filtro.
-  const handlePurchaseTypeFilterChange = (next: PurchaseTypeFilter) => {
-    if (next === purchaseTypeFilter) return;
-    onSelect(null);
-    setPurchaseTypeFilter(next);
   };
 
   // ── Loading state (single query loads both lists) ─────────────────────────
@@ -176,14 +206,43 @@ export function ReceiptOrderSelectorView({
     );
   }
 
-  // ── Estado vacío total: ningún tipo de orden tiene resultados ─────────────
-  if (bothEmpty) {
+  // ── Estado vacío total: sin búsqueda, ningún tipo de orden tiene resultados ──
+  if (term === "" && !isSearching && purchaseOrders.length === 0 && productionRows.length === 0) {
     return (
       <p className="text-sm text-slate-400 text-center py-6">
         No hay órdenes disponibles para recepcionar.
       </p>
     );
   }
+
+  // Lo que se lista viene recortado por el backend: se dice cuántas y cómo
+  // llegar a las demás (la búsqueda va al servidor). Las SM no se buscan en el
+  // servidor, así que su aviso no lo promete.
+  const truncatedNotices = isCompra
+    ? busqueda?.ordenes_compra_truncado
+      ? [`Se muestran las ${purchaseOrders.length} órdenes de compra más recientes. Busca por folio, referencia o proveedor para encontrar otras.`]
+      : []
+    : [
+        ...(busqueda?.ordenes_produccion_truncado
+          ? ["Se muestran las 50 órdenes de producción más recientes. Busca por folio, pedido o SKU para encontrar otras."]
+          : []),
+        ...(includeSalidasMaquila && busqueda?.salidas_maquila_truncado
+          ? [`Se muestran las primeras ${busqueda.salidas_maquila?.length ?? 0} salidas a maquila por recibir.`]
+          : []),
+      ];
+
+  // Comunes a las dos listas: la búsqueda es UNA sola para OC y OP.
+  const listProps = {
+    search,
+    onSearchChange,
+    hasResults: onboardingData !== undefined,
+    isInitialError: false,
+    isSearching,
+    onRetry: () => undefined,
+    errorMessage: "No se pudieron cargar las órdenes.",
+    maxHeightClassName: LIST_HEIGHT,
+    renderIndicator: renderRadioIndicator,
+  };
 
   return (
     <div className="flex flex-col gap-3">
@@ -199,91 +258,98 @@ export function ReceiptOrderSelectorView({
           cambiar Compra/Producción no encoge el diálogo, que al estar
           centrado se recolocaría y movería los controles bajo el cursor. */}
       <div className="flex flex-col gap-3">
-        {activeCount === 0 ? (
-          <p className="text-sm text-slate-400 text-center py-6">
-            {isCompra
-              ? "No hay órdenes de compra disponibles."
-              : includeSalidasMaquila
-                ? "No hay órdenes de producción ni salidas a maquila por recibir."
-                : "No hay órdenes de producción por recibir."}
-          </p>
-        ) : isCompra ? (
-          <>
-            <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-2">
-              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                Tipo de compra
-              </span>
-              {/* En pantalla angosta ocupa todo el ancho y reparte el espacio
-                  entre las tres opciones (con menos padding) para no desbordar
-                  el diálogo; desde `sm` recupera el aspecto del toggle. */}
-              <SegmentedControl
-                options={PURCHASE_TYPE_FILTER_OPTIONS}
-                value={purchaseTypeFilter}
-                onChange={handlePurchaseTypeFilterChange}
-                className="w-full sm:w-auto [&>button]:flex-1 [&>button]:px-2 sm:[&>button]:flex-none sm:[&>button]:px-5"
-              />
-            </div>
-            <SearchableSelectList<ReceiptOnboardingPurchaseOrder>
-              listClassName={LIST_HEIGHT}
-              key="compra"
-              items={filteredPurchaseOrders}
-              searchPlaceholder="Buscar por folio, proveedor o tipo..."
-              filterPredicate={(order, term) =>
-                (order.folio ?? "").toLowerCase().includes(term) ||
-                (order.proveedor_nombre ?? "").toLowerCase().includes(term) ||
-                tipoCompraLabel(order.tipo_compra).toLowerCase().includes(term)
-              }
-              getKey={(order) => order.id}
-              isSelected={(order) => ocRowKey(order.id) === selectedKey}
-              onSelect={(order) =>
-                onSelect(
-                  selectedKey === ocRowKey(order.id)
-                    ? null
-                    : { type: "compra", order },
-                )
-              }
-              emptyMessage="No hay órdenes de compra de este tipo."
-              noResultsMessage="No se encontraron órdenes de compra"
-              renderIndicator={renderRadioIndicator}
-              renderContent={(order) => (
-                <>
-                  <p className="font-mono text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">
-                    {order.folio ?? "Sin folio"}
-                  </p>
-                  {/* `flex-wrap` y no `shrink-0` en el tipo: así, en pantalla
-                      angosta, el tipo baja de renglón en vez de imponer su
-                      ancho completo a la fila (y ensanchar el diálogo). */}
-                  <p className="flex flex-wrap min-w-0 gap-x-1 text-xs text-slate-500 dark:text-slate-400">
-                    <span className="truncate max-w-full">{order.proveedor_nombre}</span>
-                    <span className="whitespace-nowrap">· {tipoCompraLabel(order.tipo_compra)}</span>
-                  </p>
-                </>
-              )}
+        {isCompra && (
+          <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-2">
+            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+              Tipo de compra
+            </span>
+            {/* En pantalla angosta ocupa todo el ancho y reparte el espacio
+                entre las tres opciones (con menos padding) para no desbordar
+                el diálogo; desde `sm` recupera el aspecto del toggle. La orden
+                elegida sigue fija arriba aunque el filtro la oculte. */}
+            <SegmentedControl
+              options={PURCHASE_TYPE_FILTER_OPTIONS}
+              value={purchaseTypeFilter}
+              onChange={setPurchaseTypeFilter}
+              className="w-full sm:w-auto [&>button]:flex-1 [&>button]:px-2 sm:[&>button]:flex-none sm:[&>button]:px-5"
             />
-          </>
+          </div>
+        )}
+
+        {truncatedNotices.map((notice) => (
+          <p key={notice} role="status" className="text-[11px] text-slate-500 dark:text-slate-400 px-1">
+            {notice}
+          </p>
+        ))}
+
+        {isCompra ? (
+          <ServerSearchSelectList<ReceiptOnboardingPurchaseOrder>
+            key="compra"
+            {...listProps}
+            searchPlaceholder="Buscar por folio, referencia o proveedor..."
+            results={filteredPurchaseOrders}
+            pinned={pinnedPurchaseOrders}
+            total={filteredPurchaseOrders.length}
+            getKey={(order) => order.id}
+            isSelected={(order) => selected?.type === "compra" && selected.order.id === order.id}
+            onSelect={(order) =>
+              onSelect(
+                selected?.type === "compra" && selected.order.id === order.id
+                  ? null
+                  : { type: "compra", order },
+              )
+            }
+            emptyMessage={
+              purchaseTypeFilter === "todos"
+                ? "No hay órdenes de compra disponibles."
+                : "No hay órdenes de compra de este tipo."
+            }
+            noResultsMessage="No se encontraron órdenes de compra"
+            renderContent={(order) => (
+              <>
+                <p className="font-mono text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">
+                  {order.folio ?? "Sin folio"}
+                </p>
+                {/* `flex-wrap` y no `shrink-0` en el tipo: así, en pantalla
+                    angosta, el tipo baja de renglón en vez de imponer su
+                    ancho completo a la fila (y ensanchar el diálogo). */}
+                <p className="flex flex-wrap min-w-0 gap-x-1 text-xs text-slate-500 dark:text-slate-400">
+                  <span className="truncate max-w-full">{order.proveedor_nombre}</span>
+                  <span className="whitespace-nowrap">· {tipoCompraLabel(order.tipo_compra)}</span>
+                </p>
+              </>
+            )}
+          />
         ) : (
-          <SearchableSelectList<ProductionTabRow>
+          <ServerSearchSelectList<ProductionTabRow>
             key="produccion"
-            items={productionRows}
-            listClassName={LIST_HEIGHT}
-            searchPlaceholder="Buscar por folio o maquilero..."
-            filterPredicate={productionTabRowMatches}
+            {...listProps}
+            searchPlaceholder={
+              includeSalidasMaquila
+                ? "Buscar OP por folio, pedido o SKU, o SM por folio o maquilero..."
+                : "Buscar por folio, pedido o SKU..."
+            }
+            results={productionRows}
+            pinned={pinnedProductionRow ? [pinnedProductionRow] : []}
+            total={productionRows.length}
             getKey={productionTabRowKey}
-            isSelected={(row) => productionTabRowKey(row) === selectedKey}
-            // La fila elegida sigue a la vista aunque la búsqueda la excluya:
-            // "Siguiente" nunca aplica a una selección invisible.
-            pinSelected
+            isSelected={(row) =>
+              pinnedProductionRow !== null && productionTabRowKey(row) === productionTabRowKey(pinnedProductionRow)
+            }
             getItemDisabledReason={productionTabRowDisabledReason}
             onSelect={(row) =>
               onSelect(
-                selectedKey === productionTabRowKey(row)
+                pinnedProductionRow !== null && productionTabRowKey(row) === productionTabRowKey(pinnedProductionRow)
                   ? null
                   : productionTabRowCandidate(row),
               )
             }
-            emptyMessage="No hay órdenes de producción disponibles."
+            emptyMessage={
+              includeSalidasMaquila
+                ? "No hay órdenes de producción ni salidas a maquila por recibir."
+                : "No hay órdenes de producción por recibir."
+            }
             noResultsMessage="No se encontraron órdenes de producción"
-            renderIndicator={renderRadioIndicator}
             renderContent={(row) =>
               row.kind === "op" ? (
                 <>
