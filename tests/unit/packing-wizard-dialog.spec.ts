@@ -54,8 +54,9 @@ const picking = (id: number) => ({
   almacen_nombre: "APARTADOS",
 });
 
+/** `wms/pickings/selector/` (EC-996): los surtidos por empacar, paginados. */
 const catalog = (...ids: number[]) =>
-  ok({ pickings: ids.map(picking), picking: null, packing_detalle: [] });
+  ok({ count: ids.length, next: null, previous: null, results: ids.map(picking) });
 
 /** Pendientes de PICK-1: la prenda 11 (Playera) y la 12 (Gorra). */
 const pending = (playera: number, gorra: number) =>
@@ -81,7 +82,7 @@ const openWizard = async (page: Page) => {
     detail: pending(10, 4),
     // `null`: se corta la conexión sin respuesta.
     create: async (): Promise<FakeResponse | null> => ok({ id: 1 }),
-    requests: { catalog: 0, detail: 0 },
+    requests: { catalog: 0, detail: 0, ids: 0 },
   };
   script ??= bundleForBrowser(
     [
@@ -100,10 +101,24 @@ const openWizard = async (page: Page) => {
     const url = new URL(route.request().url());
     const reply = ({ status, body }: FakeResponse) =>
       route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    if (url.pathname.endsWith("/wms/pickings/selector/")) {
+      const ids = url.searchParams.get("ids");
+      if (ids === null) {
+        backend.requests.catalog += 1;
+        return reply(backend.catalog);
+      }
+      // `?ids=` confirma lo ya elegido con los mismos candidatos.
+      backend.requests.ids += 1;
+      const wanted = ids.split(",").map(Number);
+      const { status, body } = backend.catalog;
+      const results = (body as { results?: { id: number }[] }).results ?? [];
+      if (status !== 200) return reply(backend.catalog);
+      const found = results.filter(({ id }) => wanted.includes(id));
+      return reply(ok({ count: found.length, next: null, previous: null, results: found }));
+    }
     if (url.pathname.endsWith("/wms/packings/onboarding/")) {
-      const kind = url.searchParams.has("picking") ? "detail" : "catalog";
-      backend.requests[kind] += 1;
-      return reply(backend[kind]);
+      backend.requests.detail += 1;
+      return reply(backend.detail);
     }
     if (url.pathname.endsWith("/wms/packings/")) {
       const response = await backend.create();
@@ -252,6 +267,27 @@ test.describe("después de enviar", () => {
     await page.getByRole("button", { name: "Nuevo embarque" }).click();
     await expect(wizard(page).getByText("PICK-2", { exact: true })).toBeVisible();
     await expect(wizard(page).getByText("PICK-1", { exact: true })).toHaveCount(0);
+  });
+});
+
+test.describe("volver al Paso 1", () => {
+  test("cada regreso confirma de nuevo el surtido elegido; si ya no está, no deja avanzar", async ({ page }) => {
+    const backend = await openStep2(page);
+    const back = () => page.getByRole("button", { name: "Regresar" }).click();
+    const next = page.getByRole("button", { name: "Continuar a empacar" });
+
+    await back();
+    await expect.poll(() => backend.requests.ids).toBe(1);
+    await expect(next).toBeEnabled();
+    await next.click();
+    await expect(cell(page, "Playera", 1)).toBeVisible();
+
+    // Ya no es candidato: la segunda confirmación no lo devuelve.
+    backend.catalog = catalog(2);
+    await back();
+    await expect.poll(() => backend.requests.ids).toBe(2);
+    await expect(page.getByText(/ya no está disponible para empacar/)).toBeVisible();
+    await expect(next).toBeDisabled();
   });
 });
 
