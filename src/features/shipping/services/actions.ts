@@ -7,7 +7,14 @@ import type {
   ShipmentListItem,
   ShipmentsFiltros,
 } from "../interfaces/shipping.interface";
-import type { ShipmentOnboardingData } from "../interfaces/shipping-onboarding.interface";
+import type {
+  ShipmentOnboardingData,
+  ShipmentOnboardingPacking,
+} from "../interfaces/shipping-onboarding.interface";
+import {
+  toCatalogSelectorQuery,
+  type CatalogSelectorParams,
+} from "@/src/utils/catalogSelectorQuery";
 import { shipmentsApiParams } from "../utils/shipmentsApiParams";
 
 /**
@@ -45,27 +52,34 @@ export const getShipmentDetail = async (id: number): Promise<Shipment> => {
 };
 
 /**
- * Datos de onboarding para armar un despacho
- * (`GET /wms/despachos/onboarding/`).
- *
- * Sin `packingId` devuelve solo el catálogo de packings candidatos. Con
- * `packingId` añade el packing elegido y `despacho_detalle`: la elegibilidad
- * de despacho por línea, que cambia con el tiempo — por eso el hook que
- * consume esta acción casi no la cachea (ver `useShippingOnboarding`).
- *
- * El id se filtra a entero positivo ANTES de mandarlo: un `?packing` no
- * numérico revienta el endpoint con un `500` sin capturar (bug confirmado del
- * backend). Con un valor no válido se pide el catálogo a secas, que es
- * exactamente lo que la UI necesita cuando todavía no hay packing elegido.
+ * Lo del embarque elegido para registrar un despacho
+ * (`GET /wms/despachos/onboarding/?packing=&vista=detalle`, EC-987): todo menos
+ * la lista de candidatos (esa sale de `getPackingSelector`); `choferes` sigue
+ * viniendo. Un embarque que ya no se puede enviar, o un id inexistente o fuera
+ * del alcance del usuario, es un 400 con la clave `packing` (no un 404).
  */
 export const getShippingOnboarding = async (
-  packingId?: number | null,
+  packingId: number,
 ): Promise<ShipmentOnboardingData> => {
-  const isValidId =
-    typeof packingId === "number" && Number.isInteger(packingId) && packingId > 0;
-  const response = await v1_api.get<ShipmentOnboardingData>(
-    "/wms/despachos/onboarding/",
-    isValidId ? { params: { packing: packingId } } : undefined,
+  const response = await v1_api.get<ShipmentOnboardingData>("/wms/despachos/onboarding/", {
+    params: { packing: packingId, vista: "detalle" },
+  });
+  return response.data;
+};
+
+/**
+ * Embarques por despachar (`GET /wms/packings/selector/`, EC-987): los mismos
+ * candidatos del onboarding de despacho, sin su tope de 50, con búsqueda en el
+ * servidor (`q`: folio, pedido, cliente, almacén o folio del picking),
+ * paginados y del más reciente al más antiguo. Contrato de EC-886 (`q`,
+ * `limit`, `offset`, `ids`); `ids` no salta las exclusiones. Pide `C-WMS-ENVIO`.
+ */
+export const getPackingSelector = async (
+  params: CatalogSelectorParams,
+): Promise<PaginatedListResponse<ShipmentOnboardingPacking>> => {
+  const response = await v1_api.get<PaginatedListResponse<ShipmentOnboardingPacking>>(
+    "/wms/packings/selector/",
+    { params: toCatalogSelectorQuery(params) },
   );
   return response.data;
 };

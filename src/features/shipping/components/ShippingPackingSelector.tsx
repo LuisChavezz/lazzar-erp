@@ -1,9 +1,8 @@
 "use client";
 
-import { Loader } from "@/src/components/Loader";
-import { SearchableSelectList } from "@/src/components/SearchableSelectList";
+import { ServerSearchSelectList } from "@/src/components/ServerSearchSelectList";
 import { renderRadioIndicator } from "@/src/components/RadioIndicator";
-import { useShippingOnboarding } from "../hooks/useShippingOnboarding";
+import { usePackingSearchField } from "../hooks/usePackingSelector";
 import type { ShipmentOnboardingPacking } from "../interfaces/shipping-onboarding.interface";
 
 interface ShippingPackingSelectorProps {
@@ -14,58 +13,22 @@ interface ShippingPackingSelectorProps {
 }
 
 /**
- * Tope de resultados que devuelve `GET /wms/despachos/onboarding/` (`[:50]` en
- * el servicio del backend, sin paginación ni filtro por texto).
- */
-const PACKING_CATALOG_LIMIT = 50;
-
-/**
- * Selector del packing a despachar. El catálogo puede traer hasta 50 packings
- * sin paginar ni filtrar por texto (mismo tope que el onboarding de packing),
- * así que se navega con un buscador en memoria (`SearchableSelectList`) en vez
- * de un `FormSelect` plano — mismo patrón que `PackingWizardStep1`.
+ * Selector del packing a despachar. Busca EN EL SERVIDOR
+ * (`wms/packings/selector/`, EC-987): los mismos candidatos del onboarding de
+ * despacho, sin su tope de 50, por folio, pedido, cliente, almacén o folio del
+ * surtido. Mismo patrón que `PackingWizardStep1`.
  *
- * Usa el onboarding SIN alcance (solo el catálogo), que se relee al abrir
- * "Nuevo envío" si tiene más de 10 s; si esa relectura falla, se conserva la
- * lista cargada. La llamada con alcance al packing elegido, que nunca se da por
- * fresca, vive en `useShippingForm`.
+ * Solo se muestra sin embarque elegido (al elegir, el formulario lo reemplaza
+ * por el resumen con "Cambiar"), así que no hay selección que fijar arriba.
+ * Un embarque que el backend rechaza al cargarlo sale de las búsquedas en
+ * caché (`dropRejectedPacking`) antes de volver aquí.
  */
 export function ShippingPackingSelector({
   selectedPackingId,
   onSelect,
   disabled = false,
 }: ShippingPackingSelectorProps) {
-  const { data, isLoading, isInitialError } = useShippingOnboarding();
-  const packings = data?.packings ?? [];
-
-  if (isLoading) {
-    return (
-      <Loader
-        className="py-10"
-        title="Cargando embarques"
-        message="Obteniendo embarques disponibles para enviar..."
-      />
-    );
-  }
-
-  if (isInitialError) {
-    return (
-      <div className="rounded-xl border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20 p-6 text-center">
-        <p className="text-sm font-semibold text-red-600 dark:text-red-400">
-          No se pudo cargar el catálogo de embarques
-        </p>
-        <p className="text-xs text-red-500 dark:text-red-300 mt-1">
-          Revisa tu conexión e intenta abrir el diálogo de nuevo.
-        </p>
-      </div>
-    );
-  }
-
-  // El backend corta el catálogo en 50 sin paginar ni aceptar un filtro de
-  // texto, y la búsqueda de aquí abajo filtra SOLO lo ya cargado. Sin este
-  // aviso, un packing fuera de la ventana se lee como "no existe" cuando en
-  // realidad nunca llegó al cliente.
-  const isCatalogCapped = packings.length >= PACKING_CATALOG_LIMIT;
+  const packingSearch = usePackingSearchField();
 
   return (
     // `fieldset disabled` (no `pointer-events-none`): además del mouse hay que
@@ -76,23 +39,17 @@ export function ShippingPackingSelector({
     // líneas que ya no están en pantalla. Mismo tratamiento que la tabla de
     // líneas en `ShippingCreateForm`.
     <fieldset disabled={disabled} className={`space-y-3 ${disabled ? "opacity-60" : ""}`}>
-      {isCatalogCapped && (
-        <p className="text-[11px] text-slate-500 dark:text-slate-400 px-1">
-          Mostrando los {PACKING_CATALOG_LIMIT} embarques más recientes. La búsqueda solo filtra
-          esta lista: si no encuentras uno más antiguo, puede estar fuera de ella.
-        </p>
-      )}
-
-      <SearchableSelectList<ShipmentOnboardingPacking>
-        items={packings}
+      <ServerSearchSelectList<ShipmentOnboardingPacking>
+        search={packingSearch.search}
+        onSearchChange={packingSearch.setSearch}
         searchPlaceholder="Buscar embarque por folio, pedido, cliente o almacén..."
-        filterPredicate={(packing, term) =>
-          packing.folio.toLowerCase().includes(term) ||
-          (packing.pedido_folio ?? "").toLowerCase().includes(term) ||
-          (packing.cliente_nombre ?? "").toLowerCase().includes(term) ||
-          (packing.almacen_nombre ?? "").toLowerCase().includes(term) ||
-          (packing.picking_folio ?? "").toLowerCase().includes(term)
-        }
+        results={packingSearch.items}
+        pinned={[]}
+        total={packingSearch.total}
+        hasResults={packingSearch.hasResults}
+        isInitialError={packingSearch.isInitialError}
+        isSearching={packingSearch.isSearching}
+        onRetry={() => void packingSearch.refetch()}
         getKey={(packing) => packing.id}
         isSelected={(packing) => packing.id === selectedPackingId}
         // Selección única SIN alternancia: a diferencia del Paso 1 de packing,
@@ -101,6 +58,8 @@ export function ShippingPackingSelector({
         onSelect={(packing) => onSelect(packing.id)}
         emptyMessage="No hay embarques disponibles para enviar."
         noResultsMessage="No se encontraron embarques"
+        errorMessage="No se pudieron cargar los embarques."
+        maxHeightClassName="max-h-80"
         renderIndicator={renderRadioIndicator}
         renderContent={(packing) => (
           <>

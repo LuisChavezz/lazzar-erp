@@ -38,11 +38,18 @@ export function useShippingForm({ onSuccess }: UseShippingFormParams) {
   const submitInFlight = useRef(false);
 
   // Onboarding con alcance al packing elegido (elegibilidad por línea, caché
-  // mínima). Con `selectedPackingId` en `null` la llave y la petición son las
-  // del catálogo a secas, que el selector ya tiene en caché — no se dispara
-  // una petición extra (ver `useShippingOnboarding`).
-  const { data, isLoading, isInitialError, isUnavailable, error, refetch, isFetching } =
-    useShippingOnboarding(selectedPackingId);
+  // mínima). Con `selectedPackingId` en `null` no consulta: el selector busca
+  // en `packings/selector/` (ver `useShippingOnboarding`).
+  const {
+    data,
+    isLoading,
+    isInitialError,
+    isUnavailable,
+    unavailableMessage,
+    error,
+    refetch,
+    isFetching,
+  } = useShippingOnboarding(selectedPackingId);
 
   const packing = data?.packing ?? null;
   const rows: ShipmentOnboardingLine[] = selectedPackingId ? data?.despacho_detalle ?? [] : [];
@@ -232,6 +239,7 @@ export function useShippingForm({ onSuccess }: UseShippingFormParams) {
     isLoading,
     isInitialError,
     isUnavailable,
+    unavailableMessage,
     error,
     refetch,
     isFetching,
