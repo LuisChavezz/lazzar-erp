@@ -256,7 +256,7 @@ export function ReceiptOrderSelectorView({
     isInitialError: isError,
     isSearching,
     onRetry: () => void source.refetch(),
-    errorMessage: onboardingLoadErrorMessage(error),
+    errorMessage: `No se pudieron cargar las órdenes. ${onboardingLoadErrorMessage(error)}`,
     maxHeightClassName: LIST_HEIGHT,
     renderIndicator: renderRadioIndicator,
   };
