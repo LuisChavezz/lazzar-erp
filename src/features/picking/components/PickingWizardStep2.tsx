@@ -37,8 +37,9 @@ export function PickingWizardStep2({
     almacenNombre,
     almacenDestinoNombre,
     isLoading,
-    isError,
-    pedidoLoadError,
+    isInitialError,
+    loadRejection,
+    refetch,
     quantities,
     observaciones,
     setQuantity,
@@ -62,21 +63,35 @@ export function PickingWizardStep2({
     );
   }
 
-  if (isError) {
+  if (loadRejection || isInitialError) {
+    // El backend rechazó el pedido o un almacén (o falta permiso): su mensaje y a
+    // dónde volver. Un fallo de conexión se puede reintentar.
+    const nextStep =
+      loadRejection?.param === "pedido"
+        ? " Regresa y elige otro pedido."
+        : loadRejection?.param === "almacen_origen" || loadRejection?.param === "almacen_destino"
+          ? " Regresa y elige otro almacén."
+          : "";
     return (
       <div className="space-y-4">
-        <div className="rounded-xl border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20 p-6 text-center">
+        <div
+          role="alert"
+          className="rounded-xl border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20 p-6 text-center"
+        >
           <p className="text-sm font-semibold text-red-600 dark:text-red-400">
             No se pudieron cargar los pendientes del pedido
           </p>
           <p className="text-xs text-red-500 dark:text-red-300 mt-1">
-            {pedidoLoadError
-              ? `${pedidoLoadError} Regresa y elige otro pedido.`
-              : "Regresa e intenta seleccionar el pedido de nuevo."}
+            {loadRejection
+              ? `${loadRejection.message}${nextStep}`
+              : "Revisa tu conexión y vuelve a intentarlo."}
           </p>
         </div>
-        <div className="flex justify-start">
+        <div className="flex flex-wrap justify-between gap-3">
           <FormSecondaryButton label="Regresar" onClick={onBack} />
+          {!loadRejection && (
+            <FormSecondaryButton label="Reintentar" onClick={() => void refetch()} />
+          )}
         </div>
       </div>
     );

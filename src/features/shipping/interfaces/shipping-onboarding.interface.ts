@@ -1,36 +1,26 @@
 /**
- * Contratos del endpoint de onboarding de despacho
- * (`GET /wms/despachos/onboarding/`).
+ * Contratos del alta de despacho (EC-987):
  *
- * El endpoint tiene DOS modos según el query param opcional `?packing`:
- *
- *  - SIN `?packing` → solo el catálogo de packings candidatos (`packings`),
- *    con `packing: null` y `despacho_detalle: []`. El backend limita el
- *    catálogo a 50 resultados (orden `-created_at, -id`), SIN paginar ni
- *    filtrar por texto — por eso el selector es un buscador en memoria
- *    (`SearchableSelectList`), no un `FormSelect` plano. Mismo tope y mismo
- *    criterio que el onboarding de packing.
- *
- *  - CON `?packing={id}` → los mismos candidatos MÁS `packing` (el elegido,
- *    con el shape del catálogo MÁS `cliente`) y `despacho_detalle`: una fila
- *    por línea de `PackingDetalle` con su elegibilidad de despacho ACTUAL.
+ *  - `GET /wms/packings/selector/` → los embarques candidatos
+ *    (`ShipmentOnboardingPacking`), con búsqueda en el servidor y paginados.
+ *  - `GET /wms/despachos/onboarding/?packing={id}&vista=detalle` → todo menos
+ *    la lista `packings`: `packing` (el elegido, con el shape del candidato MÁS
+ *    `cliente`), `despacho_detalle` (una fila por línea de `PackingDetalle` con
+ *    su elegibilidad de despacho ACTUAL), `envios`, `embarque` y `choferes`.
  *    Esa elegibilidad puede cambiar entre que se carga el formulario y se
  *    envía (otro operador despacha la misma línea antes), así que no debe
  *    cachearse por mucho — ver `useShippingOnboarding`.
  *
- * OJO con el id que se manda en `?packing`: un id inexistente o fuera del
- * alcance del usuario devuelve `400` (no `404`), y un valor NO numérico
- * revienta el endpoint con un `500` sin capturar (bug confirmado del backend).
- * Por eso la acción valida que el id sea un entero positivo antes de pedir
- * (ver `getShippingOnboarding`).
+ * Un `?packing` inexistente, fuera del alcance del usuario o que ya no se
+ * puede enviar devuelve `400` con la clave `packing` (no `404`).
  *
  * Los nombres de campo se conservan en español, tal cual el contrato del API.
  */
 
 /**
- * Packing candidato a despachar, tal cual aparece en el catálogo. A
- * diferencia del packing YA elegido, el catálogo NO trae `cliente` (id), solo
- * `cliente_nombre`.
+ * Packing candidato a despachar: la fila de `packings/selector/` (la misma
+ * `fila_candidato` que usaba el onboarding). A diferencia del packing YA
+ * elegido, NO trae `cliente` (id), solo `cliente_nombre`.
  */
 export interface ShipmentOnboardingPacking {
   id: number;
@@ -164,7 +154,6 @@ export interface ShipmentOnboardingEmbarque {
  * colisión de nombres que ya tiene `packing_detalle` en packing.
  */
 export interface ShipmentOnboardingData {
-  packings: ShipmentOnboardingPacking[];
   envios: ShipmentOnboardingEnvio[];
   packing: ShipmentOnboardingPackingDetail | null;
   despacho_detalle: ShipmentOnboardingLine[];

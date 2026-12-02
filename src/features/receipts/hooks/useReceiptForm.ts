@@ -7,11 +7,12 @@ import { useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import type { FormFieldError } from "@/src/utils/getFieldError";
 import { buildReceiptFormSchema, type ReceiptFormValues } from "../schemas/receipt.schema";
-import { useReceiptOnboardingData } from "./useReceiptOnboardingData";
+import { receiptOnboardingQueryKey, useReceiptOnboardingData } from "./useReceiptOnboardingData";
 import { useCreateReceipt } from "./useCreateReceipt";
 import type {
   ReceiptOnboardingData,
   ReceiptOrderCandidate,
+  ReceiptOnboardingParams,
 } from "../interfaces/receipt-onboarding.interface";
 import {
   almacenesDeSucursal,
@@ -39,6 +40,13 @@ import {
 interface UseReceiptFormParams {
   onSuccess: () => void;
   candidate: ReceiptOrderCandidate;
+  /**
+   * Filtros de la consulta de la que salió la orden (`?q=&tipo_compra=`). El
+   * formulario lee esa MISMA consulta: no pide nada nuevo y, tras un 400,
+   * rearma la orden con lo que esa consulta devuelve ahora (con otros filtros
+   * la orden podría quedar fuera de las 50 que trae la lista).
+   */
+  onboardingParams: ReceiptOnboardingParams;
   /**
    * El backend rechazó la SM (400 en `salida_maquila`: ya recibida, cancelada…).
    * El paso 1 vuelve a mostrar la lista ya refrescada (EC-912).
@@ -104,12 +112,13 @@ const scrollToFirstValidationError = (
 export function useReceiptForm({
   onSuccess,
   candidate,
+  onboardingParams,
   onSalidaMaquilaRejected,
   onCandidateRefreshed,
 }: UseReceiptFormParams) {
   const queryClient = useQueryClient();
   // ── Catálogos desde onboarding ────────────────────────────────────────
-  const { onboardingData } = useReceiptOnboardingData();
+  const { onboardingData } = useReceiptOnboardingData(onboardingParams);
   const allWarehouses = onboardingData?.catalogos.almacenes ?? [];
   // Solo se ofrecen los almacenes de la sucursal de la orden (EC-796), que
   // son los únicos que el backend acepta al recibir, sea OC u OP (compara
@@ -279,7 +288,9 @@ export function useReceiptForm({
           // Lo capturado se conserva, recortado al tope nuevo de cada renglón.
           void (async () => {
             await queryClient.invalidateQueries({ queryKey: ["receipt-onboarding-data"] });
-            const data = queryClient.getQueryData<ReceiptOnboardingData>(["receipt-onboarding-data"]);
+            const data = queryClient.getQueryData<ReceiptOnboardingData>(
+              receiptOnboardingQueryKey(onboardingParams),
+            );
             if (!data) return;
             const fresh = refreshCandidate(candidate, data.busqueda);
             if (!fresh) {

@@ -2,16 +2,15 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { plural } from "@/src/utils/plural";
-import { usePickingOnboarding } from "./usePickingOnboarding";
+import { usePickingOnboardingDetail } from "./usePickingOnboarding";
 import { useCreatePicking } from "./useCreatePicking";
-import { parsePickingError, type ParsedPickingError } from "../utils/parsePickingError";
+import type { ParsedPickingError } from "../utils/parsePickingError";
 import { PICKING_MIN_CANTIDAD, type PickingHeaderValues } from "../schemas/picking.schema";
 import type {
   CreatePickingDetalleLine,
   CreatePickingPayload,
 } from "../interfaces/picking.interface";
 import type { PickingOnboardingTalla } from "../interfaces/picking-onboarding.interface";
-import { PRODUCTO_TERMINADO_ALMACEN_ID } from "../constants/pickingAlmacen";
 
 interface UsePickingStep2FormParams {
   header: PickingHeaderValues;
@@ -154,10 +153,8 @@ function buildLineLimits(
 
 /**
  * Construye el body de creación a partir del encabezado (que YA incluye
- * `operador` y `almacen_destino`, elegidos en el Paso 1 — ver
- * `PickingWizardStep1`) + las líneas. El único campo que NO viene del
- * encabezado es `almacen` (el ORIGEN): siempre es el id fijo
- * `PRODUCTO_TERMINADO_ALMACEN_ID`.
+ * `operador`, `almacen_origen` y `almacen_destino`, elegidos en el Paso 1 — ver
+ * `PickingWizardStep1`) + las líneas. El origen viaja como `almacen`.
  */
 function buildPickingPayload(
   header: PickingHeaderValues,
@@ -166,7 +163,7 @@ function buildPickingPayload(
   const payload: CreatePickingPayload = {
     pedido: header.pedido,
     operador: header.operador,
-    almacen: PRODUCTO_TERMINADO_ALMACEN_ID,
+    almacen: header.almacen_origen,
     almacen_destino: header.almacen_destino,
     ...(header.programacion_destino && { programacion_destino: header.programacion_destino }),
     prioridad: header.prioridad,
@@ -180,20 +177,18 @@ function buildPickingPayload(
 
 export function usePickingStep2Form({ header, onSuccess }: UsePickingStep2FormParams) {
   // ─── Onboarding del pedido elegido (pendiente por talla, caché mínima) ─────
-  // Se pide contra el MISMO almacén que viajará en el POST para que las
-  // existencias anunciadas y las validadas al enviar sean del mismo almacén
-  // (sin este parámetro el backend elige un candidato distinto por su cuenta).
-  const { data, isLoading, isError, error, refetch, isFetching } =
-    usePickingOnboarding(header.pedido, PRODUCTO_TERMINADO_ALMACEN_ID);
-
-  /**
-   * Rechazo del backend al PEDIDO al cargar sus pendientes: un `400` con clave
-   * `pedido` (p. ej. "Pedido no encontrado o sin acceso." cuando Mesa de
-   * Control le quitó la programación después de cargar el Paso 1). Se muestra
-   * ese mensaje en lugar del genérico; el catálogo del Paso 1 ya lo invalidó el
-   * `queryFn` de `usePickingOnboarding` al fallar.
-   */
-  const pedidoLoadError = error ? parsePickingError(error).fieldErrors.pedido : undefined;
+  // Se pide contra el MISMO origen que viajará en el POST para que las
+  // existencias anunciadas y las validadas al enviar sean del mismo almacén, y
+  // con el destino para que el backend devuelva su nombre (`?vista=detalle`
+  // ya no trae el catálogo de almacenes, EC-987). `loadRejection`: el backend
+  // rechazó el pedido o un almacén (400 con su clave, p. ej. "Almacén no
+  // encontrado o sin acceso.") o falta `C-WMS-PICKING` (403); trae su mensaje.
+  const { data, isLoading, isInitialError, error, rejection: loadRejection, refetch, isFetching } =
+    usePickingOnboardingDetail({
+      pedido: header.pedido,
+      almacenOrigen: header.almacen_origen,
+      almacenDestino: header.almacen_destino,
+    });
 
   const rows = useMemo(() => data?.picking_detalle ?? [], [data]);
   const pendingRowsCount = useMemo(
@@ -210,7 +205,7 @@ export function usePickingStep2Form({ header, onSuccess }: UsePickingStep2FormPa
    * comportamiento previo (techo = pendiente).
    */
   const existenciaConfiable =
-    (data?.almacen_origen?.id ?? null) === PRODUCTO_TERMINADO_ALMACEN_ID;
+    (data?.almacen_origen?.id ?? null) === header.almacen_origen;
 
   const limits = useMemo(() => {
     // Cuántas líneas consumen cada clave de inventario: con más de una, el
@@ -245,24 +240,11 @@ export function usePickingStep2Form({ header, onSuccess }: UsePickingStep2FormPa
   );
 
   // Resumen del encabezado, resuelto desde la MISMA respuesta del onboarding del
-  // pedido (que trae `pedido` y la lista de `almacenes`) — sin threading extra.
-  // El ORIGEN no es una elección del Paso 1: se busca el nombre del almacén fijo
-  // (`PRODUCTO_TERMINADO_ALMACEN_ID`) solo para mostrarlo en el resumen.
+  // pedido: el backend devuelve los dos almacenes con su nombre (eco de los ids
+  // enviados), así que no hace falta buscar en ningún catálogo.
   const pedido = data?.pedido ?? null;
-  const almacenNombre = useMemo(
-    () => data?.almacenes.find((a) => a.id === PRODUCTO_TERMINADO_ALMACEN_ID)?.nombre ?? "—",
-    [data],
-  );
-  // El DESTINO sí lo eligió el usuario en el Paso 1, así que el id viaja en el
-  // encabezado y aquí solo se resuelve su nombre para mostrarlo. Se busca en
-  // `almacenes` (el catálogo COMPLETO) y no en `almacenes_destino`: el nombre
-  // que corresponde a un id es el mismo en ambas listas, y la completa no puede
-  // quedarse corta si el subconjunto cambiara de criterio entre la carga del
-  // Paso 1 y la de este paso.
-  const almacenDestinoNombre = useMemo(
-    () => data?.almacenes.find((a) => a.id === header.almacen_destino)?.nombre ?? "—",
-    [data, header.almacen_destino],
-  );
+  const almacenNombre = data?.almacen_origen?.nombre ?? "—";
+  const almacenDestinoNombre = data?.almacen_destino?.nombre ?? "—";
 
   // ─── Estado de captura ─────────────────────────────────────────────────────
   // Mapas indexados por `pedido_detalle_talla` (string). "" = no surtir.
@@ -474,9 +456,9 @@ export function usePickingStep2Form({ header, onSuccess }: UsePickingStep2FormPa
     almacenNombre,
     almacenDestinoNombre,
     isLoading,
-    isError,
+    isInitialError,
     error,
-    pedidoLoadError,
+    loadRejection,
     refetch,
     isFetching,
     quantities,

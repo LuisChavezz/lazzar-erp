@@ -1,105 +1,92 @@
 "use client";
 
 import { useState } from "react";
-import { Loader } from "@/src/components/Loader";
 import { FormSubmitButton } from "@/src/components/FormButtons";
-import { SearchableSelectList } from "@/src/components/SearchableSelectList";
+import { ServerSearchSelectList } from "@/src/components/ServerSearchSelectList";
 import { renderRadioIndicator } from "@/src/components/RadioIndicator";
-import { usePackingOnboarding } from "../hooks/usePackingOnboarding";
-import type { PackingStep1Values } from "../schemas/packing.schema";
+import { selectorForbiddenMessage } from "@/src/utils/selectorForbiddenMessage";
+import { usePickingSearchField, usePickingsByIds } from "../hooks/usePickingSelector";
 import type { PackingOnboardingPicking } from "../interfaces/packing-onboarding.interface";
 
 interface PackingWizardStep1Props {
-  initialValues: PackingStep1Values;
-  onNext: (values: PackingStep1Values) => void;
+  /** El surtido ya elegido (al "Regresar" del Paso 2), o `null`. */
+  initialSelected: PackingOnboardingPicking | null;
+  onNext: (picking: PackingOnboardingPicking) => void;
 }
-
-/**
- * Tope de resultados que devuelve `GET /wms/packings/onboarding/` (`[:50]` en
- * el servicio del backend, sin paginación ni filtro por texto).
- */
-const PACKING_CATALOG_LIMIT = 50;
 
 /**
  * Paso 1 del asistente de packing: elegir el picking origen, nada más —
  * operador/almacén/empresa/sucursal/pedido se heredan de él en el backend
- * (ver `packing.schema.ts`). El catálogo puede traer hasta 50 pickings sin
- * paginar ni filtrar por texto (confirmado en el backend), así que se navega
- * con un buscador en memoria (`SearchableSelectList`) en vez de un
- * `FormSelect` plano — mismo patrón de selección única embebida directamente
- * en el paso (sin el diálogo apilado de `SingleSelectPickerDialogContent`,
- * pensado para un selector de UN campo dentro de un formulario más grande).
+ * (ver `packing.schema.ts`).
+ *
+ * Busca EN EL SERVIDOR (`wms/pickings/selector/`, EC-987): los mismos candidatos
+ * del onboarding, sin su tope de 50, por folio, pedido, cliente o almacén. El
+ * surtido elegido se guarda como objeto y sigue fijo arriba aunque la búsqueda
+ * no lo traiga (`ServerSearchSelectList`, mismo patrón que `BomStep1`).
+ *
+ * Al volver del Paso 2 el elegido viene de antes: se confirma por `?ids=` que
+ * siga siendo candidato. Si el selector ya no lo devuelve (se empacó, trasladó
+ * o canceló, o se retuvo su pedido), se marca como no disponible y no se deja
+ * avanzar con él.
  */
-export function PackingWizardStep1({ initialValues, onNext }: PackingWizardStep1Props) {
-  const { data, isLoading, isInitialError } = usePackingOnboarding();
-  const pickings = data?.pickings ?? [];
+export function PackingWizardStep1({ initialSelected, onNext }: PackingWizardStep1Props) {
+  const pickingSearch = usePickingSearchField();
+  const forbidden = selectorForbiddenMessage(pickingSearch.error);
+  const [selected, setSelected] = useState<PackingOnboardingPicking | null>(initialSelected);
 
-  const [selectedId, setSelectedId] = useState<number | null>(
-    initialValues.picking > 0 ? initialValues.picking : null,
-  );
+  // Solo el que viene de antes necesita confirmación: uno recién elegido salió
+  // de una búsqueda de esta misma apertura.
+  const verifyId = selected !== null && selected.id === initialSelected?.id ? selected.id : null;
+  const verification = usePickingsByIds(verifyId !== null ? [verifyId] : []);
+  // La confirmación se relee en cada vuelta (`WMS_SELECTOR_FRESHNESS.byIds`):
+  // mientras va en camino no se decide con la respuesta anterior ni se avanza.
+  const isVerifying = verifyId !== null && verification.isFetching;
+  const isSelectedUnavailable =
+    verifyId !== null &&
+    !isVerifying &&
+    verification.isResolved &&
+    !verification.itemsById.has(verifyId);
 
-  if (isLoading) {
-    return (
-      <Loader
-        className="py-12"
-        title="Cargando surtidos"
-        message="Obteniendo surtidos disponibles para empacar..."
-      />
-    );
-  }
-
-  if (isInitialError) {
-    return (
-      <div className="rounded-xl border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20 p-6 text-center">
-        <p className="text-sm font-semibold text-red-600 dark:text-red-400">
-          No se pudo cargar el catálogo de surtidos
-        </p>
-        <p className="text-xs text-red-500 dark:text-red-300 mt-1">
-          Revisa tu conexión e intenta abrir el diálogo de nuevo.
-        </p>
-      </div>
-    );
-  }
-
-  const canAdvance = selectedId !== null;
-  // El backend corta el catálogo en 50 sin paginar ni aceptar un filtro de
-  // texto, y la búsqueda de aquí abajo filtra SOLO lo ya cargado. Sin este
-  // aviso, un picking fuera de la ventana se lee como "no existe" cuando en
-  // realidad nunca llegó al cliente.
-  const isCatalogCapped = pickings.length >= PACKING_CATALOG_LIMIT;
+  const canAdvance = selected !== null && !isSelectedUnavailable && !isVerifying;
 
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
         event.stopPropagation();
-        if (selectedId !== null) onNext({ picking: selectedId });
+        if (selected !== null && canAdvance) onNext(selected);
       }}
       className="w-full space-y-5"
     >
-      {isCatalogCapped && (
-        <p className="text-[11px] text-slate-500 dark:text-slate-400 px-1">
-          Mostrando los {PACKING_CATALOG_LIMIT} surtidos más recientes. La búsqueda solo
-          filtra esta lista: si no encuentras uno más antiguo, puede estar fuera de ella.
+      {isSelectedUnavailable && (
+        <p
+          role="alert"
+          className="rounded-xl border border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-900/20 px-4 py-3 text-xs text-amber-800 dark:text-amber-200"
+        >
+          El surtido {selected?.folio} ya no está disponible para empacar: cambió desde que
+          lo elegiste. Elige otro de la lista.
         </p>
       )}
 
-      <SearchableSelectList<PackingOnboardingPicking>
-        items={pickings}
+      <ServerSearchSelectList<PackingOnboardingPicking>
+        search={pickingSearch.search}
+        onSearchChange={pickingSearch.setSearch}
         searchPlaceholder="Buscar surtido por folio, pedido, cliente o almacén..."
-        filterPredicate={(picking, term) =>
-          picking.folio.toLowerCase().includes(term) ||
-          (picking.pedido_folio ?? "").toLowerCase().includes(term) ||
-          (picking.cliente_nombre ?? "").toLowerCase().includes(term) ||
-          (picking.almacen_nombre ?? "").toLowerCase().includes(term)
-        }
+        results={pickingSearch.items}
+        pinned={selected ? [selected] : []}
+        total={pickingSearch.total}
+        hasResults={pickingSearch.hasResults}
+        isInitialError={pickingSearch.isInitialError}
+        isSearching={pickingSearch.isSearching}
+        // Un 403 (sin el código de alta) trae su `detail` y no se reintenta.
+        onRetry={forbidden ? undefined : () => void pickingSearch.refetch()}
         getKey={(picking) => picking.id}
-        isSelected={(picking) => picking.id === selectedId}
-        onSelect={(picking) =>
-          setSelectedId((prev) => (prev === picking.id ? null : picking.id))
-        }
+        isSelected={(picking) => picking.id === selected?.id}
+        onSelect={(picking) => setSelected((prev) => (prev?.id === picking.id ? null : picking))}
         emptyMessage="No hay surtidos disponibles para empacar."
         noResultsMessage="No se encontraron surtidos"
+        errorMessage={forbidden ?? "No se pudieron cargar los surtidos."}
+        maxHeightClassName="max-h-80"
         renderIndicator={renderRadioIndicator}
         renderContent={(picking) => (
           <>
@@ -110,6 +97,11 @@ export function PackingWizardStep1({ initialValues, onNext }: PackingWizardStep1
               {picking.pedido_folio && (
                 <span className="text-xs font-mono text-slate-400 dark:text-slate-500 truncate">
                   {picking.pedido_folio}
+                </span>
+              )}
+              {isSelectedUnavailable && picking.id === verifyId && (
+                <span className="rounded-full bg-amber-100 dark:bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:text-amber-200">
+                  Ya no disponible
                 </span>
               )}
             </div>

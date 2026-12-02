@@ -16,7 +16,7 @@ const KEYS = {
   packingsList: ["packings", "list", { limit: 20 }],
   packingsKpis: ["packings", "kpis"],
   packingDetail: ["packing-detail", 7],
-  packingCatalog: ["packing-onboarding", null],
+  packingCatalog: ["packing-onboarding", "pickings-selector", { limit: 50 }],
   packingScoped: ["packing-onboarding", 315],
   pickingsList: ["pickings", "list", { limit: 20 }],
   pickingsResumen: ["pickings", "resumen", {}],

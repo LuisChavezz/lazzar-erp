@@ -75,9 +75,8 @@ function firstPickingDetalleMessage(value: unknown): string | undefined {
  * Error de creación de picking, normalizado desde el contrato del backend.
  *
  * `operador` NO tiene campo visible en el formulario (se deriva de la sesión),
- * `almacen` tampoco (id fijo — ver `PRODUCTO_TERMINADO_ALMACEN_ID`),
- * `almacen_destino` sí lo tiene pero en el Paso 1 (ya desmontado cuando ocurre
- * el `POST`), y `picking_detalle` es un arreglo por talla sin un input único al
+ * `almacen` (origen) y `almacen_destino` sí lo tienen pero en el Paso 1 (ya
+ * desmontado cuando ocurre el `POST`), y `picking_detalle` es un arreglo por talla sin un input único al
  * que atribuir el error: los cuatro se vuelcan a `formError`/`messages` (el
  * banner), no a `fieldErrors`, para que el usuario vea el motivo del rechazo.
  *
@@ -169,8 +168,7 @@ export function parsePickingError(error: unknown): ParsedPickingError {
     result.messages.push(operadorMessage);
   }
 
-  // `almacen` (origen) tampoco tiene campo en la UI (id fijo, ver
-  // `PRODUCTO_TERMINADO_ALMACEN_ID`) — mismo trato.
+  // `almacen` (origen) se elige en el Paso 1, ya desmontado — mismo trato.
   const almacenMessage = firstDrfMessage(record.almacen);
   if (almacenMessage) {
     result.formError = result.formError ?? almacenMessage;

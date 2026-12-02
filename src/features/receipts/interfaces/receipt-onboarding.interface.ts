@@ -170,11 +170,33 @@ export interface ReceiptOnboardingSalidaMaquila {
   detalle?: ReceiptOnboardingSalidaMaquilaDetalle[];
 }
 
+/**
+ * Órdenes recibibles. Cada lista tiene tope (50 OC, 50 OP, 200 SM) y su
+ * `*_truncado` dice si el backend cortó (EC-987). `?q=` busca en el servidor
+ * OC (folio, referencia, proveedor) y OP (folio, pedido, SKU o nombre del
+ * renglón) a la vez; las SM no se filtran por `q`, y la OP de cada SM devuelta
+ * viene aunque no coincida (#1543).
+ */
 export interface ReceiptOnboardingSearch {
   ordenes_compra: ReceiptOnboardingPurchaseOrder[];
+  /** Opcionales: un backend anterior a EC-987 no las manda. */
+  ordenes_compra_truncado?: boolean;
   ordenes_produccion: ReceiptOnboardingProductionOrder[];
+  ordenes_produccion_truncado?: boolean;
   /** Opcional: un backend anterior a #1217 no lo manda. */
   salidas_maquila?: ReceiptOnboardingSalidaMaquila[];
+  salidas_maquila_truncado?: boolean;
+}
+
+/**
+ * Filtros que viajan a `recepciones/onboarding/` y a
+ * `recepcion-rfid-encuadres/onboarding/` (EC-987/EC-996): `q` (ya recortado y
+ * debounced; `""` = sin texto) busca OC y OP; `tipo_compra` (`MP` | `PT`;
+ * `null` = ambos) acota SOLO las OC, antes del tope.
+ */
+export interface ReceiptOnboardingParams {
+  q: string;
+  tipoCompra: "MP" | "PT" | null;
 }
 
 export interface ReceiptOnboardingData {

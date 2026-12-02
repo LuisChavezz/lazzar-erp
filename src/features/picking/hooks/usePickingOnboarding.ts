@@ -1,14 +1,24 @@
-import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { getPickingOnboarding } from "../services/actions";
-import type { PickingOnboardingData } from "../interfaces/picking-onboarding.interface";
-import { parsePickingError } from "../utils/parsePickingError";
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
+import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
+import { firstDrfMessage } from "@/src/utils/firstDrfMessage";
 import { defaultQueryRetry } from "@/src/utils/defaultQueryRetry";
 import { SURTIDO_PEDIDOS_KEY } from "@/src/features/order-fulfillment/constants/surtidoPedidosTable";
+import {
+  getPickingOnboardingCatalog,
+  getPickingOnboardingDetail,
+  type PickingOnboardingDetailParams,
+} from "../services/actions";
+import type {
+  PickingOnboardingData,
+  PickingOnboardingDetailData,
+} from "../interfaces/picking-onboarding.interface";
+import { parsePickingError } from "../utils/parsePickingError";
 
 /**
- * Prefijo de la llamada SIN pedido (el catálogo del Paso 1): coincide con
- * `["picking-onboarding", null, <almacén>]` y con ninguna llamada por pedido.
+ * Llave de los catálogos del Paso 1 (el onboarding SIN pedido). Las llamadas
+ * por pedido cuelgan del mismo prefijo `["picking-onboarding"]` con el pedido
+ * en segundo lugar, así que esta llave (exacta o como prefijo) nunca las toca.
  */
 export const PICKING_ONBOARDING_LIST_KEY = ["picking-onboarding", null] as const;
 
@@ -37,13 +47,58 @@ export const retryUnlessDefinitiveRejection = (failureCount: number, error: unkn
   return defaultQueryRetry(failureCount, error);
 };
 
+/** Claves con que el onboarding rechaza un parámetro (400, EC-987). */
+const REJECTED_PARAMS = ["pedido", "almacen_origen", "almacen_destino"] as const;
+export type PickingOnboardingRejectedParam = (typeof REJECTED_PARAMS)[number];
+
+/**
+ * Rechazo DEFINITIVO del onboarding: un 400 con la clave del parámetro que no
+ * sirve (`{"almacen_origen": "Almacén no encontrado o sin acceso."}`, que llega
+ * como STRING, no como lista) o el 403 sin `C-WMS-PICKING`. `null` si el error
+ * es de otro tipo (red, 5xx): ese sí se reintenta y conserva lo cargado.
+ */
+export const pickingOnboardingRejection = (
+  error: unknown,
+): { param: PickingOnboardingRejectedParam | null; message: string } | null => {
+  if (!isAxiosError(error)) return null;
+  const status = error.response?.status;
+  const data: unknown = error.response?.data;
+  const record =
+    data && typeof data === "object" && !Array.isArray(data)
+      ? (data as Record<string, unknown>)
+      : {};
+  if (status === 403) {
+    return {
+      param: null,
+      message:
+        firstDrfMessage(record.detail) ?? "No tienes permiso para registrar surtidos (C-WMS-PICKING).",
+    };
+  }
+  if (status !== 400) return null;
+  for (const param of REJECTED_PARAMS) {
+    const message = firstDrfMessage(record[param]);
+    if (message) return { param, message };
+  }
+  return null;
+};
+
+/**
+ * Mensaje para un error de carga del onboarding: el del backend si es un
+ * rechazo (400 de un parámetro o 403), si no `undefined` y el componente pone
+ * su texto genérico de conexión.
+ */
+export const pickingOnboardingErrorMessage = (error: unknown): string | undefined =>
+  pickingOnboardingRejection(error)?.message;
+
 /**
  * Regla ÚNICA para un rechazo del backend al PEDIDO (clave `pedido`: ya no
  * está programado, cancelado, ajeno, "no encontrado o sin acceso"): ese pedido
  * ya no debe ofrecerse, así que se invalida el catálogo del Paso 1 para que al
- * "Regresar" llegue sin él. Se llama donde ocurre el error —el `onError` del
- * alta y el `queryFn` del onboarding por pedido—. Devuelve el mensaje del
- * backend, o `undefined` si el error no es de ese tipo.
+ * "Regresar" llegue sin él. Un almacén rechazado (`almacen_origen` /
+ * `almacen_destino`: inactivo o sin acceso) también invalida el catálogo, que
+ * solo ofrece almacenes `ACTIVO`. Se llama donde ocurre el error —el `onError`
+ * del alta y el `queryFn` del onboarding por pedido—. Devuelve el mensaje del
+ * backend al pedido, o `undefined` si el error no es de ese tipo.
  */
 export const invalidateIfPedidoRejected = (
   queryClient: QueryClient,
@@ -52,76 +107,144 @@ export const invalidateIfPedidoRejected = (
   const message = parsePickingError(error).fieldErrors.pedido;
   if (message) {
     void invalidateScheduledPedidos(queryClient);
+    return message;
   }
-  return message;
+  const param = pickingOnboardingRejection(error)?.param;
+  if (param === "almacen_origen" || param === "almacen_destino") {
+    void queryClient.invalidateQueries({ queryKey: PICKING_ONBOARDING_LIST_KEY });
+  }
+  return undefined;
 };
 
 /**
- * Onboarding de picking (`GET /wms/pickings/onboarding/`).
+ * Catálogos del Paso 1 de Nuevo surtido: pedidos por surtir, operadores y
+ * almacenes de origen y destino, con sus banderas `*_truncado` (EC-987).
  *
- * - `usePickingOnboarding()` / `usePickingOnboarding(null)` → solo selectores
- *   (pedidos/operadores/almacenes) para el Paso 1.
- * - `usePickingOnboarding(pedidoId)` → además el pendiente real por talla del
- *   pedido elegido, para el Paso 2.
+ * La lista lleva `surtido`/`pendiente` por pedido (nucleo-erp#1279), que cambian
+ * con cada surtido de cualquier usuario: se relee al abrir Nuevo surtido si
+ * tiene más de 10 s. La lista sale al instante de la caché y se actualiza sola,
+ * sin repetir la petición en aperturas seguidas. Tras surtir o cancelar se
+ * invalida igual. Una relectura fallida conserva lo cargado y avisa por toast.
  *
- * DESVIACIÓN DELIBERADA de los defaults de caché del proyecto (staleTime 15min)
- * — pero SOLO para la llamada con `pedidoId`: el backend advierte explícitamente
- * que el pendiente por talla puede reducirse entre que se carga el formulario y
- * se envía (otro operador/otra pestaña surte la misma talla). Para esa llamada
- * se fuerza `staleTime: 0` + `refetchOnMount: "always"` (cada vez que se entra
- * al Paso 2 se recargan pendientes frescos) y un `gcTime` corto. Ante los
- * errores de "ya no hay pendiente"/"excede lo pendiente" el Paso 2 dispara
- * además un `refetch()` manual (ver `usePickingStep2Form`).
- *
- * La llamada SIN `pedidoId` (solo selectores: pedidos/almacenes/operadores del
- * Paso 1) es un catálogo normal —tan estable como cualquier otro del
- * proyecto—, así que usa el `staleTime` global (15min): forzar un refetch cada
- * vez que se monta el Paso 1 (al abrir el diálogo o al "Regresar" desde el
- * Paso 2) no tiene ningún beneficio de frescura y solo agrega una petición.
- * La excepción es un rechazo del pedido (`invalidateIfPedidoRejected`).
- *
- * Un 400/403/404 no se reintenta (`retryUnlessDefinitiveRejection`): el 400 de
- * un pedido que dejó de estar programado es definitivo y reintentarlo solo
- * retrasa el error.
+ * Un 400/403/404 no se reintenta (`retryUnlessDefinitiveRejection`). Un 403
+ * (sin `C-WMS-PICKING`) llega como error inicial con su `detail`
+ * (`pickingOnboardingErrorMessage`).
  */
-export const usePickingOnboarding = (
-  pedidoId?: number | null,
-  almacenOrigenId?: number | null,
-) => {
-  const normalizedPedidoId = pedidoId && pedidoId > 0 ? pedidoId : null;
-  const normalizedAlmacenId =
-    almacenOrigenId && almacenOrigenId > 0 ? almacenOrigenId : null;
-  const isPedidoScoped = normalizedPedidoId !== null;
-  const queryClient = useQueryClient();
-
-  const query = useQuery<PickingOnboardingData>({
-    // El almacén forma parte de la llave: cambia las existencias por talla de
-    // la respuesta, así que dos almacenes distintos no pueden compartir caché.
-    queryKey: ["picking-onboarding", normalizedPedidoId, normalizedAlmacenId],
-    queryFn: async () => {
-      try {
-        return await getPickingOnboarding(normalizedPedidoId, normalizedAlmacenId);
-      } catch (error) {
-        if (isPedidoScoped) invalidateIfPedidoRejected(queryClient, error);
-        throw error;
-      }
+export const usePickingOnboardingCatalog = () => {
+  const query = useGuardedQuery<PickingOnboardingData>(
+    {
+      queryKey: PICKING_ONBOARDING_LIST_KEY,
+      queryFn: getPickingOnboardingCatalog,
+      retry: retryUnlessDefinitiveRejection,
+      staleTime: 10_000,
+      refetchOnMount: true,
     },
-    retry: retryUnlessDefinitiveRejection,
-    // La lista (sin pedido) también lleva `surtido`/`pendiente` por pedido
-    // (nucleo-erp#1279), que cambian con cada surtido de cualquier usuario:
-    // se relee al abrir Nuevo surtido si tiene más de 10 s: la lista sale al
-    // instante de la caché y se actualiza sola, sin repetir la petición en
-    // aperturas seguidas. Tras surtir o cancelar se invalida igual.
-    ...(isPedidoScoped
-      ? { staleTime: 0, gcTime: 30_000, refetchOnMount: "always" as const }
-      : { staleTime: 10_000, refetchOnMount: true }),
-  });
+    { toastId: "picking-onboarding-catalog-refetch-error" },
+  );
 
   return {
     data: query.data,
     isLoading: query.isLoading,
-    isError: query.isError,
+    isInitialError: query.isInitialError,
     error: query.error,
+    isFetching: query.isFetching,
+  };
+};
+
+const isDefinitiveRejection = (error: unknown) => pickingOnboardingRejection(error) !== null;
+
+/**
+ * Lo del pedido elegido, sin catálogos (`?vista=detalle`, EC-987). Dos usos:
+ *
+ * - **Paso 2** (con `almacenOrigen`): el pendiente real por talla y las
+ *   existencias del ORIGEN elegido. DESVIACIÓN DELIBERADA de los defaults de
+ *   caché del proyecto (staleTime 15min), que sigue justificada sin los
+ *   catálogos: el pendiente por talla y la existencia del almacén cambian con
+ *   cada surtido o movimiento de cualquier usuario entre que se carga el
+ *   formulario y se envía. Por eso `staleTime: 0` + `refetchOnMount:
+ *   "always"` (cada entrada al Paso 2 relee) y un `gcTime` corto. Ante los
+ *   errores de "ya no hay pendiente"/"excede lo pendiente" el Paso 2 dispara
+ *   además un `refetch()` manual (ver `usePickingStep2Form`). Lo que cambió con
+ *   EC-987 es el costo: la respuesta ya no trae los catálogos, así que la
+ *   relectura es barata.
+ * - **Sugerencia de origen del Paso 1** (`almacenOrigen: null`): el backend
+ *   responde en `almacen_origen` el origen que sugiere para ese pedido y
+ *   destino. Esa sugerencia solo depende del catálogo de almacenes, así que se
+ *   da por buena 10 s como el catálogo.
+ *
+ * Origen y destino forman parte de la llave: cambian las existencias por talla
+ * y los nombres de la respuesta, así que dos combinaciones no pueden compartir
+ * caché.
+ *
+ * Una relectura fallida (red, 5xx) CONSERVA lo cargado —y con ello la captura
+ * del Paso 2— y avisa por toast (`useGuardedQuery`). Un rechazo del backend
+ * (400 de `pedido`/`almacen_origen`/`almacen_destino`, o el 403 sin
+ * `C-WMS-PICKING`) es definitivo: no se reintenta, no conserva datos y se
+ * expone en `rejection` con el mensaje del backend. Un pedido o almacén
+ * rechazado invalida además el catálogo del Paso 1 (`invalidateIfPedidoRejected`).
+ */
+export const usePickingOnboardingDetail = (
+  { pedido, almacenOrigen, almacenDestino }: PickingOnboardingDetailParams,
+  { enabled = true }: { enabled?: boolean } = {},
+) => {
+  const normalizedPedido = pedido > 0 ? pedido : null;
+  const normalizedOrigen = almacenOrigen && almacenOrigen > 0 ? almacenOrigen : null;
+  const normalizedDestino = almacenDestino && almacenDestino > 0 ? almacenDestino : null;
+  const isSuggestion = normalizedOrigen === null;
+  const queryClient = useQueryClient();
+  const queryKey = [
+    "picking-onboarding",
+    normalizedPedido,
+    normalizedOrigen,
+    normalizedDestino,
+  ] as const;
+
+  const query = useGuardedQuery<PickingOnboardingDetailData>(
+    {
+      queryKey,
+      queryFn: async () => {
+        try {
+          return await getPickingOnboardingDetail({
+            pedido: normalizedPedido ?? 0,
+            almacenOrigen: normalizedOrigen,
+            almacenDestino: normalizedDestino,
+          });
+        } catch (error) {
+          invalidateIfPedidoRejected(queryClient, error);
+          throw error;
+        }
+      },
+      enabled: enabled && normalizedPedido !== null,
+      retry: retryUnlessDefinitiveRejection,
+      ...(isSuggestion
+        ? { staleTime: 10_000, gcTime: 30_000 }
+        : { staleTime: 0, gcTime: 30_000, refetchOnMount: "always" as const }),
+    },
+    {
+      toastId: isSuggestion
+        ? "picking-onboarding-suggestion-refetch-error"
+        : "picking-onboarding-detail-refetch-error",
+      // La sugerencia es una ayuda: si su relectura falla se queda la anterior
+      // sin avisar.
+      silent: isSuggestion,
+      isDefinitiveError: isDefinitiveRejection,
+    },
+  );
+
+  // `useGuardedQuery` no expone el error de un rechazo definitivo (`error` es
+  // `null`): se lee del estado de la consulta para mostrar el mensaje del
+  // backend. La lectura es en render, y el hook ya se vuelve a pintar cuando
+  // cambia ese estado.
+  const rejection = query.isDefinitiveError
+    ? pickingOnboardingRejection(queryClient.getQueryState(queryKey)?.error)
+    : null;
+
+  return {
+    data: query.data,
+    isLoading: query.isLoading,
+    isInitialError: query.isInitialError,
+    error: query.error,
+    rejection,
     refetch: query.refetch,
     isFetching: query.isFetching,
   };

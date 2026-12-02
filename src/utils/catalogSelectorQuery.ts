@@ -44,3 +44,15 @@ export const CATALOG_SELECTOR_MAX_IDS = 500;
 
 /** Espera tras la última tecla antes de buscar en un selector de catálogo. */
 export const CATALOG_SELECTOR_DEBOUNCE_MS = 300;
+
+/**
+ * Parámetros comunes de un `selector/` con el contrato de EC-886 (`q`, `ids`,
+ * `limit`, `offset`): los de WMS (`wms/pickings/selector/`,
+ * `wms/packings/selector/`, EC-987) no aceptan ningún filtro más.
+ */
+export interface CatalogSelectorParams {
+  q?: string;
+  ids?: readonly number[];
+  limit?: number;
+  offset?: number;
+}

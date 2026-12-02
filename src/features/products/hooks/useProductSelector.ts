@@ -1,10 +1,8 @@
-import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
 import {
   createCatalogSelectorHooks,
   type CatalogSearchFilters,
 } from "@/src/hooks/createCatalogSelectorHooks";
-import { retryUnlessClientError } from "@/src/utils/retryUnlessClientError";
-import { CATALOG_SELECTOR_MAX_IDS, toCatalogSelectorQuery } from "@/src/utils/catalogSelectorQuery";
+import { toCatalogSelectorQuery } from "@/src/utils/catalogSelectorQuery";
 import { getProductSelector } from "../services/actions";
 import type {
   ProductSelectorItem,
@@ -26,7 +24,11 @@ type ProductSearchFilters = CatalogSearchFilters<ProductSelectorParams>;
 const productSelector = createCatalogSelectorHooks<ProductSelectorItem, ProductSelectorParams>({
   queryKey: productSelectorQueryKey,
   fetcher: getProductSelector,
-  toastIds: { search: "product-search-refetch-error", total: "product-total-refetch-error" },
+  toastIds: {
+    search: "product-search-refetch-error",
+    total: "product-total-refetch-error",
+    byIds: "products-by-ids-refetch-error",
+  },
   searchErrorMessage:
     "No se pudo actualizar la búsqueda de productos. Mostrando los resultados anteriores.",
 });
@@ -73,27 +75,8 @@ export const useProductSearchField = (
  * `CATALOG_SELECTOR_MAX_IDS` serían un 400 del backend: se recortan.
  */
 export const useProductsByIds = (ids: readonly number[]) => {
-  const uniqueIds = [...new Set(ids.filter((id) => Number.isInteger(id) && id > 0))]
-    .sort((a, b) => a - b)
-    .slice(0, CATALOG_SELECTOR_MAX_IDS);
-  const params: ProductSelectorParams = { ids: uniqueIds };
-  const { data, isLoading, isInitialError, error, refetch } = useGuardedQuery(
-    {
-      queryKey: productSelectorQueryKey(params),
-      queryFn: () => getProductSelector(params),
-      retry: retryUnlessClientError,
-      enabled: uniqueIds.length > 0,
-    },
-    { toastId: "products-by-ids-refetch-error" },
-  );
-
-  return {
-    productsById: new Map((data?.results ?? []).map((product) => [product.id, product])),
-    isLoading,
-    isInitialError,
-    error,
-    refetch,
-  };
+  const { itemsById, isLoading, isInitialError, error, refetch } = productSelector.useByIds(ids);
+  return { productsById: itemsById, isLoading, isInitialError, error, refetch };
 };
 
 /**

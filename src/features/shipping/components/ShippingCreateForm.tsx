@@ -46,6 +46,7 @@ export function ShippingCreateForm({ onSuccess }: ShippingCreateFormProps) {
     isLoading,
     isInitialError,
     isUnavailable,
+    unavailableMessage,
     error,
     refetch,
     isFetching,
@@ -137,7 +138,26 @@ export function ShippingCreateForm({ onSuccess }: ShippingCreateFormProps) {
 
           {isLoading ? (
             <Loader className="py-10" title="Cargando líneas" message="Consultando qué líneas de este embarque se pueden enviar..." />
-          ) : isInitialError || isUnavailable ? (
+          ) : isUnavailable ? (
+            // El backend rechazó este embarque (400 de `packing`): ya salió
+            // completo, se canceló, se retuvo su pedido o se perdió el acceso.
+            // Reintentar respondería lo mismo: hay que elegir otro, y el
+            // selector ya no lo ofrece.
+            <div
+              role="alert"
+              className="rounded-2xl border border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-900/20 p-6 space-y-3 text-center"
+            >
+              <p className="text-sm font-semibold text-amber-800 dark:text-amber-200">Este embarque ya no se puede enviar</p>
+              <p className="text-xs text-amber-700 dark:text-amber-300">{unavailableMessage}</p>
+              <button
+                type="button"
+                onClick={() => selectPacking(null)}
+                className="inline-flex items-center gap-2 text-xs font-semibold text-amber-800 dark:text-amber-200 hover:underline cursor-pointer"
+              >
+                Elegir otro embarque
+              </button>
+            </div>
+          ) : isInitialError ? (
             <div className="rounded-2xl border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20 p-6 space-y-3 text-center">
               <p className="text-sm font-semibold text-red-600 dark:text-red-400">No se pudieron cargar las líneas del embarque</p>
               <p className="text-xs text-red-500 dark:text-red-300">{shippingOnboardingErrorMessage(error)}</p>

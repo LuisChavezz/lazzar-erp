@@ -3,6 +3,7 @@ import type { PickingOnboardingProgramacion } from "@/src/features/picking/inter
 import {
   getAlmacenSugeridoPreseleccionable,
   getDestinoOptions,
+  getOrigenOptions,
   getProgramacionDestinoLabel,
 } from "@/src/features/picking/utils/pickingDestino";
 
@@ -52,12 +53,33 @@ test.describe("getDestinoOptions", () => {
     { id: 12, codigo: "EMP", nombre: "EMPRESA", sucursal: null },
   ];
 
-  test("sin pedido: todos menos el origen fijo", () => {
-    expect(getDestinoOptions(almacenes, null).map((a) => a.id)).toEqual([10, 11, 12]);
+  test("sin pedido ni origen: todos", () => {
+    expect(getDestinoOptions(almacenes, null).map((a) => a.id)).toEqual([1, 10, 11, 12]);
   });
 
-  test("con pedido: su sucursal más los de alcance empresa", () => {
+  test("sin pedido: todos menos el origen elegido", () => {
+    expect(getDestinoOptions(almacenes, null, 1).map((a) => a.id)).toEqual([10, 11, 12]);
+  });
+
+  test("con pedido: su sucursal más los de alcance empresa, sin el origen", () => {
+    expect(getDestinoOptions(almacenes, { sucursal: 1 }, 1).map((a) => a.id)).toEqual([10, 12]);
     expect(getDestinoOptions(almacenes, { sucursal: 2 }).map((a) => a.id)).toEqual([11, 12]);
+  });
+});
+
+test.describe("getOrigenOptions", () => {
+  const almacenes = [
+    { id: 1, codigo: "PT", nombre: "PRODUCTO TERMINADO", sucursal: 1 },
+    { id: 5, codigo: "PT2", nombre: "PRODUCTO TERMINADO", sucursal: 2 },
+    { id: 12, codigo: "EMP", nombre: "EMPRESA", sucursal: null },
+  ];
+
+  test("con pedido: su sucursal más los de alcance empresa", () => {
+    expect(getOrigenOptions(almacenes, { sucursal: 2 }).map((a) => a.id)).toEqual([5, 12]);
+  });
+
+  test("nunca ofrece el destino elegido", () => {
+    expect(getOrigenOptions(almacenes, { sucursal: 1 }, 12).map((a) => a.id)).toEqual([1]);
   });
 });
 

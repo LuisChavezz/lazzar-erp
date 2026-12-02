@@ -10,6 +10,9 @@ import { FormSelect } from "@/src/components/FormSelect";
 import { FormTextarea } from "@/src/components/FormTextarea";
 import { FormSecondaryButton, FormSubmitButton } from "@/src/components/FormButtons";
 import { ClipboardListIcon } from "@/src/components/Icons";
+import { useServerSearchTerm } from "@/src/hooks/useServerSearchTerm";
+import { CATALOG_SELECTOR_DEBOUNCE_MS } from "@/src/utils/catalogSelectorQuery";
+import type { TipoCompra } from "@/src/features/purchase-orders/constants/purchaseOrderTipoCompra";
 import { ReceiptOrderSelectorView } from "@/src/features/receipts/components/ReceiptOrderSelector";
 import { candidateKey } from "@/src/features/receipts/utils/receiptCandidates";
 import type {
@@ -107,7 +110,12 @@ function CreateSteps({
   onCandidateChange: (candidate: RfidReconciliationCandidate | null) => void;
   onCreated: (created: RfidReconciliation) => void;
 }) {
-  const source = useRfidReconciliationOnboarding(true);
+  // Búsqueda y tipo de compra en el servidor (`?q=&tipo_compra=`, EC-987/EC-996),
+  // como Nueva Recepción. El paso 2 solo lee catálogos, que no dependen de ellos.
+  const [search, setSearch] = useState("");
+  const [purchaseType, setPurchaseType] = useState<TipoCompra | null>(null);
+  const { term, isDebouncing } = useServerSearchTerm(search, CATALOG_SELECTOR_DEBOUNCE_MS);
+  const source = useRfidReconciliationOnboarding(true, { q: term, tipoCompra: purchaseType });
   const [step, setStep] = useState<Step>("select-order");
   const [orderType, setOrderType] = useState<ReceiptOrderType>("compra");
 
@@ -122,8 +130,13 @@ function CreateSteps({
             includeSalidasMaquila={false}
             orderType={orderType}
             onOrderTypeChange={setOrderType}
-            selectedKey={candidate ? candidateKey(candidate) : null}
+            selected={candidate}
             onSelect={(next) => onCandidateChange(isReconciliationCandidate(next) ? next : null)}
+            purchaseType={purchaseType}
+            onPurchaseTypeChange={setPurchaseType}
+            search={search}
+            onSearchChange={setSearch}
+            isDebouncing={isDebouncing}
           />
           <div className="flex items-center justify-end border-t border-slate-200 dark:border-white/10 pt-4">
             <button

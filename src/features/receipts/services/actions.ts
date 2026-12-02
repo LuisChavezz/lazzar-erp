@@ -7,7 +7,12 @@ import type {
   ReceiptsFiltros,
   ReceiptsResumen,
 } from "../interfaces/receipt.interface";
-import type { ReceiptOnboardingData, ReceiptCreatePayload } from "../interfaces/receipt-onboarding.interface";
+import type {
+  ReceiptOnboardingData,
+  ReceiptCreatePayload,
+  ReceiptOnboardingParams,
+} from "../interfaces/receipt-onboarding.interface";
+import { receiptOnboardingQueryParams } from "../utils/receiptOnboardingParams";
 
 
 /**
@@ -41,8 +46,18 @@ export const getReceiptDetail = async (id: number): Promise<ReceiptDetail> => {
   return data;
 }
 
-export const getReceiptOnboargingData = async (): Promise<ReceiptOnboardingData> => {
-  const { data } = await v1_api.get<ReceiptOnboardingData>("/compras/recepciones/onboarding/");
+/**
+ * Órdenes recibibles y catálogos de Nueva Recepción
+ * (`GET /compras/recepciones/onboarding/`), en su vista COMPLETA: el paso 2 lee
+ * el `detalle` de la orden y las `salidas_maquila`. `q` busca OC y OP en el
+ * servidor y `tipo_compra` acota las OC (EC-987).
+ */
+export const getReceiptOnboargingData = async (
+  params: ReceiptOnboardingParams,
+): Promise<ReceiptOnboardingData> => {
+  const { data } = await v1_api.get<ReceiptOnboardingData>("/compras/recepciones/onboarding/", {
+    params: receiptOnboardingQueryParams(params),
+  });
   return data;
 }
 

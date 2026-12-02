@@ -19,6 +19,7 @@ import type {
   ReceiptOrderCandidate,
   ReceiptOnboardingOrderDetalleBase,
   ReceiptOnboardingSalidaMaquila,
+  ReceiptOnboardingParams,
 } from "../interfaces/receipt-onboarding.interface";
 import {
   candidateDetalle,
@@ -38,6 +39,8 @@ interface ReceiptFormProps {
   /** Candidato rearmado tras un 400 por renglón; `null` si ya no se puede recibir (EC-919). */
   onCandidateRefreshed?: (candidate: ReceiptOrderCandidate | null) => void;
   candidate: ReceiptOrderCandidate;
+  /** Filtros de la consulta de la que salió la orden: el formulario lee esa MISMA consulta. */
+  onboardingParams: ReceiptOnboardingParams;
 }
 
 /** "2026-OB-00033 — SM-00006 · Bordado · Maquilero". */
@@ -63,6 +66,7 @@ export default function ReceiptForm({
   onSalidaMaquilaRejected,
   onCandidateRefreshed,
   candidate,
+  onboardingParams,
 }: ReceiptFormProps) {
   const {
     form,
@@ -80,7 +84,13 @@ export default function ReceiptForm({
     handleCantidadChange,
     handleReset,
     handleFormSubmit,
-  } = useReceiptForm({ onSuccess, candidate, onSalidaMaquilaRejected, onCandidateRefreshed });
+  } = useReceiptForm({
+    onSuccess,
+    candidate,
+    onboardingParams,
+    onSalidaMaquilaRejected,
+    onCandidateRefreshed,
+  });
 
   // Forma base del detalle (OC/OP, o la SM de OB/OR normalizada).
   const detalle: ReceiptOnboardingOrderDetalleBase[] = candidateDetalle(candidate);

@@ -1,24 +1,15 @@
 /**
- * Contratos del endpoint de onboarding de packing
- * (`GET /wms/packings/onboarding/`).
+ * Contratos del alta de packing (EC-987):
  *
- * El endpoint tiene DOS modos según el query param opcional `?picking`:
- *
- *  - SIN `?picking` → devuelve solo el catálogo de pickings candidatos
- *    (`pickings`), con `picking: null` y `packing_detalle: []`. El backend
- *    limita el catálogo a 50 resultados, SIN paginar ni filtrar por texto —
- *    por eso el selector del Paso 1 es un buscador en memoria
- *    (`SearchableSelectList`), no un `FormSelect` plano. El catálogo excluye
- *    los pickings cuyo empacado vivo ya cubre todo lo asignado; aun así, un
- *    picking puede quedarse sin pendiente entre que se carga el catálogo y se
- *    elige (ver los avisos de `PackingWizardStep2`).
- *
- *  - CON `?picking={id}` → los mismos 50 candidatos MÁS `picking` (el
- *    elegido, con el mismo shape del catálogo MÁS `cliente`) y
- *    `packing_detalle`: una fila POR LÍNEA de picking con lo pendiente real
- *    por empacar. Este pendiente puede cambiar entre que se carga el
- *    formulario y se envía (otro operador puede empacar la misma línea antes),
- *    así que no debe cachearse por mucho (ver `usePackingOnboarding`).
+ *  - `GET /wms/pickings/selector/` → los surtidos candidatos a empacar
+ *    (`PackingOnboardingPicking`), con búsqueda en el servidor y paginados. Es
+ *    el Paso 1.
+ *  - `GET /wms/packings/onboarding/?picking={id}&vista=detalle` → SOLO
+ *    `picking` (el elegido, con el shape del candidato MÁS `cliente`) y
+ *    `packing_detalle`: una fila POR LÍNEA de picking con lo pendiente real por
+ *    empacar. Este pendiente puede cambiar entre que se carga el formulario y
+ *    se envía (otro operador puede empacar la misma línea antes), así que no
+ *    debe cachearse por mucho (ver `usePackingOnboarding`).
  *
  * A diferencia de picking, aquí NO hay `operadores` ni `almacenes` en la
  * respuesta: ambos —y `empresa`/`sucursal`/`pedido`— se heredan del `picking`
@@ -28,7 +19,10 @@
  * conservan en español tal cual el API.
  */
 
-/** Picking candidato a empacar, tal cual aparece en el catálogo del Paso 1. */
+/**
+ * Picking candidato a empacar: la fila de `pickings/selector/` (la misma
+ * `fila_candidato` que usaba el onboarding).
+ */
 export interface PackingOnboardingPicking {
   id: number;
   folio: string;
@@ -41,6 +35,9 @@ export interface PackingOnboardingPicking {
   operador_nombre: string;
   almacen: number;
   almacen_nombre: string | null;
+  /** Dónde están hoy las prendas (#1287): el origen o, si su TR lo movió, el destino. */
+  almacen_actual?: number | null;
+  almacen_actual_nombre?: string | null;
   estado: string;
 }
 
@@ -100,13 +97,8 @@ export interface PackingOnboardingLine {
   estado: string;
 }
 
-/**
- * Respuesta completa del onboarding. `picking` solo viene poblado cuando se
- * llamó con `?picking={id}`; en el modo "solo catálogo" es `null` y
- * `packing_detalle` es `[]`.
- */
+/** Respuesta del onboarding con `?picking={id}&vista=detalle` (sin `pickings`). */
 export interface PackingOnboardingData {
-  pickings: PackingOnboardingPicking[];
   picking: PackingOnboardingPickingDetail | null;
   packing_detalle: PackingOnboardingLine[];
 }

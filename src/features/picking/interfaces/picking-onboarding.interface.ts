@@ -2,22 +2,22 @@
  * Contratos del endpoint de onboarding de picking
  * (`GET /wms/pickings/onboarding/`).
  *
- * El endpoint tiene DOS modos según el query param opcional `?pedido`:
+ * El frontend lo pide de DOS formas:
  *
- *  - SIN `?pedido` → devuelve solo los selectores para armar el encabezado
- *    (`pedidos`/`operadores`/`almacenes`), con `pedido: null` y
- *    `picking_detalle: []`. Los `pedidos` ya vienen filtrados por el backend a
- *    `activo=True`, `estatus ∈ [3, 4]` (AUTORIZADA / EN PROCESO) y con al menos
+ *  - SIN `?pedido` → los catálogos para armar el encabezado
+ *    (`pedidos`/`operadores`/`almacenes*`, ver `PickingOnboardingData`). Los
+ *    `pedidos` ya vienen filtrados por el backend a `activo=True`, `estatus ∈ [3, 4]` (AUTORIZADA / EN PROCESO) y con al menos
  *    una programación de Mesa de Control, acotados a la empresa y sucursales
  *    del usuario — por eso el frontend NO replica esos filtros (no existe
  *    mapeo de esos códigos de estatus en este repo).
  *
- *  - CON `?pedido={id}` → los mismos selectores MÁS `pedido` (el elegido) y
- *    `picking_detalle`: una fila POR TALLA del pedido con el pendiente real
- *    calculado sobre TODOS los pickings no cancelados de ese pedido. Estos
+ *  - CON `?pedido={id}&vista=detalle` → SOLO `pedido` (el elegido), los dos
+ *    almacenes, `header` y `picking_detalle` (EC-987: sin los catálogos, ver
+ *    `PickingOnboardingDetailData`). `picking_detalle` es una fila POR TALLA
+ *    del pedido con el pendiente real calculado sobre TODOS los pickings no cancelados de ese pedido. Estos
  *    pendientes cambian con el tiempo (otro operador/otra pestaña puede surtir
  *    entre que se carga el formulario y se envía), así que NO deben cachearse
- *    por mucho (ver `usePickingOnboarding`).
+ *    por mucho (ver `usePickingOnboardingDetail`).
  *
  * Todas las cantidades viajan como STRING decimal (mismo criterio que el resto
  * de importes/cantidades del contrato). Los nombres de campo se conservan en
@@ -240,53 +240,63 @@ export interface PickingOnboardingTalla {
 }
 
 /**
- * Respuesta completa del onboarding. `pedido`/`picking_detalle` solo vienen
- * poblados cuando se llamó con `?pedido={id}`; en el modo "solo selectores"
- * son `null`/`[]`.
+ * Catálogos del Paso 1 (`GET /wms/pickings/onboarding/` SIN `?pedido`).
+ *
+ * Cada lista tiene un tope (50 pedidos, o `pedidos_limit`; 100 operadores y 100
+ * por lista de almacenes) y su bandera `*_truncado` dice si el backend cortó
+ * (EC-987). No hay búsqueda en servidor para ellas: el Paso 1 busca sobre lo que
+ * llegó y avisa del recorte. Solo trae almacenes `ACTIVO` (#1539); origen y
+ * destino se filtran por su flag ANTES del tope, cada uno con su bandera.
  */
 export interface PickingOnboardingData {
   pedidos: PickingOnboardingPedido[];
+  pedidos_truncado: boolean;
   operadores: PickingOnboardingOperador[];
+  operadores_truncado: boolean;
   /**
-   * Catálogo COMPLETO de almacenes. El backend lo conserva por compatibilidad,
-   * pero para poblar un selector hay que usar `almacenes_origen` /
-   * `almacenes_destino`: esta lista incluye almacenes que el `POST` rechaza.
+   * Catálogo general de almacenes. Para poblar un selector hay que usar
+   * `almacenes_origen` / `almacenes_destino`: esta lista incluye almacenes sin
+   * el flag que el `POST` exige.
    */
   almacenes: PickingOnboardingAlmacenOpcion[];
-  /** Subconjunto de `almacenes` con `permite_salida` — candidatos a ORIGEN. */
-  almacenes_origen: PickingOnboardingAlmacenOpcion[];
+  almacenes_truncado: boolean;
   /**
-   * Subconjunto de `almacenes` con `permite_entrada` — candidatos a DESTINO,
-   * que es lo que puebla el selector del Paso 1.
-   *
-   * OJO con dos cosas que el subconjunto NO garantiza y el `POST` sí valida:
-   * está acotado a las sucursales del USUARIO (no a la del pedido), y puede
-   * contener el almacén origen. Por eso el Paso 1 lo filtra otra vez antes de
-   * ofrecerlo (ver `PickingWizardStep1`).
-   *
-   * Además, si el catálogo trae los flags apagados el backend devuelve aquí la
-   * lista COMPLETA como fallback para no bloquear al operador: la presencia de
-   * un almacén en esta lista no prueba que tenga `permite_entrada`.
+   * Candidatos a ORIGEN (`permite_salida`). Acotados a las sucursales del
+   * USUARIO, no a la del pedido: el Paso 1 los filtra otra vez
+   * (`getOrigenOptions`).
+   */
+  almacenes_origen: PickingOnboardingAlmacenOpcion[];
+  almacenes_origen_truncado: boolean;
+  /**
+   * Candidatos a DESTINO (`permite_entrada`). Mismo alcance que el origen y
+   * pueden incluir el origen elegido: el Paso 1 los filtra otra vez
+   * (`getDestinoOptions`).
    */
   almacenes_destino: PickingOnboardingAlmacenOpcion[];
-  /** Encabezado sugerido + KPIs de surtido del pedido. */
-  header: PickingOnboardingHeader;
+  almacenes_destino_truncado: boolean;
+}
+
+/**
+ * Paso 2 (`?pedido=&almacen_origen=&almacen_destino=&vista=detalle`, EC-987):
+ * solo lo del pedido, sin los catálogos del Paso 1.
+ */
+export interface PickingOnboardingDetailData {
   /**
    * Almacén ORIGEN contra el que el backend calculó `existencia_*` de cada
-   * talla. Eco del `?almacen_origen=` enviado; si no se envía (o el usuario no
-   * tiene acceso a ese almacén), el backend elige un candidato por su cuenta y
-   * lo devuelve aquí. Comparar este id contra el almacén que viajará en el
-   * `POST` es la ÚNICA forma de saber si las existencias anunciadas describen
-   * el mismo almacén que se validará al enviar.
+   * talla: eco del `?almacen_origen=` enviado o, sin él, la SUGERENCIA del
+   * backend (el `ACTIVO` con `permite_salida` de menor id de la sucursal del
+   * pedido, nunca APARTADOS ni el destino; `null` si no hay). El Paso 1 la usa
+   * para preseleccionar el origen. Un id sin acceso o inactivo es un 400 con
+   * la clave `almacen_origen`.
    */
   almacen_origen: PickingOnboardingAlmacen | null;
   /**
-   * Almacén DESTINO SUGERIDO por el backend (el `APARTADOS` de la empresa/
-   * sucursal del pedido, si existe). Es solo una sugerencia: desde `picking v2`
-   * el destino lo elige el usuario en el Paso 1 y viaja explícito en el `POST`.
-   * Puede llegar `null` cuando no hay un `APARTADOS` configurado.
+   * Eco del `?almacen_destino=` enviado o, sin él, el destino sugerido. Un id
+   * sin acceso o inactivo es un 400 con la clave `almacen_destino`.
    */
   almacen_destino: PickingOnboardingAlmacen | null;
+  /** Encabezado sugerido + KPIs de surtido del pedido. */
+  header: PickingOnboardingHeader;
   pedido: PickingOnboardingPedido | null;
   picking_detalle: PickingOnboardingTalla[];
 }

@@ -321,10 +321,8 @@ export interface CreatePickingDetalleLine {
  * `operador` SÍ viaja en el payload (el backend lo requiere), pero no es un
  * campo del formulario: se deriva del usuario autenticado y se adjunta al
  * armar el payload (ver `usePickingStep2Form`), nunca capturado ni mostrado en
- * la UI. `almacen` (ORIGEN) tampoco es un campo del formulario: siempre viaja
- * como el id fijo del almacén "Producto Terminado"
- * (`PRODUCTO_TERMINADO_ALMACEN_ID` en `usePickingStep2Form`), confirmado
- * estable en todos los ambientes.
+ * la UI. `almacen` (ORIGEN) es el `almacen_origen` del Paso 1: el usuario lo
+ * elige partiendo de la sugerencia del backend (EC-996).
  *
  * `almacen_destino` SÍ es un campo del formulario (Paso 1) y viaja siempre
  * explícito. El backend acepta omitirlo —cae al `APARTADOS` de la empresa/

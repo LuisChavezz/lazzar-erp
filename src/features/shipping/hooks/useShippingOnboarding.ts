@@ -1,8 +1,10 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { AxiosError } from "axios";
 import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
 import { firstDrfMessage } from "@/src/utils/firstDrfMessage";
 import { getShippingOnboarding } from "../services/actions";
 import type { ShipmentOnboardingData } from "../interfaces/shipping-onboarding.interface";
+import { dropRejectedPacking } from "./usePackingSelector";
 
 /**
  * ¿El onboarding rechazó el embarque elegido (400 con la clave `packing`)? Ya no
@@ -17,69 +19,75 @@ export const isPackingUnavailableError = (error: unknown): boolean => {
 };
 
 /**
- * Onboarding de despacho (`GET /wms/despachos/onboarding/`).
- *
- * - `useShippingOnboarding()` / `useShippingOnboarding(null)` → solo el
- *   catálogo de packings candidatos, para el selector.
- * - `useShippingOnboarding(packingId)` → además el packing elegido y la
- *   elegibilidad de despacho por línea (`ya_despachado` /
- *   `disponible_para_despacho`), para la tabla de líneas.
+ * Lo del embarque elegido (`GET /wms/despachos/onboarding/?packing=&vista=detalle`):
+ * el packing, la elegibilidad de despacho por línea (`ya_despachado` /
+ * `disponible_para_despacho`), los envíos, el resumen del embarque y los
+ * choferes, sin la lista de candidatos (el selector busca en
+ * `packings/selector/`, ver `usePackingSelector`). Sin `packingId` no consulta.
  *
  * DESVIACIÓN DELIBERADA de los defaults de caché del proyecto (staleTime
- * 15min) — pero SOLO para la llamada con `packingId`: `ya_despachado` es una
- * bandera irreversible que otro operador puede activar desde otra pestaña
- * entre que se carga el formulario y se envía. Para esa llamada se fuerza
- * `staleTime: 0` + `refetchOnMount: "always"` y un `gcTime` corto. Ante el
- * error de "ya fue despachado" el formulario dispara además un `refetch()`
+ * 15min): `ya_despachado` es una bandera irreversible que otro operador puede
+ * activar desde otra pestaña entre que se carga el formulario y se envía. Se
+ * fuerza `staleTime: 0` + `refetchOnMount: "always"` y un `gcTime` corto. Ante
+ * el error de "ya fue despachado" el formulario dispara además un `refetch()`
  * manual (ver `useShippingForm`). Mismo patrón que `usePackingOnboarding` /
- * `usePickingOnboarding`.
+ * `usePickingOnboardingDetail`.
  *
- * La llamada SIN `packingId` (el catálogo) cambia con cada embarque que
- * registra cualquier usuario, y la invalidación tras el alta solo llega a la
- * pestaña que lo registró. Por eso se relee al abrir "Nuevo envío" si tiene más
- * de 10 s (`staleTime: 10_000`): la lista sale al instante de la caché y se
- * actualiza sola, sin repetir la petición en aperturas seguidas. Mismo criterio
- * que el catálogo de `usePickingOnboarding`.
+ * Una recarga fallida (red, 5xx) CONSERVA lo cargado y avisa por toast
+ * (`useGuardedQuery`); `isInitialError` solo es `true` si nunca cargó. La
+ * excepción es el 400 de `packing` (`isPackingUnavailableError`): ese embarque
+ * ya no se puede enviar, así que no se reintenta, no se conservan sus líneas,
+ * se quita enseguida del selector en caché (`dropRejectedPacking`) y se expone
+ * aparte en `isUnavailable`, con el mensaje del backend en
+ * `unavailableMessage` ("Reintentar" no ayuda: hay que elegir otro).
  *
- * Una recarga fallida (red, 5xx) CONSERVA lo cargado, catálogo o líneas, y
- * avisa por toast (`useGuardedQuery`); `isInitialError` solo es `true` si nunca
- * cargó. La excepción es el 400 de `packing` (`isPackingUnavailableError`): ese
- * embarque ya no se puede enviar, así que no se reintenta, no se conservan sus
- * líneas y se expone aparte en `isUnavailable`.
- *
- * El id se normaliza a `null` cuando no es un entero positivo: con `null` la
- * llave y la petición son EXACTAMENTE las del catálogo, así que montar los
- * dos hooks a la vez (catálogo + alcance) mientras no hay packing elegido no
- * dispara dos peticiones, React Query las deduplica.
+ * El id se normaliza a `null` cuando no es un entero positivo: un `?packing`
+ * inválido es un 400 del backend.
  */
 export const useShippingOnboarding = (packingId?: number | null) => {
   const normalizedPackingId =
     typeof packingId === "number" && Number.isInteger(packingId) && packingId > 0
       ? packingId
       : null;
-  const isPackingScoped = normalizedPackingId !== null;
+  const queryClient = useQueryClient();
+  const queryKey = ["shipping-onboarding", normalizedPackingId] as const;
 
   const query = useGuardedQuery<ShipmentOnboardingData>(
     {
-      queryKey: ["shipping-onboarding", normalizedPackingId],
-      queryFn: () => getShippingOnboarding(normalizedPackingId),
-      ...(isPackingScoped
-        ? { staleTime: 0, gcTime: 30_000, refetchOnMount: "always" as const }
-        : { staleTime: 10_000, refetchOnMount: true }),
+      queryKey,
+      queryFn: async () => {
+        try {
+          return await getShippingOnboarding(normalizedPackingId ?? 0);
+        } catch (error) {
+          if (normalizedPackingId !== null && isPackingUnavailableError(error)) {
+            dropRejectedPacking(queryClient, normalizedPackingId);
+          }
+          throw error;
+        }
+      },
+      enabled: normalizedPackingId !== null,
+      staleTime: 0,
+      gcTime: 30_000,
+      refetchOnMount: "always",
     },
     {
-      toastId: isPackingScoped
-        ? "shipping-onboarding-packing-refetch-error"
-        : "shipping-onboarding-refetch-error",
-      isDefinitiveError: isPackingScoped ? isPackingUnavailableError : undefined,
+      toastId: "shipping-onboarding-packing-refetch-error",
+      isDefinitiveError: isPackingUnavailableError,
     },
   );
+
+  // Con un error definitivo `useGuardedQuery` no expone el error (`error` es
+  // `null`): el mensaje del backend se lee del estado de la consulta.
+  const unavailableMessage = query.isDefinitiveError
+    ? shippingOnboardingErrorMessage(queryClient.getQueryState(queryKey)?.error)
+    : null;
 
   return {
     data: query.data,
     isLoading: query.isLoading,
     isInitialError: query.isInitialError,
     isUnavailable: query.isDefinitiveError,
+    unavailableMessage,
     error: query.error,
     refetch: query.refetch,
     isFetching: query.isFetching,
