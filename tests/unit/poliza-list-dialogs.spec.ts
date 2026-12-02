@@ -97,24 +97,49 @@ test("el detalle abre con la fila y después muestra lo que trae su lectura", as
   await expect(dialog(page)).toContainText("Desde otra sesión");
 });
 
+/** El botón que confirma cada acción. */
+const CONFIRM: Record<string, string> = {
+  Contabilizar: "Contabilizar",
+  "Eliminar borrador": "Eliminar permanentemente",
+  "Cancelar póliza": "Cancelar póliza",
+};
+
 test.describe("otra sesión cambió el estatus y el detalle ya lo muestra", () => {
   const cases = [
-    ["Contabilizar", "Cancelada", "La póliza ya está cancelada; ya no se puede contabilizar."],
-    ["Eliminar borrador", "Cancelada", "La póliza ya está cancelada; ya no se puede eliminar."],
-    ["Cancelar póliza", "Contabilizada", "cancelarla ahora generaría una contrapóliza."],
-    ["Cancelar póliza", "Cancelada", "La póliza ya está cancelada; ya no se puede cancelar."],
+    ["Contabilizar", DRAFT, 1, "Cancelada", "La póliza ya está cancelada; ya no se puede contabilizar."],
+    ["Eliminar borrador", DRAFT, 1, "Cancelada", "La póliza ya está cancelada; ya no se puede eliminar."],
+    ["Cancelar póliza", DRAFT, 1, "Contabilizada", "cancelarla ahora generaría una contrapóliza."],
+    ["Cancelar póliza", DRAFT, 1, "Cancelada", "La póliza ya está cancelada; ya no se puede cancelar."],
   ] as const;
-  for (const [action, estatus, message] of cases) {
-    test(`«${action}» → ${estatus}: cierra con aviso y pone al día la fila aunque la lista no se relea`, async ({ page }) => {
+  for (const [action, folio, id, estatus, message] of cases) {
+    test(`«${action}» de ${folio} → ${estatus}: sigue abierta con el aviso, sin confirmar, y pone al día la fila`, async ({ page }) => {
       await open(page);
-      await openSettled(page, action);
-      await setValues(page, 1, { estatus });
+      await openSettled(page, action, folio);
+      if (action === "Cancelar póliza") await dialog(page, folio).getByRole("textbox").fill("Se duplicó");
+      await setValues(page, id, { estatus });
       await setMode(page, { all: "fail" });
       await invalidate(page, "poliza-detail");
-      await expect(dialogs(page)).toHaveCount(0);
+      await expect(dialog(page, folio)).toContainText(message);
       await expect(page.getByText(message)).toHaveCount(1);
-      await expect.poll(async () => (await cachedRows(page))[ALL]?.[0]).toBe(`1:${estatus}`);
+      await expect(confirm(page, CONFIRM[action])).toBeDisabled();
+      if (action === "Cancelar póliza") {
+        await expect(dialog(page, folio).getByRole("textbox")).toHaveValue("Se duplicó");
+        await dialog(page, folio).locator("form").evaluate((form: HTMLFormElement) => form.requestSubmit());
+      } else {
+        await confirm(page, CONFIRM[action]).evaluate((button: HTMLButtonElement) => button.click());
+      }
+      await expect
+        .poll(async () => (await cachedRows(page))[ALL]?.find((entry) => entry.startsWith(`${id}:`)))
+        .toBe(`${id}:${estatus}`);
+      await page.waitForTimeout(100);
+      await expect(dialog(page, folio)).toHaveCount(1);
       expect(await writes(page)).toEqual([]);
+
+      // Con el estatus esperado de vuelta, se puede confirmar otra vez.
+      await setValues(page, id, { estatus: id === 1 ? "Borrador" : "Contabilizada" });
+      await invalidate(page, "poliza-detail");
+      await expect(dialog(page, folio)).not.toContainText(message);
+      await expect(confirm(page, CONFIRM[action])).toBeEnabled();
     });
   }
 
@@ -133,8 +158,10 @@ test.describe("otra sesión cambió el estatus y aún no se sabe: se relee justo
     await openSettled(page, "Cancelar póliza");
     await setValues(page, 1, { estatus: "Contabilizada" });
     await submitCancel(page);
-    await expect(page.getByText("cancelarla ahora generaría una contrapóliza.")).toHaveCount(1);
-    await expect(dialogs(page)).toHaveCount(0);
+    // Sigue abierta, con el motivo, el aviso dentro y sin poder confirmar.
+    await expect(dialog(page)).toContainText("cancelarla ahora generaría una contrapóliza.");
+    await expect(dialog(page).getByRole("textbox")).toHaveValue("Se duplicó");
+    await expect(confirm(page, "Cancelar póliza")).toBeDisabled();
     await expect(row(page, DRAFT)).toContainText("Contabilizada");
     expect(await writes(page)).toEqual([]);
   });
@@ -146,8 +173,8 @@ test.describe("otra sesión cambió el estatus y aún no se sabe: se relee justo
     // Aunque no se pueda releer la lista.
     await setMode(page, { all: "fail" });
     await confirm(page, "Eliminar permanentemente").click();
-    await expect(page.getByText("ya no se puede eliminar")).toHaveCount(1);
-    await expect(dialogs(page)).toHaveCount(0);
+    await expect(dialog(page)).toContainText("ya no se puede eliminar");
+    await expect(confirm(page, "Eliminar permanentemente")).toBeDisabled();
     await expect(row(page, DRAFT)).toContainText("Cancelada");
     expect(await writes(page)).toEqual([]);
   });
@@ -278,6 +305,37 @@ test.describe("otra acción sobre la MISMA póliza, que ya cambió de estatus", 
       await page.waitForTimeout(100);
       await expect(dialog(page)).toContainText("se generará una contrapóliza");
       await expect(page.getByText(/La póliza (ya está|se contabilizó)/)).toHaveCount(0);
+    });
+  }
+});
+
+test.describe("al cerrarse", () => {
+  // En la animación de salida la confirmación sigue montada con la copia de la
+  // póliza: un clic ahí no debe confirmar una acción que ya se descartó.
+  for (const action of ["Contabilizar", "Eliminar borrador"]) {
+    test(`«${action}» descartada no se confirma con un clic durante el cierre`, async ({ page }) => {
+      await open(page);
+      // El arnés no carga el CSS de Radix: sin esto el diálogo se desmonta al instante.
+      await page.addStyleTag({
+        content:
+          "@keyframes exit { from { opacity: 1 } to { opacity: 0.9 } } [role=dialog][data-state=closed], .rt-DialogOverlay[data-state=closed] { animation: exit 1s; }",
+      });
+      await openSettled(page, action);
+      const clicked = await dialogs(page).evaluate(async (element, label) => {
+        const buttons = [...element.querySelectorAll("button")];
+        const find = (text: string) => buttons.find((button) => button.textContent?.trim() === text);
+        find("Volver")?.click();
+        // Ya cerrada (otra tarea, con React al día), pero aún en pantalla.
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        const confirmButton = find(label);
+        if (!confirmButton?.isConnected) return false;
+        confirmButton.click();
+        return true;
+      }, CONFIRM[action]);
+      expect(clicked).toBe(true);
+      await expect(dialogs(page)).toHaveCount(0);
+      await page.waitForTimeout(100);
+      expect(await writes(page)).toEqual([]);
     });
   }
 });

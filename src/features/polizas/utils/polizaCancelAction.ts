@@ -3,7 +3,11 @@ import type { CancelDialogContent } from "@/src/features/document-cancellation/c
 import { PrecheckError } from "@/src/hooks/useMutationLock";
 import { financeCancelAction } from "@/src/features/finance-cancellation/utils/financeCancelAction";
 import { refreshPoliza, writePolizaState } from "../hooks/polizaQueryCache";
-import { isPolizaGoneError, requireUnchangedPoliza } from "../hooks/requireUnchangedPoliza";
+import {
+  isPolizaGoneError,
+  PolizaChangedError,
+  requireUnchangedPoliza,
+} from "../hooks/requireUnchangedPoliza";
 import { cancelarPoliza, type CancelarPolizaResponse } from "../services/actions";
 import type { Poliza } from "../interfaces/poliza.interface";
 import { cancelarPolizaDescription } from "./cancelarPolizaCopy";
@@ -50,10 +54,13 @@ export const polizaCancelDialogContent = (
   return {
     action: {
       ...action,
-      // La lectura previa falló sin decir nada de la póliza (red, 5xx, 403): la
-      // cancelación no salió, así que el diálogo sigue abierto con su motivo.
+      // La lectura previa falló sin decir nada de la póliza (red, 5xx, 403), o
+      // dice que cambió de estatus: la cancelación no salió y el diálogo sigue
+      // abierto con su motivo. Con el estatus nuevo ya en el detalle, el listado
+      // pinta además el aviso dentro del diálogo y deshabilita el envío.
       classifyError: (error) =>
-        error instanceof PrecheckError && error.cause !== undefined && !isPolizaGoneError(error)
+        error instanceof PolizaChangedError ||
+        (error instanceof PrecheckError && error.cause !== undefined && !isPolizaGoneError(error))
           ? { kind: "other", message: error.message }
           : action.classifyError(error),
     },

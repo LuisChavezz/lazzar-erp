@@ -11,6 +11,7 @@ import { Button } from "@/src/components/Button";
 import { MainDialog } from "@/src/components/MainDialog";
 import { DialogHeader } from "@/src/components/DialogHeader";
 import { ConfirmDialog } from "@/src/components/ConfirmDialog";
+import { FormErrorBanner } from "@/src/components/FormErrorBanner";
 import { ContabilidadIcon } from "@/src/components/Icons";
 import { withHeaderFilters } from "@/src/components/withHeaderFilters";
 import { DIALOG_WIDTH_SECTIONED_FORM } from "@/src/constants/dialogWidths";
@@ -43,6 +44,7 @@ import { usePolizas } from "../hooks/usePolizas";
 import { useContabilizarPoliza } from "../hooks/useContabilizarPoliza";
 import { useDeletePoliza } from "../hooks/useDeletePoliza";
 import { usePolizaCreateRecovery } from "../hooks/usePolizaCreateRecovery";
+import { PolizaChangedError } from "../hooks/requireUnchangedPoliza";
 import {
   PolizaRowActionsProvider,
   usePendingPolizaIds,
@@ -190,11 +192,12 @@ export default function PolizaList() {
    */
   const [action, setAction] = useState<{ type: PolizaActionType; poliza: Poliza } | null>(null);
   /**
-   * Por qué se cerró solo un diálogo y, si cambió de estatus, la póliza leída.
-   * El toast y la relectura salen de un efecto.
+   * Un diálogo se cerró solo (`message`, en un toast) o su póliza cambió de
+   * estatus (`poliza`, la leída, que se escribe en las listas). El toast y la
+   * relectura salen de un efecto.
    */
-  const [closedNotice, setClosedNotice] = useState<
-    { key: string; message: string; poliza?: Poliza } | null
+  const [listSync, setListSync] = useState<
+    { key: string; message?: string; poliza?: Poliza } | null
   >(null);
 
   // El menú ya deshabilita las escrituras sin el permiso; se repite aquí por si
@@ -285,23 +288,25 @@ export default function PolizaList() {
   // derivado) y no en un efecto, que dispararía `react-hooks/set-state-in-effect`.
   const isRereading = useIsFetching({ queryKey: polizaDetailKey(dialogId), exact: true }) > 0;
   if (isGone && dialogId !== null && !isBusy(dialogId) && !isRereading) {
-    setClosedNotice({ key: "poliza-gone", message: POLIZA_GONE_MESSAGE });
+    setListSync({ key: "poliza-gone", message: POLIZA_GONE_MESSAGE });
     setOpenDetailId(null);
     setAction(null);
   }
 
   // Cada confirmación espera el estatus con que se abrió. Si su detalle muestra
-  // otro (otra persona la contabilizó o la canceló), se cierra con aviso:
-  // confirmar dispararía una acción que ya no aplica, o con un texto que ya no
-  // describe su efecto. Mientras la acción PROPIA está en vuelo no se decide: su
-  // resultado también cambia el detalle, y la confirmación la cierra ella. Sin
-  // detalle todavía (`undefined`) tampoco: no dice que la póliza no exista.
+  // otro (otra persona la contabilizó o la canceló), NO se cierra: muestra el
+  // aviso dentro y deshabilita confirmar, que dispararía una acción que ya no
+  // aplica o con un texto que ya no describe su efecto. Lo escrito (el motivo)
+  // se conserva. Solo un `404` o un borrado exitoso la cierran. Mientras la
+  // acción PROPIA está en vuelo no se decide: su resultado también cambia el
+  // detalle, y la confirmación la cierra ella. Sin detalle todavía
+  // (`undefined`) tampoco: no dice que la póliza no exista.
   //
   // Ni en la pasada de render en que se ABRE la confirmación: `useDialogRecord`
   // toma su copia ajustando el estado en render, así que esa pasada (que React
   // descarta y repite) aún trae la de la apertura anterior. Si fue de esta misma
   // póliza, con otro estatus (se acaba de contabilizar), se leería como un cambio
-  // de otra sesión y la confirmación se cerraría sola al abrirse.
+  // de otra sesión y la confirmación se abriría con un aviso falso.
   const [settledAction, setSettledAction] = useState(action);
   if (settledAction !== action) setSettledAction(action);
   const staleAction =
@@ -319,22 +324,27 @@ export default function PolizaList() {
           },
         })
       : null;
-  if (staleAction) {
-    setAction(null);
-    setClosedNotice({ ...staleAction, poliza: dialogPoliza });
+  // Una vez por estatus nuevo, se ponen al día las listas (ver el efecto).
+  const [syncedStaleKey, setSyncedStaleKey] = useState<string | null>(null);
+  if (staleAction && staleAction.key !== syncedStaleKey) {
+    setSyncedStaleKey(staleAction.key);
+    setListSync({ key: staleAction.key, poliza: dialogPoliza ?? undefined });
   }
+  /** El aviso de la confirmación `type`, si ya no procede. */
+  const staleNotice = (type: PolizaActionType) =>
+    action?.type === type ? (staleAction?.message ?? null) : null;
   // Se dice por qué se cerró y se ponen al día las listas, que pueden ser
   // anteriores al detalle: la fila no debe volver a ofrecer la acción aunque la
   // relectura falle.
   useEffect(() => {
-    if (!closedNotice) return;
-    const { key, message, poliza } = closedNotice;
-    toast.error(message, { id: key });
+    if (!listSync) return;
+    const { key, message, poliza } = listSync;
+    if (message) toast.error(message, { id: key });
     void (async () => {
       if (poliza) await writePolizaState(queryClient, poliza.id, poliza);
       await refreshPolizaLists(queryClient);
     })();
-  }, [closedNotice, queryClient]);
+  }, [listSync, queryClient]);
 
   const targetOf = (type: PolizaActionType) => (action?.type === type ? action.poliza : null);
   const postTarget = targetOf("post");
@@ -487,8 +497,12 @@ export default function PolizaList() {
             // y la etiqueta de "Contabilizando..." nunca alcanzaría a pintarse. El
             // cierre lo hace el `finally`, cuando la petición y su refetch terminaron.
             closeOnConfirm={false}
+            // Cerrada (en su animación de salida) o con la póliza ya cambiada, no
+            // se confirma: `postPoliza` es la copia que solo conserva el texto.
+            confirmDisabled={postTarget === null || staleNotice("post") !== null}
             onConfirm={() => {
-              const { id } = postPoliza;
+              if (postTarget === null || staleNotice("post") !== null) return;
+              const { id } = postTarget;
               // Una póliza ya en vuelo no se vuelve a mandar (doble clic, o reabrir
               // mientras su acción sigue pendiente).
               if (isBusy(id) || !rowLock.acquire(id)) return;
@@ -504,7 +518,9 @@ export default function PolizaList() {
                 });
             }}
             confirmColor="green"
-          />
+          >
+            <FormErrorBanner message={staleNotice("post")} />
+          </ConfirmDialog>
         )}
 
         {/* Cancelar con el motivo obligatorio (EC-950). El texto sale de la póliza
@@ -513,6 +529,7 @@ export default function PolizaList() {
           target={targetOf("cancel")}
           content={(poliza) => polizaCancelDialogContent(queryClient, poliza, getPolizaLabel(poliza))}
           open={action?.type === "cancel"}
+          notice={staleNotice("cancel")}
           onOpenChange={(open) => {
             if (!open) setAction((current) => (current?.type === "cancel" ? null : current));
           }}
@@ -536,18 +553,26 @@ export default function PolizaList() {
             confirmText={isBusy(deletePoliza.id) ? "Eliminando..." : "Eliminar permanentemente"}
             cancelText="Volver"
             closeOnConfirm={false}
+            confirmDisabled={deleteTarget === null || staleNotice("delete") !== null}
             onConfirm={() => {
-              const { id } = deletePoliza;
+              if (deleteTarget === null || staleNotice("delete") !== null) return;
+              const { id } = deleteTarget;
               if (isBusy(id) || !rowLock.acquire(id)) return;
               deletePolizaAsync(id)
-                .catch(() => {})
-                .finally(() => {
-                  rowLock.release(id);
-                  closeAction("delete", id);
-                });
+                .then(
+                  () => closeAction("delete", id),
+                  // La lectura previa la encontró con otro estatus: sigue abierta,
+                  // con el aviso que pinta el detalle ya puesto al día.
+                  (error) => {
+                    if (!(error instanceof PolizaChangedError)) closeAction("delete", id);
+                  },
+                )
+                .finally(() => rowLock.release(id));
             }}
             confirmColor="red"
-          />
+          >
+            <FormErrorBanner message={staleNotice("delete")} />
+          </ConfirmDialog>
         )}
       </div>
     </PolizaRowActionsProvider>
