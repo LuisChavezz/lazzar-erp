@@ -25,7 +25,7 @@ import { getStaleRowDialogNotice } from "@/src/utils/staleRowDialogNotice";
 import { useStaleNoticeToast } from "@/src/hooks/useStaleNoticeToast";
 import type { CuentaPorPagar, CxPEstatus } from "../interfaces/accounts-payable.interface";
 import { ACCOUNTS_PAYABLE_TABLE } from "../constants/accountsPayableTable";
-import { CUENTAS_POR_PAGAR_LIST_KEY, useCuentasPorPagar } from "../hooks/useCuentasPorPagar";
+import { useCuentasPorPagar } from "../hooks/useCuentasPorPagar";
 import { useCuentaPorPagarDialogRecord } from "../hooks/useCuentaPorPagarDetail";
 import {
   deleteCuentaPorPagarMutationKey,
@@ -48,6 +48,9 @@ import type { CuentaPorPagarRow } from "../interfaces/accounts-payable.interface
 import { getAccountsPayableHeaderFilters, getColumns } from "./AccountsPayableColumns";
 import { AccountsPayableDetailDialog } from "./AccountsPayableDetailDialog";
 import { RegisterAccountPayableDialog } from "./RegisterAccountPayableDialog";
+
+/** Prefijo de todo lo de CxP en caché: listas, detalle y el selector de Pagos. */
+const CUENTAS_POR_PAGAR_KEY = ["cuentas-por-pagar"];
 
 const ROWS_LOADING = "Espera a que termine de cargar el filtro.";
 const OPTIONS_ERROR = "No se pudieron cargar las opciones. Usa «Actualizar datos».";
@@ -212,7 +215,9 @@ export default function AccountsPayableList() {
   useEffect(() => {
     if (goneCuenta === null) return;
     toast.error(CXP_STALE_MESSAGES.gone, { id: `cxp-stale-${goneCuenta.id}-gone` });
-    void queryClient.invalidateQueries({ queryKey: CUENTAS_POR_PAGAR_LIST_KEY });
+    // Todo el prefijo, como el borrado y la cancelación: también el selector de
+    // CxP de Pagos, que si no seguiría ofreciendo la cuenta.
+    void queryClient.invalidateQueries({ queryKey: CUENTAS_POR_PAGAR_KEY });
   }, [goneCuenta, queryClient]);
 
   // Eliminar solo se ofrece sin pagos aplicados, y aplicar un pago siempre mueve
