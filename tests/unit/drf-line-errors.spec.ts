@@ -3,7 +3,10 @@ import { AxiosError, AxiosHeaders } from "axios";
 import { drfLineMessages, readDrfLineErrors } from "@/src/utils/drfLineErrors";
 import { firstNestedDrfMessage } from "@/src/utils/firstDrfMessage";
 import { receiptLineErrors } from "@/src/features/receipts/utils/receiptErrors";
-import { parsePayrollLineErrors } from "@/src/features/payroll/utils/parsePayrollLineErrors";
+import {
+  parsePayrollLineErrors,
+  payrollWriteToastMessage,
+} from "@/src/features/payroll/utils/parsePayrollLineErrors";
 import { parseQualityInspectionError } from "@/src/features/quality-inspections/utils/parseQualityInspectionError";
 import type { CreateQualityInspectionPayload } from "@/src/features/quality-inspections/interfaces/quality-inspection.interface";
 import { parsePickingError } from "@/src/features/picking/utils/parsePickingError";
@@ -52,6 +55,23 @@ test.describe("readDrfLineErrors", () => {
     expect(readDrfLineErrors([EMPTY])).toEqual({ lines: [], listMessages: [EMPTY] });
     expect(readDrfLineErrors(EMPTY)).toEqual({ lines: [], listMessages: [EMPTY] });
     expect(readDrfLineErrors(undefined)).toEqual({ lines: [], listMessages: [] });
+  });
+
+  test("drfLineMessages: una lista que mezcla strings y objetos no pierde las líneas", () => {
+    expect(drfLineMessages([{ cantidad_empacada: [MIN] }, "Debe enviar al menos una línea."])).toEqual([
+      MIN,
+      "Debe enviar al menos una línea.",
+    ]);
+  });
+
+  test("drfLineMessages: un campo anidado dentro de la línea da su mensaje", () => {
+    expect(drfLineMessages({ "1": { tallas: { "0": { cantidad: ["x"] } } } })).toEqual(["Renglón 1: x"]);
+  });
+
+  test("drfLineMessages: un mensaje repetido en varias líneas sale una vez", () => {
+    expect(
+      drfLineMessages({ "1": { packing_detalle: [REQUIRED] }, "2": { packing_detalle: [REQUIRED] } }),
+    ).toEqual([REQUIRED]);
   });
 
   test("drfLineMessages: plano tal cual, por posición el primero de cada línea", () => {
@@ -168,6 +188,25 @@ test.describe("nómina: parsePayrollLineErrors", () => {
     });
   });
 
+  test("toast: 'revisa los renglones' solo si hay alguno marcado; si no, el de la lista", () => {
+    const FB = "No se pudo crear la nómina.";
+    expect(payrollWriteToastMessage(FB, FB, { detalles: EMPTY })).toBe(EMPTY);
+    expect(payrollWriteToastMessage(FB, FB, { "detalles.1.monto": MIN })).toBe("Revisa los renglones marcados.");
+    expect(payrollWriteToastMessage(FB, FB, { detalles: EMPTY, "detalles.0._form": "x" })).toBe(
+      "Revisa los renglones marcados.",
+    );
+    expect(payrollWriteToastMessage(FB, FB, {})).toBe(FB);
+    expect(payrollWriteToastMessage("Duplicada.", FB, { detalles: EMPTY })).toBe("Duplicada.");
+    const lista = parsePayrollLineErrors(http400({ detalles: { non_field_errors: [EMPTY] } }));
+    expect(payrollWriteToastMessage(FB, FB, lista)).toBe(EMPTY);
+  });
+
+  test("un campo anidado del renglón llega al aviso del renglón", () => {
+    expect(parsePayrollLineErrors(http400({ detalles: { "1": { extra: { "0": { x: [MIN] } } } } }))).toEqual({
+      "detalles.1._form": `extra: Renglón 1: ${MIN}`,
+    });
+  });
+
   test("error de la lista entera, en las dos formas", () => {
     expect(parsePayrollLineErrors(http400({ detalles: { non_field_errors: [EMPTY] } }))).toEqual({
       detalles: EMPTY,
@@ -255,6 +294,11 @@ test.describe("WMS: picking, packing y despacho", () => {
       const parsed = parse(http400({ [field]: { "0": { cantidad: [MIN] }, "3": { talla: [REQUIRED] } } }));
       expect(parsed.formError).toBe(MIN);
       expect(parsed.messages).toEqual([MIN, REQUIRED]);
+    });
+
+    test(`${name}: el mismo motivo en varias líneas se dice una vez`, () => {
+      const parsed = parse(http400({ [field]: { "1": { cantidad: [MIN] }, "2": { cantidad: [MIN] } } }));
+      expect(parsed.messages).toEqual([MIN]);
     });
 
     test(`${name}: la lista alineada de antes sigue funcionando`, () => {
