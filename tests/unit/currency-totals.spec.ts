@@ -255,6 +255,27 @@ test.describe("computeCxcKpis por moneda", () => {
     expect(kpis.totalVencido).toEqual([{ moneda: "MXN", total: 0 }]);
   });
 
+  test("una Cancelada conserva su saldo pero no suma en ningún KPI de saldo (EC-1008)", () => {
+    // Cancelar la factura pone la CxC en `Cancelada` sin llevar su saldo a 0.
+    const cancelada = (overrides: Partial<CuentaPorCobrar>) =>
+      cuenta({ estatus: "Cancelada", saldo: "700.00", total: "700.00", ...overrides });
+    const kpis = computeCxcKpis(
+      [
+        cuenta({ saldo: "100.00", total: "100.00", fecha_vencimiento: "2026-11-05" }),
+        cancelada({ fecha_vencimiento: "2026-11-05" }), // vencería en 9 días
+        cancelada({ fecha_vencimiento: "2026-10-01" }), // ya "vencida"
+        cancelada({ fecha_vencimiento: null }),
+      ],
+      TODAY,
+    );
+    expect(kpis.totalPorCobrar).toEqual([{ moneda: "MXN", total: 100 }]);
+    expect(kpis.porVencer30).toEqual([{ moneda: "MXN", total: 100 }]);
+    expect(kpis.totalVencido).toEqual([{ moneda: "MXN", total: 0 }]);
+    expect(kpis.cuentasVencidas).toBe(0);
+    const [mxn] = computeAgingBuckets([cancelada({ fecha_vencimiento: "2026-10-01" })], TODAY);
+    expect(mxn.total).toBe(0);
+  });
+
   test("sin cuentas no hay monedas", () => {
     const kpis = computeCxcKpis([], TODAY);
     expect(kpis.totalPorCobrar).toEqual([]);
