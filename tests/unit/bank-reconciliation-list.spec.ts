@@ -8,7 +8,9 @@ import { readServerTableState } from "@/src/utils/serverTableParams";
 
 /** EC-1007: filtros en la URL, cuadre y exportación del listado de conciliaciones. */
 
-const conciliacion = (overrides: Partial<ConciliacionBancaria> = {}): ConciliacionBancaria => ({
+const conciliacion = (
+  overrides: Partial<ConciliacionBancaria> = {},
+): ConciliacionBancaria => ({
   id: 5,
   cuenta_bancaria: 3,
   cuenta_bancaria_alias: "QA CONCILIACION MXN",
@@ -27,11 +29,14 @@ const conciliacion = (overrides: Partial<ConciliacionBancaria> = {}): Conciliaci
 test.describe("filtros en la URL", () => {
   const read = (query: string) => {
     const params = new URLSearchParams(query);
-    return readServerTableState(CONCILIACIONES_TABLE, (key) => params.get(key)).filters;
+    return readServerTableState(CONCILIACIONES_TABLE, (key) => params.get(key))
+      .filters;
   };
 
   test("lee cuenta y periodo con los nombres del backend", () => {
-    expect(read("cuenta_bancaria=3&fecha_inicio=2026-01-15&fecha_fin=2026-02-10")).toEqual({
+    expect(
+      read("cuenta_bancaria=3&fecha_inicio=2026-01-15&fecha_fin=2026-02-10"),
+    ).toEqual({
       cuenta_bancaria: 3,
       fecha_inicio: "2026-01-15",
       fecha_fin: "2026-02-10",
@@ -50,7 +55,10 @@ test.describe("filtros en la URL", () => {
 
   test("una fecha imposible o mal formada se descarta", () => {
     for (const fecha of ["2026-02-30", "2026-13-01", "2026-1-01", "hoy"]) {
-      expect(read(`cuenta_bancaria=3&fecha_inicio=${fecha}&fecha_fin=2026-03-31`), fecha).toEqual({
+      expect(
+        read(`cuenta_bancaria=3&fecha_inicio=${fecha}&fecha_fin=2026-03-31`),
+        fecha,
+      ).toEqual({
         cuenta_bancaria: 3,
         fecha_fin: "2026-03-31",
       });
@@ -58,7 +66,9 @@ test.describe("filtros en la URL", () => {
   });
 
   test("un rango invertido descarta ambas fechas", () => {
-    expect(read("cuenta_bancaria=3&fecha_inicio=2026-03-31&fecha_fin=2026-03-01")).toEqual({
+    expect(
+      read("cuenta_bancaria=3&fecha_inicio=2026-03-31&fecha_fin=2026-03-01"),
+    ).toEqual({
       cuenta_bancaria: 3,
     });
   });
@@ -134,7 +144,10 @@ test.describe("exportación", () => {
   });
 
   test("el CSV lleva una fila por conciliación", () => {
-    const csv = buildListCsv(columns, [conciliacion(), conciliacion({ id: 6, estatus: "Cerrada" })]);
+    const csv = buildListCsv(columns, [
+      conciliacion(),
+      conciliacion({ id: 6, estatus: "Cerrada" }),
+    ]);
     expect(csv.split("\n")).toHaveLength(3);
   });
 });

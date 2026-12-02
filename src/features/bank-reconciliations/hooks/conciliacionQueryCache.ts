@@ -1,6 +1,10 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { FINANCE_CANCELLED_FIELDS } from "@/src/features/finance-cancellation/utils/financeCancelAction";
-import { mergeCachedRecord, patchCachedRowById, pickPresentFields } from "@/src/utils/cachedRows";
+import {
+  mergeCachedRecord,
+  patchCachedRowById,
+  pickPresentFields,
+} from "@/src/utils/cachedRows";
 import type { ConciliacionBancaria } from "../interfaces/bank-reconciliation.interface";
 import { conciliacionDetailKey } from "./conciliacionDetailOptions";
 import { CONCILIACIONES_KEY_ROOT } from "./useConciliaciones";
@@ -9,8 +13,8 @@ import { CONCILIACIONES_KEY_ROOT } from "./useConciliaciones";
  * Campos de ESTADO que cerrar y cancelar devuelven (mismo serializer que la
  * fila): el estatus y los datos de la cancelación. Nunca los saldos.
  */
-const CONCILIACION_STATE_FIELDS: readonly (keyof ConciliacionBancaria & string)[] =
-  FINANCE_CANCELLED_FIELDS;
+const CONCILIACION_STATE_FIELDS: readonly (keyof ConciliacionBancaria &
+  string)[] = FINANCE_CANCELLED_FIELDS;
 
 /**
  * Escribe el estado que trae `result` (la respuesta de cerrar o cancelar) en
@@ -24,7 +28,10 @@ export const writeConciliacionState = async (
   conciliacionId: number,
   result: unknown,
 ) => {
-  const values = pickPresentFields<ConciliacionBancaria>(result, CONCILIACION_STATE_FIELDS);
+  const values = pickPresentFields<ConciliacionBancaria>(
+    result,
+    CONCILIACION_STATE_FIELDS,
+  );
   if (Object.keys(values).length === 0) return;
   await patchCachedRowById<ConciliacionBancaria>(
     queryClient,
@@ -32,5 +39,10 @@ export const writeConciliacionState = async (
     conciliacionId,
     (row) => ({ ...row, ...values }),
   );
-  await mergeCachedRecord(queryClient, conciliacionDetailKey(conciliacionId), conciliacionId, values);
+  await mergeCachedRecord(
+    queryClient,
+    conciliacionDetailKey(conciliacionId),
+    conciliacionId,
+    values,
+  );
 };

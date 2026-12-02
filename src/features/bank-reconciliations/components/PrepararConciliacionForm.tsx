@@ -4,7 +4,10 @@ import type { RefObject } from "react";
 import { FormInput } from "@/src/components/FormInput";
 import { FormSelect } from "@/src/components/FormSelect";
 import { FormSection } from "@/src/components/FormSection";
-import { FormCancelButton, FormSubmitButton } from "@/src/components/FormButtons";
+import {
+  FormCancelButton,
+  FormSubmitButton,
+} from "@/src/components/FormButtons";
 import { Loader } from "@/src/components/Loader";
 import { COMPACT_FIELD_CLS } from "@/src/constants/formStyles";
 import { formatShortDate } from "@/src/utils/formatDate";
@@ -104,7 +107,7 @@ export default function PrepararConciliacionForm({
           title="Cuenta y periodo"
           description="El periodo no puede cruzarse con una conciliación ya cerrada"
         >
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-3">
             <div className="md:col-span-2">
               <form.Field name="cuenta_bancaria">
                 {(field) => (
@@ -173,15 +176,14 @@ export default function PrepararConciliacionForm({
                 )}
               </form.Field>
             </div>
-
-        </div>
+          </div>
         </FormSection>
 
         <FormSection
           title="Estado de cuenta"
           description="Los saldos en libros y la diferencia los calcula el servidor al preparar"
         >
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-3">
             <div className="md:col-span-2">
               <form.Field name="saldo_estado_cuenta">
                 {(field) => (
@@ -210,7 +212,7 @@ export default function PrepararConciliacionForm({
                 </p>
               )}
             </div>
-        </div>
+          </div>
         </FormSection>
 
         {/* Comprobación previa: el periodo no puede pisar una conciliación ya
@@ -277,11 +279,15 @@ export default function PrepararConciliacionForm({
                       "31 dic 2025" al oeste de Greenwich — y aquí eso le diría
                       al usuario que choca con OTRO periodo cerrado. */}
                   {conciliacion.fecha_inicio
-                    ? formatShortDate(conciliacion.fecha_inicio, { timeZone: "UTC" })
+                    ? formatShortDate(conciliacion.fecha_inicio, {
+                        timeZone: "UTC",
+                      })
                     : "—"}{" "}
                   →{" "}
                   {conciliacion.fecha_final
-                    ? formatShortDate(conciliacion.fecha_final, { timeZone: "UTC" })
+                    ? formatShortDate(conciliacion.fecha_final, {
+                        timeZone: "UTC",
+                      })
                     : "—"}
                 </li>
               ))}

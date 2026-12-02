@@ -3,7 +3,10 @@ import type { CancelDialogContent } from "@/src/features/document-cancellation/c
 import { financeCancelAction } from "@/src/features/finance-cancellation/utils/financeCancelAction";
 import { PrecheckError } from "@/src/hooks/useMutationLock";
 import { cancelarConciliacion } from "../services/actions";
-import type { ConciliacionBancaria, ConciliacionEstatus } from "../interfaces/bank-reconciliation.interface";
+import type {
+  ConciliacionBancaria,
+  ConciliacionEstatus,
+} from "../interfaces/bank-reconciliation.interface";
 import { fetchFreshConciliacion } from "../hooks/fetchFreshConciliacion";
 import { invalidateMovimientoQueries } from "../hooks/invalidateMovimientoQueries";
 import { CONCILIACIONES_KEY_ROOT } from "../hooks/useConciliaciones";
@@ -15,7 +18,9 @@ import { writeConciliacionState } from "../hooks/conciliacionQueryCache";
  * las conciliaciones en vuelo (el id va en el segundo segmento,
  * `selectMutationRecordId`).
  */
-export const cancelarConciliacionMutationKey = ["cancelar-conciliacion"] as const;
+export const cancelarConciliacionMutationKey = [
+  "cancelar-conciliacion",
+] as const;
 
 /**
  * Texto de la confirmación de cancelar, según el estatus VERIFICADO. `cambio`:
@@ -26,7 +31,9 @@ export const cancelarConciliacionDescription = (
   estatus: ConciliacionEstatus,
   cambio: boolean,
 ): string => {
-  const aviso = cambio ? `El estatus cambió desde que se cargó el listado: ahora está ${estatus}. ` : "";
+  const aviso = cambio
+    ? `El estatus cambió desde que se cargó el listado: ahora está ${estatus}. `
+    : "";
   return estatus === "Cerrada"
     ? `${aviso}La conciliación cerrada de ${cuenta} quedará como Cancelada: los movimientos que conciliaba regresarán a Pendiente (salvo los que ampare otra conciliación cerrada) y el periodo quedará libre para volver a prepararse. Se conserva en el listado.`
     : `${aviso}La conciliación de ${cuenta} quedará como Cancelada y el periodo queda libre para volver a prepararse. Se conserva en el listado.`;
@@ -72,11 +79,18 @@ export const conciliacionCancelDialogContent = (
       // Sin respuesta no se sabe el estatus: un `Error` simple deja el diálogo
       // abierto para reintentar.
       if (fresh.kind === "error") {
-        throw new Error("No se pudo verificar el estado de la conciliación. Intenta de nuevo.");
+        throw new Error(
+          "No se pudo verificar el estado de la conciliación. Intenta de nuevo.",
+        );
       }
-      if (fresh.kind === "gone") throw new PrecheckError("La conciliación ya no está disponible. Se actualizó el listado.");
+      if (fresh.kind === "gone")
+        throw new PrecheckError(
+          "La conciliación ya no está disponible. Se actualizó el listado.",
+        );
       if (fresh.conciliacion.estatus !== expectedEstatus()) {
-        throw new PrecheckError(changedSinceOpenedMessage(fresh.conciliacion.estatus));
+        throw new PrecheckError(
+          changedSinceOpenedMessage(fresh.conciliacion.estatus),
+        );
       }
       return cancelarConciliacion(id, motivo);
     },

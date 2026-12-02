@@ -64,7 +64,8 @@ export function BankReconciliationDetailDialog({
 
   // `alias` es nullable: se cae a `Cuenta #N`, el mismo texto que la fila.
   const cuenta =
-    conciliacion.cuenta_bancaria_alias || `Cuenta #${conciliacion.cuenta_bancaria}`;
+    conciliacion.cuenta_bancaria_alias ||
+    `Cuenta #${conciliacion.cuenta_bancaria}`;
 
   return (
     <MainDialog

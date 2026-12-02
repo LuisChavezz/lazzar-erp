@@ -10,7 +10,12 @@ import { BankReconciliationView } from "@/src/features/bank-reconciliations/comp
 export default function BankReconciliationsPage() {
   return (
     <Suspense
-      fallback={<Loader className="py-20" title="Cargando conciliaciones bancarias..." />}
+      fallback={
+        <Loader
+          className="py-20"
+          title="Cargando conciliaciones bancarias..."
+        />
+      }
     >
       <BankReconciliationView />
     </Suspense>

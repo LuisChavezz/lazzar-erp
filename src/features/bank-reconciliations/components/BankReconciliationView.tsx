@@ -25,8 +25,15 @@ import { useUrlFilters } from "@/src/hooks/useUrlFilters";
 import { useListExport } from "@/src/hooks/useListExport";
 import { urlFiltersMatch } from "@/src/utils/urlFiltersMatch";
 import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
-import { getFinanceCancelState, getFinanceWriteState, guardFinanceWrite } from "@/src/utils/financeWrite";
-import { CONCILIACION_WRITE_PERMISSION_REASON, FINANCE_CANCEL_PERMISSION } from "@/src/constants/financePermissions";
+import {
+  getFinanceCancelState,
+  getFinanceWriteState,
+  guardFinanceWrite,
+} from "@/src/utils/financeWrite";
+import {
+  CONCILIACION_WRITE_PERMISSION_REASON,
+  FINANCE_CANCEL_PERMISSION,
+} from "@/src/constants/financePermissions";
 import { CancelReasonDialog } from "@/src/features/document-cancellation/components/CancelReasonDialog";
 import {
   cancelarConciliacionDescription,
@@ -44,7 +51,10 @@ import type {
   PrepararConciliacionResponse,
 } from "../interfaces/bank-reconciliation.interface";
 import { useConciliaciones } from "../hooks/useConciliaciones";
-import { conciliacionDetailKey, conciliacionDetailOptions } from "../hooks/conciliacionDetailOptions";
+import {
+  conciliacionDetailKey,
+  conciliacionDetailOptions,
+} from "../hooks/conciliacionDetailOptions";
 import { CONCILIACIONES_TABLE } from "../constants/conciliacionesTable";
 import { useCerrarConciliacion } from "../hooks/useCerrarConciliacion";
 import { fetchFreshConciliacion } from "../hooks/fetchFreshConciliacion";
@@ -133,28 +143,38 @@ export function BankReconciliationView() {
   } = useBankAccounts();
   const activeAccounts = bankAccounts.filter((cuenta) => cuenta.activo);
   const cuentaLabel = (cuenta: (typeof bankAccounts)[number]) =>
-    [cuenta.alias, cuenta.banco_nombre, cuenta.moneda_codigo].filter(Boolean).join(" · ") ||
-    `Cuenta #${cuenta.id}`;
+    [cuenta.alias, cuenta.banco_nombre, cuenta.moneda_codigo]
+      .filter(Boolean)
+      .join(" · ") || `Cuenta #${cuenta.id}`;
   // La cuenta de la URL puede no estar entre las activas (dada de baja, o un
   // enlace viejo): la consulta sí corre con ella, así que el selector la
   // muestra igual, marcada como inactiva. Una que el catálogo ni siquiera trae
   // cae al `Cuenta #N` de `fallbackLabel`.
   const cuentaInactiva =
-    cuentaId !== null && !activeAccounts.some((cuenta) => cuenta.id === cuentaId)
+    cuentaId !== null &&
+    !activeAccounts.some((cuenta) => cuenta.id === cuentaId)
       ? bankAccounts.find((cuenta) => cuenta.id === cuentaId)
       : undefined;
   const cuentaOptions = [
     ...(cuentaInactiva
-      ? [{ value: String(cuentaInactiva.id), label: `${cuentaLabel(cuentaInactiva)} (inactiva)` }]
+      ? [
+          {
+            value: String(cuentaInactiva.id),
+            label: `${cuentaLabel(cuentaInactiva)} (inactiva)`,
+          },
+        ]
       : []),
-    ...activeAccounts.map((cuenta) => ({ value: String(cuenta.id), label: cuentaLabel(cuenta) })),
+    ...activeAccounts.map((cuenta) => ({
+      value: String(cuenta.id),
+      label: cuentaLabel(cuenta),
+    })),
   ];
 
   // La moneda es POR CUENTA: formatear con el MXN por defecto mentiría sobre
   // una cuenta en dólares. La fila solo trae el id, así que se resuelve aquí.
   const monedaDe = (cuentaBancariaId: number): string | null =>
-    bankAccounts.find((cuenta) => cuenta.id === cuentaBancariaId)?.moneda_codigo ??
-    null;
+    bankAccounts.find((cuenta) => cuenta.id === cuentaBancariaId)
+      ?.moneda_codigo ?? null;
 
   // Solo se consulta con cuenta Y periodo completos: sin ellos la petición
   // traería todas las conciliaciones de la empresa, que no es lo que esta
@@ -184,7 +204,11 @@ export function BankReconciliationView() {
    * escribir las fechas una por una sobre el rango anterior podría invertirlo
    * a medio camino, y `useUrlFilters` no escribe un rango invertido.
    */
-  const showPeriodo = (cuenta: number, inicio: string | null, fin: string | null) => {
+  const showPeriodo = (
+    cuenta: number,
+    inicio: string | null,
+    fin: string | null,
+  ) => {
     clearFilters();
     setFilter("cuenta_bancaria", cuenta);
     if (inicio) setFilter("fecha_inicio", inicio);
@@ -234,11 +258,11 @@ export function BankReconciliationView() {
   // clic de un doble clic lo encontraría libre y mandaría otra petición. La ref
   // del candado ya está tomada en ese segundo clic.
   const rowLock = useRowActionLock();
-  const isBusy = (id: number | null) => id !== null && (busyIds.includes(id) || rowLock.isPending(id));
+  const isBusy = (id: number | null) =>
+    id !== null && (busyIds.includes(id) || rowLock.isPending(id));
 
   /** Aviso del diálogo de fila que se cerró por un cambio externo (toast desde un efecto). */
   const setStaleNotice = useStaleNoticeToast();
-
 
   // Sin cuenta o sin periodo no se consulta: el vacío dice qué falta elegir.
   const emptyMessage =
@@ -273,11 +297,15 @@ export function BankReconciliationView() {
         !listReady ||
         !urlFiltersMatch(CONCILIACIONES_TABLE, filters, window.location.search)
       ) {
-        throw new Error("Las conciliaciones aún se están actualizando. Intenta de nuevo.");
+        throw new Error(
+          "Las conciliaciones aún se están actualizando. Intenta de nuevo.",
+        );
       }
       if (!hasLoadedAccounts) {
         if (!isErrorAccounts) {
-          throw new Error("Las cuentas bancarias aún se están cargando. Intenta de nuevo.");
+          throw new Error(
+            "Las cuentas bancarias aún se están cargando. Intenta de nuevo.",
+          );
         }
         void refetchAccounts();
         throw new Error(
@@ -295,7 +323,7 @@ export function BankReconciliationView() {
   });
 
   const findById = (id: number | null) =>
-    id !== null ? conciliaciones.find((c) => c.id === id) ?? null : null;
+    id !== null ? (conciliaciones.find((c) => c.id === id) ?? null) : null;
 
   // "Asentada" = sin petición en vuelo, con datos, y que esos datos sean los del
   // filtro ACTUAL (no el `placeholderData` del anterior mientras llega el nuevo).
@@ -308,14 +336,20 @@ export function BankReconciliationView() {
   // abre al instante; sin fila (recién preparada, o abierta desde la tarjeta de
   // conflicto del alta) se abre en cuanto responde el retrieve. Se cierra solo
   // con un `404` de ESTA apertura, nunca porque la lista no la incluya.
-  const { record: detailConciliacion, isGone: isDetailGone } = useDialogRecord(openDetailId, {
-    options: conciliacionDetailOptions(openDetailId),
-    row: findById(openDetailId) ?? undefined,
-    rowUpdatedAt: dataUpdatedAt,
-    toastId: "conciliacion-dialog-refetch-error",
-  });
+  const { record: detailConciliacion, isGone: isDetailGone } = useDialogRecord(
+    openDetailId,
+    {
+      options: conciliacionDetailOptions(openDetailId),
+      row: findById(openDetailId) ?? undefined,
+      rowUpdatedAt: dataUpdatedAt,
+      toastId: "conciliacion-dialog-refetch-error",
+    },
+  );
   const isRereadingDetail =
-    useIsFetching({ queryKey: conciliacionDetailKey(openDetailId), exact: true }) > 0;
+    useIsFetching({
+      queryKey: conciliacionDetailKey(openDetailId),
+      exact: true,
+    }) > 0;
   // Sin fila con qué abrir (recién preparada, o abierta desde la tarjeta de
   // conflicto), un fallo del retrieve que NO es `404` dejaría el id puesto sin
   // diálogo, y una relectura exitosa posterior lo abriría de la nada. Se lee el
@@ -323,7 +357,11 @@ export function BankReconciliationView() {
   // cargó, se suelta el id y se avisa.
   const { isInitialError: isDetailInitialError } = useGuardedQuery(
     conciliacionDetailOptions(openDetailId),
-    { toastId: "conciliacion-detail-open-error", silent: true, isDefinitiveError: isNotFoundError },
+    {
+      toastId: "conciliacion-detail-open-error",
+      silent: true,
+      isDefinitiveError: isNotFoundError,
+    },
   );
   if (
     isDetailInitialError &&
@@ -334,7 +372,8 @@ export function BankReconciliationView() {
     setOpenDetailId(null);
     setStaleNotice({
       key: `conciliacion-detail-error-${openDetailId}`,
-      message: "No se pudo abrir el detalle de la conciliación. Intenta de nuevo.",
+      message:
+        "No se pudo abrir el detalle de la conciliación. Intenta de nuevo.",
     });
   }
   if (isDetailGone && openDetailId !== null && !isRereadingDetail) {
@@ -361,7 +400,8 @@ export function BankReconciliationView() {
     cancelarSnapshot !== null && cancelarVerificado?.id === cancelarSnapshot.id
       ? cancelarVerificado
       : null;
-  const cancelarEstatus = cancelarVerificadoVigente?.estatus ?? cancelarSnapshot?.estatus ?? null;
+  const cancelarEstatus =
+    cancelarVerificadoVigente?.estatus ?? cancelarSnapshot?.estatus ?? null;
 
   // Cerrar se ofrece sobre un `Borrador`; cancelar, sobre el estatus que la
   // conciliación tenía al abrir (`Borrador` o `Cerrada`). Si la lista ASENTADA
@@ -412,18 +452,26 @@ export function BankReconciliationView() {
     fecha_inicio: string | null;
     fecha_final: string | null;
   }) => {
-    showPeriodo(conciliacion.cuenta_bancaria, conciliacion.fecha_inicio, conciliacion.fecha_final);
+    showPeriodo(
+      conciliacion.cuenta_bancaria,
+      conciliacion.fecha_inicio,
+      conciliacion.fecha_final,
+    );
     setIsFormOpen(false);
     setOpenDetailId(conciliacion.id);
   };
 
   // El menú ya deshabilita las escrituras sin el permiso; se repite aquí por si
   // la sesión cambió entre pintarlo y seleccionar.
-  const guardWrite = () => guardFinanceWrite(write, CONCILIACION_WRITE_PERMISSION_REASON);
+  const guardWrite = () =>
+    guardFinanceWrite(write, CONCILIACION_WRITE_PERMISSION_REASON);
 
   /** Tras preparar: se aterriza en el detalle del borrador preparado. */
   const handlePrepared = (resultado: PrepararConciliacionResponse) =>
-    openDetailInPeriodo({ ...resultado, cuenta_bancaria: resultado.cuenta_bancaria.id });
+    openDetailInPeriodo({
+      ...resultado,
+      cuenta_bancaria: resultado.cuenta_bancaria.id,
+    });
 
   const handleCerrar = (conciliacion: ConciliacionBancaria) => {
     if (guardWrite()) setCerrarTargetId(conciliacion.id);
@@ -444,7 +492,9 @@ export function BankReconciliationView() {
     try {
       const fresh = await fetchFreshConciliacion(queryClient, id);
       if (fresh.kind === "error") {
-        toast.error("No se pudo verificar el estado de la conciliación. Intenta de nuevo.");
+        toast.error(
+          "No se pudo verificar el estado de la conciliación. Intenta de nuevo.",
+        );
         return null;
       }
       if (fresh.kind === "gone") return null;
@@ -463,9 +513,11 @@ export function BankReconciliationView() {
    * Una acción del menú de FILA, que no procede mientras se ven las filas del
    * filtro anterior. `rowsInert` no basta: un menú ya abierto vive en un portal.
    */
-  const fromRow = (run: (conciliacion: ConciliacionBancaria) => void) =>
+  const fromRow =
+    (run: (conciliacion: ConciliacionBancaria) => void) =>
     (conciliacion: ConciliacionBancaria) => {
-      if (isPlaceholderData) toast.error(ROWS_LOADING, { id: "conciliacion-rows-loading" });
+      if (isPlaceholderData)
+        toast.error(ROWS_LOADING, { id: "conciliacion-rows-loading" });
       else run(conciliacion);
     };
 
@@ -480,7 +532,9 @@ export function BankReconciliationView() {
   return (
     <ConciliacionRowActionsProvider
       value={{
-        onViewDetail: fromRow((conciliacion) => setOpenDetailId(conciliacion.id)),
+        onViewDetail: fromRow((conciliacion) =>
+          setOpenDetailId(conciliacion.id),
+        ),
         onCerrar: fromRow(handleCerrar),
         onCancelar: fromRow(handleCancelar),
         busyIds,
@@ -488,208 +542,225 @@ export function BankReconciliationView() {
         cancel,
       }}
     >
-    <div className="flex flex-col space-y-3">
-      {/* La cuenta va en el campo de la contraparte: es la entidad por la que
+      <div className="flex flex-col space-y-3">
+        {/* La cuenta va en el campo de la contraparte: es la entidad por la que
           se filtra. Sus opciones salen del CATÁLOGO de cuentas (activas, más la
           de la URL si está inactiva), no de las filas: sin cuenta no hay filas. */}
-      <DocumentListFilters
-        tercero={{
-          name: "cuenta_bancaria",
-          label: "Cuenta bancaria",
-          allLabel: "Seleccionar cuenta...",
-          value: filters.cuenta_bancaria,
-          options: cuentaOptions,
-          isLoading: !hasLoadedAccounts && !isErrorAccounts,
-          optionsError: isErrorAccounts
-            ? "No se pudieron cargar las cuentas bancarias."
-            : undefined,
-          fallbackLabel: (id) => `Cuenta #${id}`,
-          onChange: (id) => setFilter("cuenta_bancaria", id),
-        }}
-        dates={{
-          from: desde,
-          to: hasta,
-          onFromChange: (value) => setFilter("fecha_inicio", value),
-          onToChange: (value) => setFilter("fecha_fin", value),
-          fromLabel: "Periodo desde",
-          toLabel: "Periodo hasta",
-        }}
-        hasActiveFilters={hasActiveFilters}
-        onClear={clearFilters}
-      />
+        <DocumentListFilters
+          tercero={{
+            name: "cuenta_bancaria",
+            label: "Cuenta bancaria",
+            allLabel: "Seleccionar cuenta...",
+            value: filters.cuenta_bancaria,
+            options: cuentaOptions,
+            isLoading: !hasLoadedAccounts && !isErrorAccounts,
+            optionsError: isErrorAccounts
+              ? "No se pudieron cargar las cuentas bancarias."
+              : undefined,
+            fallbackLabel: (id) => `Cuenta #${id}`,
+            onChange: (id) => setFilter("cuenta_bancaria", id),
+          }}
+          dates={{
+            from: desde,
+            to: hasta,
+            onFromChange: (value) => setFilter("fecha_inicio", value),
+            onToChange: (value) => setFilter("fecha_fin", value),
+            fromLabel: "Periodo desde",
+            toLabel: "Periodo hasta",
+          }}
+          hasActiveFilters={hasActiveFilters}
+          onClear={clearFilters}
+        />
 
-      {/* Alto FIJO: la página hace scroll. */}
-      <div className="h-[44rem] flex flex-col">
-      <DataTable
-        ref={tableRef}
-        columns={columns}
-        data={conciliaciones}
-        // Las del filtro anterior ya no se actualizan: no se actúa sobre ellas.
-        rowsInert={isPlaceholderData}
-        searchPlaceholder="Buscar por cuenta o periodo..."
-        fillHeight
-        onRefetch={refetch}
-        // La primera carga de un filtro ya la indican las filas atenuadas: no
-        // desactiva "Actualizar datos".
-        isRefetching={isFetching && !isPlaceholderData}
-        emptyMessage={emptyMessage}
-        isLoading={isLoading}
-        isError={isInitialError}
-        errorTitle="Error al cargar las conciliaciones"
-        errorMessage={extractErrorMessage(error, "No se pudo cargar la información.")}
-        onErrorRetry={refetch}
-        loadingAriaLabel="Cargando las conciliaciones bancarias"
-        getRowId={(row) => String(row.id)}
-        // Cambiar de cuenta o de periodo vuelve a la página 1 sin perder orden,
-        // búsqueda ni columnas.
-        paginationResetKey={JSON.stringify([filters, conciliaciones.length])}
-        // Sin permiso de escritura no hay alta: el botón se oculta.
-        actionButton={
-          <div className="flex items-center gap-2 shrink-0">
-          <ListExportButtons
-            subject="conciliaciones"
-            // Con el catálogo fallido queda activo: el clic dice por qué no
-            // exporta y lo vuelve a pedir.
-            disabled={!listReady || (!hasLoadedAccounts && !isErrorAccounts)}
-            onExcel={() => void exportCsv()}
-            onPdf={() => void exportPdf()}
-          />
-          {canWrite && (
-            <MainDialog
-              title={
-                <DialogHeader
-                  title="Preparar Conciliación"
-                  subtitle="Cuenta, periodo y saldo del estado de cuenta"
-                  statusColor="indigo"
-                  icon={ConciliacionIcon}
+        {/* Alto FIJO: la página hace scroll. */}
+        <div className="h-[44rem] flex flex-col">
+          <DataTable
+            ref={tableRef}
+            columns={columns}
+            data={conciliaciones}
+            // Las del filtro anterior ya no se actualizan: no se actúa sobre ellas.
+            rowsInert={isPlaceholderData}
+            searchPlaceholder="Buscar por cuenta o periodo..."
+            fillHeight
+            onRefetch={refetch}
+            // La primera carga de un filtro ya la indican las filas atenuadas: no
+            // desactiva "Actualizar datos".
+            isRefetching={isFetching && !isPlaceholderData}
+            emptyMessage={emptyMessage}
+            isLoading={isLoading}
+            isError={isInitialError}
+            errorTitle="Error al cargar las conciliaciones"
+            errorMessage={extractErrorMessage(
+              error,
+              "No se pudo cargar la información.",
+            )}
+            onErrorRetry={refetch}
+            loadingAriaLabel="Cargando las conciliaciones bancarias"
+            getRowId={(row) => String(row.id)}
+            // Cambiar de cuenta o de periodo vuelve a la página 1 sin perder orden,
+            // búsqueda ni columnas.
+            paginationResetKey={JSON.stringify([
+              filters,
+              conciliaciones.length,
+            ])}
+            // Sin permiso de escritura no hay alta: el botón se oculta.
+            actionButton={
+              <div className="flex items-center gap-2 shrink-0">
+                <ListExportButtons
+                  subject="conciliaciones"
+                  // Con el catálogo fallido queda activo: el clic dice por qué no
+                  // exporta y lo vuelve a pedir.
+                  disabled={
+                    !listReady || (!hasLoadedAccounts && !isErrorAccounts)
+                  }
+                  onExcel={() => void exportCsv()}
+                  onPdf={() => void exportPdf()}
                 />
-              }
-              open={isFormOpen}
-              onOpenChange={(open) => {
-                if (!open && prepararSubmitLockRef.current) return;
-                setIsFormOpen(open);
-              }}
-              maxWidth={DIALOG_WIDTH_FORM}
-              trigger={
-                <Button
-                  variant="primary"
-                  rounded="full"
-                  onClick={() => setIsFormOpen(true)}
-                  className="hover:scale-105 active:scale-95"
-                >
-                  + Preparar conciliación
-                </Button>
-              }
-            >
-              {/* Se remonta al reabrir: los valores iniciales se leen de cero sin
+                {canWrite && (
+                  <MainDialog
+                    title={
+                      <DialogHeader
+                        title="Preparar Conciliación"
+                        subtitle="Cuenta, periodo y saldo del estado de cuenta"
+                        statusColor="indigo"
+                        icon={ConciliacionIcon}
+                      />
+                    }
+                    open={isFormOpen}
+                    onOpenChange={(open) => {
+                      if (!open && prepararSubmitLockRef.current) return;
+                      setIsFormOpen(open);
+                    }}
+                    maxWidth={DIALOG_WIDTH_FORM}
+                    trigger={
+                      <Button
+                        variant="primary"
+                        rounded="full"
+                        onClick={() => setIsFormOpen(true)}
+                        className="hover:scale-105 active:scale-95"
+                      >
+                        + Preparar conciliación
+                      </Button>
+                    }
+                  >
+                    {/* Se remonta al reabrir: los valores iniciales se leen de cero sin
                   un `form.reset` en efecto. */}
-              {isFormOpen && (
-                <PrepararConciliacionForm
-                  onPrepared={handlePrepared}
-                  // La conciliación cerrada ya viene completa de la consulta de
-                  // solapamiento: se fija ese objeto en vez de ir a buscar la fila
-                  // a un listado que todavía muestra otro periodo.
-                  onOpenExisting={openDetailInPeriodo}
-                  submitLockRef={prepararSubmitLockRef}
-                />
-              )}
-            </MainDialog>
-          )}
-          </div>
-        }
-      />
-      </div>
-
-      {detailConciliacion && (
-        <BankReconciliationDetailDialog
-          conciliacion={detailConciliacion}
-          monedaCodigo={monedaDe(detailConciliacion.cuenta_bancaria)}
-          open={true}
-          onOpenChange={(open) => {
-            if (!open) {
-              setOpenDetailId(null);
+                    {isFormOpen && (
+                      <PrepararConciliacionForm
+                        onPrepared={handlePrepared}
+                        // La conciliación cerrada ya viene completa de la consulta de
+                        // solapamiento: se fija ese objeto en vez de ir a buscar la fila
+                        // a un listado que todavía muestra otro periodo.
+                        onOpenExisting={openDetailInPeriodo}
+                        submitLockRef={prepararSubmitLockRef}
+                      />
+                    )}
+                  </MainDialog>
+                )}
+              </div>
             }
-          }}
-        />
-      )}
+          />
+        </div>
 
-      {cerrarConciliacionTarget && (
-        <ConfirmDialog
-          open={true}
-          // En vuelo queda abierta y bloqueada (ver `guardClose`).
-          {...rowLock.guardClose(cerrarTargetId, () => setCerrarTargetId(null), isBusy(cerrarTargetId))}
-          title="Cerrar Conciliación"
-          description={
-            conciliacionCuadra(cerrarConciliacionTarget.diferencia)
-              ? `¿Deseas cerrar la conciliación de ${
-                  getCuentaLabel(cerrarConciliacionTarget)
-                }? Los movimientos del periodo quedarán marcados como Conciliado y la conciliación ya no admitirá cambios.`
-              : `${CONCILIACION_DESCUADRADA_MESSAGE} Diferencia actual: ${formatSaldo(
-                  cerrarConciliacionTarget.diferencia,
-                  monedaDe(cerrarConciliacionTarget.cuenta_bancaria),
-                )}.`
-          }
-          confirmText={isBusy(cerrarTargetId) ? "Cerrando..." : "Cerrar conciliación"}
-          cancelText="Volver"
-          // `closeOnConfirm={false}`: el diálogo sigue abierto, con "Cerrando...",
-          // hasta que la petición y su refetch terminan; lo cierra el `finally`.
-          closeOnConfirm={false}
-          onConfirm={() => {
-            const id = cerrarConciliacionTarget.id;
-            // Una conciliación ya en vuelo no se vuelve a mandar (doble clic, o
-            // reabrir tras "Volver" mientras su cierre sigue pendiente).
-            if (isBusy(id) || !rowLock.acquire(id)) return;
-            cerrarAsync(id)
-              // El hook ya avisó del error con su toast; aquí solo se evita el
-              // rechazo no manejado de la promesa.
-              .catch(() => {})
-              // Solo cierra SU confirmación: si mientras tanto se abrió la de
-              // otra conciliación, esa no se toca.
-              .finally(() => {
-                rowLock.release(id);
-                setCerrarTargetId((current) => (current === id ? null : current));
-              });
-          }}
-          // `ConfirmDialog` usa la paleta de Radix: "green", no "emerald".
-          confirmColor="green"
-        />
-      )}
+        {detailConciliacion && (
+          <BankReconciliationDetailDialog
+            conciliacion={detailConciliacion}
+            monedaCodigo={monedaDe(detailConciliacion.cuenta_bancaria)}
+            open={true}
+            onOpenChange={(open) => {
+              if (!open) {
+                setOpenDetailId(null);
+              }
+            }}
+          />
+        )}
 
-      {/* Cancelar con el motivo obligatorio (EC-950). El texto sale del estatus
+        {cerrarConciliacionTarget && (
+          <ConfirmDialog
+            open={true}
+            // En vuelo queda abierta y bloqueada (ver `guardClose`).
+            {...rowLock.guardClose(
+              cerrarTargetId,
+              () => setCerrarTargetId(null),
+              isBusy(cerrarTargetId),
+            )}
+            title="Cerrar Conciliación"
+            description={
+              conciliacionCuadra(cerrarConciliacionTarget.diferencia)
+                ? `¿Deseas cerrar la conciliación de ${getCuentaLabel(
+                    cerrarConciliacionTarget,
+                  )}? Los movimientos del periodo quedarán marcados como Conciliado y la conciliación ya no admitirá cambios.`
+                : `${CONCILIACION_DESCUADRADA_MESSAGE} Diferencia actual: ${formatSaldo(
+                    cerrarConciliacionTarget.diferencia,
+                    monedaDe(cerrarConciliacionTarget.cuenta_bancaria),
+                  )}.`
+            }
+            confirmText={
+              isBusy(cerrarTargetId) ? "Cerrando..." : "Cerrar conciliación"
+            }
+            cancelText="Volver"
+            // `closeOnConfirm={false}`: el diálogo sigue abierto, con "Cerrando...",
+            // hasta que la petición y su refetch terminan; lo cierra el `finally`.
+            closeOnConfirm={false}
+            onConfirm={() => {
+              const id = cerrarConciliacionTarget.id;
+              // Una conciliación ya en vuelo no se vuelve a mandar (doble clic, o
+              // reabrir tras "Volver" mientras su cierre sigue pendiente).
+              if (isBusy(id) || !rowLock.acquire(id)) return;
+              cerrarAsync(id)
+                // El hook ya avisó del error con su toast; aquí solo se evita el
+                // rechazo no manejado de la promesa.
+                .catch(() => {})
+                // Solo cierra SU confirmación: si mientras tanto se abrió la de
+                // otra conciliación, esa no se toca.
+                .finally(() => {
+                  rowLock.release(id);
+                  setCerrarTargetId((current) =>
+                    current === id ? null : current,
+                  );
+                });
+            }}
+            // `ConfirmDialog` usa la paleta de Radix: "green", no "emerald".
+            confirmColor="green"
+          />
+        )}
+
+        {/* Cancelar con el motivo obligatorio (EC-950). El texto sale del estatus
           VERIFICADO al abrir (`verificarCancelar`); si el servidor dijo otro que el
           listado, solo cambia la descripción (`liveDescription`): el diálogo NO se
           vuelve a montar y el motivo escrito se conserva. Justo antes del POST la
           acción relee el estatus y no cancela si ya no es el descrito. */}
-      {cancelarSnapshot && (
-        <CancelReasonDialog
-          content={conciliacionCancelDialogContent(queryClient, {
-            id: cancelarSnapshot.id,
-            cuenta: getCuentaLabel(cancelarSnapshot),
-            estatus: cancelarEstatus ?? cancelarSnapshot.estatus,
-            cambio: cancelarVerificadoVigente?.cambio ?? false,
-            expectedEstatus: () => cancelarEstatusRef.current ?? cancelarSnapshot.estatus,
-          })}
-          liveDescription={cancelarConciliacionDescription(
-            getCuentaLabel(cancelarSnapshot),
-            cancelarEstatus ?? cancelarSnapshot.estatus,
-            cancelarVerificadoVigente?.cambio ?? false,
-          )}
-          open={cancelarTargetId !== null}
-          onOpenChange={(open) => {
-            if (!open) setCancelarTargetId(null);
-          }}
-        />
-      )}
+        {cancelarSnapshot && (
+          <CancelReasonDialog
+            content={conciliacionCancelDialogContent(queryClient, {
+              id: cancelarSnapshot.id,
+              cuenta: getCuentaLabel(cancelarSnapshot),
+              estatus: cancelarEstatus ?? cancelarSnapshot.estatus,
+              cambio: cancelarVerificadoVigente?.cambio ?? false,
+              expectedEstatus: () =>
+                cancelarEstatusRef.current ?? cancelarSnapshot.estatus,
+            })}
+            liveDescription={cancelarConciliacionDescription(
+              getCuentaLabel(cancelarSnapshot),
+              cancelarEstatus ?? cancelarSnapshot.estatus,
+              cancelarVerificadoVigente?.cambio ?? false,
+            )}
+            open={cancelarTargetId !== null}
+            onOpenChange={(open) => {
+              if (!open) setCancelarTargetId(null);
+            }}
+          />
+        )}
 
-      {/* El catálogo de cuentas alimenta el selector y la moneda de cada
+        {/* El catálogo de cuentas alimenta el selector y la moneda de cada
           importe; si no cargó, se avisa en vez de mostrar saldos con la moneda
           equivocada. */}
-      {hasLoadedAccounts && activeAccounts.length === 0 && (
-        <p className="shrink-0 text-xs text-amber-600 dark:text-amber-400">
-          No hay cuentas bancarias activas: registra una antes de conciliar.
-        </p>
-      )}
-    </div>
+        {hasLoadedAccounts && activeAccounts.length === 0 && (
+          <p className="shrink-0 text-xs text-amber-600 dark:text-amber-400">
+            No hay cuentas bancarias activas: registra una antes de conciliar.
+          </p>
+        )}
+      </div>
     </ConciliacionRowActionsProvider>
   );
 }

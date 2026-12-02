@@ -1,4 +1,8 @@
-import { dateParam, defineServerTable, positiveIdParam } from "@/src/utils/serverTableParams";
+import {
+  dateParam,
+  defineServerTable,
+  positiveIdParam,
+} from "@/src/utils/serverTableParams";
 
 /**
  * Filtros del listado de conciliaciones en la URL, con los nombres de parámetro

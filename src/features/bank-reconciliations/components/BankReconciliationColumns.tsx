@@ -19,8 +19,13 @@ const columnHelper = createColumnHelper<ConciliacionBancaria>();
 
 /** Texto de la cuenta: su alias, o `Cuenta #N` si no tiene (`alias` es nullable). */
 export const getCuentaLabel = (
-  conciliacion: Pick<ConciliacionBancaria, "cuenta_bancaria" | "cuenta_bancaria_alias">,
-): string => conciliacion.cuenta_bancaria_alias || `Cuenta #${conciliacion.cuenta_bancaria}`;
+  conciliacion: Pick<
+    ConciliacionBancaria,
+    "cuenta_bancaria" | "cuenta_bancaria_alias"
+  >,
+): string =>
+  conciliacion.cuenta_bancaria_alias ||
+  `Cuenta #${conciliacion.cuenta_bancaria}`;
 
 /** Periodo como texto ("1 ene 2026 → 31 ene 2026"); "—" en el extremo que falte. */
 export const getPeriodoLabel = (
@@ -34,14 +39,21 @@ export const getPeriodoLabel = (
  * detalle" como primera acción y el estatus debajo. Callbacks y "en vuelo"
  * llegan por contexto (`ConciliacionRowActionsProvider`).
  */
-function ConciliacionCuentaCell({ conciliacion }: { conciliacion: ConciliacionBancaria }) {
+function ConciliacionCuentaCell({
+  conciliacion,
+}: {
+  conciliacion: ConciliacionBancaria;
+}) {
   const { onViewDetail, onCerrar, onCancelar, busyIds, write, cancel } =
     useConciliacionRowActionsContext();
   // Una fila con un cierre o una cancelación en vuelo no ofrece otra acción.
   const busy = busyIds.includes(conciliacion.id);
   // Sin permiso de escritura las acciones se muestran deshabilitadas con su
   // motivo (convención de los flujos de Finanzas); manda sobre el del cuadre.
-  const writeBlock = financeWriteBlock(write, CONCILIACION_WRITE_PERMISSION_REASON);
+  const writeBlock = financeWriteBlock(
+    write,
+    CONCILIACION_WRITE_PERMISSION_REASON,
+  );
   // Cancelar pide además `CANCELAR-FIN-BANCOS` (EC-950).
   const cancelBlock = financeWriteBlock(cancel, cancel.reason);
   const items: ActionMenuItem[] = [];
@@ -50,7 +62,10 @@ function ConciliacionCuentaCell({ conciliacion }: { conciliacion: ConciliacionBa
   if (conciliacion.estatus === "Borrador") {
     const cuadra = conciliacionCuadra(conciliacion.diferencia);
     items.push({
-      label: writeBlock.disabled || cuadra ? "Cerrar conciliación" : "Cerrar conciliación (no cuadra)",
+      label:
+        writeBlock.disabled || cuadra
+          ? "Cerrar conciliación"
+          : "Cerrar conciliación (no cuadra)",
       icon: CheckCircleIcon,
       onSelect: () => onCerrar(conciliacion),
       // El backend rechaza el cierre descuadrado; la acción se ofrece
@@ -79,7 +94,10 @@ function ConciliacionCuentaCell({ conciliacion }: { conciliacion: ConciliacionBa
       items={items}
       accent
       status={
-        <StatusBadge status={conciliacion.estatus} config={CONCILIACION_ESTATUS_CONFIG} />
+        <StatusBadge
+          status={conciliacion.estatus}
+          config={CONCILIACION_ESTATUS_CONFIG}
+        />
       }
     />
   );
@@ -103,7 +121,9 @@ function ConciliacionCuentaCell({ conciliacion }: { conciliacion: ConciliacionBa
  *   propia moneda: formatear con el MXN por defecto mentiría sobre una cuenta
  *   en dólares.
  */
-export const getColumns = (monedaDe: (cuentaBancariaId: number) => string | null) => {
+export const getColumns = (
+  monedaDe: (cuentaBancariaId: number) => string | null,
+) => {
   const moneda = (row: ConciliacionBancaria) => monedaDe(row.cuenta_bancaria);
   const columns = [
     // Cuenta (menú de la fila, en azul) con su estatus debajo. Mismo texto en la
@@ -112,13 +132,20 @@ export const getColumns = (monedaDe: (cuentaBancariaId: number) => string | null
       id: "cuenta_bancaria_alias",
       header: "Cuenta / Estatus",
       size: 220,
-      cell: (info) => <ConciliacionCuentaCell conciliacion={info.row.original} />,
+      cell: (info) => (
+        <ConciliacionCuentaCell conciliacion={info.row.original} />
+      ),
     }),
     // Oculta: mantiene el estatus en la búsqueda global.
     columnHelper.accessor("estatus", {
       header: "Estatus",
       meta: { hiddenByDefault: true },
-      cell: (info) => <StatusBadge status={info.getValue()} config={CONCILIACION_ESTATUS_CONFIG} />,
+      cell: (info) => (
+        <StatusBadge
+          status={info.getValue()}
+          config={CONCILIACION_ESTATUS_CONFIG}
+        />
+      ),
     }),
     // El texto del periodo es lo que se busca; el orden va por las fechas ISO
     // (inicio y luego fin), no por el texto ("1 feb" quedaría antes de "9 ene").
@@ -127,7 +154,8 @@ export const getColumns = (monedaDe: (cuentaBancariaId: number) => string | null
       header: "Periodo",
       size: 230,
       sortingFn: (a, b) => {
-        const key = (row: ConciliacionBancaria) => `${row.fecha_inicio ?? ""}|${row.fecha_final ?? ""}`;
+        const key = (row: ConciliacionBancaria) =>
+          `${row.fecha_inicio ?? ""}|${row.fecha_final ?? ""}`;
         return key(a.original).localeCompare(key(b.original));
       },
       cell: (info) => (
@@ -155,7 +183,8 @@ export const getColumns = (monedaDe: (cuentaBancariaId: number) => string | null
       header: "Diferencia",
       size: 130,
       meta: { align: "right" },
-      sortingFn: (a, b) => compareAmounts(a.original.diferencia, b.original.diferencia),
+      sortingFn: (a, b) =>
+        compareAmounts(a.original.diferencia, b.original.diferencia),
       cell: (info) => {
         const conciliacion = info.row.original;
         const cuadra = conciliacionCuadra(conciliacion.diferencia);
@@ -168,7 +197,10 @@ export const getColumns = (monedaDe: (cuentaBancariaId: number) => string | null
             }`}
             title={cuadra ? "El periodo cuadra" : "El periodo no cuadra"}
           >
-            {formatMoneyValueOrDash(conciliacion.diferencia, moneda(conciliacion))}
+            {formatMoneyValueOrDash(
+              conciliacion.diferencia,
+              moneda(conciliacion),
+            )}
           </span>
         );
       },

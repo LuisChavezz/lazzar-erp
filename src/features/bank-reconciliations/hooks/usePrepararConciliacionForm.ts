@@ -176,8 +176,14 @@ export function usePrepararConciliacionForm({
   // ── Comprobación de solapamiento (previa a preparar) ─────────────────────
   // Se leen los valores SUSCRITOS: la consulta tiene que rehacerse cuando el
   // usuario cambia de cuenta o de fecha, no solo al enviar.
-  const cuentaBancaria = useStore(form.store, (state) => state.values.cuenta_bancaria);
-  const fechaInicio = useStore(form.store, (state) => state.values.fecha_inicio);
+  const cuentaBancaria = useStore(
+    form.store,
+    (state) => state.values.cuenta_bancaria,
+  );
+  const fechaInicio = useStore(
+    form.store,
+    (state) => state.values.fecha_inicio,
+  );
   const fechaFinal = useStore(form.store, (state) => state.values.fecha_final);
 
   const rangoCompleto =
@@ -265,7 +271,8 @@ export function usePrepararConciliacionForm({
           : "libre";
 
   /** ¿Bloquea el envío la comprobación de solapamiento? */
-  const bloqueadoPorSolapamiento = rangoCompleto && estadoSolapamiento !== "libre";
+  const bloqueadoPorSolapamiento =
+    rangoCompleto && estadoSolapamiento !== "libre";
 
   /**
    * ¿El conflicto es exactamente el mismo periodo? Solo entonces se ofrece
@@ -293,7 +300,9 @@ export function usePrepararConciliacionForm({
     event.stopPropagation();
     // El estado del render ACTUAL: `handleFormSubmit` se declara después de
     // `estadoSolapamiento`, así que nunca lo ve desfasado.
-    void runWithSubmitLock(submitLockRef, () => form.handleSubmit({ estadoSolapamiento }));
+    void runWithSubmitLock(submitLockRef, () =>
+      form.handleSubmit({ estadoSolapamiento }),
+    );
   };
 
   return {

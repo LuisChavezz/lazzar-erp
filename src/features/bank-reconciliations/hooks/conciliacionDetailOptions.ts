@@ -2,7 +2,9 @@ import { queryOptions } from "@tanstack/react-query";
 import { getConciliacion } from "../services/actions";
 
 /** Raíz de la llave del detalle. Fuera de `["conciliaciones-bancarias"]`, el prefijo de las listas. */
-export const CONCILIACION_DETAIL_KEY_ROOT = ["conciliacion-bancaria-detail"] as const;
+export const CONCILIACION_DETAIL_KEY_ROOT = [
+  "conciliacion-bancaria-detail",
+] as const;
 
 /** Llave del detalle de una conciliación. */
 export const conciliacionDetailKey = (id: number | null) =>

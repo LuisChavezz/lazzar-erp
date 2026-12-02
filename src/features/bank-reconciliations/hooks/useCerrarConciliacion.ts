@@ -50,8 +50,12 @@ export const useCerrarConciliacion = () => {
     // movimientos (que pasan a `Conciliado`) se refrescan sin bloquearla.
     onSettled: () => {
       void invalidateMovimientoQueries(queryClient);
-      void queryClient.invalidateQueries({ queryKey: CONCILIACION_DETAIL_KEY_ROOT });
-      return queryClient.invalidateQueries({ queryKey: CONCILIACIONES_KEY_ROOT });
+      void queryClient.invalidateQueries({
+        queryKey: CONCILIACION_DETAIL_KEY_ROOT,
+      });
+      return queryClient.invalidateQueries({
+        queryKey: CONCILIACIONES_KEY_ROOT,
+      });
     },
   });
 };
