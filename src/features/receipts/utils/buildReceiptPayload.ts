@@ -32,11 +32,14 @@ function reduceDetalle<D extends { id: number }, T>(
  *    recibe una SM de esa OP (el backend la cierra, EC-912);
  *  - SM de OB/OR: solo `salida_maquila` y cabecera, con `detalle: []`.
  * `fechaRecepcion` es un parámetro para que la función sea pura.
+ * `encuadreRfid` (EC-985) viaja solo en OC y en OP directa, y solo si hay uno
+ * ligado: el backend lo descarta en una SM de OB/OR (nucleo-erp#1599).
  */
 export function buildReceiptPayload(
   candidate: ReceiptOrderCandidate,
   values: ReceiptFormValues,
   fechaRecepcion: string = new Date().toISOString(),
+  encuadreRfid: number | null = null,
 ): ReceiptCreatePayload {
   // Campos de cabecera compartidos (idénticos para los tres flujos).
   const recepcionBase = {
@@ -50,11 +53,12 @@ export function buildReceiptPayload(
   };
   // Solo cuando se pide: sin él, el backend deja la SM Enviada si falta algo.
   const cerrarSm = values.cerrar_salida_maquila ? { cerrar_salida_maquila: true } : {};
+  const encuadre = encuadreRfid !== null ? { encuadre_rfid: encuadreRfid } : {};
 
   switch (candidate.type) {
     case "compra":
       return {
-        recepcion: { orden_compra: candidate.order.id, ...recepcionBase },
+        recepcion: { orden_compra: candidate.order.id, ...recepcionBase, ...encuadre },
         detalle: reduceDetalle<
           (typeof candidate.order.detalle)[number],
           ReceiptCreatePurchaseOrderDetalle
@@ -67,7 +71,7 @@ export function buildReceiptPayload(
       return {
         recepcion: {
           orden_produccion: candidate.order.id,
-          ...(candidate.salidaMaquila ? { salida_maquila: candidate.salidaMaquila.id, ...cerrarSm } : {}),
+          ...(candidate.salidaMaquila ? { salida_maquila: candidate.salidaMaquila.id, ...cerrarSm } : encuadre),
           ...recepcionBase,
         },
         detalle: reduceDetalle<

@@ -206,3 +206,34 @@ test("SM de OB con renglones (#1269): salida_maquila_detalle por renglón y cerr
     detalle: [{ salida_maquila_detalle: 98, cantidad_recibida: "4" }],
   });
 });
+
+test.describe("encuadre RFID ligado (EC-985)", () => {
+  test("OC y OP directa: encuadre_rfid en la cabecera", () => {
+    expect(buildReceiptPayload({ type: "compra", order: oc }, values({ "100": "3" }), FECHA, 12).recepcion).toEqual({
+      orden_compra: 10,
+      ...cabecera,
+      encuadre_rfid: 12,
+    });
+    expect(
+      buildReceiptPayload({ type: "produccion", order: op, salidaMaquila: null }, values({ "161": "1" }), FECHA, 13)
+        .recepcion,
+    ).toEqual({ orden_produccion: 82, encuadre_rfid: 13, ...cabecera });
+  });
+
+  test("sin encuadre no viaja la llave", () => {
+    const payload = buildReceiptPayload({ type: "compra", order: oc }, values({ "100": "3" }), FECHA, null);
+    expect("encuadre_rfid" in payload.recepcion).toBe(false);
+  });
+
+  test("una SM nunca lo lleva", () => {
+    const deOp = buildReceiptPayload(
+      { type: "produccion", order: op, salidaMaquila: sm(26, "OP") },
+      values({ "161": "1" }),
+      FECHA,
+      12,
+    );
+    const deOb = buildReceiptPayload({ type: "salida-maquila", salidaMaquila: sm(27, "OB") }, values(), FECHA, 12);
+    expect("encuadre_rfid" in deOp.recepcion).toBe(false);
+    expect("encuadre_rfid" in deOb.recepcion).toBe(false);
+  });
+});

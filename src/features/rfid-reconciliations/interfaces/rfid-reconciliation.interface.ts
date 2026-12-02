@@ -147,11 +147,18 @@ export interface RfidReconciliationBase {
   op: number | null;
   op_folio: string | null;
   /**
-   * Recepción ligada al encuadre aceptado (`recepciones/onboarding/` con
-   * `encuadre_rfid`, nucleo-erp#1462); `null` sin ligar. Nueva Recepción aún no
-   * la manda.
+   * Recepción ligada al encuadre aceptado (Nueva Recepción manda
+   * `encuadre_rfid`, nucleo-erp#1441, EC-985); `null` sin ligar. Cancelar esa
+   * recepción libera el encuadre (vuelve a `null` y sigue ACEPTADO).
    */
   recepcion: number | null;
+  /** Folio de la recepción ligada (EC-1026); `null` sin ligar. */
+  recepcion_folio: string | null;
+  /**
+   * Estatus NUMÉRICO de la recepción ligada (`Recepcion.EstatusRecepcion`, el
+   * mismo código que el listado de recepciones); `null` sin ligar.
+   */
+  recepcion_estatus: number | null;
   empresa: number;
   sucursal: number;
   proveedor: number | null;
