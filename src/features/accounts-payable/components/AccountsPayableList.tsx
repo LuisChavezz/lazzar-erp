@@ -64,6 +64,8 @@ const CXP_STALE_MESSAGES = {
   gone: "La cuenta por pagar ya no está disponible. Se actualizó el listado.",
   estadoChanged: (estatus: string) =>
     `La cuenta por pagar cambió a ${estatus.toLowerCase()} y ya no se eliminó. Se actualizó el listado.`,
+  tienePagos:
+    "La cuenta por pagar ya tiene pagos ligados y no se eliminó: ahora solo se puede cancelar. Se actualizó el listado.",
 };
 
 /** Cómo se nombra una cuenta en las confirmaciones. */
@@ -238,13 +240,33 @@ export default function AccountsPayableList() {
     isBusy: isDeleteBusy,
     messages: CXP_STALE_MESSAGES,
   });
+  // Relectura tras cerrar la confirmación por obsolescencia (un objeto nuevo cada vez).
+  const [staleRefresh, setStaleRefresh] = useState<object | null>(null);
+  // Un pago ligado (aunque esté en borrador o cancelado) no mueve el estatus pero
+  // hace que el backend rechace el borrado con un 400: la cuenta solo se cancela.
+  const deleteGainedPayments =
+    deleteTarget !== null &&
+    !isDeleteBusy &&
+    dialogCuenta?.id === deleteTarget.id &&
+    dialogCuenta.tiene_pagos === true;
+  const staleNotice =
+    staleDelete ??
+    (deleteGainedPayments
+      ? { key: `cxp-stale-${deleteTarget.id}-tiene-pagos`, message: CXP_STALE_MESSAGES.tienePagos }
+      : null);
   // La ref de "abierto" no se toca aquí (no se escribe una ref en render): solo
   // vale tras confirmar, y la siguiente confirmación la vuelve a fijar.
-  if (staleDelete) {
+  if (staleNotice) {
     setDeleteTarget(null);
     setDeleteConflict(null);
-    setStaleNotice(staleDelete);
+    setStaleNotice(staleNotice);
+    // El aviso dice que se actualizó el listado: la fuente ahora es el detalle,
+    // así que la fila (que aún ofrece "Eliminar") se relee aquí.
+    setStaleRefresh({});
   }
+  useEffect(() => {
+    if (staleRefresh !== null) void queryClient.invalidateQueries({ queryKey: CUENTAS_POR_PAGAR_KEY });
+  }, [staleRefresh, queryClient]);
 
   const handleDelete = (cuenta: CuentaPorPagar) => {
     // El menú ya lo muestra deshabilitado sin el permiso; se repite aquí por si
