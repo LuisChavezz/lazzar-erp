@@ -65,7 +65,7 @@ test.describe("readDrfLineErrors", () => {
   });
 
   test("drfLineMessages: un campo anidado dentro de la línea da su mensaje", () => {
-    expect(drfLineMessages({ "1": { tallas: { "0": { cantidad: ["x"] } } } })).toEqual(["Renglón 1: x"]);
+    expect(drfLineMessages({ "1": { tallas: { "0": { cantidad: ["x"] } } } })).toEqual(["x"]);
   });
 
   test("drfLineMessages: un mensaje repetido en varias líneas sale una vez", () => {
@@ -203,7 +203,7 @@ test.describe("nómina: parsePayrollLineErrors", () => {
 
   test("un campo anidado del renglón llega al aviso del renglón", () => {
     expect(parsePayrollLineErrors(http400({ detalles: { "1": { extra: { "0": { x: [MIN] } } } } }))).toEqual({
-      "detalles.1._form": `extra: Renglón 1: ${MIN}`,
+      "detalles.1._form": `extra: ${MIN}`,
     });
   });
 

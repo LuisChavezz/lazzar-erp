@@ -1,4 +1,4 @@
-import { firstDrfMessage, firstNestedFieldMessage } from "./firstDrfMessage";
+import { firstDrfMessage } from "./firstDrfMessage";
 import { isWholeArrayDrfError } from "./isWholeArrayDrfError";
 
 /** El error de UNA línea, con su posición (base 0) en el arreglo enviado. */
@@ -25,6 +25,18 @@ const hasContent = (error: unknown): boolean => {
   if (Array.isArray(error)) return error.length > 0;
   if (typeof error === "object") return Object.keys(error).length > 0;
   return false;
+};
+
+/** Primer mensaje a cualquier profundidad, tal cual (sin prefijo de posición). */
+const deepFirstMessage = (value: unknown): string | undefined => {
+  const flat = firstDrfMessage(value);
+  if (flat) return flat;
+  if (!value || typeof value !== "object") return undefined;
+  for (const entry of Array.isArray(value) ? value : Object.values(value)) {
+    const message = deepFirstMessage(entry);
+    if (message) return message;
+  }
+  return undefined;
 };
 
 /** Todos los strings no vacíos de un `string | string[]`. */
@@ -122,8 +134,9 @@ export function lineFieldMessages(error: unknown): { field?: string; message: st
   if (flat) return [{ message: flat }];
   if (!error || typeof error !== "object" || Array.isArray(error)) return [];
   return Object.entries(error as Record<string, unknown>).flatMap(([field, value]) => {
-    // Un campo anidado (`tallas: {"0": {...}}`) también trae su mensaje.
-    const message = firstNestedFieldMessage(value);
+    // Un campo anidado (`tallas: {"0": {...}}`) también trae su mensaje, sin
+    // "Renglón N:": esa posición es la del elemento anidado, no la de la línea.
+    const message = deepFirstMessage(value);
     if (!message) return [];
     return [{ field: field === "non_field_errors" ? undefined : field, message }];
   });
