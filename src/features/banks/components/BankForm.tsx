@@ -6,6 +6,9 @@ import { FormTextarea } from "@/src/components/FormTextarea";
 import { FormCancelButton, FormSubmitButton } from "@/src/components/FormButtons";
 import { FormSection } from "@/src/components/FormSection";
 import { COMPACT_FIELD_CLS } from "@/src/constants/formStyles";
+// Un blur hacia «Cerrar», la X o «Limpiar» no valida el campo: el aviso
+// movería el botón y el primer clic no llegaría (`isBlurTowardDismiss`).
+import { isBlurTowardDismiss } from "@/src/utils/blurValidation";
 import { Banco } from "../interfaces/bank.interface";
 import { useBankForm } from "../hooks/useBankForm";
 
@@ -54,9 +57,9 @@ export default function BankForm({ onSuccess, bankToEdit, submitLockRef }: BankF
                       field.handleChange(event.target.value);
                       clearFieldErrors("nombre");
                     }}
-                    onBlur={() => {
+                    onBlur={(event) => {
                       field.handleBlur();
-                      validateField("nombre", field.state.value);
+                      if (!isBlurTowardDismiss(event)) validateField("nombre", field.state.value);
                     }}
                     error={getError("nombre")}
                   />
@@ -78,9 +81,9 @@ export default function BankForm({ onSuccess, bankToEdit, submitLockRef }: BankF
                       field.handleChange(event.target.value);
                       clearFieldErrors("codigo");
                     }}
-                    onBlur={() => {
+                    onBlur={(event) => {
                       field.handleBlur();
-                      validateField("codigo", field.state.value);
+                      if (!isBlurTowardDismiss(event)) validateField("codigo", field.state.value);
                     }}
                     error={getError("codigo")}
                   />
@@ -102,9 +105,9 @@ export default function BankForm({ onSuccess, bankToEdit, submitLockRef }: BankF
                       field.handleChange(event.target.value);
                       clearFieldErrors("swift");
                     }}
-                    onBlur={() => {
+                    onBlur={(event) => {
                       field.handleBlur();
-                      validateField("swift", field.state.value);
+                      if (!isBlurTowardDismiss(event)) validateField("swift", field.state.value);
                     }}
                     error={getError("swift")}
                   />
@@ -135,9 +138,9 @@ export default function BankForm({ onSuccess, bankToEdit, submitLockRef }: BankF
                     field.handleChange(event.target.value);
                     clearFieldErrors("observaciones");
                   }}
-                  onBlur={() => {
+                  onBlur={(event) => {
                     field.handleBlur();
-                    validateField("observaciones", field.state.value);
+                    if (!isBlurTowardDismiss(event)) validateField("observaciones", field.state.value);
                   }}
                   error={getError("observaciones")}
                 />

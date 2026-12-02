@@ -7,6 +7,9 @@ import { FormTextarea } from "@/src/components/FormTextarea";
 import { FormCancelButton, FormSubmitButton } from "@/src/components/FormButtons";
 import { FormSection } from "@/src/components/FormSection";
 import { COMPACT_FIELD_CLS } from "@/src/constants/formStyles";
+// Un blur hacia «Cerrar», la X o «Limpiar» no valida el campo: el aviso
+// movería el botón y el primer clic no llegaría (`isBlurTowardDismiss`).
+import { isBlurTowardDismiss } from "@/src/utils/blurValidation";
 import type { CostCenter } from "../interfaces/cost-center.interface";
 import { useCostCenterForm } from "../hooks/useCostCenterForm";
 
@@ -66,9 +69,9 @@ export default function CostCenterForm({
                       field.handleChange(event.target.value);
                       clearFieldErrors("nombre");
                     }}
-                    onBlur={() => {
+                    onBlur={(event) => {
                       field.handleBlur();
-                      validateField("nombre", field.state.value);
+                      if (!isBlurTowardDismiss(event)) validateField("nombre", field.state.value);
                     }}
                     error={getError("nombre")}
                   />
@@ -90,9 +93,9 @@ export default function CostCenterForm({
                       field.handleChange(event.target.value);
                       clearFieldErrors("codigo");
                     }}
-                    onBlur={() => {
+                    onBlur={(event) => {
                       field.handleBlur();
-                      validateField("codigo", field.state.value);
+                      if (!isBlurTowardDismiss(event)) validateField("codigo", field.state.value);
                     }}
                     error={getError("codigo")}
                   />
@@ -126,9 +129,9 @@ export default function CostCenterForm({
                     field.handleChange(event.target.value);
                     clearFieldErrors("descripcion");
                   }}
-                  onBlur={() => {
+                  onBlur={(event) => {
                     field.handleBlur();
-                    validateField("descripcion", field.state.value);
+                    if (!isBlurTowardDismiss(event)) validateField("descripcion", field.state.value);
                   }}
                   error={getError("descripcion")}
                 />
