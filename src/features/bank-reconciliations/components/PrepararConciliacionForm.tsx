@@ -3,6 +3,7 @@
 import type { RefObject } from "react";
 import { FormInput } from "@/src/components/FormInput";
 import { FormSelect } from "@/src/components/FormSelect";
+import { FormSection } from "@/src/components/FormSection";
 import { FormCancelButton, FormSubmitButton } from "@/src/components/FormButtons";
 import { Loader } from "@/src/components/Loader";
 import { COMPACT_FIELD_CLS } from "@/src/constants/formStyles";
@@ -98,10 +99,12 @@ export default function PrepararConciliacionForm({
 
   return (
     <form ref={formRef} onSubmit={handleFormSubmit} className="w-full">
-      <fieldset disabled={isPending}>
-        {/* Un solo bloque: sin tarjeta ni encabezado propio (el título y el
-            subtítulo ya los da el diálogo). */}
-        <div className="mb-6 grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-3">
+      <fieldset disabled={isPending} className="space-y-6">
+        <FormSection
+          title="Cuenta y periodo"
+          description="El periodo no puede cruzarse con una conciliación ya cerrada"
+        >
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-3">
             <div className="md:col-span-2">
               <form.Field name="cuenta_bancaria">
                 {(field) => (
@@ -171,6 +174,14 @@ export default function PrepararConciliacionForm({
               </form.Field>
             </div>
 
+        </div>
+        </FormSection>
+
+        <FormSection
+          title="Estado de cuenta"
+          description="Los saldos en libros y la diferencia los calcula el servidor al preparar"
+        >
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-3">
             <div className="md:col-span-2">
               <form.Field name="saldo_estado_cuenta">
                 {(field) => (
@@ -200,6 +211,7 @@ export default function PrepararConciliacionForm({
               )}
             </div>
         </div>
+        </FormSection>
 
         {/* Comprobación previa: el periodo no puede pisar una conciliación ya
             cerrada. El backend no lo impide —volvería a tomar movimientos que
@@ -208,7 +220,7 @@ export default function PrepararConciliacionForm({
         {estadoSolapamiento === "verificando" && (
           <div
             role="status"
-            className="mb-6 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 p-4"
+            className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 p-4"
           >
             <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
               Verificando el periodo…
@@ -224,7 +236,7 @@ export default function PrepararConciliacionForm({
             dice "no se pudo verificar" y ofrece reintentar, en vez de afirmar
             que el periodo choca con algo. */}
         {estadoSolapamiento === "error" && (
-          <div className="mb-6 rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 p-4">
+          <div className="rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 p-4">
             <p className="text-sm font-semibold text-amber-700 dark:text-amber-400">
               No se pudo verificar el periodo
             </p>
@@ -244,7 +256,7 @@ export default function PrepararConciliacionForm({
         )}
 
         {hayConflicto && (
-          <div className="mb-6 rounded-xl border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-900/20 p-4">
+          <div className="rounded-xl border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-900/20 p-4">
             <p className="text-sm font-semibold text-rose-700 dark:text-rose-400">
               {cerradaExacta
                 ? "Este periodo ya tiene una conciliación cerrada"
