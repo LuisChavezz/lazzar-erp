@@ -437,6 +437,9 @@ export function useReceiptForm({
   /** Otro almacén es otra búsqueda: vuelve a ligarse solo si hay exactamente uno. */
   const handleAlmacenChange = () => {
     setReconciliationChoice(undefined);
+    // El rechazo era de la búsqueda anterior. Otra orden ya monta un formulario
+    // nuevo (y con él, sin error).
+    setReconciliationError(null);
   };
 
   // ── Reset manual ──────────────────────────────────────────────────────
