@@ -20,7 +20,9 @@ import {
   getCxcCfdiState,
   getCxcCfdiStateLabel,
   getFacturaLabel,
+  getVencimientoEstado,
   getVencimientoSituacion,
+  VENCIMIENTO_ESTADO_OPTIONS,
 } from "../utils/cxcLabels";
 
 // ── Folio: menú de la fila ────────────────────────────────────────────────────
@@ -60,6 +62,10 @@ function AccountsReceivableFolioCell({ cuenta }: { cuenta: CuentaPorCobrarRow })
 // ── Columnas ──────────────────────────────────────────────────────────────────
 
 const columnHelper = createColumnHelper<CuentaPorCobrarRow>();
+
+/** La factura como texto: sin acceso a Facturación o sin datos de ella. */
+const FACTURA_TEXT_CLASS =
+  "whitespace-nowrap font-mono text-xs font-semibold text-slate-600 dark:text-slate-300";
 
 /** Importe de la CxC en la moneda de su factura (`moneda_codigo`). */
 const cxcAmountColumn = (
@@ -104,14 +110,20 @@ export const getAccountsReceivableColumns = () =>
               {formatShortCalendarDate(cuenta.fecha_emision)}
             </span>
             <span className="flex items-center gap-1.5">
-              <AccessibleLink
-                href={invoiceDetailHref(cuenta.factura_id, "accounts-receivable")}
-                title={`Ver detalle de la factura ${getFacturaLabel(cuenta)}`}
-                className="whitespace-nowrap font-mono text-xs font-semibold text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 hover:underline transition-colors"
-                fallbackClassName="whitespace-nowrap font-mono text-xs font-semibold text-slate-600 dark:text-slate-300"
-              >
-                {getFacturaLabel(cuenta)}
-              </AccessibleLink>
+              {/* Sin datos de la factura (es de otra empresa: el backend manda
+                  su folio y su CFDI en `null`) no hay detalle que abrir. */}
+              {getCxcCfdiState(cuenta) === null ? (
+                <span className={FACTURA_TEXT_CLASS}>{getFacturaLabel(cuenta)}</span>
+              ) : (
+                <AccessibleLink
+                  href={invoiceDetailHref(cuenta.factura_id, "accounts-receivable")}
+                  title={`Ver detalle de la factura ${getFacturaLabel(cuenta)}`}
+                  className="whitespace-nowrap font-mono text-xs font-semibold text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 hover:underline transition-colors"
+                  fallbackClassName={FACTURA_TEXT_CLASS}
+                >
+                  {getFacturaLabel(cuenta)}
+                </AccessibleLink>
+              )}
               <StatusBadge status={cuenta.estatus} config={CXC_ESTATUS_CONFIG} />
             </span>
           </div>
@@ -162,7 +174,7 @@ export const getAccountsReceivableColumns = () =>
       ),
     }),
     // Vencimiento + situación ("N días vencida" / "Al corriente"). Ordena por la
-    // fecha; su filtro de encabezado es «Vencida / Al corriente».
+    // fecha; su filtro de encabezado es «Vencida / Al corriente / Cerrada».
     columnHelper.accessor((row) => row.fecha_vencimiento ?? "", {
       id: "fecha_vencimiento",
       header: "Vencimiento",
@@ -224,9 +236,10 @@ export const getAccountsReceivableColumns = () =>
 /**
  * Filtros de encabezado (estilo Excel), para `withHeaderFilters`:
  * - «Fecha / Factura» filtra por `estatus` (su badge), con ficha "Estatus: …".
- * - El vencimiento filtra «Vencida / Al corriente» con `esta_vencida`, la misma
- *   regla (`isCuentaVencida`) que el resaltado, los KPIs y la antigüedad. Una
- *   cuenta sin vencimiento, pagada o cancelada cuenta como al corriente.
+ * - El vencimiento filtra «Vencida / Al corriente / Cerrada» con
+ *   `getVencimientoEstado`, el mismo helper que pinta la celda. «Vencida» usa
+ *   `esta_vencida` (`isCuentaVencida`), la regla de los KPIs, la alerta y la
+ *   antigüedad; «Cerrada» son las Pagadas y Canceladas, sin renglón de situación.
  *
  * Filtran en memoria lo que devolvió el servidor. Cliente y vendedor NO van
  * aquí: son del servidor y viven solo en la barra (`DocumentListFilters`).
@@ -243,9 +256,9 @@ export const getAccountsReceivableHeaderFilters = (): Partial<
     options: optionsFromConfig(CXC_ESTATUS_CONFIG),
   },
   fecha_vencimiento: {
-    type: "boolean",
-    get: (r) => r.esta_vencida,
-    yes: "Vencida",
-    no: "Al corriente",
+    type: "options",
+    filterLabel: "vencimiento",
+    get: (r) => getVencimientoEstado(r),
+    options: VENCIMIENTO_ESTADO_OPTIONS,
   },
 });

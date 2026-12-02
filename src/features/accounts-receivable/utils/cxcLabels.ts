@@ -50,17 +50,37 @@ export const getCxcCfdiStateLabel = (cuenta: CxcCfdiFields): string => {
   return state === null ? "" : (INVOICE_CFDI_STATE_CONFIG[state].label ?? "");
 };
 
+type VencimientoFields = Pick<CuentaPorCobrarRow, "esta_vencida" | "dias_vencido" | "estatus" | "saldo">;
+
+/** Estado del vencimiento: lo que pinta la celda y lo que filtra su encabezado. */
+export type VencimientoEstado = "vencida" | "al_corriente" | "cerrada";
+
 /**
- * Situación del vencimiento, debajo de la fecha: "N días vencida" si está
- * vencida (`esta_vencida`, la regla única de KPIs, alerta y antigüedad), "Al
- * corriente" si aún tiene saldo por cobrar, y `""` para una cuenta Pagada o
- * Cancelada, que ya no está ni vencida ni al corriente.
+ * `vencida` según `esta_vencida` (la regla única de KPIs, alerta y antigüedad),
+ * `al_corriente` si aún tiene saldo por cobrar y `cerrada` para una cuenta
+ * Pagada o Cancelada (o sin saldo), que ya no está ni vencida ni al corriente.
  */
-export const getVencimientoSituacion = (
-  cuenta: Pick<CuentaPorCobrarRow, "esta_vencida" | "dias_vencido" | "estatus" | "saldo">,
-): string => {
-  if (cuenta.esta_vencida) {
+export const getVencimientoEstado = (cuenta: VencimientoFields): VencimientoEstado => {
+  if (cuenta.esta_vencida) return "vencida";
+  return tieneSaldoPorCobrar(cuenta) ? "al_corriente" : "cerrada";
+};
+
+/** Opciones del filtro de encabezado de Vencimiento, en el orden del filtro. */
+export const VENCIMIENTO_ESTADO_OPTIONS: { value: VencimientoEstado; label: string }[] = [
+  { value: "vencida", label: "Vencida" },
+  { value: "al_corriente", label: "Al corriente" },
+  { value: "cerrada", label: "Cerrada" },
+];
+
+/**
+ * Situación del vencimiento, debajo de la fecha (`getVencimientoEstado`): "N
+ * días vencida", "Al corriente", o `""` para una cuenta cerrada, que no lleva
+ * renglón.
+ */
+export const getVencimientoSituacion = (cuenta: VencimientoFields): string => {
+  const estado = getVencimientoEstado(cuenta);
+  if (estado === "vencida") {
     return `${cuenta.dias_vencido} ${cuenta.dias_vencido === 1 ? "día vencida" : "días vencida"}`;
   }
-  return tieneSaldoPorCobrar(cuenta) ? "Al corriente" : "";
+  return estado === "al_corriente" ? "Al corriente" : "";
 };
