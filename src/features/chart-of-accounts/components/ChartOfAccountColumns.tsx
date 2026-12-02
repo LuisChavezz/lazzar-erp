@@ -40,13 +40,17 @@ const ChartOfAccountNameCell = ({ cuenta }: { cuenta: CuentaContable }) => {
     },
   ];
 
+  // En azul (`accent`), como el resto de los listados de Finanzas (EC-1011).
   return (
-    <FolioActionMenu
-      name={getChartOfAccountLabel(cuenta)}
-      detail={{ onSelect: () => onViewDetail(cuenta) }}
-      items={items}
-      active={cuenta.activo}
-    />
+    <div className="text-[13px]">
+      <FolioActionMenu
+        name={getChartOfAccountLabel(cuenta)}
+        detail={{ onSelect: () => onViewDetail(cuenta) }}
+        items={items}
+        active={cuenta.activo}
+        accent
+      />
+    </div>
   );
 };
 
@@ -72,7 +76,7 @@ export const getColumns = () => {
       id: "codigo",
       header: "Código",
       cell: (info) => (
-        <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
+        <span className="font-mono text-[13px] whitespace-nowrap text-slate-600 dark:text-slate-300">
           {info.getValue() || "—"}
         </span>
       ),
@@ -83,7 +87,7 @@ export const getColumns = () => {
         const tipo = info.getValue();
         const cfg = CUENTA_CONTABLE_TIPO_CONFIG[tipo];
         return (
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 text-[13px] whitespace-nowrap">
             <span className={`h-2.5 w-2.5 rounded-full shrink-0 ${cfg?.dot ?? "bg-slate-400"}`} title={cfg?.label ?? tipo} aria-hidden="true" />
             <span className="text-slate-600 dark:text-slate-300">{cfg?.label ?? tipo}</span>
           </div>
@@ -94,7 +98,7 @@ export const getColumns = () => {
       header: "Nivel",
       meta: { align: "center" },
       cell: (info) => (
-        <div className="tabular-nums text-slate-500 dark:text-slate-400">
+        <div className="text-[13px] tabular-nums text-slate-600 dark:text-slate-300">
           {info.getValue()}
         </div>
       ),
@@ -103,7 +107,7 @@ export const getColumns = () => {
       header: "Movimientos",
       cell: (info) => (
         <span
-          className="text-xs text-slate-500 dark:text-slate-400"
+          className="text-[13px] whitespace-nowrap text-slate-600 dark:text-slate-300"
           // Una cuenta de agrupación no recibe asientos: solo suma a sus hijas.
           title={
             info.getValue()
@@ -122,22 +126,17 @@ export const getColumns = () => {
 
 /**
  * Filtros de encabezado (estilo Excel) de esta tabla, para `withHeaderFilters`.
+ * Filtran EN MEMORIA lo que devolvió el servidor (decisión de EC-1011, igual
+ * que los de Pagos): el listado se pide completo. Solo los útiles del ticket:
  * - El nombre filtra por `activo` (su punto), con ficha "Estatus: …".
  * - El tipo es un enum del backend: su catálogo completo, en orden, aunque
  *   ningún renglón lo tenga, y al final cualquier valor que el catálogo no cubra.
- * - Movimientos es un booleano, con las mismas etiquetas que la celda.
- * Código y nivel no llevan filtro: el código es único y el nivel lo ordena la
- * columna.
+ * Código, nivel y movimientos no llevan filtro (los cubren la búsqueda y el
+ * orden).
  */
 export const CHART_OF_ACCOUNT_HEADER_FILTERS: Partial<
   Record<string, HeaderFilterSpec<CuentaContable>>
 > = {
   nombre: { type: "boolean", filterLabel: "estatus", get: (r) => r.activo, yes: "Activo", no: "Inactivo" },
   tipo: { type: "options", get: (r) => r.tipo, options: optionsFromConfig(CUENTA_CONTABLE_TIPO_CONFIG) },
-  acepta_movimientos: {
-    type: "boolean",
-    get: (r) => r.acepta_movimientos,
-    yes: "Acepta",
-    no: "Agrupación",
-  },
 };

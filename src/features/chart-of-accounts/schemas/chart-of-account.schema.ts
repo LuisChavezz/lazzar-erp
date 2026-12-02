@@ -55,6 +55,20 @@ export const ChartOfAccountFormSchema = z.object({
 
 export type ChartOfAccountFormValues = z.infer<typeof ChartOfAccountFormSchema>;
 
+export type ChartOfAccountFormField = keyof ChartOfAccountFormValues;
+
+/**
+ * Campos del formulario: un 400 en ellos se pinta bajo su input (sobre todo el
+ * `codigo` duplicado); en otra llave va al toast (`handleDrfWriteError`).
+ */
+export const CHART_OF_ACCOUNT_FORM_FIELDS: readonly ChartOfAccountFormField[] = [
+  "codigo",
+  "nombre",
+  "tipo",
+  "nivel",
+  "acepta_movimientos",
+];
+
 /**
  * Valores iniciales del alta. `nivel` arranca en "1" —el default del modelo— y
  * `acepta_movimientos` en `true`: el caso normal es una cuenta de detalle que

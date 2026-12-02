@@ -1,17 +1,20 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { mutationOptions, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
+import { drfActionErrorMessage } from "@/src/utils/drfWriteErrors";
+import { restoreActivo, writeOptimisticActivo } from "@/src/utils/activoToggleCache";
 import { setChartOfAccountActivo } from "../services/actions";
-import type { CuentaContable } from "../interfaces/chart-of-account.interface";
-import { forbiddenDetailMessage } from "@/src/utils/drfWriteErrors";
-import {
-  CHART_OF_ACCOUNTS_KEY_ROOT,
-  CHART_OF_ACCOUNTS_LIST_KEY,
-} from "./useChartOfAccounts";
+import { CHART_OF_ACCOUNTS_KEY_ROOT } from "./useChartOfAccounts";
 
 interface ToggleChartOfAccountActivoPayload {
   id: number;
   activo: boolean;
 }
+
+/**
+ * Clave de la mutación: el menú de cada fila lee de la `MutationCache` qué ids
+ * tienen un cambio de `activo` en vuelo (ver `usePendingChartOfAccountIds`).
+ */
+export const toggleChartOfAccountActivoMutationKey = ["toggle-chart-of-account-activo"] as const;
 
 /**
  * Activa o desactiva una cuenta contable (PATCH de `activo`).
@@ -21,68 +24,33 @@ interface ToggleChartOfAccountActivoPayload {
  * pantalla no lo expone y `activo` es el único control de ciclo de vida (ver
  * `setChartOfAccountActivo`).
  *
- * Actualización optimista igual que en bancos: se cancela lo que esté en vuelo,
- * se guarda una instantánea, se escribe el valor nuevo, se revierte en `onError`
- * y se invalida en `onSettled`. La cuenta NO sale del listado al desactivarse:
- * sigue visible con estatus Inactivo, por eso el optimista MARCA la fila en vez
- * de filtrarla.
- *
- * El optimista escribe sobre la llave EXACTA del catálogo; la invalidación va
- * por la RAÍZ, que además refresca el selector de cuentas de la póliza —una
- * cuenta recién desactivada deja de ofrecerse ahí—.
+ * Optimista en TODAS las variantes bajo `["cuentas-contables"]`: el listado y
+ * el selector de cuentas de la póliza (`writeOptimisticActivo`). Si falla,
+ * devuelve solo esa fila. La cuenta no sale de ninguna vista: se marca y la
+ * invalidación por la raíz reconcilia. El error muestra el motivo del backend
+ * en un 400/403/409 (`drfActionErrorMessage`).
  */
-/**
- * Clave de la mutación: el menú de cada fila lee de la `MutationCache` qué ids
- * tienen un cambio de `activo` en vuelo (ver `usePendingChartOfAccountIds`).
- */
-export const toggleChartOfAccountActivoMutationKey = ["toggle-chart-of-account-activo"] as const;
-
-export const useToggleChartOfAccountActivo = () => {
-  const queryClient = useQueryClient();
-
-  return useMutation({
+export const toggleChartOfAccountActivoMutationOptions = (queryClient: QueryClient) =>
+  mutationOptions({
     mutationKey: toggleChartOfAccountActivoMutationKey,
     mutationFn: ({ id, activo }: ToggleChartOfAccountActivoPayload) =>
       setChartOfAccountActivo(id, activo),
-    onMutate: async ({ id, activo }) => {
-      await queryClient.cancelQueries({ queryKey: CHART_OF_ACCOUNTS_LIST_KEY });
-      const previousCuentas = queryClient.getQueryData<CuentaContable[]>(
-        CHART_OF_ACCOUNTS_LIST_KEY,
-      );
-
-      if (previousCuentas) {
-        queryClient.setQueryData<CuentaContable[]>(
-          CHART_OF_ACCOUNTS_LIST_KEY,
-          (old) =>
-            old
-              ? old.map((cuenta) =>
-                  cuenta.id === id ? { ...cuenta, activo } : cuenta,
-                )
-              : [],
-        );
-      }
-
-      return { previousCuentas };
-    },
+    onMutate: async ({ id, activo }) => ({
+      snapshots: await writeOptimisticActivo(queryClient, CHART_OF_ACCOUNTS_KEY_ROOT, id, activo),
+    }),
     onError: (error, variables, context) => {
-      if (context?.previousCuentas) {
-        queryClient.setQueryData(
-          CHART_OF_ACCOUNTS_LIST_KEY,
-          context.previousCuentas,
-        );
-      }
+      restoreActivo(queryClient, variables.id, context?.snapshots);
       console.error(error);
       toast.error(
-        forbiddenDetailMessage(error) ??
-          (variables.activo
+        drfActionErrorMessage(
+          error,
+          variables.activo
             ? "Error al activar la cuenta contable"
-            : "Error al desactivar la cuenta contable"),
+            : "Error al desactivar la cuenta contable",
+          "La cuenta contable ya no existe.",
+        ),
       );
     },
-    // Se devuelve la promesa para que la mutación siga "pending" hasta que el
-    // refetch termine: así el listado nunca muestra un estado intermedio.
-    onSettled: () =>
-      queryClient.invalidateQueries({ queryKey: CHART_OF_ACCOUNTS_KEY_ROOT }),
     onSuccess: (_data, variables) => {
       toast.success(
         variables.activo
@@ -90,5 +58,12 @@ export const useToggleChartOfAccountActivo = () => {
           : "Cuenta contable desactivada correctamente",
       );
     },
+    // Se devuelve la promesa para que la mutación siga "pending" hasta que el
+    // refetch termine: así el listado nunca muestra un estado intermedio.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: CHART_OF_ACCOUNTS_KEY_ROOT }),
   });
+
+export const useToggleChartOfAccountActivo = () => {
+  const queryClient = useQueryClient();
+  return useMutation(toggleChartOfAccountActivoMutationOptions(queryClient));
 };

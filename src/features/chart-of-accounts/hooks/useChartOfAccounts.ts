@@ -1,5 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
+import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
 import { useHasLoadedQuery } from "@/src/hooks/useHasLoadedQuery";
+import { retryUnlessClientError } from "@/src/utils/retryUnlessClientError";
 import { getChartOfAccounts } from "../services/actions";
 import type {
   CuentaContable,
@@ -15,14 +17,15 @@ import type {
 export const CHART_OF_ACCOUNTS_KEY_ROOT = ["cuentas-contables"] as const;
 
 /**
- * Llave EXACTA del catálogo COMPLETO (sin parámetros de servidor). La usa la
- * actualización optimista del toggle, que tiene que escribir sobre esa lista
- * concreta —no sobre una vista filtrada, donde la cuenta puede ni estar—.
+ * Llave del listado de la pestaña Plan de cuentas (EC-1011). Lleva `"list"`
+ * para no chocar con la de un selector (`["cuentas-contables", params]`).
  */
-export const CHART_OF_ACCOUNTS_LIST_KEY = ["cuentas-contables", {}] as const;
+export const CHART_OF_ACCOUNTS_LIST_KEY = ["cuentas-contables", "list"] as const;
 
 /**
- * Catálogo de cuentas contables.
+ * Catálogo de cuentas contables para los SELECTORES (la póliza pide
+ * `{ acepta_movimientos: true, activo: true }`). El listado de la pestaña usa
+ * `useChartOfAccountList`.
  *
  * La respuesta es un arreglo plano (sin paginación), así que el hook expone la
  * lista entera y quien la consuma decide qué hacer con ella —`DataTable` busca,
@@ -64,5 +67,34 @@ export const useChartOfAccounts = (params?: CuentaContableQueryParams) => {
     error,
     refetch,
     isFetching,
+  };
+};
+
+/**
+ * Listado de la pestaña Plan de cuentas (EC-1011): el catálogo COMPLETO, con
+ * las inactivas y las de agrupación, SIN parámetros. Los filtros de estatus y
+ * tipo son de encabezado y se aplican en memoria (decisión de EC-1011, como
+ * Pagos). Un 4xx no se reintenta. No expone el `isError` crudo (ver
+ * `useGuardedQuery`).
+ */
+export const useChartOfAccountList = () => {
+  const { data, hasLoaded, isLoading, isFetching, isInitialError, error, refetch } =
+    useGuardedQuery<CuentaContable[]>(
+      {
+        queryKey: CHART_OF_ACCOUNTS_LIST_KEY,
+        queryFn: () => getChartOfAccounts(),
+        retry: retryUnlessClientError,
+      },
+      { toastId: "cuentas-contables-list-refetch-error" },
+    );
+
+  return {
+    cuentasContables: data ?? [],
+    hasLoaded,
+    isLoading,
+    isFetching,
+    isInitialError,
+    error,
+    refetch,
   };
 };

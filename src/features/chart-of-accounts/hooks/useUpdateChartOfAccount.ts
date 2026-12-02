@@ -3,11 +3,11 @@ import toast from "react-hot-toast";
 import { updateChartOfAccount } from "../services/actions";
 import type { CuentaContableCreate } from "../interfaces/chart-of-account.interface";
 import { CHART_OF_ACCOUNTS_KEY_ROOT } from "./useChartOfAccounts";
-import { forbiddenDetailMessage } from "@/src/utils/drfWriteErrors";
+import { handleDrfWriteError } from "@/src/utils/drfWriteErrors";
 import {
-  setChartOfAccountFieldErrors,
-  type SetChartOfAccountError,
-} from "./setChartOfAccountFieldErrors";
+  CHART_OF_ACCOUNT_FORM_FIELDS,
+  type ChartOfAccountFormField,
+} from "../schemas/chart-of-account.schema";
 
 interface UpdateChartOfAccountPayload extends CuentaContableCreate {
   id: number;
@@ -20,19 +20,27 @@ interface UpdateChartOfAccountPayload extends CuentaContableCreate {
  * valor (ver `updateChartOfAccount`). El 400 de `codigo` duplicado también
  * aplica al editar: se reparte igual que en el alta.
  */
-export const useUpdateChartOfAccount = (setError?: SetChartOfAccountError) => {
+export const useUpdateChartOfAccount = (
+  setFieldError?: (field: ChartOfAccountFormField, message: string) => void,
+) => {
   const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: ({ id, ...values }: UpdateChartOfAccountPayload) =>
       updateChartOfAccount(id, values),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: CHART_OF_ACCOUNTS_KEY_ROOT });
+      void queryClient.invalidateQueries({ queryKey: CHART_OF_ACCOUNTS_KEY_ROOT });
       toast.success("Cuenta contable actualizada correctamente");
     },
     onError: (error) => {
-      setChartOfAccountFieldErrors(error, setError);
-      toast.error(forbiddenDetailMessage(error) ?? "Error al actualizar la cuenta contable");
+      toast.error(
+        handleDrfWriteError(
+          error,
+          "Error al actualizar la cuenta contable",
+          CHART_OF_ACCOUNT_FORM_FIELDS,
+          setFieldError,
+        ),
+      );
     },
   });
 };
