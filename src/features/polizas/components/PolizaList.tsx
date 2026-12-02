@@ -154,7 +154,12 @@ export default function PolizaList() {
   // Se piden aquí —y no dentro del diálogo— para que abrir varias pólizas
   // seguidas no dispare una consulta por apertura; comparten caché con las del
   // formulario de alta.
-  const { branches } = useCompanyBranches(useSessionCompanyId());
+  const {
+    branches,
+    hasLoaded: hasLoadedBranches,
+    isInitialError: isErrorBranches,
+    refetch: refetchBranches,
+  } = useCompanyBranches(useSessionCompanyId());
   const { centrosCosto } = useCostCenters({ activo: true });
 
   // Filas con el nombre de su sucursal, para la búsqueda y la exportación. Va en
@@ -240,12 +245,21 @@ export default function PolizaList() {
   // Excel/PDF: EXACTAMENTE las filas que deja ver la tabla (filtros, búsqueda y
   // orden), y solo si son las del filtro vigente. `hasLoaded` es `false` en la
   // carga, en el error y mientras se ven las filas del filtro anterior; la URL
-  // se revisa aparte porque cambia un instante antes que este render.
+  // se revisa aparte porque cambia un instante antes que este render. Sin las
+  // sucursales, el archivo llevaría `Sucursal #N`: se espera a que carguen y, si
+  // fallaron, se dice en vez de exportar ids.
   const tableRef = useRef<DataTableHandle<PolizaListRow>>(null);
   const { exportCsv, exportPdf } = useListExport({
     getRows: () => {
       if (!hasLoaded || !urlFiltersMatch(POLIZAS_TABLE, filters, window.location.search)) {
         throw new Error("Las pólizas aún se están actualizando. Intenta de nuevo.");
+      }
+      if (!hasLoadedBranches) {
+        if (!isErrorBranches) throw new Error("Las sucursales aún se están cargando. Intenta de nuevo.");
+        void refetchBranches();
+        throw new Error(
+          "No se pudieron cargar los nombres de las sucursales: el archivo saldría con sus ids. Se volvieron a pedir; intenta de nuevo.",
+        );
       }
       return tableRef.current?.getFilteredRows() ?? [];
     },
@@ -420,7 +434,9 @@ export default function PolizaList() {
               <div className="flex items-center gap-2 shrink-0">
                 <ListExportButtons
                   subject="pólizas"
-                  disabled={!hasLoaded}
+                  // Con las sucursales fallidas queda activo: el clic dice por qué
+                  // no exporta y las vuelve a pedir.
+                  disabled={!hasLoaded || (!hasLoadedBranches && !isErrorBranches)}
                   onExcel={() => void exportCsv()}
                   onPdf={() => void exportPdf()}
                 />

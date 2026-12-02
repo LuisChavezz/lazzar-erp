@@ -282,6 +282,30 @@ test.describe("búsqueda y exportación", () => {
     expect((await state(page)).exports).toEqual([]);
   });
 
+  test("espera a las sucursales; si fallan, lo dice en vez de exportar ids, y las vuelve a pedir", async ({ page }) => {
+    await open(page, { mode: { branches: "hold" } });
+    await expect(menu(page, DRAFT)).toBeVisible();
+    await expect(csv(page)).toBeDisabled();
+    await expect(pdf(page)).toBeDisabled();
+    await release(page, "branches");
+    await expect(csv(page)).toBeEnabled();
+
+    await open(page, { mode: { branches: "fail" } });
+    await expect(menu(page, DRAFT)).toBeVisible();
+    await expect(csv(page)).toBeEnabled();
+    await setMode(page, { branches: "ok" });
+    await csv(page).click();
+    await expect(page.getByText("No se pudieron cargar los nombres de las sucursales")).toBeVisible();
+    expect((await state(page)).exports).toEqual([]);
+    // El clic las volvió a pedir.
+    await search(page).fill("MATRIZ");
+    await expect(menu(page, DRAFT)).toBeVisible();
+    await csv(page).click();
+    await expect.poll(async () => (await state(page)).exports.length).toBe(1);
+    expect((await state(page)).exports[0].text).toContain(",MATRIZ,");
+    expect((await state(page)).exports[0].text).not.toContain("Sucursal #");
+  });
+
   test("abrir un diálogo desde la página 2 no regresa la tabla a la primera", async ({ page }) => {
     await open(page, { extra: manyRows });
     await expect(menu(page, DRAFT)).toBeVisible();

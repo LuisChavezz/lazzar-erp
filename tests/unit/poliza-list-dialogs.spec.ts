@@ -108,8 +108,9 @@ test.describe("otra sesión cambió el estatus y el detalle ya lo muestra", () =
   const cases = [
     ["Contabilizar", DRAFT, 1, "Cancelada", "La póliza ya está cancelada; ya no se puede contabilizar."],
     ["Eliminar borrador", DRAFT, 1, "Cancelada", "La póliza ya está cancelada; ya no se puede eliminar."],
-    ["Cancelar póliza", DRAFT, 1, "Contabilizada", "cancelarla ahora generaría una contrapóliza."],
+    ["Cancelar póliza", DRAFT, 1, "Contabilizada", "cancelarla ahora generaría una contrapóliza. Vuelve a abrir la cancelación"],
     ["Cancelar póliza", DRAFT, 1, "Cancelada", "La póliza ya está cancelada; ya no se puede cancelar."],
+    ["Cancelar póliza", POSTED, 2, "Borrador", "La póliza volvió a borrador mientras confirmabas: cancelarla ya no generaría una contrapóliza. Vuelve a abrir la cancelación"],
   ] as const;
   for (const [action, folio, id, estatus, message] of cases) {
     test(`«${action}» de ${folio} → ${estatus}: sigue abierta con el aviso, sin confirmar, y pone al día la fila`, async ({ page }) => {

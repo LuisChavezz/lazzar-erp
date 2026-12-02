@@ -17,7 +17,9 @@ const draftOnlyMessage = (accion: string) => (estatus: PolizaEstatus) =>
  *
  * Cancelar aplica a un `Borrador` y a una `Contabilizada`, pero con efectos
  * distintos: si se contabilizó con la confirmación abierta, cancelar ahora
- * generaría una contrapóliza que el texto abierto no anunciaba.
+ * generaría una contrapóliza que el texto abierto no anunciaba; si volvió a
+ * borrador, ya no la generaría aunque el texto lo diga. En los dos casos se
+ * pide reabrir la cancelación, que toma el texto del estatus nuevo.
  */
 export const POLIZA_STATUS_CHANGED_MESSAGES: Record<
   PolizaActionType,
@@ -25,8 +27,13 @@ export const POLIZA_STATUS_CHANGED_MESSAGES: Record<
 > = {
   post: draftOnlyMessage("contabilizar"),
   delete: draftOnlyMessage("eliminar"),
-  cancel: (estatus) =>
-    estatus === "Contabilizada"
-      ? "La póliza se contabilizó mientras confirmabas: cancelarla ahora generaría una contrapóliza. Se actualizó el listado."
-      : `La póliza ya está ${estatus.toLowerCase()}; ya no se puede cancelar. Se actualizó el listado.`,
+  cancel: (estatus) => {
+    if (estatus === "Contabilizada") {
+      return "La póliza se contabilizó mientras confirmabas: cancelarla ahora generaría una contrapóliza. Vuelve a abrir la cancelación para revisar su efecto.";
+    }
+    if (estatus === "Borrador") {
+      return "La póliza volvió a borrador mientras confirmabas: cancelarla ya no generaría una contrapóliza. Vuelve a abrir la cancelación para revisar su efecto.";
+    }
+    return `La póliza ya está ${estatus.toLowerCase()}; ya no se puede cancelar. Se actualizó el listado.`;
+  },
 };
