@@ -1,5 +1,5 @@
 import toast from "react-hot-toast";
-import { parsePayrollLineErrors } from "../utils/parsePayrollLineErrors";
+import { parsePayrollLineErrors, payrollWriteToastMessage } from "../utils/parsePayrollLineErrors";
 import { handlePayrollWriteError, type SetPayrollFieldError } from "./payrollErrorMessages";
 
 export interface PayrollWriteErrorHandlers {
@@ -26,5 +26,5 @@ export const notifyPayrollWriteError = (
     setLineErrors(lineErrors);
   }
   const message = handlePayrollWriteError(error, fallback, setFieldError);
-  toast.error(message === fallback && hasLineErrors ? "Revisa los renglones marcados." : message);
+  toast.error(payrollWriteToastMessage(message, fallback, lineErrors));
 };

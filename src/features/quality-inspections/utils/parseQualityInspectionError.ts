@@ -1,7 +1,7 @@
 import { isAxiosError } from "axios";
 import { firstDrfMessage } from "@/src/utils/firstDrfMessage";
 import { drfActionErrorMessage } from "@/src/utils/drfWriteErrors";
-import { isWholeArrayDrfError } from "@/src/utils/isWholeArrayDrfError";
+import { readDrfLineErrors } from "@/src/utils/drfLineErrors";
 import type { CreateQualityInspectionPayload } from "../interfaces/quality-inspection.interface";
 
 /** Campos de renglón a los que se puede atribuir un error del backend. */
@@ -38,9 +38,11 @@ const LINE_FIELDS: QualityLineErrorField[] = [
 /**
  * Reparte un error del POST de Calidad. El backend responde con dos formas:
  *
- * - Serializer (`CalidadInspeccionInputSerializer`): `detalle` es una lista
- *   ALINEADA POR ÍNDICE con el `detalle` enviado (`{}` para renglones válidos),
- *   p. ej. `{"detalle": [{}, {"resultado": ["..."]}]}`.
+ * - Serializer (`CalidadInspeccionInputSerializer`): `detalle` trae el error
+ *   de cada renglón por su posición en el `detalle` enviado. DRF 3.18 manda
+ *   solo los que fallaron (`{"detalle": {"1": {"resultado": ["..."]}}}`); la
+ *   forma anterior es una lista alineada (`[{}, {"resultado": ["..."]}]`).
+ *   Ambas se leen con `readDrfLineErrors`.
  * - Reglas de negocio de la vista: `ValidationError({"detalle": "..."})`, que
  *   llega como un string plano sobre el envío entero. Los mensajes por
  *   renglón nombran su PK ("El renglón 120 inspecciona más de lo recibido."),
@@ -76,36 +78,39 @@ export function parseQualityInspectionError(
   // Las reglas de negocio llegan como string PLANO (`{"detalle": "..."}`, sin
   // lista): DRF solo envuelve en lista los strings de primer nivel, no los
   // valores de un dict. Se normaliza para tratarlas igual que una lista.
-  const detalle = typeof record.detalle === "string" ? [record.detalle] : record.detalle;
-  if (Array.isArray(detalle)) {
-    if (isWholeArrayDrfError(detalle)) {
-      const message = firstDrfMessage(detalle);
-      const lineId = Number(/renglón (\d+)/i.exec(message ?? "")?.[1]);
-      if (message && payload.detalle.some((line) => line.recepcion_detalle === lineId)) {
-        parsed.lineErrors[lineId] = { suma: message };
-      }
-      if (message && /ya tiene renglones inspeccionados/i.test(message)) {
-        parsed.stale = true;
-      }
-    } else {
-      detalle.forEach((entry, index) => {
-        const line = payload.detalle[index];
-        if (!line || !entry || typeof entry !== "object") return;
-        const entryRecord = entry as Record<string, unknown>;
-        const lineErrors: Partial<Record<QualityLineErrorField, string>> = {};
-        for (const field of LINE_FIELDS) {
-          const message = firstDrfMessage(entryRecord[field]);
-          if (message) lineErrors[field] = message;
-        }
-        // Un error de `recepcion_detalle` no tiene input propio: va al renglón.
-        const idMessage = firstDrfMessage(entryRecord.recepcion_detalle);
-        if (idMessage) lineErrors.suma = idMessage;
-        if (Object.keys(lineErrors).length > 0) {
-          parsed.lineErrors[line.recepcion_detalle] = lineErrors;
-        }
-      });
+  const { lines, listMessages } = readDrfLineErrors(record.detalle);
+  if (listMessages.length > 0) {
+    const message = listMessages[0];
+    const lineId = Number(/renglón (\d+)/i.exec(message)?.[1]);
+    if (payload.detalle.some((line) => line.recepcion_detalle === lineId)) {
+      parsed.lineErrors[lineId] = { suma: message };
     }
+    if (/ya tiene renglones inspeccionados/i.test(message)) {
+      parsed.stale = true;
+    }
+    // `{"detalle": {"non_field_errors": [...]}}` (envío vacío, p. ej.) no
+    // trae mensaje de primer nivel: sin esto el toast caería al respaldo.
+    if (parsed.message === fallback) parsed.message = message;
   }
+  lines.forEach(({ index, error: entry }) => {
+    const line = payload.detalle[index];
+    if (!line || !entry || typeof entry !== "object" || Array.isArray(entry)) return;
+    const entryRecord = entry as Record<string, unknown>;
+    const lineErrors: Partial<Record<QualityLineErrorField, string>> = {};
+    for (const field of LINE_FIELDS) {
+      const message = firstDrfMessage(entryRecord[field]);
+      if (message) lineErrors[field] = message;
+    }
+    // Un error de `recepcion_detalle` o de la línea entera (`non_field_errors`)
+    // no tiene input propio: va al renglón.
+    const lineMessage =
+      firstDrfMessage(entryRecord.recepcion_detalle) ??
+      firstDrfMessage(entryRecord.non_field_errors);
+    if (lineMessage) lineErrors.suma = lineMessage;
+    if (Object.keys(lineErrors).length > 0) {
+      parsed.lineErrors[line.recepcion_detalle] = lineErrors;
+    }
+  });
 
   // `estatus`: la recepción dejó de estar EN_CALIDAD entre la carga y el envío.
   if (firstDrfMessage(record.estatus) || firstDrfMessage(record.recepcion)) {

@@ -1,6 +1,5 @@
 import { AxiosError } from "axios";
-import { firstDrfMessage } from "@/src/utils/firstDrfMessage";
-import { isWholeArrayDrfError } from "@/src/utils/isWholeArrayDrfError";
+import { lineFieldMessages, readDrfLineErrors } from "@/src/utils/drfLineErrors";
 
 /** Campos del renglón con control propio en el formulario: su error se pinta bajo él. */
 const RENDERED_LINE_FIELDS = new Set(["tipo", "codigo", "concepto", "monto"]);
@@ -16,15 +15,18 @@ const HIDDEN_LINE_FIELD_LABELS: Record<string, string> = {
 };
 
 /**
- * Errores por renglón de un 400 sobre `detalles`. DRF los manda alineados por
- * índice (`{"detalles": [{}, {"monto": ["..."]}]}`):
+ * Errores por renglón de un 400 sobre `detalles` (alta y edición). DRF 3.18
+ * manda solo los renglones que fallaron, por índice (`{"detalles": {"1":
+ * {"monto": ["..."]}}}`); la forma anterior, alineada por índice
+ * (`[{}, {"monto": ["..."]}]`), se sigue leyendo (ver `readDrfLineErrors`):
  *
  * - Un campo con control propio va a su clave (`detalles.1.monto`).
  * - Cualquier otro (`cantidad`, `unidad`, `non_field_errors` o uno que el
  *   backend agregue) va al aviso del renglón (`detalles.1._form`), que el
  *   formulario pinta debajo de la fila: si no, el toast diría "revisa los
  *   renglones marcados" sin ninguno marcado.
- * - Un error del arreglo completo (`{"detalles": ["..."]}`) va a `detalles`.
+ * - Un error del arreglo completo (`{"detalles": ["..."]}` o
+ *   `{"detalles": {"non_field_errors": ["..."]}}`) va a `detalles`.
  *
  * Vacío si el error no es un 400 con `detalles`.
  */
@@ -34,24 +36,18 @@ export const parsePayrollLineErrors = (error: unknown): Record<string, string> =
   }
   const data = error.response.data as Record<string, unknown> | undefined;
   const detalles = data && typeof data === "object" ? data.detalles : undefined;
-  if (!Array.isArray(detalles)) {
-    return {};
-  }
-  if (isWholeArrayDrfError(detalles)) {
-    const message = firstDrfMessage(detalles);
-    return message ? { detalles: message } : {};
-  }
+  const { lines, listMessages } = readDrfLineErrors(detalles);
 
   const result: Record<string, string> = {};
-  detalles.forEach((entry, index) => {
-    if (!entry || typeof entry !== "object") return;
+  if (listMessages.length > 0) {
+    result.detalles = listMessages[0];
+  }
+  lines.forEach(({ index, error: lineError }) => {
     const lineMessages: string[] = [];
-    Object.entries(entry as Record<string, unknown>).forEach(([field, value]) => {
-      const message = firstDrfMessage(value);
-      if (!message) return;
-      if (RENDERED_LINE_FIELDS.has(field)) {
+    lineFieldMessages(lineError).forEach(({ field, message }) => {
+      if (field && RENDERED_LINE_FIELDS.has(field)) {
         result[`detalles.${index}.${field}`] = message;
-      } else if (field === "non_field_errors") {
+      } else if (!field) {
         lineMessages.push(message);
       } else {
         lineMessages.push(`${HIDDEN_LINE_FIELD_LABELS[field] ?? field}: ${message}`);
@@ -62,4 +58,22 @@ export const parsePayrollLineErrors = (error: unknown): Record<string, string> =
     }
   });
   return result;
+};
+
+/**
+ * Texto del toast de un error de alta o edición. Si el backend no trae un
+ * mensaje propio (`message === fallback`), dice que revise los renglones solo
+ * cuando alguno quedó marcado (`detalles.<i>.*`); si el único error es el de la
+ * lista entera (`detalles`), lo muestra a él.
+ */
+export const payrollWriteToastMessage = (
+  message: string,
+  fallback: string,
+  lineErrors: Record<string, string>,
+): string => {
+  if (message !== fallback) return message;
+  if (Object.keys(lineErrors).some((key) => key.startsWith("detalles."))) {
+    return "Revisa los renglones marcados.";
+  }
+  return lineErrors.detalles ?? message;
 };

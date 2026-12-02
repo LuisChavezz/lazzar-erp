@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { AxiosError } from "axios";
 import { firstDrfMessage } from "@/src/utils/firstDrfMessage";
+import { drfLineMessages } from "@/src/utils/drfLineErrors";
 import { createShipment } from "../services/actions";
 import { invalidateAfterShipmentCreation } from "../utils/invalidateAfterShipmentCreation";
 
@@ -28,31 +29,18 @@ const STALE_DATA_RE = /ya fue despachad/i;
  *     (`_resolve_requested_rows`): `"Debe enviar al menos una línea para
  *     despachar."`, `"Los siguientes packing_detalle no pertenecen al packing
  *     seleccionado: [88, 91]"`, `"El packing_detalle 21 ya fue despachado."`.
- *  3. Arreglo con UN OBJETO POR LÍNEA enviada (forma estándar de un
- *     `ListSerializer` cuando el rechazo es de un CAMPO dentro de una línea):
- *     `[{"packing_detalle": ["This field is required."]}, {}]` — indexado por
- *     posición, con `{}` en las líneas válidas.
+ *  3. Un error POR LÍNEA enviada (forma estándar de un `ListSerializer`
+ *     cuando el rechazo es de un CAMPO dentro de una línea): dict con solo las
+ *     líneas que fallaron (`{"1": {"packing_detalle": ["..."]}}`, DRF 3.18) o
+ *     lista alineada (`[{}, {"packing_detalle": ["..."]}]`).
  *
  * `firstDrfMessage` ya resuelve (1) y (2) —acepta string y arreglo de
- * strings—; esta función agrega (3), recorriendo las posiciones hasta dar con
- * la primera que sí trae un mensaje y saltando los `{}` intermedios. En la
- * práctica (3) es defensiva: la UI arma las líneas desde casillas sobre filas
- * del propio onboarding, así que `packing_detalle` nunca puede faltar ni ser
- * menor a 1.
+ * strings—; `drfLineMessages` agrega (3) con el primer mensaje de CADA línea
+ * que falló. En la práctica (3) es defensiva: la UI arma las líneas desde
+ * casillas sobre filas del propio onboarding, así que `packing_detalle` nunca
+ * puede faltar ni ser menor a 1.
  */
-function firstDespachoDetalleMessage(value: unknown): string | undefined {
-  const flat = firstDrfMessage(value);
-  if (flat) return flat;
-  if (!Array.isArray(value)) return undefined;
-  for (const entry of value) {
-    if (!entry || typeof entry !== "object") continue;
-    for (const fieldValue of Object.values(entry as Record<string, unknown>)) {
-      const message = firstDrfMessage(fieldValue);
-      if (message) return message;
-    }
-  }
-  return undefined;
-}
+const despachoDetalleMessages = (value: unknown): string[] => drfLineMessages(value);
 
 /**
  * Error de creación de despacho, normalizado desde el contrato del backend.
@@ -158,17 +146,18 @@ export function parseShipmentError(error: unknown): ParsedShipmentError {
 
   // `despacho_detalle` concentra los errores de línea: dato desactualizado,
   // línea ajena al packing, "al menos una línea" y —vía
-  // `firstDespachoDetalleMessage`— los de campo por posición.
-  const detalleMessage = firstDespachoDetalleMessage(record.despacho_detalle);
-  if (detalleMessage) {
-    result.formError = result.formError ?? detalleMessage;
-    result.messages.push(detalleMessage);
+  // `despachoDetalleMessages`— los de campo por posición (el primero al
+  // banner, todos al toast).
+  const detalleMessages = despachoDetalleMessages(record.despacho_detalle);
+  if (detalleMessages.length > 0) {
+    result.formError = result.formError ?? detalleMessages[0];
+    result.messages.push(...detalleMessages);
   }
 
   // Fallback: cualquier otra clave desconocida contribuye al banner/toast.
   if (result.messages.length === 0) {
     Object.values(record).forEach((value) => {
-      const message = firstDespachoDetalleMessage(value);
+      const message = drfLineMessages(value)[0];
       if (message) result.messages.push(message);
     });
     if (result.messages.length === 0) {
