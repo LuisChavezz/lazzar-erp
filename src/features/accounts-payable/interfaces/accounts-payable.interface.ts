@@ -88,6 +88,16 @@ export interface CuentaPorPagar {
 }
 
 /**
+ * Respuesta de las ESCRITURAS (`POST`; también `PUT`/`PATCH`, que esta app no
+ * usa): `CuentaPorPagarSerializer`, sin los campos que EC-1014 solo agrega a
+ * listado y detalle. Quien necesite importes o responsable relee la cuenta.
+ */
+export type CuentaPorPagarEscritura = Omit<
+  CuentaPorPagar,
+  "subtotal" | "impuestos" | "responsable" | "responsable_nombre"
+>;
+
+/**
  * Orden del listado. El backend solo acepta los campos de su orden por defecto
  * (`-fecha_emision,-id`); cualquier otro valor se ignora en silencio y se aplica
  * ese default.

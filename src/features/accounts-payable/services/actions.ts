@@ -2,6 +2,7 @@ import { v1_api } from "@/src/api/v1.api";
 import type {
   CreateCuentaPorPagarPayload,
   CuentaPorPagar,
+  CuentaPorPagarEscritura,
   CuentaPorPagarQueryParams,
 } from "../interfaces/accounts-payable.interface";
 
@@ -40,8 +41,8 @@ export const getCuentaPorPagar = async (id: number): Promise<CuentaPorPagar> => 
  */
 export const createCuentaPorPagar = async (
   payload: CreateCuentaPorPagarPayload,
-): Promise<CuentaPorPagar> => {
-  const { data } = await v1_api.post<CuentaPorPagar>(
+): Promise<CuentaPorPagarEscritura> => {
+  const { data } = await v1_api.post<CuentaPorPagarEscritura>(
     "/finanzas/cuentas-por-pagar/",
     payload,
   );
