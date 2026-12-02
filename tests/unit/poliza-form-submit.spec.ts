@@ -298,6 +298,20 @@ test.describe("el alta se quedó sin respuesta", () => {
   });
 });
 
+test.describe("línea base del alta", () => {
+  test("sin el id del usuario en la sesión no se guarda ni se leen borradores", async ({ page }) => {
+    await open(page, { withoutUserId: true });
+    await fillPolizaForm(page);
+    await expect(draftButton(page)).toBeDisabled();
+    await expect(postButton(page)).toBeDisabled();
+    // Por el formulario (Enter) tampoco sale nada.
+    await submitForm(page);
+    await expect(page.getByText("No se pudo identificar tu usuario en la sesión")).toBeVisible();
+    expect((await state(page)).baselines).toEqual([]);
+    expect(await writes(page)).toEqual([]);
+  });
+});
+
 test.describe("el alta se guardó y la contabilización no respondió", () => {
   test("dice que el borrador se guardó y que no se pudo confirmar; relee y no repite el alta", async ({ page }) => {
     await open(page, { mode: { post: "cut" } });

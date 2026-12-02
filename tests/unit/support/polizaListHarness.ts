@@ -315,7 +315,10 @@ const HARNESS = `
         h(Query.QueryClientProvider, { client: window.__client }, h(List), h(Toaster)))));
 `;
 
-export type Mode = Record<string, "ok" | "hold" | "fail" | "reject" | "missing" | "cut" | "lost">;
+export type Mode = Record<
+  string,
+  "ok" | "hold" | "fail" | "reject" | "missing" | "cut" | "lost"
+>;
 
 interface HarnessWindow {
   __headerFilters: { rows: number[]; rowsError: boolean };
@@ -349,6 +352,8 @@ export interface OpenOptions {
   permissions?: string[];
   /** Sin sucursal elegida en el workspace. */
   withoutBranch?: boolean;
+  /** Una sesión sin el id del usuario. */
+  withoutUserId?: boolean;
 }
 
 const ORIGIN = "http://harness.test";
@@ -356,7 +361,15 @@ let script: string | undefined;
 
 export const open = async (
   page: Page,
-  { search = "", mode = {}, hidden = {}, extra = [], permissions, withoutBranch = false }: OpenOptions = {},
+  {
+    search = "",
+    mode = {},
+    hidden = {},
+    extra = [],
+    permissions,
+    withoutBranch = false,
+    withoutUserId = false,
+  }: OpenOptions = {},
 ) => {
   script ??= bundleForBrowser(
     [
@@ -374,7 +387,7 @@ export const open = async (
   const inline = (code: string) => `<script>${code.replaceAll("</script", "<\\/script")}</script>`;
   // El usuario de la sesión es Ana Ruiz (4): las altas quedan a su nombre.
   const user = {
-    id: "4",
+    id: withoutUserId ? undefined : "4",
     empresa: 1,
     role: permissions ? "user" : "admin",
     permissions: permissions ?? [],

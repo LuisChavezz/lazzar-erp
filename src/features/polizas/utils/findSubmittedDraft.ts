@@ -12,13 +12,12 @@ import type {
  * - `existingDraftIds`: los borradores del usuario que YA existían justo antes
  *   del `POST` (`getOwnDraftIds`). El que buscamos no puede ser ninguno de ellos.
  * - `usuarioId`: el usuario de la sesión, que es quien queda en
- *   `usuario_creacion` (`perform_create` lo fija con `request.user`). `null` si
- *   la sesión no lo trae: entonces `existingDraftIds` trae los borradores de toda
- *   la empresa y basta con ellos.
+ *   `usuario_creacion` (`perform_create` lo fija con `request.user`). Siempre
+ *   está: sin él el formulario no guarda.
  */
 export interface SubmittedDraftBaseline {
   existingDraftIds: ReadonlySet<number>;
-  usuarioId: number | null;
+  usuarioId: number;
 }
 
 /** Los movimientos en el orden en que se capturaron (`orden` lo fija el alta). */
@@ -78,7 +77,7 @@ export const findSubmittedDraft = (
       (poliza) =>
         poliza.estatus === "Borrador" &&
         !existingDraftIds.has(poliza.id) &&
-        (usuarioId === null || poliza.usuario_creacion === usuarioId) &&
+        poliza.usuario_creacion === usuarioId &&
         poliza.tipo === payload.tipo &&
         poliza.sucursal === payload.sucursal &&
         poliza.centro_costo === payload.centro_costo &&

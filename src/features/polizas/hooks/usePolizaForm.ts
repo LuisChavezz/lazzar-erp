@@ -44,6 +44,14 @@ const LINE_ERROR_PREFIX = "poliza_detalles";
 export const POLIZA_BASELINE_FAILED_MESSAGE =
   "No se pudieron consultar tus borradores de póliza antes de guardar, así que no se envió nada. Intenta de nuevo.";
 
+/** La sesión aún no trae el id del usuario: sin él no hay línea base por usuario. */
+export const POLIZA_SESSION_LOADING_MESSAGE =
+  "Cargando tu sesión. Espera un momento y vuelve a guardar.";
+
+/** La sesión terminó de cargar sin el id del usuario. */
+export const POLIZA_SESSION_USER_MISSING_MESSAGE =
+  "No se pudo identificar tu usuario en la sesión, así que no se puede guardar la póliza. Recarga la página.";
+
 /** La póliza en los textos del aviso compartido de sucursal. */
 export const POLIZA_SUCURSAL_DOCUMENT: WorkspaceBranchDocument = {
   asignarA: "a la póliza",
@@ -79,10 +87,14 @@ export function usePolizaForm({
 }) {
   const queryClient = useQueryClient();
   // Quien queda en `usuario_creacion` de la póliza (`session.user.id` es el id
-  // del usuario del backend, en texto). Sin él, la línea base del alta es de
-  // toda la empresa (ver `getOwnDraftIds`).
-  const sessionUserId = Number(useSession().data?.user?.id);
+  // del usuario del backend, en texto). Sin él no se guarda: la línea base y la
+  // recuperación de un alta perdida se acotan SIEMPRE a este usuario. Mismo
+  // trato que la sucursal: mientras carga, el envío avisa; sin él, se bloquea.
+  const { data: session, status: sessionStatus } = useSession();
+  const sessionUserId = Number(session?.user?.id);
   const usuarioId = Number.isInteger(sessionUserId) && sessionUserId > 0 ? sessionUserId : null;
+  const isLoadingSessionUser = sessionStatus === "loading";
+  const isSessionUserMissing = !isLoadingSessionUser && usuarioId === null;
 
   // ── Catálogos ────────────────────────────────────────────────────────────
   // Se piden al montar el CONTENIDO del diálogo (que solo se monta mientras está
@@ -335,6 +347,14 @@ export function usePolizaForm({
         });
         return;
       }
+      if (isLoadingSessionUser) {
+        toast.error(POLIZA_SESSION_LOADING_MESSAGE, { id: "poliza-sin-usuario" });
+        return;
+      }
+      if (usuarioId === null) {
+        toast.error(POLIZA_SESSION_USER_MISSING_MESSAGE, { id: "poliza-sin-usuario" });
+        return;
+      }
 
       const parsed = PolizaFormSchema.safeParse({ ...value, sucursal: sucursalId });
       if (!parsed.success) {
@@ -490,6 +510,7 @@ export function usePolizaForm({
     missingItems,
     sucursalLabel,
     isSucursalMissing,
+    isSessionUserMissing,
     cuentasContables,
     centrosCosto,
     lineKeys,

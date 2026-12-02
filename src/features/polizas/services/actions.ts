@@ -26,16 +26,11 @@ export const getPolizas = async (params: PolizaListParams = {}): Promise<Poliza[
 /**
  * Ids de los borradores del usuario que existen AHORA (`?ligero=1`, sin
  * movimientos), leídos justo antes del alta: la línea base con la que
- * `findSubmittedDraft` reconoce el borrador de un alta sin respuesta. Sin
- * `usuarioId`, los de toda la empresa (sirven igual, solo pesan más).
+ * `findSubmittedDraft` reconoce el borrador de un alta sin respuesta.
  */
-export const getOwnDraftIds = async (usuarioId: number | null): Promise<number[]> => {
+export const getOwnDraftIds = async (usuarioId: number): Promise<number[]> => {
   const { data } = await v1_api.get<Pick<Poliza, "id">[]>("/finanzas/polizas/", {
-    params: {
-      ligero: 1,
-      estatus: "Borrador",
-      ...(usuarioId === null ? {} : { usuario_creacion: usuarioId }),
-    },
+    params: { ligero: 1, estatus: "Borrador", usuario_creacion: usuarioId },
   });
   return data.map((poliza) => poliza.id);
 };

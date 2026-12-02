@@ -96,6 +96,7 @@ export default function PolizaForm({ onSuccess, submitLockRef, recovery }: Poliz
     missingItems,
     sucursalLabel,
     isSucursalMissing,
+    isSessionUserMissing,
     cuentasContables,
     centrosCosto,
     lineKeys,
@@ -146,7 +147,8 @@ export default function PolizaForm({ onSuccess, submitLockRef, recovery }: Poliz
   // de una póliza vacía y habilitando "Contabilizar" sobre ella.
   const cuadrada = completo && hayImportes && estaCuadrada(cargos, abonos);
   // "Guardar borrador" NUNCA depende del cuadre: el backend crea sin validarlo.
-  const puedeGuardar = !isPending && !isSucursalMissing && !lostResponse.isBlocked;
+  const puedeGuardar =
+    !isPending && !isSucursalMissing && !isSessionUserMissing && !lostResponse.isBlocked;
   const puedeContabilizar = cuadrada && puedeGuardar;
   const submitDescribedBy = lostResponse.readFailed ? LOST_RESPONSE_NOTICE_ID : undefined;
 
