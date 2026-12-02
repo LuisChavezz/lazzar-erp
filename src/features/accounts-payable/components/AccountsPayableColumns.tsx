@@ -19,6 +19,7 @@ import type { CuentaPorPagarRow } from "../interfaces/accounts-payable.interface
 import { useAccountsPayableRowActionsContext } from "../hooks/useAccountsPayableRowActions";
 import {
   CXP_VENCIMIENTO_ESTADO_OPTIONS,
+  canOpenFacturaProveedor,
   getCxpVencimientoEstado,
   getCxpVencimientoSituacion,
   getFacturaProveedorLabel,
@@ -84,7 +85,7 @@ function AccountsPayableIdCell({ cuenta }: { cuenta: CuentaPorPagarRow }) {
 
 const columnHelper = createColumnHelper<CuentaPorPagarRow>();
 
-/** La factura como texto: sin folio (de otra empresa, o en blanco). */
+/** La factura como texto: de otra empresa (folio `null`). */
 const FACTURA_TEXT_CLASS =
   "whitespace-nowrap font-mono text-xs font-semibold text-slate-600 dark:text-slate-300";
 
@@ -132,9 +133,10 @@ export const getColumns = () =>
             </span>
             <span className="flex items-center gap-1.5">
               {/* La factura de proveedor no tiene página propia: el enlace abre su
-                  diálogo en el listado de facturas (necesita el proveedor). Sin
-                  folio (de otra empresa, o en blanco) es texto. */}
-              {cuenta.factura_proveedor_folio ? (
+                  diálogo en el listado de facturas (necesita el proveedor). Con
+                  folio `null` (de otra empresa) es texto; en blanco, enlaza
+                  como `Factura #N`. */}
+              {canOpenFacturaProveedor(cuenta) ? (
                 <Link
                   href={supplierInvoicesHref(cuenta.proveedor, {
                     facturaId: cuenta.factura_proveedor,

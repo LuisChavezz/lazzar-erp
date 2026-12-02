@@ -10,12 +10,21 @@ export const getProveedorLabel = (
 ): string => cuenta.proveedor_nombre || `Proveedor #${cuenta.proveedor}`;
 
 /**
- * Texto de la factura de proveedor: su folio, o `Factura #N` si llega vacío
+ * Texto de la factura de proveedor: su folio, o `Factura #N` si no tiene
  * (`null` cuando la factura es de otra empresa, o un folio en blanco).
  */
 export const getFacturaProveedorLabel = (
   cuenta: Pick<CuentaPorPagar, "factura_proveedor" | "factura_proveedor_folio">,
-): string => cuenta.factura_proveedor_folio || `Factura #${cuenta.factura_proveedor}`;
+): string => cuenta.factura_proveedor_folio?.trim() || `Factura #${cuenta.factura_proveedor}`;
+
+/**
+ * ¿La factura se puede abrir? Solo un folio `null` indica una factura de otra
+ * empresa (nucleo-erp#1518); un folio en blanco es una factura propia sin folio,
+ * que sí se enlaza (como `Factura #N`).
+ */
+export const canOpenFacturaProveedor = (
+  cuenta: Pick<CuentaPorPagar, "factura_proveedor" | "factura_proveedor_folio">,
+): boolean => cuenta.factura_proveedor_folio !== null && cuenta.factura_proveedor != null;
 
 /**
  * ¿La cuenta todavía representa dinero por pagar? Conserva saldo y no está

@@ -39,7 +39,11 @@ import {
 } from "../utils/parseCuentaPorPagarError";
 import { mapCuentasPorPagarToRows } from "../utils/accounts-payable.utils";
 import { CXP_EXPORT_COLUMNS } from "../utils/cxpExport";
-import { getFacturaProveedorLabel, getProveedorLabel } from "../utils/cxpLabels";
+import {
+  canOpenFacturaProveedor,
+  getFacturaProveedorLabel,
+  getProveedorLabel,
+} from "../utils/cxpLabels";
 import type { CuentaPorPagarRow } from "../interfaces/accounts-payable.interface";
 import { getAccountsPayableHeaderFilters, getColumns } from "./AccountsPayableColumns";
 import { AccountsPayableDetailDialog } from "./AccountsPayableDetailDialog";
@@ -61,7 +65,7 @@ const CXP_STALE_MESSAGES = {
 
 /** Cómo se nombra una cuenta en las confirmaciones. */
 const etiquetaDe = (cuenta: Pick<CuentaPorPagar, "id" | "factura_proveedor" | "factura_proveedor_folio">) =>
-  cuenta.factura_proveedor_folio
+  canOpenFacturaProveedor(cuenta)
     ? `cuenta por pagar #${cuenta.id} (factura ${getFacturaProveedorLabel(cuenta)})`
     : `cuenta por pagar #${cuenta.id}`;
 

@@ -210,11 +210,23 @@ test.describe("columnas", () => {
     expect(html).toContain("Pendiente");
   });
 
-  test("sin folio (de otra empresa o en blanco), la factura es texto", () => {
+  test("con folio `null` (de otra empresa), la factura es texto", () => {
     const html = renderCell("fecha_emision", sparse);
     expect(html).toContain("Factura #14");
     expect(html).not.toContain("href=");
-    expect(renderCell("fecha_emision", cuenta({ factura_proveedor_folio: "" }))).not.toContain("href=");
+  });
+
+  test("con folio en blanco, enlaza a su diálogo como `Factura #N`", () => {
+    for (const folio of ["", "   "]) {
+      const row = cuenta({ factura_proveedor_folio: folio });
+      const html = renderCell("fecha_emision", row);
+      expect(html).toContain('href="/finance/supplier-invoices?proveedor=8&amp;factura=14"');
+      expect(html).toContain("Factura #14");
+      expect(cellText("factura_proveedor_folio", row)).toBe("Factura #14");
+      expect(Object.fromEntries(CXP_EXPORT_COLUMNS.map((c) => [c.header, c.text(row)])).Factura).toBe(
+        "Factura #14",
+      );
+    }
   });
 
   test("el vencimiento lleva debajo su situación", () => {
