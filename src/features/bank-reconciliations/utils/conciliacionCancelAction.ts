@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import type { CancelDialogContent } from "@/src/features/document-cancellation/components/CancelReasonDialog";
-import { financeCancelAction, writeCancelledRow } from "@/src/features/finance-cancellation/utils/financeCancelAction";
+import { financeCancelAction } from "@/src/features/finance-cancellation/utils/financeCancelAction";
 import { PrecheckError } from "@/src/hooks/useMutationLock";
 import { cancelarConciliacion } from "../services/actions";
 import type { ConciliacionBancaria, ConciliacionEstatus } from "../interfaces/bank-reconciliation.interface";
@@ -8,6 +8,7 @@ import { fetchFreshConciliacion } from "../hooks/fetchFreshConciliacion";
 import { invalidateMovimientoQueries } from "../hooks/invalidateMovimientoQueries";
 import { CONCILIACIONES_KEY_ROOT } from "../hooks/useConciliaciones";
 import { CONCILIACION_DETAIL_KEY_ROOT } from "../hooks/conciliacionDetailOptions";
+import { writeConciliacionState } from "../hooks/conciliacionQueryCache";
 
 /**
  * Prefijo de la llave de la cancelación: `usePendingConciliacionIds` lee de él
@@ -79,7 +80,8 @@ export const conciliacionCancelDialogContent = (
       }
       return cancelarConciliacion(id, motivo);
     },
-    applyResult: (client, result) => writeCancelledRow(client, CONCILIACIONES_KEY_ROOT, result),
+    // Listado Y detalle en caché, antes de releer (EC-927).
+    applyResult: (client, result) => writeConciliacionState(client, id, result),
     refresh: (client) => {
       void invalidateMovimientoQueries(client);
       void client.invalidateQueries({ queryKey: CONCILIACIONES_KEY_ROOT });

@@ -5,6 +5,7 @@ import { cerrarConciliacion } from "../services/actions";
 import { CONCILIACIONES_KEY_ROOT } from "./useConciliaciones";
 import { CONCILIACION_DETAIL_KEY_ROOT } from "./conciliacionDetailOptions";
 import { invalidateMovimientoQueries } from "./invalidateMovimientoQueries";
+import { writeConciliacionState } from "./conciliacionQueryCache";
 
 const FALLBACK = "Error al cerrar la conciliación";
 
@@ -34,7 +35,10 @@ export const useCerrarConciliacion = () => {
   return useMutation({
     mutationKey: cerrarConciliacionMutationKey,
     mutationFn: (id: number) => cerrarConciliacion(id),
-    onSuccess: () => {
+    // Se escribe el estatus que respondió el servidor en el listado y el
+    // detalle ANTES de releer (EC-927): no es optimista, es la respuesta.
+    onSuccess: async (result, id) => {
+      await writeConciliacionState(queryClient, id, result);
       toast.success("Conciliación cerrada correctamente");
     },
     onError: (error) => {
