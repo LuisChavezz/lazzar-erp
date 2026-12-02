@@ -9,6 +9,7 @@ import { AxiosError, AxiosHeaders } from "axios";
 import toast from "react-hot-toast";
 import { v1_api } from "@/src/api/v1.api";
 import { restoreActivo, writeOptimisticActivo } from "@/src/utils/activoToggleCache";
+import { isBlurTowardDismiss } from "@/src/utils/blurValidation";
 import { toggleBankActivoMutationOptions } from "@/src/features/banks/hooks/useToggleBankActivo";
 import { BANKS_KEY_ROOT, BANKS_LIST_KEY } from "@/src/features/banks/hooks/useBanks";
 import { toggleBankAccountActivoMutationOptions } from "@/src/features/bank-accounts/hooks/useToggleBankAccountActivo";
@@ -136,6 +137,29 @@ test.describe("writeOptimisticActivo / restoreActivo", () => {
     expect(list?.find((r) => r.id === 1)).toEqual({ id: 1, activo: true, nombre: "RENOMBRADA" });
     expect(list?.find((r) => r.id === 2)?.activo).toBe(false);
     expect(activoIn(client, SELECTOR, 1)).toBe(true);
+  });
+
+  test("no cancela la PRIMERA carga de una variante; sí la recarga de una con datos", async () => {
+    const client = seeded();
+    const firstLoad = deferred<Row[]>();
+    const FIRST: QueryKey = ["centros-costo", { activo: true, nuevo: 1 }];
+    const loading = client.fetchQuery({ queryKey: FIRST, queryFn: () => firstLoad.promise });
+    const refetch = deferred<Row[]>();
+    const refetching = client
+      .fetchQuery({ queryKey: LIST, queryFn: () => refetch.promise, staleTime: 0 })
+      .catch((error: unknown) => error);
+
+    await writeOptimisticActivo(client, ["centros-costo"], 1, false);
+
+    // La primera carga sigue en vuelo y termina con sus datos.
+    expect(client.getQueryState(FIRST)?.fetchStatus).toBe("fetching");
+    firstLoad.resolve([row(1)]);
+    await loading;
+    expect(activoIn(client, FIRST, 1)).toBe(true);
+    // La recarga del listado (ya con datos) sí se canceló, y la fila quedó marcada.
+    refetch.resolve([row(1)]);
+    await refetching;
+    expect(activoIn(client, LIST, 1)).toBe(false);
   });
 
   test("una fila ausente o un id inválido no escribe nada", async () => {
@@ -286,4 +310,20 @@ test("centros de costo: el listado y el selector de Pólizas son entradas distin
   expect(client.getQueryData<Row[]>(["centros-costo", { activo: true }])?.map((r) => r.id)).toEqual([1]);
   // La raíz alcanza a las dos.
   expect(client.getQueriesData({ queryKey: COST_CENTERS_KEY_ROOT })).toHaveLength(2);
+});
+
+test.describe("isBlurTowardDismiss", () => {
+  const blurTo = (relatedTarget: unknown) => isBlurTowardDismiss({ relatedTarget } as never);
+
+  test("hacia un botón que no envía (Cerrar, la X, Limpiar): no valida", () => {
+    expect(blurTo({ tagName: "BUTTON", type: "button" })).toBe(true);
+    expect(blurTo({ tagName: "button", type: "reset" })).toBe(true);
+  });
+
+  test("hacia el botón de enviar, otro campo o fuera de la página: valida", () => {
+    expect(blurTo({ tagName: "BUTTON", type: "submit" })).toBe(false);
+    expect(blurTo({ tagName: "INPUT", type: "text" })).toBe(false);
+    expect(blurTo({ tagName: "SELECT" })).toBe(false);
+    expect(blurTo(null)).toBe(false);
+  });
 });
