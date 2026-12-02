@@ -1,6 +1,6 @@
 import { v1_api } from "@/src/api/v1.api";
 import type {
-  CuentaPorCobrar,
+  CuentaPorCobrarList,
   CuentaPorCobrarQueryParams,
 } from "../interfaces/accounts-receivable.interface";
 import type { CuentaPorCobrarDetail } from "../interfaces/accounts-receivable-detail.interface";
@@ -18,8 +18,8 @@ import type {
  */
 export const getCuentasPorCobrar = async (
   params?: CuentaPorCobrarQueryParams,
-): Promise<CuentaPorCobrar[]> => {
-  const { data } = await v1_api.get<CuentaPorCobrar[]>(
+): Promise<CuentaPorCobrarList[]> => {
+  const { data } = await v1_api.get<CuentaPorCobrarList[]>(
     "/finanzas/cuentas-por-cobrar/",
     { params },
   );

@@ -1,8 +1,9 @@
-import { useQuery } from "@tanstack/react-query";
-import { useHasLoadedQuery } from "@/src/hooks/useHasLoadedQuery";
+import { keepPreviousData } from "@tanstack/react-query";
+import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
+import { retryUnlessClientError } from "@/src/utils/retryUnlessClientError";
 import { getCuentasPorCobrar } from "../services/actions";
 import type {
-  CuentaPorCobrar,
+  CuentaPorCobrarList,
   CuentaPorCobrarQueryParams,
 } from "../interfaces/accounts-receivable.interface";
 
@@ -20,48 +21,54 @@ interface UseCuentasPorCobrarOptions {
 /**
  * useCuentasPorCobrar
  *
- * Lee la lista de cuentas por cobrar (`GET /finanzas/cuentas-por-cobrar/`).
+ * Lee `GET /finanzas/cuentas-por-cobrar/`, que devuelve un arreglo plano (no
+ * pagina). Mismo molde que `useInvoices` y `useNotasCredito` (EC-1008): llave
+ * `["accounts-receivable", "list", params]`, también sin parámetros (`{}`), así
+ * que la lista completa —la de los KPIs, la alerta, la antigüedad, las opciones
+ * de los filtros y los diálogos de Cobros— es UNA sola petición. Toda
+ * invalidación por el prefijo `["accounts-receivable"]` la alcanza.
  *
- * Se trae la lista COMPLETA (el backend ya la acota a la empresa del usuario, así
- * que está limitada) y el filtrado/búsqueda de la tabla ocurre en el cliente:
- * `DataTable` filtra su `data` internamente y no expone un puente para traducir
- * sus filtros/búsqueda a parámetros de servidor. Por eso el hook admite `params`
- * (para uso futuro / consumo directo del endpoint) pero las tarjetas y la tabla
- * lo invocan sin argumentos, compartiendo así una única entrada de caché.
- *
- * La llave comienza con `["accounts-receivable"]`, que es exactamente el prefijo
- * que invalida la mutación de "Registrar CxC" (`useRegisterPendingInvoice`), de
- * modo que registrar una factura refresca esta lista.
- *
- * `hasLoaded` distingue una carga inicial fallida (mostrar `ErrorState`) de un
- * refetch fallido con datos en caché (mostrar un toast y conservar la vista).
- * Las tarjetas y la tabla comparten el mismo `toastId`, así que un refetch
- * fallido genera UN solo toast aunque ambos componentes usen este hook.
+ * Mientras llega un filtro nuevo se conservan las filas del anterior, con
+ * `isPlaceholderData` en `true` y `hasLoaded` en `false`: esas filas NO son las
+ * del filtro vigente. Un 4xx (un filtro que el backend rechaza) no se
+ * reintenta. No expone el `isError` crudo (ver `useGuardedQuery`): un refetch
+ * fallido conserva los datos y avisa por toast, una sola vez aunque varios
+ * componentes usen el hook (comparten `toastId`).
  */
 export const useCuentasPorCobrar = (
-  params?: CuentaPorCobrarQueryParams,
+  params: CuentaPorCobrarQueryParams = {},
   { refetchOnMount }: UseCuentasPorCobrarOptions = {},
 ) => {
-  const query = useQuery<CuentaPorCobrar[]>({
-    queryKey: ["accounts-receivable", params ?? {}],
-    queryFn: () => getCuentasPorCobrar(params),
-    ...(refetchOnMount ? { refetchOnMount } : {}),
-  });
-
-  const { hasLoaded } = useHasLoadedQuery({
-    data: query.data,
-    isError: query.isError,
-    errorUpdatedAt: query.errorUpdatedAt,
-    toastId: "accounts-receivable-refetch-error",
-  });
+  const {
+    data,
+    dataUpdatedAt,
+    hasLoaded,
+    isLoading,
+    isFetching,
+    isPlaceholderData,
+    isInitialError,
+    error,
+    refetch,
+  } = useGuardedQuery<CuentaPorCobrarList[]>(
+    {
+      queryKey: ["accounts-receivable", "list", params],
+      queryFn: () => getCuentasPorCobrar(params),
+      placeholderData: keepPreviousData,
+      retry: retryUnlessClientError,
+      ...(refetchOnMount ? { refetchOnMount } : {}),
+    },
+    { toastId: "accounts-receivable-refetch-error" },
+  );
 
   return {
-    cuentas: query.data ?? [],
+    cuentas: data ?? [],
+    dataUpdatedAt,
     hasLoaded,
-    isLoading: query.isLoading,
-    isError: query.isError,
-    error: query.error,
-    refetch: query.refetch,
-    isFetching: query.isFetching,
+    isLoading,
+    isFetching,
+    isPlaceholderData,
+    isInitialError,
+    error,
+    refetch,
   };
 };

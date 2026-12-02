@@ -89,7 +89,7 @@ function DraftLoader({
   onDone: () => void;
   submitLockRef: RefObject<boolean>;
 }) {
-  const { cuentas, hasLoaded, isError } = useCuentasPorCobrar();
+  const { cuentas, hasLoaded, isInitialError: isErrorCxc } = useCuentasPorCobrar();
   const { data, dataUpdatedAt, errorUpdatedAt, isFetchedAfterMount } = useGuardedQuery(
     cobroDetailOptions(cobroId),
     { toastId: COBRO_DIALOG_TOAST_ID, isDefinitiveError: isNotFoundError },
@@ -118,7 +118,7 @@ function DraftLoader({
       />
     );
   }
-  if (!hasLoaded && isError) {
+  if (isErrorCxc) {
     return (
       <LoadError
         title="No se pudieron cargar las cuentas por cobrar"

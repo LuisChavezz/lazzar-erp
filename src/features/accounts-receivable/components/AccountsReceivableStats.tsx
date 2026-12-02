@@ -33,11 +33,12 @@ const PLACEHOLDER = "—";
 
 /** `today`: el día del backend que comparte `AccountsReceivableView` con la lista. */
 export const AccountsReceivableStats = ({ today }: { today: string }) => {
-  const { cuentas, isLoading, isError, hasLoaded } = useCuentasPorCobrar();
+  // La lista COMPLETA (`{}`), nunca la filtrada: los KPIs no cambian al filtrar.
+  const { cuentas, isLoading, isInitialError } = useCuentasPorCobrar();
 
   // Sin datos confiables (cargando o error de carga inicial) no se muestran
   // cifras: un "$0" se leería como un dato real. `computeCxcKpis([])` no traería monedas (0 sin símbolo).
-  const showPlaceholder = isLoading || (isError && !hasLoaded);
+  const showPlaceholder = isLoading || isInitialError;
 
   const kpis = computeCxcKpis(cuentas, today);
 

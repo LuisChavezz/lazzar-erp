@@ -46,7 +46,7 @@ function InvoiceSelectorContent({
   // hasta 15 minutos y la factura pudo cancelarse en otra sesión. Mientras ese
   // refresco viaja se decide con la copia en caché; el formulario vuelve a
   // consultar la factura elegida antes de guardar o emitir.
-  const { cuentas, isLoading, isError } = useCuentasPorCobrar(
+  const { cuentas, isLoading, isInitialError } = useCuentasPorCobrar(
     { saldo_pendiente: true },
     { refetchOnMount: "always" },
   );
@@ -58,7 +58,7 @@ function InvoiceSelectorContent({
       statusColor="violet"
       items={cuentas}
       isLoading={isLoading}
-      isError={isError}
+      isError={isInitialError}
       loadingTitle="Cargando facturas"
       loadingMessage="Obteniendo las facturas con saldo por cobrar..."
       errorMessage="Error al cargar las facturas por cobrar."

@@ -12,6 +12,7 @@ import type {
   AgingBucket,
   AgingByCurrency,
   CuentaPorCobrar,
+  CuentaPorCobrarList,
   CuentaPorCobrarRow,
   CxCKpis,
 } from "../interfaces/accounts-receivable.interface";
@@ -92,7 +93,7 @@ export const formatFolioCxc = (id: number): string =>
 
 /** Enriquece una cuenta con los campos derivados que consume la tabla. */
 export const mapCuentaToRow = (
-  cuenta: CuentaPorCobrar,
+  cuenta: CuentaPorCobrarList,
   today: string,
 ): CuentaPorCobrarRow => ({
   ...cuenta,
@@ -105,7 +106,7 @@ export const mapCuentaToRow = (
 
 /** Mapea toda la lista a filas de tabla contra un mismo "hoy". */
 export const mapCuentasToRows = (
-  cuentas: CuentaPorCobrar[],
+  cuentas: CuentaPorCobrarList[],
   today: string,
 ): CuentaPorCobrarRow[] => cuentas.map((c) => mapCuentaToRow(c, today));
 

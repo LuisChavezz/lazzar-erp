@@ -107,14 +107,14 @@ export function CollectionDetailDialog({
   const {
     cuentas,
     isLoading: isLoadingCxc,
-    isError: isErrorCxc,
+    isInitialError: isErrorCxc,
     hasLoaded: hasLoadedCxc,
   } = useCuentasPorCobrar();
 
   const moneda = cobro.moneda_codigo;
   const cxcIndex = buildCxcIndex(cuentas);
   const mismatched = findMismatchedMonedas(cobro, moneda, cxcIndex);
-  const cxcUnavailable = isErrorCxc && !hasLoadedCxc;
+  const cxcUnavailable = isErrorCxc;
   // Timbrado sin confirmar: la nota sustituye al botón (el backend rechaza
   // timbrar de nuevo mientras siga marcado).
   const repPending = isCobroRepPending(cobro);
