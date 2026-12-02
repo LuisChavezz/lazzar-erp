@@ -38,31 +38,14 @@ export const esImporteConSignoValido = (value: string): boolean => {
  */
 export const CUADRE_TOLERANCIA_CENTAVOS = 1;
 
-/** Centavos enteros → string decimal de 2 posiciones ("-11600" → "-116.00"). */
-export const centavosAMoneda = (cents: number): string => (cents / 100).toFixed(2);
-
 /**
- * Diferencia de la conciliación en CENTAVOS ENTEROS
- * (`saldo_estado_cuenta - saldo_libros`).
- *
- * Se recalcula en el cliente en vez de leer el `diferencia` que ya manda el
- * serializer: es el mismo número, pero calculado aquí sirve también al
- * formulario, donde el saldo capturado todavía no ha viajado al servidor.
+ * ¿Cuadra la conciliación? Se juzga con la `diferencia` que manda el backend
+ * (`saldo_estado_cuenta - saldo_libros`, ya redondeada a 2 decimales): nunca se
+ * recalcula con los saldos. Se compara en centavos enteros con la tolerancia
+ * de `cerrar`, sin flotantes.
  */
-export const diferenciaEnCentavos = (
-  saldoEstadoCuenta: string,
-  saldoLibros: string,
-): number => toCents(saldoEstadoCuenta) - toCents(saldoLibros);
-
-/**
- * ¿Cuadra la conciliación? Espejo de la condición que `cerrar` exige.
- */
-export const conciliacionCuadra = (
-  saldoEstadoCuenta: string,
-  saldoLibros: string,
-): boolean =>
-  Math.abs(diferenciaEnCentavos(saldoEstadoCuenta, saldoLibros)) <=
-  CUADRE_TOLERANCIA_CENTAVOS;
+export const conciliacionCuadra = (diferencia: string): boolean =>
+  Math.abs(toCents(diferencia)) <= CUADRE_TOLERANCIA_CENTAVOS;
 
 /**
  * Mensaje único de "no se puede cerrar sin cuadrar", para el camino en que la

@@ -10,8 +10,9 @@ import type { DocumentCancellationFields } from "@/src/features/document-cancell
  * —la app `finanzas` no declara paginación—, los decimales llegan como STRING y
  * las fechas como "YYYY-MM-DD".
  *
- * Listado y detalle comparten serializer, así que el diálogo de detalle se arma
- * con la fila que el listado ya tiene y no hace una consulta propia.
+ * Listado y detalle comparten serializer. Aun así el diálogo de detalle lee su
+ * propio retrieve (`conciliacionDetailOptions`): con filtros de servidor la
+ * lista puede no traer la conciliación abierta.
  *
  * ─── LAS LÍNEAS NO SE EXPONEN AQUÍ ───────────────────────────────────────────
  *
@@ -50,11 +51,8 @@ export interface ConciliacionBancaria extends DocumentCancellationFields {
    * `saldo_estado_cuenta - saldo_libros`, ya redondeado a 2 decimales y
    * serializado como string.
    *
-   * Esta pantalla NO lo usa para juzgar el cuadre: lo recalcula en CENTAVOS
-   * ENTEROS con la misma tolerancia que aplica el backend al cerrar (ver
-   * `conciliacionCuadra`), igual que hace el formulario de pólizas. Así lo que
-   * se pinta y lo que el backend aceptará no pueden discrepar por un redondeo
-   * de coma flotante.
+   * Es la cifra que se muestra y con la que se juzga el cuadre
+   * (`conciliacionCuadra`): nunca se recalcula con los saldos.
    */
   diferencia: string;
   estatus: ConciliacionEstatus;
@@ -62,37 +60,6 @@ export interface ConciliacionBancaria extends DocumentCancellationFields {
   created_at: string | null;
   updated_at: string | null;
 }
-
-/**
- * Lo que el diálogo de detalle necesita para pintarse — y nada más.
- *
- * Existe porque el detalle se abre desde DOS fuentes con formas distintas: la
- * fila del listado (`ConciliacionBancaria`) y, justo después de preparar, la
- * respuesta de `preparar` (`PrepararConciliacionResponse`), que anida la cuenta
- * y no trae `observaciones`. En vez de forzar una forma sobre la otra, el diálogo
- * declara solo los campos que lee; una fila del listado ya los cumple tal cual y
- * la respuesta de `preparar` se normaliza a esto (ver
- * `conciliacionEnDetalleDesdePreparar`).
- *
- * `observaciones` es OPCIONAL: `preparar` no la devuelve, así que recién
- * preparada se desconoce —no es lo mismo que "vacía"— hasta que la fila llega
- * al listado y la sustituye.
- */
-export type ConciliacionEnDetalle = Pick<
-  ConciliacionBancaria,
-  | "id"
-  | "cuenta_bancaria"
-  | "cuenta_bancaria_alias"
-  | "fecha_inicio"
-  | "fecha_final"
-  | "saldo_estado_cuenta"
-  | "saldo_libros"
-  | "estatus"
-> &
-  // Los datos de la cancelación (EC-950) son opcionales: `preparar` no los trae.
-  DocumentCancellationFields & {
-    observaciones?: string | null;
-  };
 
 /**
  * Cuerpo de `POST /finanzas/conciliaciones-bancarias/preparar/`.
@@ -145,8 +112,8 @@ export interface MovimientoPendienteConciliacion {
  *    que ningún otro endpoint devuelve.
  *
  * Por eso tiene tipo propio y no se reusa `ConciliacionBancaria`. De aquí solo
- * se consume `id`: el detalle se arma con la fila del listado ya refrescado,
- * para que la pantalla tenga una sola fuente de verdad.
+ * se consumen `id`, la cuenta y el periodo: la vista apunta el filtro a ese
+ * periodo y el detalle lee su propio retrieve.
  */
 export interface PrepararConciliacionResponse {
   id: number;

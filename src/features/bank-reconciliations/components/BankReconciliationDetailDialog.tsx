@@ -14,25 +14,15 @@ import { ConciliacionIcon } from "@/src/components/Icons";
 import { formatShortDate } from "@/src/utils/formatDate";
 import { formatSaldo } from "@/src/features/bank-accounts/utils/bankAccountMoney";
 import { CONCILIACION_ESTATUS_CONFIG } from "../constants/conciliacionEstatus";
-import {
-  centavosAMoneda,
-  conciliacionCuadra,
-  diferenciaEnCentavos,
-} from "../schemas/bank-reconciliation.schema";
-import type { ConciliacionEnDetalle } from "../interfaces/bank-reconciliation.interface";
+import { conciliacionCuadra } from "../schemas/bank-reconciliation.schema";
+import type { ConciliacionBancaria } from "../interfaces/bank-reconciliation.interface";
 
 interface BankReconciliationDetailDialogProps {
   /**
-   * La conciliación a mostrar, ya en memoria — SIN fetch propio.
-   *
-   * Normalmente es la fila del listado: listado y detalle comparten
-   * `ConciliacionBancariaSerializer`, así que la fila trae lo mismo que el
-   * retrieve. Justo después de preparar puede ser, en cambio, la respuesta de
-   * `preparar` normalizada (ver `conciliacionEnDetalleDesdePreparar`), porque la
-   * fila todavía no llegó al listado. Por eso el tipo es solo lo que este diálogo
-   * lee, y no el modelo completo.
+   * La conciliación a mostrar, ya resuelta por la vista (`useDialogRecord`):
+   * su retrieve, o la fila del listado mientras ese llega.
    */
-  conciliacion: ConciliacionEnDetalle;
+  conciliacion: ConciliacionBancaria;
   /**
    * Código ISO de la moneda de la cuenta conciliada. No viaja en la fila y cada
    * cuenta tiene la suya, así que lo resuelve la vista contra el catálogo.
@@ -56,16 +46,8 @@ export function BankReconciliationDetailDialog({
   open,
   onOpenChange,
 }: BankReconciliationDetailDialogProps) {
-  // Mismo cálculo que el listado y que el backend al cerrar: centavos enteros,
-  // tolerancia de un centavo.
-  const diferenciaCentavos = diferenciaEnCentavos(
-    conciliacion.saldo_estado_cuenta,
-    conciliacion.saldo_libros,
-  );
-  const cuadra = conciliacionCuadra(
-    conciliacion.saldo_estado_cuenta,
-    conciliacion.saldo_libros,
-  );
+  // La diferencia es la del backend; el cuadre, con la tolerancia de `cerrar`.
+  const cuadra = conciliacionCuadra(conciliacion.diferencia);
 
   // `timeZone: "UTC"`: las fechas son "YYYY-MM-DD" y `new Date` las lee como
   // medianoche UTC; sin la opción, al oeste de Greenwich el periodo se pintaría
@@ -82,7 +64,8 @@ export function BankReconciliationDetailDialog({
 
   // `alias` es nullable: se cae a `Cuenta #N`, el mismo texto que la fila.
   const cuenta =
-    conciliacion.cuenta_bancaria_alias || `Cuenta #${conciliacion.cuenta_bancaria}`;
+    conciliacion.cuenta_bancaria_alias ||
+    `Cuenta #${conciliacion.cuenta_bancaria}`;
 
   return (
     <MainDialog
@@ -161,7 +144,7 @@ export function BankReconciliationDetailDialog({
                       : "text-rose-600 dark:text-rose-400"
                   }`}
                 >
-                  {formatSaldo(centavosAMoneda(diferenciaCentavos), monedaCodigo)}
+                  {formatSaldo(conciliacion.diferencia, monedaCodigo)}
                 </p>
               </div>
               <p
