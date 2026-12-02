@@ -129,6 +129,7 @@ export function BankReconciliationView() {
     bankAccounts,
     hasLoaded: hasLoadedAccounts,
     isError: isErrorAccounts,
+    refetch: refetchAccounts,
   } = useBankAccounts();
   const activeAccounts = bankAccounts.filter((cuenta) => cuenta.activo);
   const cuentaLabel = (cuenta: (typeof bankAccounts)[number]) =>
@@ -262,16 +263,26 @@ export function BankReconciliationView() {
   // y orden), y solo si son las de la cuenta y el periodo vigentes: no mientras
   // se ven las del filtro anterior (`isPlaceholderData`), y la URL se revisa
   // aparte porque cambia un instante antes que este render. Sin el catálogo de
-  // cuentas la moneda saldría vacía: se espera a que cargue.
+  // cuentas la moneda saldría vacía: se espera a que cargue y, si falló, el clic
+  // dice por qué y lo vuelve a pedir (como `PolizaList` con las sucursales).
   const tableRef = useRef<DataTableHandle<ConciliacionBancaria>>(null);
-  const exportReady = filtrosListos && hasLoaded && !isPlaceholderData && hasLoadedAccounts;
+  const listReady = filtrosListos && hasLoaded && !isPlaceholderData;
   const { exportCsv, exportPdf } = useListExport({
     getRows: () => {
       if (
-        !exportReady ||
+        !listReady ||
         !urlFiltersMatch(CONCILIACIONES_TABLE, filters, window.location.search)
       ) {
         throw new Error("Las conciliaciones aún se están actualizando. Intenta de nuevo.");
+      }
+      if (!hasLoadedAccounts) {
+        if (!isErrorAccounts) {
+          throw new Error("Las cuentas bancarias aún se están cargando. Intenta de nuevo.");
+        }
+        void refetchAccounts();
+        throw new Error(
+          "No se pudieron cargar las cuentas bancarias: el archivo saldría sin moneda. Se volvieron a pedir; intenta de nuevo.",
+        );
       }
       return tableRef.current?.getFilteredRows() ?? [];
     },
@@ -537,7 +548,9 @@ export function BankReconciliationView() {
           <div className="flex items-center gap-2 shrink-0">
           <ListExportButtons
             subject="conciliaciones"
-            disabled={!exportReady}
+            // Con el catálogo fallido queda activo: el clic dice por qué no
+            // exporta y lo vuelve a pedir.
+            disabled={!listReady || (!hasLoadedAccounts && !isErrorAccounts)}
             onExcel={() => void exportCsv()}
             onPdf={() => void exportPdf()}
           />
