@@ -5,8 +5,8 @@ import type { CreatePolizaPayload, Poliza } from "../interfaces/poliza.interface
  * Filtros de servidor que usa el listado: las fechas, sobre `fecha`, con ambos
  * extremos incluidos. Mal formadas o en un rango invertido responden `400`.
  *
- * NO existe un filtro por responsable ni por tercero: el backend IGNORA
- * `?usuario_creacion=` y responde la lista completa, así que nunca se envía.
+ * El listado no filtra por responsable: `?usuario_creacion=` existe desde
+ * nucleo-erp#1592 (EC-1021), pero solo lo usa `getOwnDraftIds`.
  */
 export interface PolizaListParams {
   fecha_inicio?: string;
@@ -24,12 +24,29 @@ export const getPolizas = async (params: PolizaListParams = {}): Promise<Poliza[
 };
 
 /**
+ * Ids de los borradores del usuario que existen AHORA (`?ligero=1`, sin
+ * movimientos), leídos justo antes del alta: la línea base con la que
+ * `findSubmittedDraft` reconoce el borrador de un alta sin respuesta. Sin
+ * `usuarioId`, los de toda la empresa (sirven igual, solo pesan más).
+ */
+export const getOwnDraftIds = async (usuarioId: number | null): Promise<number[]> => {
+  const { data } = await v1_api.get<Pick<Poliza, "id">[]>("/finanzas/polizas/", {
+    params: {
+      ligero: 1,
+      estatus: "Borrador",
+      ...(usuarioId === null ? {} : { usuario_creacion: usuarioId }),
+    },
+  });
+  return data.map((poliza) => poliza.id);
+};
+
+/**
  * Alta de una póliza con sus movimientos anidados.
  *
  * El cuerpo NO lleva `empresa` (la resuelve el servidor), ni `fecha` (el
- * backend pone la del día), ni `folio_consecutivo`/`usuario_creacion` (los llena el
- * backend), ni el FK padre dentro de cada renglón (`poliza` es de solo lectura
- * en el serializer), ni `estatus` (el backend lo ignora: la póliza nace en
+ * backend pone la del día), ni `folio`/`folio_consecutivo`/`usuario_creacion`
+ * (los llena el backend; el folio sale de la respuesta), ni el FK padre dentro
+ * de cada renglón (`poliza` es de solo lectura en el serializer), ni `estatus` (el backend lo ignora: la póliza nace en
  * `Borrador`) — ver `CreatePolizaPayload`.
  *
  * La operación es ATÓMICA (`@transaction.atomic` en `perform_create`): las

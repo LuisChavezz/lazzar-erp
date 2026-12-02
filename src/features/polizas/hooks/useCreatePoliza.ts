@@ -12,8 +12,8 @@ import {
 const FALLBACK = "Error al registrar la póliza";
 
 /**
- * Aviso de un alta sin respuesta: repetirla podría duplicar la póliza (el folio
- * no es único). El formulario busca enseguida el borrador en la lista COMPLETA
+ * Aviso de un alta sin respuesta: repetirla podría duplicar la póliza (cada alta
+ * toma un folio nuevo de la serie). El formulario busca enseguida el borrador en la lista COMPLETA
  * (`usePolizaCreateRecovery`): no se manda al usuario a buscarlo en una tabla
  * que puede estar filtrada por fechas.
  */

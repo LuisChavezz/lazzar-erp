@@ -6,7 +6,6 @@ import { isWholeArrayDrfError } from "@/src/utils/isWholeArrayDrfError";
 export type PolizaHeaderErrorField =
   | "sucursal"
   | "centro_costo"
-  | "folio"
   | "tipo"
   | "concepto";
 
@@ -31,7 +30,6 @@ export interface ParsedPolizaError {
 const HEADER_FIELDS: PolizaHeaderErrorField[] = [
   "sucursal",
   "centro_costo",
-  "folio",
   "tipo",
   "concepto",
 ];

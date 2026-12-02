@@ -89,7 +89,10 @@ const STUBS = {
  * `lost` se corta sin respuesta y sin aplicar nada. Una
  * lista retenida responde con las filas de cuando SALIÓ, como un servidor lento.
  * `afterWrite` es el modo que toman las lecturas de pólizas en cuanto el servidor
- * aplica una escritura. `__hidden[clave]` son los ids que esa lista no trae. Las
+ * aplica una escritura. `__hidden[clave]` son los ids que esa lista no trae. La
+ * línea base del alta (`?estatus=Borrador&usuario_creacion=`, clave `"baseline"`)
+ * se anota aparte, en `__baselines`. El alta pone su propio folio (`POL-…`) e
+ * ignora el que llegue, como el backend desde nucleo-erp#1573. Las
  * escrituras responden sin folio de origen, responsable ni cuentas, como el
  * backend; cancelar una `Contabilizada` agrega su contrapóliza.
  */
@@ -138,6 +141,7 @@ const HARNESS = `
   window.__exports = [];
   window.__pdfs = [];
   window.__requests = [];
+  window.__baselines = [];
   window.__writes = [];
   window.__details = [];
   window.__waiting = {};
@@ -166,10 +170,24 @@ const HARNESS = `
   window.__setValues = function (id, values) {
     rows = rows.map(function (row) { return row.id === id ? Object.assign({}, row, values) : row; });
   };
+  // Otra sesión da de alta una póliza (sin pasar por el formulario).
+  window.__addRow = function (values) {
+    rows = [poliza(values.id, values)].concat(rows);
+  };
   window.__removeRow = function (id) {
     rows = rows.filter(function (row) { return row.id !== id; });
   };
   var listPolizas = function (params) {
+    if (params.estatus) {
+      window.__baselines.push(JSON.stringify(params));
+      var drafts = rows.filter(function (row) {
+        return row.estatus === params.estatus
+          && (!params.usuario_creacion || row.usuario_creacion === params.usuario_creacion);
+      });
+      return respond("baseline", function () {
+        return drafts.map(function (row) { return { id: row.id, estatus: row.estatus }; });
+      });
+    }
     var key = params.fecha_inicio || (params.fecha_fin ? "fechas" : "all");
     window.__requests.push(JSON.stringify(params));
     var result = rows.filter(function (row) {
@@ -204,7 +222,9 @@ const HARNESS = `
   var createPoliza = function (body) {
     var cargos = total(body.poliza_detalles, "cargo");
     var abonos = total(body.poliza_detalles, "abono");
-    var created = poliza(nextId++, Object.assign({}, body, {
+    var id = nextId++;
+    var created = poliza(id, Object.assign({}, body, {
+      folio: "POL-" + String(id).padStart(6, "0"), folio_consecutivo: id, usuario_creacion: Number(window.__user.id),
       fecha: "2026-12-01", total_cargos: cargos.toFixed(2), total_abonos: abonos.toFixed(2),
       cuadre_correcto: Math.abs(cargos - abonos) <= 0.01,
       poliza_detalles: body.poliza_detalles.map(function (line, i) { return linea(91 + i, line); })
@@ -302,12 +322,14 @@ interface HarnessWindow {
   __mode: Mode;
   __hidden: Record<string, number[]>;
   __requests: string[];
+  __baselines: string[];
   __details: number[];
   __writes: [method: string, url: string, body: unknown][];
   __exports: { name: string; text: string }[];
   __pdfs: { brand: string; title: string; rows: number }[];
   __setValues: (id: number, values: Record<string, unknown>) => void;
   __removeRow: (id: number) => void;
+  __addRow: (values: { id: number } & Record<string, unknown>) => void;
   __release: (key: string, status?: number) => void;
   __client: {
     invalidateQueries: (filters: { queryKey: string[] }) => Promise<void>;
@@ -350,8 +372,9 @@ export const open = async (
     { aliases: { axios: "node_modules/axios/dist/browser/axios.cjs" }, stubs: STUBS },
   );
   const inline = (code: string) => `<script>${code.replaceAll("</script", "<\\/script")}</script>`;
+  // El usuario de la sesión es Ana Ruiz (4): las altas quedan a su nombre.
   const user = {
-    id: "1",
+    id: "4",
     empresa: 1,
     role: permissions ? "user" : "admin",
     permissions: permissions ?? [],
@@ -384,6 +407,7 @@ export const state = (page: Page) =>
     const harness = window as unknown as HarnessWindow;
     return {
       requests: [...harness.__requests].sort(),
+      baselines: harness.__baselines,
       writes: harness.__writes,
       details: harness.__details,
       exports: harness.__exports,
@@ -423,6 +447,10 @@ export const setValues = (page: Page, id: number, values: Record<string, unknown
       ),
     [id, values] as const,
   );
+
+/** Da de alta una póliza en el servidor, como otra sesión. */
+export const addRow = (page: Page, values: { id: number } & Record<string, unknown>) =>
+  page.evaluate((next) => (window as unknown as HarnessWindow).__addRow(next), values);
 
 /** Elimina la póliza en el servidor, como otra sesión. */
 export const removeRow = (page: Page, id: number) =>
@@ -486,11 +514,10 @@ export const createDialog = (page: Page) => page.getByRole("dialog", { name: /Nu
 /** Abre el alta y captura un asiento de 2 movimientos: cargo a Clientes y abono a Ventas. */
 export const fillPolizaForm = async (
   page: Page,
-  { folio = "dia-9", cargo = "100", abono = "100" }: { folio?: string; cargo?: string; abono?: string } = {},
+  { cargo = "100", abono = "100" }: { cargo?: string; abono?: string } = {},
 ) => {
   await page.getByRole("button", { name: "+ Nueva póliza" }).click();
   const form = createDialog(page);
-  await form.getByLabel("Folio").fill(folio);
   for (const account of ["Clientes", "Ventas"]) {
     // El renglón que ya tiene cuenta deja de decir "Seleccionar cuenta...".
     await form.getByRole("button", { name: /Seleccionar cuenta/ }).first().click();

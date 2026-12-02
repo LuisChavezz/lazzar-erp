@@ -112,17 +112,13 @@ export interface Poliza extends DocumentCancellationFields {
   /** FK a `finanzas.CentroCosto` a NIVEL DE CABECERA. Nullable. */
   centro_costo: number | null;
   /**
-   * Folio del documento. Lo captura el cliente: `PolizaViewSet.perform_create`
-   * NO lo autogenera (el `POL-000001` consecutivo solo lo produce el alta de CxC
-   * pendiente, que crea su póliza por dentro). Nullable en el modelo, pero el
-   * formulario lo exige — ver la nota de `PolizaFormSchema`.
+   * Folio del documento. Lo asigna el SERVIDOR en toda alta, también la manual
+   * (`generate_poliza_folio`): un consecutivo `POL-…` de la serie de pólizas de la
+   * empresa, único por empresa (`uq_poliza_empresa_folio`, nucleo-erp#1573). Es de
+   * solo lectura: nunca se envía. Nullable en el modelo (pólizas anteriores).
    */
   folio: string | null;
-  /**
-   * Consecutivo por (empresa, sucursal). Solo lo asigna el backend cuando ÉL
-   * genera la póliza; una póliza capturada desde esta pantalla lo deja `null`.
-   * Nunca se envía.
-   */
+  /** Consecutivo del folio en la serie de la empresa. Lo asigna el servidor; nunca se envía. */
   folio_consecutivo: number | null;
   tipo: PolizaTipo;
   /**
@@ -218,8 +214,9 @@ export interface CreatePolizaDetallePayload {
  * `CreateNotaCreditoPayload`/`buildNotaCreditoPayload` en notas de crédito.
  *
  * Omite `empresa` (la resuelve el servidor), `fecha` (el backend pone la del día),
- * `folio_consecutivo` y `usuario_creacion` (los llena el backend), `activo` (su
- * default es correcto) y los tres campos calculados.
+ * `folio`, `folio_consecutivo` y `usuario_creacion` (los llena el backend, que
+ * ignora el folio enviado desde nucleo-erp#1573), `activo` (su default es
+ * correcto) y los tres campos calculados.
  *
  * Tampoco lleva `estatus`: el backend lo ignora en el alta y en el PATCH (es de
  * solo lectura desde nucleo-erp #935). La póliza nace en `Borrador` y solo
@@ -229,7 +226,6 @@ export interface CreatePolizaDetallePayload {
 export interface CreatePolizaPayload {
   sucursal: number;
   centro_costo: number | null;
-  folio: string;
   tipo: PolizaTipo;
   concepto: string | null;
   poliza_detalles: CreatePolizaDetallePayload[];

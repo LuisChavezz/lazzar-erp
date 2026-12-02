@@ -14,8 +14,6 @@ import type {
  *    al `centro_costo` de la cabecera y al de cada movimiento.
  *  - los opcionales de texto vacíos viajan como `null`: `""` guardaría una
  *    cadena basura que se lee como dato existente pero en blanco.
- *  - `folio` se manda SIEMPRE (el esquema lo exige) en mayúsculas y sin
- *    espacios sobrantes, igual que el folio de la nota de crédito.
  *  - `cargo`/`abono` se normalizan a 2 decimales. Los dos lados viajan siempre,
  *    uno de ellos en `"0.00"`: el modelo los declara con `default=0`, así que
  *    omitir el lado vacío daría el mismo resultado, pero enviarlo explícito hace
@@ -32,7 +30,9 @@ import type {
  *    EC-798, y `perform_create` la pasa a `serializer.save()`).
  *  - `fecha` — el backend pone la del día al crear (`default=timezone.localdate`);
  *    esta pantalla no ofrece capturarla.
- *  - `folio_consecutivo` y `usuario_creacion` — los llena el backend.
+ *  - `folio` y `folio_consecutivo` — los asigna el backend (serie de pólizas de
+ *    la empresa, único por empresa) e ignora los que lleguen (nucleo-erp#1573).
+ *  - `usuario_creacion` — es quien da de alta la póliza.
  *  - `estatus` — el backend lo ignora en el alta y en el PATCH (solo lectura
  *    desde nucleo-erp #935): la póliza nace en `Borrador` y solo cambia con
  *    `contabilizar/` (que exige el cuadre) y `cancelar/`. El `estatus_objetivo`
@@ -70,7 +70,6 @@ export function buildPolizaPayload(values: PolizaFormValues): CreatePolizaPayloa
   return {
     sucursal: values.sucursal,
     centro_costo: optionalFk(values.centro_costo),
-    folio: values.folio.trim().toUpperCase(),
     tipo: values.tipo,
     concepto: optional(values.concepto),
     poliza_detalles,

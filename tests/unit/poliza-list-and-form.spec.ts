@@ -220,13 +220,16 @@ test.describe("nulos, póliza vacía y cuadre", () => {
 test.describe("alta", () => {
   const button = (page: Page, name: string) => createDialog(page).getByRole("button", { name });
 
-  test("el cuerpo lleva solo lo que el backend guarda, y la fila nueva trae su responsable", async ({ page }) => {
+  test("el cuerpo lleva solo lo que el backend guarda (sin folio), y la fila nueva trae el folio del servidor y su responsable", async ({ page }) => {
     await open(page);
     await fillPolizaForm(page, { cargo: "1160.5", abono: "1160.5" });
+    // El folio no se captura: lo asigna el servidor.
+    await expect(createDialog(page).getByLabel("Folio")).toHaveCount(0);
     await button(page, "Guardar borrador").click();
-    await expect(row(page, "DIA-9")).toContainText("Ana Ruiz");
-    await expect(row(page, "DIA-9")).toContainText("Sin origen");
-    await expect(row(page, "DIA-9")).toContainText("1,160.50");
+    await expect(page.getByText("Borrador de póliza POL-000009 guardado")).toBeVisible();
+    await expect(row(page, "POL-000009")).toContainText("Ana Ruiz");
+    await expect(row(page, "POL-000009")).toContainText("Sin origen");
+    await expect(row(page, "POL-000009")).toContainText("1,160.50");
     expect((await state(page)).writes).toEqual([
       [
         "post",
@@ -234,7 +237,6 @@ test.describe("alta", () => {
         {
           sucursal: 1,
           centro_costo: null,
-          folio: "DIA-9",
           tipo: "Diario",
           concepto: null,
           poliza_detalles: [
@@ -252,7 +254,7 @@ test.describe("alta", () => {
     await expect(createDialog(page)).toContainText("La póliza no cuadra: diferencia de 10.00");
     await expect(button(page, "Guardar y contabilizar")).toBeDisabled();
     await button(page, "Guardar borrador").click();
-    await expect(row(page, "DIA-9")).toContainText("No cuadra");
+    await expect(row(page, "POL-000009")).toContainText("No cuadra");
     expect(await writes(page)).toEqual(["post /finanzas/polizas/"]);
   });
 

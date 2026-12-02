@@ -4,6 +4,7 @@ import { useMemo, useRef, useState } from "react";
 import type { FormEvent, RefObject } from "react";
 import { useForm } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
+import { useSession } from "next-auth/react";
 import toast from "react-hot-toast";
 import { runWithSubmitLock } from "@/src/utils/actionLocks";
 import { isActionOutcomeUnknown } from "@/src/utils/actionOutcome";
@@ -24,7 +25,7 @@ import {
   type PolizaFormValues,
 } from "../schemas/poliza.schema";
 import { buildPolizaPayload } from "../utils/buildPolizaPayload";
-import { contabilizarPoliza } from "../services/actions";
+import { contabilizarPoliza, getOwnDraftIds } from "../services/actions";
 import { parsePolizaError, polizaErrorToastMessage } from "../utils/parsePolizaError";
 import { refreshPolizaLists, writePolizaState } from "./polizaQueryCache";
 import {
@@ -38,6 +39,10 @@ import { useCostCenters } from "@/src/features/cost-centers/hooks/useCostCenters
 import { useSessionCompanyId } from "@/src/features/workspace/hooks/useSessionCompany";
 
 const LINE_ERROR_PREFIX = "poliza_detalles";
+
+/** No se pudo leer la línea base del alta (`getOwnDraftIds`): no se envió nada. */
+export const POLIZA_BASELINE_FAILED_MESSAGE =
+  "No se pudieron consultar tus borradores de póliza antes de guardar, así que no se envió nada. Intenta de nuevo.";
 
 /** La póliza en los textos del aviso compartido de sucursal. */
 export const POLIZA_SUCURSAL_DOCUMENT: WorkspaceBranchDocument = {
@@ -73,6 +78,11 @@ export function usePolizaForm({
   recovery: PolizaCreateRecovery;
 }) {
   const queryClient = useQueryClient();
+  // Quien queda en `usuario_creacion` de la póliza (`session.user.id` es el id
+  // del usuario del backend, en texto). Sin él, la línea base del alta es de
+  // toda la empresa (ver `getOwnDraftIds`).
+  const sessionUserId = Number(useSession().data?.user?.id);
+  const usuarioId = Number.isInteger(sessionUserId) && sessionUserId > 0 ? sessionUserId : null;
 
   // ── Catálogos ────────────────────────────────────────────────────────────
   // Se piden al montar el CONTENIDO del diálogo (que solo se monta mientras está
@@ -150,7 +160,7 @@ export function usePolizaForm({
   }, [cuentasContables.length]);
 
   // ── Estado de UI ─────────────────────────────────────────────────────────
-  // Errores indexados por ruta ("folio", "poliza_detalles.0.cargo").
+  // Errores indexados por ruta ("tipo", "poliza_detalles.0.cargo").
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [serverBanner, setServerBanner] = useState<string | null>(null);
   // Cambia en CADA rechazo (aunque el mensaje sea idéntico al anterior), para que
@@ -336,8 +346,8 @@ export function usePolizaForm({
         setErrors(nextErrors);
         // Sin esto el envío fallido no produce NINGÚN cambio visible cuando el
         // campo culpable está fuera de la vista: el mensaje se pinta bajo un
-        // campo que el usuario no tiene en pantalla (el caso típico es `folio`,
-        // arriba del todo, mientras se capturan los movimientos), y desde su
+        // campo que el usuario no tiene en pantalla (el caso típico es un
+        // movimiento fuera de la vista del diálogo), y desde su
         // punto de vista el botón "Guardar" no hizo nada. El helper compartido
         // elige el primer control inválido por ORDEN DEL DOM —no por el orden en
         // que Zod emite los issues— y difiere el scroll un frame para que los
@@ -354,6 +364,23 @@ export function usePolizaForm({
       setIsSubmitting(true);
 
       const payload = buildPolizaPayload(parsed.data);
+      // Línea base del alta, ANTES del `POST`: los borradores del usuario que ya
+      // existen. Si el `POST` se queda sin respuesta, el borrador que dejó es uno
+      // que no esté aquí (`findSubmittedDraft`); el folio no sirve para eso
+      // porque lo asigna el servidor. Sin ella no se envía: un alta perdida no
+      // se podría reconocer y el usuario podría duplicarla.
+      let existingDraftIds: ReadonlySet<number>;
+      try {
+        existingDraftIds = new Set(await getOwnDraftIds(usuarioId));
+      } catch (error) {
+        console.error(error);
+        setServerBanner(POLIZA_BASELINE_FAILED_MESSAGE);
+        setBannerErrorTick((tick) => tick + 1);
+        toast.error(POLIZA_BASELINE_FAILED_MESSAGE);
+        setIsSubmitting(false);
+        return;
+      }
+
       try {
         const poliza = await createPolizaMutation(payload);
 
@@ -386,7 +413,7 @@ export function usePolizaForm({
         // Sin respuesta, el envío sigue ocupado hasta que termina la relectura.
         // Si se guardó, el aviso lo da `recovery.savedMessage`.
         if (isActionOutcomeUnknown(error)) {
-          const outcome = await recovery.check(payload);
+          const outcome = await recovery.check(payload, { existingDraftIds, usuarioId });
           if (outcome === "saved") setServerBanner(null);
           if (outcome === "absent") setServerBanner(POLIZA_CREATE_NOT_SAVED_MESSAGE);
         }
