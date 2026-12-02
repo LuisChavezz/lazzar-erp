@@ -1,5 +1,6 @@
 import { isAxiosError } from "axios";
 import { firstNestedDrfMessage } from "@/src/utils/firstDrfMessage";
+import { readDrfLineErrors } from "@/src/utils/drfLineErrors";
 import type { ReceiptCreatePayload } from "../interfaces/receipt-onboarding.interface";
 
 /**
@@ -52,8 +53,9 @@ export interface ReceiptLineErrors {
  * El onboarding manda los errores de renglón en `detalle`, siempre en lista
  * (nucleo-erp #1189), con la posición del renglón en el payload: "El renglón
  * #N …" o "La variante del renglón #N …". Si el serializer rechaza el formato
- * del renglón, `detalle` es una lista de objetos por posición. Lo que no se
- * pueda ubicar (otra llave, o un mensaje sin `#N` como "La recepción debe tener
+ * del renglón, `detalle` trae un error por posición: dict con solo los
+ * renglones que fallaron (`{"1": {...}}`, DRF 3.18) o lista alineada
+ * (`[{}, {...}]`); ver `readDrfLineErrors`. Lo que no se pueda ubicar (otra llave, o un mensaje sin `#N` como "La recepción debe tener
  * al menos un renglón…") queda fuera y `completo` es `false`: el toast lo dice.
  */
 export const receiptLineErrors = (error: unknown, lineIds: readonly number[]): ReceiptLineErrors => {
@@ -64,19 +66,24 @@ export const receiptLineErrors = (error: unknown, lineIds: readonly number[]): R
 
   const porRenglon: Record<number, string> = {};
   let sinUbicar = Object.keys(data).some((key) => key !== "detalle");
-  const raw = (data as Record<string, unknown>).detalle;
-  const items = Array.isArray(raw) ? raw : raw === undefined ? [] : [raw];
+  const { lines, listMessages } = readDrfLineErrors((data as Record<string, unknown>).detalle);
 
-  items.forEach((item, index) => {
-    if (typeof item === "string") {
-      const match = /renglón #(\d+)/.exec(item);
-      const id = match ? lineIds[Number(match[1]) - 1] : undefined;
-      if (id === undefined) sinUbicar = true;
-      else porRenglon[id] ??= sinReferencia(item);
+  // Mensaje que nombra su renglón en el texto ("El renglón #N …").
+  const ubicarPorTexto = (message: string) => {
+    const match = /renglón #(\d+)/.exec(message);
+    const id = match ? lineIds[Number(match[1]) - 1] : undefined;
+    if (id === undefined) sinUbicar = true;
+    else porRenglon[id] ??= sinReferencia(message);
+  };
+
+  listMessages.forEach(ubicarPorTexto);
+  lines.forEach(({ index, error: lineError }) => {
+    if (typeof lineError === "string") {
+      ubicarPorTexto(lineError);
       return;
     }
-    // Error del serializer por posición: `[{cantidad_recibida: [...]}, {}]`.
-    const message = firstNestedDrfMessage(item);
+    // Error del serializer por posición: `{cantidad_recibida: [...]}`.
+    const message = firstNestedDrfMessage(lineError);
     if (!message) return;
     const id = lineIds[index];
     if (id === undefined) sinUbicar = true;
