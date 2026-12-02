@@ -221,3 +221,16 @@ export const computeAgingBuckets = (
     });
     return { moneda, total: sumAmounts(buckets.map((b) => b.amount)), buckets };
   });
+
+/**
+ * ¿La lectura de ESTA instancia falló después de montarse? Es decir, ya vio una
+ * respuesta propia (`isFetchedAfterMount`) y el último error es posterior a los
+ * últimos datos. Para un consumidor que relee al montarse
+ * (`refetchOnMount: "always"`) y no debe decidir con la copia en caché si esa
+ * relectura falla: el selector de facturas de notas de crédito.
+ */
+export const readFailedAfterMount = (state: {
+  isFetchedAfterMount: boolean;
+  errorUpdatedAt: number;
+  dataUpdatedAt: number;
+}): boolean => state.isFetchedAfterMount && state.errorUpdatedAt > state.dataUpdatedAt;

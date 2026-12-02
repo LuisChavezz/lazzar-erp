@@ -42,6 +42,8 @@ export const useCuentasPorCobrar = (
   const {
     data,
     dataUpdatedAt,
+    errorUpdatedAt,
+    isFetchedAfterMount,
     hasLoaded,
     isLoading,
     isFetching,
@@ -63,6 +65,8 @@ export const useCuentasPorCobrar = (
   return {
     cuentas: data ?? [],
     dataUpdatedAt,
+    errorUpdatedAt,
+    isFetchedAfterMount,
     hasLoaded,
     isLoading,
     isFetching,
