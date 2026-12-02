@@ -15,6 +15,11 @@ const STUBS = {
     exports.useSearchParams = function () { return new URLSearchParams(); };
     exports.useRouter = function () { return { push: function () {}, replace: function () {} }; };
   `,
+  // La oferta de encuadres RFID (EC-985) lee el permiso de la sesión: sin
+  // sesión no se ofrece nada y este arnés no la necesita.
+  "next-auth/react": `
+    exports.useSession = function () { return { data: null, status: "unauthenticated" }; };
+  `,
   "@/src/features/receipts/services/actions": `
     exports.getReceiptOnboargingData = function (params) { return window.__onboarding(params); };
     exports.createReceipt = function (payload) { return window.__create(payload); };

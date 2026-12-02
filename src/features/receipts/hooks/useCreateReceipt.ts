@@ -14,6 +14,8 @@ import {
   receiptPayloadLineIds,
 } from "../utils/receiptErrors";
 import { QUALITY_INSPECTION_ONBOARDING_KEY } from "@/src/features/quality-inspections/hooks/useQualityInspectionOnboarding";
+import { RFID_RECONCILIATIONS_KEY } from "@/src/features/rfid-reconciliations/constants/rfidReconciliations";
+import { reconciliationLinkRejection } from "../utils/receiptReconciliationLink";
 
 export const useCreateReceipt = () => {
   const queryClient = useQueryClient();
@@ -26,6 +28,9 @@ export const useCreateReceipt = () => {
       queryClient.invalidateQueries({ queryKey: ["receipt-onboarding-data"] });
       // La recepción de OC/OP queda en Calidad: su bandeja la lista.
       queryClient.invalidateQueries({ queryKey: QUALITY_INSPECTION_ONBOARDING_KEY });
+      // Encuadres RFID (EC-985): el ligado ya tiene recepción y deja de
+      // ofrecerse, y el "ya recibido" de los de esa orden cambia.
+      queryClient.invalidateQueries({ queryKey: RFID_RECONCILIATIONS_KEY });
 
       const { recepcion } = payload;
       // La recepción NO toca existencias ni movimientos (eso pasa en Calidad);
@@ -68,6 +73,8 @@ export const useCreateReceipt = () => {
     // se pintan en él (`useReceiptForm`); solo si queda alguno sin ubicar hay
     // toast (EC-919).
     onError: (error, payload) => {
+      // El rechazo del encuadre se muestra en su bloque del formulario (EC-985).
+      if (reconciliationLinkRejection(error)) return;
       if (!receiptLineErrors(error, receiptPayloadLineIds(payload)).completo) {
         toastDrfError(error, "Error al registrar la recepción");
       }

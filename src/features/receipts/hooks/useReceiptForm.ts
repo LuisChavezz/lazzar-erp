@@ -1,6 +1,6 @@
 "use client";
 
-import { useForm } from "@tanstack/react-form";
+import { useForm, useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { useMemo, useRef, useState } from "react";
@@ -36,6 +36,21 @@ import {
   receiptLineErrors,
   receiptPayloadLineIds,
 } from "../utils/receiptErrors";
+import {
+  reconciliationLinkRejection,
+  reconciliationOfferTarget,
+  resolveLinkedReconciliation,
+  type ReconciliationChoice,
+} from "../utils/receiptReconciliationLink";
+import { useReceiptReconciliationOffer } from "./useReceiptReconciliationOffer";
+import { RFID_RECONCILIATIONS_KEY } from "@/src/features/rfid-reconciliations/constants/rfidReconciliations";
+import type { RfidReconciliationBase } from "@/src/features/rfid-reconciliations/interfaces/rfid-reconciliation.interface";
+
+/** Lo que `onSubmit` necesita y solo se conoce después de `useForm` (ver CLAUDE.md, Forms). */
+interface ReceiptSubmitMeta {
+  /** Encuadre RFID ligado (EC-985), o `null` sin encuadre. */
+  encuadreRfid: number | null;
+}
 
 interface UseReceiptFormParams {
   onSuccess: () => void;
@@ -58,6 +73,11 @@ interface UseReceiptFormParams {
    * `null` = la orden o la SM ya no está para recibir: vuelve al paso 1.
    */
   onCandidateRefreshed?: (candidate: ReceiptOrderCandidate | null) => void;
+  /**
+   * Encuadre RFID con que se abrió Nueva Recepción desde su aviso de aceptado
+   * (EC-985): llega ligado y con su almacén puesto. `null` = flujo normal.
+   */
+  entryReconciliation?: RfidReconciliationBase | null;
 }
 
 type ReceiptFormField = keyof ReceiptFormValues;
@@ -115,6 +135,7 @@ export function useReceiptForm({
   onboardingParams,
   onSalidaMaquilaRejected,
   onCandidateRefreshed,
+  entryReconciliation = null,
 }: UseReceiptFormParams) {
   const queryClient = useQueryClient();
   // ── Catálogos desde onboarding ────────────────────────────────────────
@@ -139,14 +160,42 @@ export function useReceiptForm({
   );
   const formSchema = buildReceiptFormSchema({ conRenglones, seriesDisponibles });
 
-  // Almacén destino elegido en la OC, si está entre los ofrecidos. Se calcula
-  // UNA vez al montar (el formulario se monta de nuevo con cada orden elegida):
-  // un refetch del catálogo nunca pisa lo que el usuario haya elegido después.
+  // Encuadre que llegó por la URL (EC-985): entra ligado con SU almacén, si es
+  // uno de los ofrecidos. Si no lo es, se recibe sin él y se dice por qué. Se
+  // decide una vez, al montar, como el almacén inicial.
+  const [entry] = useState(() => {
+    if (!entryReconciliation) return { id: null, almacen: null, notice: null };
+    const almacenOk = warehouses.some((w) => w.id_almacen === entryReconciliation.almacen);
+    return almacenOk
+      ? { id: entryReconciliation.id, almacen: entryReconciliation.almacen, notice: null }
+      : {
+          id: null,
+          almacen: null,
+          notice: `El almacén del encuadre #${entryReconciliation.id} (${
+            entryReconciliation.almacen_nombre?.trim() || `#${entryReconciliation.almacen}`
+          }) no es de la sucursal de la orden: la recepción no lo puede llevar.`,
+        };
+  });
+
+  // Almacén destino elegido en la OC, si está entre los ofrecidos (o el del
+  // encuadre de entrada). Se calcula UNA vez al montar (el formulario se monta
+  // de nuevo con cada orden elegida): un refetch del catálogo nunca pisa lo que
+  // el usuario haya elegido después.
   const [almacenInicial] = useState(() =>
-    candidate.type === "compra"
-      ? almacenPreseleccionado(candidate.order.almacen_id, warehouses)
-      : 0,
+    entry.almacen !== null
+      ? entry.almacen
+      : candidate.type === "compra"
+        ? almacenPreseleccionado(candidate.order.almacen_id, warehouses)
+        : 0,
   );
+
+  // ── Encuadre RFID ligado (EC-985) ─────────────────────────────────────
+  // `undefined`: se liga solo si hay exactamente uno; un id: ese; `null`: sin
+  // encuadre (lo quitó el usuario o lo rechazó el backend).
+  const initialChoice: ReconciliationChoice = entry.id ?? undefined;
+  const [reconciliationChoice, setReconciliationChoice] = useState<ReconciliationChoice>(initialChoice);
+  /** Rechazo del backend al ligarlo (`400 {"encuadre_rfid"}`), en el bloque del encuadre. */
+  const [reconciliationError, setReconciliationError] = useState<string | null>(null);
   // Igual con la serie: RC si la sucursal la tiene, o la única que haya.
   const [serieInicial] = useState(() => receiptSeriePreseleccionada(seriesDisponibles));
 
@@ -256,11 +305,13 @@ export function useReceiptForm({
   // ── Formulario TanStack ───────────────────────────────────────────────
   const form = useForm({
     defaultValues,
-    onSubmit: async ({ value }) => {
+    onSubmitMeta: { encuadreRfid: null } as ReceiptSubmitMeta,
+    onSubmit: async ({ value, meta }) => {
       if (!validateForm(value)) return;
 
-      const payload = buildReceiptPayload(candidate, value);
+      const payload = buildReceiptPayload(candidate, value, undefined, meta.encuadreRfid);
       setLineErrors({});
+      setReconciliationError(null);
 
       createReceiptMutation.mutate(payload, {
         onSuccess: () => {
@@ -270,6 +321,17 @@ export function useReceiptForm({
         onError: (error) => {
           if (isSalidaMaquilaRejection(error)) {
             onSalidaMaquilaRejected?.();
+            return;
+          }
+          // El encuadre ya no se puede ligar (EC-985): el formulario queda
+          // igual, sin el encuadre, y la oferta se relee (uno ya ligado o
+          // cancelado desaparece). El usuario vuelve a registrar; nunca se
+          // reintenta solo sin el encuadre.
+          const rejection = reconciliationLinkRejection(error);
+          if (rejection) {
+            setReconciliationError(rejection);
+            setReconciliationChoice(null);
+            void queryClient.invalidateQueries({ queryKey: [...RFID_RECONCILIATIONS_KEY, "receipt-offer"] });
             return;
           }
           const { porRenglon } = receiptLineErrors(error, receiptPayloadLineIds(payload));
@@ -332,18 +394,47 @@ export function useReceiptForm({
     }
   };
 
+  // ── Oferta de encuadre RFID (EC-985) ──────────────────────────────────
+  // Se busca con la orden y el almacén elegidos; solo en OC y OP directa.
+  const almacen = useStore(form.store, (state) => state.values.almacen);
+  const offer = useReceiptReconciliationOffer(reconciliationOfferTarget(candidate, almacen));
+  const linkedReconciliation = offer.hasLoaded
+    ? resolveLinkedReconciliation(reconciliationChoice, offer.offers)
+    : null;
+  /** El encuadre elegido (o el de entrada) ya no está entre los ofrecidos. */
+  const chosenUnavailable =
+    offer.hasLoaded && typeof reconciliationChoice === "number" && linkedReconciliation === null;
+  /**
+   * Con un encuadre ligado, el almacén es el suyo (el backend no lo compara,
+   * nucleo-erp#1598). Mientras llega la oferta con uno ya elegido, también.
+   */
+  const almacenLocked =
+    linkedReconciliation !== null || (typeof reconciliationChoice === "number" && offer.isLoading);
+
+  /** Elegir un encuadre (`id`) o recibir sin él (`null`). */
+  const selectReconciliation = (id: number | null) => {
+    setReconciliationChoice(id);
+    setReconciliationError(null);
+  };
+  /** Otro almacén es otra búsqueda: vuelve a ligarse solo si hay exactamente uno. */
+  const handleAlmacenChange = () => {
+    setReconciliationChoice(undefined);
+  };
+
   // ── Reset manual ──────────────────────────────────────────────────────
   const handleReset = () => {
     form.reset(defaultValues);
     setClientErrors({});
     setLineErrors({});
+    setReconciliationChoice(initialChoice);
+    setReconciliationError(null);
   };
 
   // ── Submit del DOM ────────────────────────────────────────────────────
   const handleFormSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     event.stopPropagation();
-    void form.handleSubmit();
+    void form.handleSubmit({ encuadreRfid: linkedReconciliation?.id ?? null });
   };
 
   // ── ID único para key del formulario ──────────────────────────────────
@@ -366,5 +457,21 @@ export function useReceiptForm({
     handleCantidadChange,
     handleReset,
     handleFormSubmit,
+    reconciliation: {
+      /** Se busca (OC/OP directa, almacén elegido y permiso de leer encuadres). */
+      enabled: offer.enabled,
+      offers: offer.offers,
+      isLoading: offer.isLoading,
+      isError: offer.isInitialError,
+      refetch: offer.refetch,
+      linked: linkedReconciliation,
+      choice: reconciliationChoice,
+      chosenUnavailable,
+      error: reconciliationError,
+      entryNotice: entry.notice,
+      almacenLocked,
+      select: selectReconciliation,
+    },
+    handleAlmacenChange,
   };
 }
