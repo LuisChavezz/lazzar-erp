@@ -103,13 +103,11 @@ export const polizaTieneImportes = (
 /**
  * ¿Se puede ELIMINAR esta póliza desde la UI?
  *
- * Solo un `Borrador` CAPTURADO A MANO. El backend es más permisivo —acepta borrar
- * `Borrador` y `Cancelada`, y solo rechaza `Contabilizada`—, pero la UI se limita
- * a propósito por dos motivos:
+ * Solo un `Borrador` CAPTURADO A MANO:
  *
- * - `Cancelada` queda fuera: una póliza cancelada pudo haber estado contabilizada,
- *   y el diálogo de Cancelar promete que "se conserva en el listado". Mismo
- *   criterio que notas de crédito, que solo ofrece eliminar borradores.
+ * - Solo `Borrador`, la misma regla del backend: `DELETE` responde `400` para una
+ *   `Contabilizada` y, desde nucleo-erp#1562, también para una `Cancelada`, que se
+ *   conserva con su motivo (como facturas y facturas de proveedor).
  * - Las pólizas que GENERA el backend quedan fuera. Hoy nacen `Contabilizada`
  *   (`PolizaMotorService`), así que la primera condición ya las excluye, pero la
  *   segunda no depende de eso: llevan un FK documental en sus movimientos
@@ -182,8 +180,8 @@ const money = z.preprocess((value) => {
  * (`on_delete=SET_NULL` obliga a `null=True` en el modelo, pero eso describe qué
  * pasa si se borra el catálogo, no qué es un asiento válido). Un movimiento sin
  * cuenta contable no dice contra qué se carga o abona: es un renglón sin
- * significado que el backend aceptaría en silencio. Es la misma clase de
- * "frontend más estricto que el backend" que el `folio` de la cabecera.
+ * significado que el backend aceptaría en silencio: aquí el frontend es más
+ * estricto que el backend a propósito.
  *
  * `centro_costo` sí es opcional: el modelo lo permite nulo en la línea y la
  * cabecera ya lleva el suyo.
@@ -292,22 +290,11 @@ export const PolizaFormSchema = z
     sucursal: z.number().int().positive("La sucursal es requerida"),
     /** FK a `CentroCosto` de la CABECERA. `0` = sin centro de costo (opcional). */
     centro_costo: z.number().int().nonnegative(),
-    /**
-     * REQUERIDO EN EL FORMULARIO aunque el backend lo acepte nulo.
-     *
-     * Una póliza sin folio solo se identificaría por su `#id` en el listado y en
-     * los avisos, así que la interfaz es deliberadamente más estricta que el
-     * API.
-     *
-     * Tampoco se autogenera: `PolizaViewSet.perform_create` no asigna folio (los
-     * consecutivos `POL-…` solo los producen las pólizas que el backend genera
-     * solo), y no hay endpoint que exponga el siguiente disponible.
+    /*
+     * Sin `folio`: lo asigna el servidor en el alta (`generate_poliza_folio`, un
+     * consecutivo `POL-…` por empresa, único en la base) e ignora el que llegue
+     * (solo lectura desde nucleo-erp#1573). Se lee de la respuesta.
      */
-    folio: z
-      .string()
-      .trim()
-      .min(1, "El folio es requerido")
-      .max(30, "El folio no puede exceder 30 caracteres"),
     tipo: z.enum(POLIZA_TIPOS),
     concepto: z.string().max(200, "El concepto no puede exceder 200 caracteres"),
     /**
@@ -362,7 +349,6 @@ export const createEmptyPolizaLine = (): PolizaLineFormValues => ({
 export const createEmptyPolizaForm = (): PolizaFormValues => ({
   sucursal: 0,
   centro_costo: 0,
-  folio: "",
   tipo: "Diario",
   concepto: "",
   estatus_objetivo: "Borrador",

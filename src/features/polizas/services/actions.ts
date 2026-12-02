@@ -5,8 +5,8 @@ import type { CreatePolizaPayload, Poliza } from "../interfaces/poliza.interface
  * Filtros de servidor que usa el listado: las fechas, sobre `fecha`, con ambos
  * extremos incluidos. Mal formadas o en un rango invertido responden `400`.
  *
- * NO existe un filtro por responsable ni por tercero: el backend IGNORA
- * `?usuario_creacion=` y responde la lista completa, así que nunca se envía.
+ * El listado no filtra por responsable: `?usuario_creacion=` existe desde
+ * nucleo-erp#1592 (EC-1021), pero solo lo usa `getOwnDraftIds`.
  */
 export interface PolizaListParams {
   fecha_inicio?: string;
@@ -24,12 +24,32 @@ export const getPolizas = async (params: PolizaListParams = {}): Promise<Poliza[
 };
 
 /**
+ * Ids de los borradores del usuario que existen AHORA (`?ligero=1`, sin
+ * movimientos), leídos justo antes del alta: la línea base con la que
+ * `findSubmittedDraft` reconoce el borrador de un alta sin respuesta.
+ *
+ * Tiene que traerlos TODOS: un borrador idéntico que faltara aquí pasaría por
+ * el alta perdida. `PolizaViewSet` no pagina (sin `pagination_class` ni
+ * paginación por defecto en DRF): responde el arreglo completo. Si algún día
+ * respondiera otra forma (una página), se rechaza en vez de leer solo una parte.
+ */
+export const getOwnDraftIds = async (usuarioId: number): Promise<number[]> => {
+  const { data } = await v1_api.get<unknown>("/finanzas/polizas/", {
+    params: { ligero: 1, estatus: "Borrador", usuario_creacion: usuarioId },
+  });
+  if (!Array.isArray(data)) {
+    throw new Error("La lista de borradores de póliza no llegó completa (se esperaba un arreglo).");
+  }
+  return (data as Pick<Poliza, "id">[]).map((poliza) => poliza.id);
+};
+
+/**
  * Alta de una póliza con sus movimientos anidados.
  *
  * El cuerpo NO lleva `empresa` (la resuelve el servidor), ni `fecha` (el
- * backend pone la del día), ni `folio_consecutivo`/`usuario_creacion` (los llena el
- * backend), ni el FK padre dentro de cada renglón (`poliza` es de solo lectura
- * en el serializer), ni `estatus` (el backend lo ignora: la póliza nace en
+ * backend pone la del día), ni `folio`/`folio_consecutivo`/`usuario_creacion`
+ * (los llena el backend; el folio sale de la respuesta), ni el FK padre dentro
+ * de cada renglón (`poliza` es de solo lectura en el serializer), ni `estatus` (el backend lo ignora: la póliza nace en
  * `Borrador`) — ver `CreatePolizaPayload`.
  *
  * La operación es ATÓMICA (`@transaction.atomic` en `perform_create`): las

@@ -6,6 +6,7 @@ import {
   filaBlockCancelledCount,
   filaFolio,
   isCancelledDocEstatus,
+  preOrdenOmisionLabel,
 } from "@/src/features/orders/utils/pedidoDocumentos";
 import type {
   PedidoDocumentoCobro,
@@ -67,4 +68,15 @@ test("EC-945: solo Embarques cuenta aparte sus cancelados; cotización, OC y ór
   ] satisfies PedidoDocumentoFila[];
   expect(filaBlockCancelledCount(filas, false)).toBe(0);
   expect(filaBlockCancelledCount(filas, true)).toBe(1);
+});
+
+test("nucleo-erp#1437: la pre-orden que se convirtió sin este pedido dice que quedó fuera de la OP y por qué", () => {
+  expect(preOrdenOmisionLabel({ omitido: true, motivo_omision: "cancelado" })).toBe(
+    "Quedó fuera de la OP: cancelado",
+  );
+  // Convertida antes de que se registrara el motivo (EC-980).
+  expect(preOrdenOmisionLabel({ omitido: true, motivo_omision: null })).toBe("Quedó fuera de la OP");
+  // Sin omisión, o una respuesta anterior sin el campo: nada que avisar.
+  expect(preOrdenOmisionLabel({ omitido: false, motivo_omision: null })).toBeNull();
+  expect(preOrdenOmisionLabel({})).toBeNull();
 });

@@ -49,6 +49,7 @@ import {
   filaEstatus,
   filaFolio,
   isCancelledDocEstatus,
+  preOrdenOmisionLabel,
 } from "../utils/pedidoDocumentos";
 import { OrderDespachoCancelDialog } from "./OrderDespachoCancelDialog";
 import { OrderDocumentsErrorBoundary } from "./OrderDocumentsErrorBoundary";
@@ -347,6 +348,11 @@ export function DocumentosBlocks({
                           canOpen={canOpen}
                           onOpenDoc={onOpenDoc}
                         />
+                      ) : preOrdenOmisionLabel(pre) ? (
+                        // La pre-orden sí tiene OP, pero no es de este pedido.
+                        <span className="text-xs font-semibold text-amber-700 dark:text-amber-400">
+                          {preOrdenOmisionLabel(pre)}
+                        </span>
                       ) : (
                         "—"
                       )}

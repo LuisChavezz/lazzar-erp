@@ -179,8 +179,8 @@ export function BankReconciliationView() {
   // Solo se consulta con cuenta Y periodo completos: sin ellos la petición
   // traería todas las conciliaciones de la empresa, que no es lo que esta
   // pantalla quiere mostrar. Las fechas ya llegan validadas como días REALES y
-  // en orden (`dateParam` + `dateRanges`): el backend no las valida y una
-  // como `2026-02-30` le daría `500`.
+  // en orden (`dateParam` + `dateRanges`), así que nunca se pide una que el
+  // backend rechace con `400` (nucleo-erp#1580).
   const params =
     cuentaId !== null && desde !== undefined && hasta !== undefined
       ? { cuenta_bancaria: cuentaId, fecha_inicio: desde, fecha_fin: hasta }

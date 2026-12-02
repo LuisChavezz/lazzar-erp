@@ -96,6 +96,7 @@ export default function PolizaForm({ onSuccess, submitLockRef, recovery }: Poliz
     missingItems,
     sucursalLabel,
     isSucursalMissing,
+    isSessionUserMissing,
     cuentasContables,
     centrosCosto,
     lineKeys,
@@ -146,7 +147,8 @@ export default function PolizaForm({ onSuccess, submitLockRef, recovery }: Poliz
   // de una póliza vacía y habilitando "Contabilizar" sobre ella.
   const cuadrada = completo && hayImportes && estaCuadrada(cargos, abonos);
   // "Guardar borrador" NUNCA depende del cuadre: el backend crea sin validarlo.
-  const puedeGuardar = !isPending && !isSucursalMissing && !lostResponse.isBlocked;
+  const puedeGuardar =
+    !isPending && !isSucursalMissing && !isSessionUserMissing && !lostResponse.isBlocked;
   const puedeContabilizar = cuadrada && puedeGuardar;
   const submitDescribedBy = lostResponse.readFailed ? LOST_RESPONSE_NOTICE_ID : undefined;
 
@@ -253,10 +255,12 @@ export default function PolizaForm({ onSuccess, submitLockRef, recovery }: Poliz
           )}
 
           {/* ── Datos de la póliza ──────────────────────────────────────── */}
-          {/* Esta pantalla no envía `fecha`: el backend pone la del día al crear. */}
+          {/* Esta pantalla no envía `fecha` ni `folio`: el backend pone la fecha
+              del día y el folio de la serie de pólizas de la empresa
+              (`POL-…`, único por empresa, nucleo-erp#1573). */}
           <FormSection
             title="Datos de la póliza"
-            description="La fecha contable será la de hoy: el servidor la pone al guardar"
+            description="La fecha contable será la de hoy y el folio se asigna al guardar"
           >
             <div className="grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-3">
               {/* La sucursal no se captura: es la del workspace (ver
@@ -299,30 +303,6 @@ export default function PolizaForm({ onSuccess, submitLockRef, recovery }: Poliz
                       </option>
                     ))}
                   </FormSelect>
-                )}
-              </form.Field>
-
-              <form.Field name="folio">
-                {(field) => (
-                  // El backend NO autogenera folio para las pólizas capturadas a
-                  // mano, y el formulario lo exige aunque el API lo acepte nulo
-                  // (ver `PolizaFormSchema`). Las pólizas que el backend genera solo usan `POL-######`;
-                  // conviene una serie distinta para no chocar con ellas (el
-                  // folio no es único en la base de datos).
-                  <FormInput
-                    label="Folio"
-                    placeholder="Ej. DIA-2026-001"
-                    forceUppercase
-                    name={field.name}
-                    value={field.state.value}
-                    onChange={(event) => {
-                      field.handleChange(event.target.value);
-                      clearError("folio");
-                    }}
-                    onBlur={field.handleBlur}
-                    error={getError("folio")}
-                    className={COMPACT_FIELD_CLS}
-                  />
                 )}
               </form.Field>
 

@@ -193,8 +193,14 @@ export const formatQuantityValue = (value: string | number): string =>
  * recortando ceros a la derecha ("10.0000" → "10", "10.1256" → "10.1256"). Para
  * vistas donde la cantidad EXACTA trasladada importa (p.ej. el detalle de un
  * traspaso) y redondear a 2 decimales confundiría dos renglones distintos.
+ *
+ * `maximumFractionDigits` sube la precisión para un campo que el backend guarda
+ * con más decimales (el `volumen_total` del embarque, en m³ con 6).
  */
-export const formatExactQuantityValue = (value: string | number): string =>
-  new Intl.NumberFormat("es-MX", { maximumFractionDigits: 4 }).format(
+export const formatExactQuantityValue = (
+  value: string | number,
+  maximumFractionDigits = 4,
+): string =>
+  new Intl.NumberFormat("es-MX", { maximumFractionDigits }).format(
     safeParseAmount(String(value)),
   );

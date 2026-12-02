@@ -102,6 +102,7 @@ export interface Packing extends WmsCancellationFields {
   estado: PackingEstado;
   numero_cajas: number;
   peso_total: string;
+  /** m³, decimal con 6 posiciones ("0.036400", nucleo-erp#1499). Lo calcula el backend con las cajas. */
   volumen_total: string;
   observaciones: string | null;
   fecha_inicio: string | null;

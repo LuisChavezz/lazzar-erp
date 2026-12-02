@@ -94,7 +94,8 @@ export const PackingPdfDocument = ({ packing, company }: PackingPdfDocumentProps
             { label: "Estatus", value: PACKING_STATUS_CONFIG[packing.estado]?.label ?? textOrDash(packing.estado) },
             { label: "Cajas", value: String(packing.numero_cajas) },
             { label: "Peso total", value: `${formatExactQuantityValue(packing.peso_total)} kg` },
-            { label: "Volumen total", value: `${formatExactQuantityValue(packing.volumen_total)} m³` },
+            // m³ con 6 decimales (nucleo-erp#1499): con 4, una caja chica saldría en 0.
+            { label: "Volumen total", value: `${formatExactQuantityValue(packing.volumen_total, 6)} m³` },
             { label: "Inicio", value: formatShortDateTime(packing.fecha_inicio) },
             { label: "Fin", value: formatShortDateTime(packing.fecha_fin) },
           ]}
