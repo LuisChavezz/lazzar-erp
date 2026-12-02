@@ -59,3 +59,21 @@ export const parsePayrollLineErrors = (error: unknown): Record<string, string> =
   });
   return result;
 };
+
+/**
+ * Texto del toast de un error de alta o edición. Si el backend no trae un
+ * mensaje propio (`message === fallback`), dice que revise los renglones solo
+ * cuando alguno quedó marcado (`detalles.<i>.*`); si el único error es el de la
+ * lista entera (`detalles`), lo muestra a él.
+ */
+export const payrollWriteToastMessage = (
+  message: string,
+  fallback: string,
+  lineErrors: Record<string, string>,
+): string => {
+  if (message !== fallback) return message;
+  if (Object.keys(lineErrors).some((key) => key.startsWith("detalles."))) {
+    return "Revisa los renglones marcados.";
+  }
+  return lineErrors.detalles ?? message;
+};
