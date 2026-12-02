@@ -23,6 +23,8 @@ interface UseReceiptStepperReturn {
   goBack: () => void;
   /** Reset to the first step */
   reset: () => void;
+  /** Jump to the form step (the order was chosen in this same render). */
+  goToForm: () => void;
 }
 
 /**
@@ -53,6 +55,13 @@ export function useReceiptStepper(canAdvance: boolean): UseReceiptStepperReturn 
     setCurrentStep(RECEIPT_STEPS[0]);
   }, []);
 
+  // Directo al formulario, sin esperar a que `canAdvance` se recalcule: la
+  // orden se eligió en el mismo render (Nueva Recepción abierta desde un
+  // encuadre RFID, EC-985).
+  const goToForm = useCallback(() => {
+    setCurrentStep("fill-form");
+  }, []);
+
   return {
     currentStep,
     steps: RECEIPT_STEPS,
@@ -60,5 +69,6 @@ export function useReceiptStepper(canAdvance: boolean): UseReceiptStepperReturn 
     goNext,
     goBack,
     reset,
+    goToForm,
   };
 }

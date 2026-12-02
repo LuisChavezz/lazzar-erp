@@ -39,7 +39,7 @@ function FolioCell({ row }: { row: RfidReconciliationRow }) {
       label: "Cancelar encuadre",
       icon: BanIcon,
       tone: "danger",
-      visible: canWrite && rfidReconciliationActions(row.estatus).canCancel,
+      visible: canWrite && rfidReconciliationActions(row.estatus, row.recepcion).canCancel,
       onSelect: () => onCancel(row),
     },
   ];
