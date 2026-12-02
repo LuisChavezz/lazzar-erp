@@ -5,7 +5,7 @@ import { getSupplierInvoiceMergedPdf } from "../services/actions";
 import { mergedPdfFileName } from "../constants/supplierInvoicePdf";
 import { mergedPdfLabel } from "../utils/supplierInvoiceLabels";
 import { fileNameFromContentDisposition } from "@/src/features/stock/utils/stockReportExport";
-import type { FacturaProveedor } from "../interfaces/supplier-invoice.interface";
+import type { FacturaProveedorBase } from "../interfaces/supplier-invoice.interface";
 import { errorStatus, mergedPdfErrorMessage } from "../utils/supplierInvoicePdfErrors";
 
 export const downloadSupplierInvoiceMergedPdfMutationKey = [
@@ -23,7 +23,7 @@ export const useDownloadSupplierInvoiceMergedPdf = () => {
 
   return useMutation({
     mutationKey: downloadSupplierInvoiceMergedPdfMutationKey,
-    mutationFn: async (factura: FacturaProveedor) => {
+    mutationFn: async (factura: FacturaProveedorBase) => {
       const { blob, contentDisposition } = await getSupplierInvoiceMergedPdf(factura.id);
       downloadBlob(blob, fileNameFromContentDisposition(contentDisposition) ?? mergedPdfFileName(factura));
     },

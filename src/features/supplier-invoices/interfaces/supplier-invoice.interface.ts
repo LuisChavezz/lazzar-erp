@@ -76,7 +76,12 @@ export interface FacturaProveedorDetalle {
   producto_codigo?: string | null;
 }
 
-export interface FacturaProveedor extends DocumentCancellationFields {
+/**
+ * Lo que comparten TODAS las formas de lectura de una factura: el listado
+ * completo, el ligero (`?ligero=1`, EC-1015), el detalle y las respuestas de
+ * las escrituras. Sin partidas: cada forma dice si las trae.
+ */
+export interface FacturaProveedorBase extends DocumentCancellationFields {
   id: number;
   /** FK a `nucleo.Empresa`. La resuelve el backend; solo lectura. */
   empresa: number;
@@ -161,9 +166,45 @@ export interface FacturaProveedor extends DocumentCancellationFields {
    * `UpdateFacturaProveedorPayload`), para no desalinearlo del archivo real.
    */
   pdf_adjunto_nombre: string | null;
+  /**
+   * `OrdenCompra.usuario` de la OC de la factura (EC-1014), de solo lectura.
+   * `null` en la de maquila (aunque tenga OC), sin OC o con la OC de otra
+   * empresa. Viene en el listado, el detalle y las respuestas de `cancelar/` y
+   * `ajustar-maquila/`, no en las del alta ni la edición: por eso opcional.
+   */
+  responsable?: number | null;
+  /** Nombre de ese usuario (o su correo si no tiene nombre); `null` igual que `responsable`. */
+  responsable_nombre?: string | null;
+}
+
+/**
+ * Factura COMPLETA, con sus partidas: el detalle (`GET {id}/`), el listado sin
+ * `ligero` y las respuestas de las escrituras.
+ */
+export interface FacturaProveedor extends FacturaProveedorBase {
   /** Renglones anidados. Puede venir vacío. */
   factura_proveedor_detalles: FacturaProveedorDetalle[];
 }
+
+/**
+ * Fila del listado ligero (`GET /finanzas/facturas-proveedor/?ligero=1`,
+ * EC-1015): todo lo de la factura salvo las partidas, que se cuentan en
+ * `num_partidas`. Las partidas se leen del detalle.
+ */
+export interface FacturaProveedorLigera extends FacturaProveedorBase {
+  /** Cuántas partidas tiene la factura; `0` si ninguna. */
+  num_partidas: number;
+}
+
+/**
+ * La factura de los diálogos del listado: abre con la fila ligera y se completa
+ * con el detalle (`useSupplierInvoiceDialogRecord`). Hasta que el detalle llega,
+ * no hay partidas; `supplierInvoicePartidasCount` dice cuántas tiene en ambos casos.
+ */
+export type FacturaProveedorRegistro = FacturaProveedorBase & {
+  factura_proveedor_detalles?: FacturaProveedorDetalle[];
+  num_partidas?: number;
+};
 
 /**
  * Respuesta 200 de `POST /finanzas/facturas-proveedor/{id}/adjuntar-pdf/`.
@@ -191,6 +232,20 @@ export interface FacturaProveedorQueryParams {
   oc?: number;
   recepcion?: number;
   /** Facturas de maquila de una SM (nucleo-erp #1233). */
+  salida_maquila?: number;
+}
+
+/**
+ * Parámetros del listado LIGERO de la pantalla (EC-1010): siempre `ligero`, y
+ * los filtros de la barra con los nombres del backend. `responsable` aplica la
+ * misma regla que el campo (EC-1021): las de maquila nunca coinciden.
+ */
+export interface FacturaProveedorLigeraQueryParams {
+  ligero: true;
+  fecha_inicio?: string;
+  fecha_fin?: string;
+  proveedor?: number;
+  responsable?: number;
   salida_maquila?: number;
 }
 

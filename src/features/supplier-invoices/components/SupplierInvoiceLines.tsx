@@ -7,7 +7,10 @@ import { Button } from "@/src/components/Button";
 import { FormInput } from "@/src/components/FormInput";
 import { EmptyLines, LineItemsTable, SectionTitle } from "@/src/components/DetailDialogPrimitives";
 import { formatMoneyValueOrDash, formatQuantityValue } from "@/src/utils/formatCurrency";
-import type { FacturaProveedor } from "../interfaces/supplier-invoice.interface";
+import type {
+  FacturaProveedor,
+  FacturaProveedorRegistro,
+} from "../interfaces/supplier-invoice.interface";
 import { facturaLineaProducto, facturaLineaReferencias } from "../utils/supplierInvoiceLabels";
 import {
   AJUSTE_CAMPOS,
@@ -198,10 +201,21 @@ function MaquilaLinesEditor({ factura, onDone }: { factura: FacturaProveedor; on
   );
 }
 
+/** Lectura del detalle de la factura, de donde salen las partidas (EC-1010). */
+export interface SupplierInvoiceDetailState {
+  /** La lectura falló y aún no hay partidas que mostrar. */
+  isError: boolean;
+  onRetry: () => void;
+}
+
 /**
  * Partidas de la factura de proveedor. Cada renglón dice qué se facturó (el
  * producto, o la descripción del renglón de maquila sin producto) y sus
  * renglones de OC / recepción, "—" donde no hay (la de maquila no tiene OC).
+ *
+ * Las partidas vienen del DETALLE (EC-1010): el listado ligero solo trae
+ * `num_partidas`. Mientras el detalle no llega se dice que se están cargando,
+ * y si su lectura falla se ofrece reintentar.
  *
  * `canAdjust` (factura de maquila en Borrador y permiso de escritura de
  * finanzas, EC-919) ofrece ajustar sus líneas a la factura del maquilero.
@@ -209,9 +223,11 @@ function MaquilaLinesEditor({ factura, onDone }: { factura: FacturaProveedor; on
 export function SupplierInvoiceLines({
   factura,
   canAdjust,
+  detail,
 }: {
-  factura: FacturaProveedor;
+  factura: FacturaProveedorRegistro;
   canAdjust: boolean;
+  detail: SupplierInvoiceDetailState;
 }) {
   const [editing, setEditing] = useState(false);
   const lineas = factura.factura_proveedor_detalles;
@@ -219,26 +235,41 @@ export function SupplierInvoiceLines({
   // Si la factura deja de ser ajustable (otra persona la registró, la sesión
   // se recupera…), sale de edición y no vuelve a abrirla sola. Ajuste en render.
   if (editing && !canAdjust) setEditing(false);
-  const editando = editing && canAdjust;
+  const editando = editing && canAdjust && lineas !== undefined;
 
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <SectionTitle>Partidas</SectionTitle>
-        {canAdjust && !editando && lineas.length > 0 && (
+        {canAdjust && !editando && lineas !== undefined && lineas.length > 0 && (
           <Button type="button" variant="secondary" rounded="full" onClick={() => setEditing(true)}>
             Ajustar a la factura del maquilero
           </Button>
         )}
       </div>
-      {lineas.length === 0 ? (
+      {lineas === undefined ? (
+        detail.isError ? (
+          <EmptyLines>
+            <span className="inline-flex flex-wrap items-center justify-center gap-2">
+              No se pudieron cargar las partidas.
+              <Button type="button" variant="secondary" rounded="full" onClick={detail.onRetry}>
+                Reintentar
+              </Button>
+            </span>
+          </EmptyLines>
+        ) : (
+          <div aria-busy="true">
+            <EmptyLines>Cargando partidas...</EmptyLines>
+          </div>
+        )
+      ) : lineas.length === 0 ? (
         <EmptyLines>Esta factura no tiene partidas.</EmptyLines>
       ) : editando ? (
         // Se monta al entrar en edición, con los importes vigentes. La `key` es
         // solo el id: un refetch (p. ej. adjuntar el PDF) no borra lo capturado.
         <MaquilaLinesEditor
           key={factura.id}
-          factura={factura}
+          factura={{ ...factura, factura_proveedor_detalles: lineas }}
           onDone={() => setEditing(false)}
         />
       ) : (

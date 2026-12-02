@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { uploadSupplierInvoicePdf } from "../services/actions";
-import type { FacturaProveedor } from "../interfaces/supplier-invoice.interface";
+import type { FacturaProveedorBase } from "../interfaces/supplier-invoice.interface";
 import { errorStatus, uploadPdfErrorMessage } from "../utils/supplierInvoicePdfErrors";
 
 export const uploadSupplierInvoicePdfMutationKey = ["upload-supplier-invoice-pdf"] as const;
@@ -12,7 +12,7 @@ export interface UploadSupplierInvoicePdfVariables {
    * vs reemplazar) y da el folio. La respuesta de `adjuntar-pdf/` trae solo los
    * campos del adjunto.
    */
-  factura: FacturaProveedor;
+  factura: FacturaProveedorBase;
   file: File;
 }
 

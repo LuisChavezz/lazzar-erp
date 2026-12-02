@@ -3,7 +3,7 @@
 import { useMutationState } from "@tanstack/react-query";
 import { createRowActionsContext } from "@/src/hooks/createRowActionsContext";
 import type { FinanceCancelState, FinanceWriteState } from "@/src/utils/financeWrite";
-import type { FacturaProveedor } from "../interfaces/supplier-invoice.interface";
+import type { FacturaProveedorBase } from "../interfaces/supplier-invoice.interface";
 import {
   uploadSupplierInvoicePdfMutationKey,
   type UploadSupplierInvoicePdfVariables,
@@ -85,7 +85,7 @@ export function usePendingSupplierInvoicePdfIds(): {
         return { kind: "upload", id: variables.factura.id };
       }
       if (key === DOWNLOAD_KEY) {
-        return { kind: "download", id: (mutation.state.variables as FacturaProveedor).id };
+        return { kind: "download", id: (mutation.state.variables as FacturaProveedorBase).id };
       }
       return null;
     },

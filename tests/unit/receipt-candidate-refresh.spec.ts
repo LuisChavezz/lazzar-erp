@@ -8,7 +8,10 @@ import {
 import { recortarCantidades } from "@/src/features/receipts/utils/receiptQuantities";
 import { buildReceiptPayload } from "@/src/features/receipts/utils/buildReceiptPayload";
 import { receiptLineErrors, receiptPayloadLineIds } from "@/src/features/receipts/utils/receiptErrors";
-import { supplierInvoiceToOpen } from "@/src/features/supplier-invoices/utils/supplierInvoicesListQuery";
+import {
+  parseSupplierInvoicesFactura,
+  withoutSupplierInvoiceOpenParam,
+} from "@/src/features/supplier-invoices/utils/supplierInvoicesListQuery";
 import type {
   ReceiptOnboardingProductionOrder,
   ReceiptOnboardingSalidaMaquila,
@@ -147,8 +150,13 @@ test("resumen de la SM: con el cierre marcado queda Recibida con faltante", () =
   expect(salidaMaquilaDesenlace({ capturadas: 3, pendientes: 3, cerrar: false })).toBe("recibida");
 });
 
-test("?factura= solo abre el detalle si viene un filtro", () => {
-  expect(supplierInvoiceToOpen({ proveedorId: null, salidaMaquilaId: null, facturaId: 1248 })).toBeNull();
-  expect(supplierInvoiceToOpen({ proveedorId: 8, salidaMaquilaId: null, facturaId: 1248 })).toBe(1248);
-  expect(supplierInvoiceToOpen({ proveedorId: null, salidaMaquilaId: 47, facturaId: 1248 })).toBe(1248);
+// EC-1010: `?factura=` ya no necesita otro filtro (el detalle se lee por id).
+test("?factura= se valida solo y se quita sin tocar los filtros", () => {
+  expect(parseSupplierInvoicesFactura("1248")).toBe(1248);
+  expect(parseSupplierInvoicesFactura("abc")).toBeNull();
+  expect(parseSupplierInvoicesFactura("0")).toBeNull();
+  expect(withoutSupplierInvoiceOpenParam("?factura=1248")).toBe("");
+  expect(withoutSupplierInvoiceOpenParam("?proveedor=8&factura=1248&salida_maquila=47")).toBe(
+    "?proveedor=8&salida_maquila=47",
+  );
 });
