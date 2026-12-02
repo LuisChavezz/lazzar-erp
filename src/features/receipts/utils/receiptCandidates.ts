@@ -97,6 +97,24 @@ export const buildProductionTabRows = (
 };
 
 /**
+ * La fila de la pestaña Producción que corresponde a la orden elegida, para
+ * fijarla arriba de la lista; `null` si la elegida es una OC o no hay.
+ */
+export const selectedProductionRow = (candidate: ReceiptOrderCandidate | null): ProductionTabRow | null => {
+  if (!candidate) return null;
+  switch (candidate.type) {
+    case "compra":
+      return null;
+    case "produccion":
+      return candidate.salidaMaquila
+        ? { kind: "sm", salidaMaquila: candidate.salidaMaquila, order: candidate.order }
+        : { kind: "op", order: candidate.order };
+    case "salida-maquila":
+      return { kind: "sm", salidaMaquila: candidate.salidaMaquila, order: null };
+  }
+};
+
+/**
  * Motivo por el que la fila no se puede elegir, o `null`. Solo pasa con una SM
  * de OP cuya OP no viene en `ordenes_produccion` (sin piezas pendientes o en un
  * estatus que no se recibe): sin la OP no hay renglones, y el backend la

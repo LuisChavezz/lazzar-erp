@@ -13,8 +13,10 @@
  *  - Current step state (via useReceiptStepper)
  *  - Active order-type toggle (persisted between steps)
  *  - Selected order candidate + its type (persisted between steps)
- *  - The search text of Step 1 (`?q=`, EC-987): both steps read the SAME
- *    onboarding query, so it must survive going to Step 2 and back.
+ *  - The filters of Step 1 (`?q=` and `?tipo_compra=`, EC-987/EC-996) and,
+ *    with the selected order, the filters of the query its row came from:
+ *    Step 2 reads THAT query (catalogs, and the refresh after a row-level
+ *    400), which can differ from the search box while the user keeps typing.
  */
 
 "use client";
@@ -26,8 +28,10 @@ import { useReceiptStepper, STEP_LABELS } from "../hooks/useReceiptStepper";
 import { ReceiptOrderSelector } from "./ReceiptOrderSelector";
 import { useServerSearchTerm } from "@/src/hooks/useServerSearchTerm";
 import { CATALOG_SELECTOR_DEBOUNCE_MS } from "@/src/utils/catalogSelectorQuery";
+import type { TipoCompra } from "@/src/features/purchase-orders/constants/purchaseOrderTipoCompra";
 import ReceiptForm from "./ReceiptForm";
 import type {
+  ReceiptOnboardingParams,
   ReceiptOrderCandidate,
   ReceiptOrderType,
 } from "../interfaces/receipt-onboarding.interface";
@@ -41,12 +45,20 @@ interface ReceiptStepManagerProps {
 
 export function ReceiptStepManager({ onClose, onSelectionChange }: ReceiptStepManagerProps) {
   const [orderType, setOrderType] = useState<ReceiptOrderType>("compra");
-  const [selectedOrder, setSelectedOrderState] =
-    useState<ReceiptOrderCandidate | null>(null);
+  const [selection, setSelection] = useState<{
+    candidate: ReceiptOrderCandidate;
+    /** Filtros de la consulta de la que salió la fila. */
+    params: ReceiptOnboardingParams;
+  } | null>(null);
+  const selectedOrder = selection?.candidate ?? null;
   const [search, setSearch] = useState("");
+  const [purchaseType, setPurchaseType] = useState<TipoCompra | null>(null);
   const { term, isDebouncing } = useServerSearchTerm(search, CATALOG_SELECTOR_DEBOUNCE_MS);
-  const setSelectedOrder = (candidate: ReceiptOrderCandidate | null) => {
-    setSelectedOrderState(candidate);
+  const setSelectedOrder = (
+    candidate: ReceiptOrderCandidate | null,
+    params: ReceiptOnboardingParams | null,
+  ) => {
+    setSelection(candidate && params ? { candidate, params } : null);
     onSelectionChange?.(candidate);
   };
 
@@ -56,7 +68,7 @@ export function ReceiptStepManager({ onClose, onSelectionChange }: ReceiptStepMa
 
   const handleFormSuccess = () => {
     reset();
-    setSelectedOrder(null);
+    setSelectedOrder(null, null);
     setOrderType("compra");
     onClose?.();
   };
@@ -66,19 +78,19 @@ export function ReceiptStepManager({ onClose, onSelectionChange }: ReceiptStepMa
   // backend a la vista. Se queda en la pestaña de Producción.
   const handleSalidaMaquilaRejected = () => {
     reset();
-    setSelectedOrder(null);
+    setSelectedOrder(null, null);
   };
 
   // Tras un 400 por renglón el formulario relee el onboarding (EC-919): sigue
   // con el candidato fresco (mismo formulario, misma captura) o, si la orden ya
   // no está, vuelve al paso 1.
   const handleCandidateRefreshed = (candidate: ReceiptOrderCandidate | null) => {
-    if (candidate) {
-      setSelectedOrder(candidate);
+    if (candidate && selection) {
+      setSelectedOrder(candidate, selection.params);
       return;
     }
     reset();
-    setSelectedOrder(null);
+    setSelectedOrder(null, null);
   };
 
   return (
@@ -98,14 +110,16 @@ export function ReceiptStepManager({ onClose, onSelectionChange }: ReceiptStepMa
             onOrderTypeChange={setOrderType}
             selected={selectedOrder}
             onSelect={setSelectedOrder}
+            purchaseType={purchaseType}
+            onPurchaseTypeChange={setPurchaseType}
             search={search}
             onSearchChange={setSearch}
             isDebouncing={isDebouncing}
-            term={term}
+            params={{ q: term, tipoCompra: purchaseType }}
           />
         )}
 
-        {currentStep === "fill-form" && selectedOrder && (
+        {currentStep === "fill-form" && selection && (
           <div className="space-y-4">
             {/* Back link */}
             <button
@@ -121,8 +135,8 @@ export function ReceiptStepManager({ onClose, onSelectionChange }: ReceiptStepMa
               onSuccess={handleFormSuccess}
               onSalidaMaquilaRejected={handleSalidaMaquilaRejected}
               onCandidateRefreshed={handleCandidateRefreshed}
-              candidate={selectedOrder}
-              searchTerm={term}
+              candidate={selection.candidate}
+              onboardingParams={selection.params}
             />
           </div>
         )}

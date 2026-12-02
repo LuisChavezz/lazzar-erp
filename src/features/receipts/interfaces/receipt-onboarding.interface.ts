@@ -188,6 +188,17 @@ export interface ReceiptOnboardingSearch {
   salidas_maquila_truncado?: boolean;
 }
 
+/**
+ * Filtros que viajan a `recepciones/onboarding/` y a
+ * `recepcion-rfid-encuadres/onboarding/` (EC-987/EC-996): `q` (ya recortado y
+ * debounced; `""` = sin texto) busca OC y OP; `tipo_compra` (`MP` | `PT`;
+ * `null` = ambos) acota SOLO las OC, antes del tope.
+ */
+export interface ReceiptOnboardingParams {
+  q: string;
+  tipoCompra: "MP" | "PT" | null;
+}
+
 export interface ReceiptOnboardingData {
   user: ReceiptOnboardingUser;
   empresa_id: number;

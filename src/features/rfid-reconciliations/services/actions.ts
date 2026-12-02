@@ -1,7 +1,11 @@
 import { v1_api } from "@/src/api/v1.api";
 import type { PaginatedListResponse } from "@/src/utils/serverListAdapters";
 import { readBatchPayload } from "../utils/rfidReadResult";
-import type { ReceiptOnboardingData } from "@/src/features/receipts/interfaces/receipt-onboarding.interface";
+import type {
+  ReceiptOnboardingData,
+  ReceiptOnboardingParams,
+} from "@/src/features/receipts/interfaces/receipt-onboarding.interface";
+import { receiptOnboardingQueryParams } from "@/src/features/receipts/utils/receiptOnboardingParams";
 import type {
   CreateRfidReconciliationPayload,
   RfidReadBatchResult,
@@ -55,15 +59,17 @@ export const getRfidReconciliationReadsPage = async ({
  * OC/OP con algo por recibir y almacenes, en su vista LIGERA (`?vista=lista`,
  * EC-987): la forma de `recepciones/onboarding/` sin el `detalle` de cada orden
  * y con `salidas_maquila: []`. El alta del encuadre solo elige la orden y el
- * almacén: no lee ninguno de los dos. `q` (ya recortado; vacío = sin filtro)
- * busca OC y OP en el servidor.
+ * almacén: no lee ninguno de los dos. `q` busca OC y OP en el servidor y
+ * `tipo_compra` acota las OC.
  *
  * OJO: se tipa con `ReceiptOnboardingData`, cuyas órdenes declaran `detalle`;
  * aquí NO viene. No leerlo en el flujo del encuadre.
  */
-export const getRfidReconciliationOnboarding = async (q = ""): Promise<ReceiptOnboardingData> => {
+export const getRfidReconciliationOnboarding = async (
+  params: ReceiptOnboardingParams,
+): Promise<ReceiptOnboardingData> => {
   const { data } = await v1_api.get<ReceiptOnboardingData>(`${BASE}onboarding/`, {
-    params: q ? { vista: "lista", q } : { vista: "lista" },
+    params: { vista: "lista", ...receiptOnboardingQueryParams(params) },
   });
   return data;
 };

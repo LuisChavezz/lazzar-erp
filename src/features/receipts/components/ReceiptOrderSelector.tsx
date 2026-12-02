@@ -24,8 +24,12 @@
 
 "use client";
 
-import { useMemo, useState } from "react";
-import { useReceiptOnboardingData } from "../hooks/useReceiptOnboardingData";
+import { useMemo } from "react";
+import {
+  useReceiptOnboardingData,
+  type ReceiptOnboardingQueryData,
+} from "../hooks/useReceiptOnboardingData";
+import { isInitialReceiptOnboardingParams } from "../utils/receiptOnboardingParams";
 import { onboardingLoadErrorMessage } from "@/src/features/purchase-orders/utils/onboardingLoadError";
 import { ServerSearchSelectList } from "@/src/components/ServerSearchSelectList";
 import { SegmentedControl } from "@/src/components/SegmentedControl";
@@ -38,10 +42,10 @@ import {
   type TipoCompra,
 } from "@/src/features/purchase-orders/constants/purchaseOrderTipoCompra";
 import type {
-  ReceiptOnboardingData,
   ReceiptOnboardingPurchaseOrder,
   ReceiptOrderCandidate,
   ReceiptOrderType,
+  ReceiptOnboardingParams,
 } from "../interfaces/receipt-onboarding.interface";
 import {
   buildProductionTabRows,
@@ -49,6 +53,7 @@ import {
   productionTabRowDisabledReason,
   productionTabRowKey,
   productionTabRowMatches,
+  selectedProductionRow,
   salidaMaquilaOrigenNombre,
   salidaMaquilaPendienteTexto,
   type ProductionTabRow,
@@ -59,7 +64,18 @@ interface ReceiptOrderSelectorProps {
   onOrderTypeChange: (type: ReceiptOrderType) => void;
   /** La orden elegida (fija arriba aunque la búsqueda no la traiga), o `null`. */
   selected: ReceiptOrderCandidate | null;
-  onSelect: (candidate: ReceiptOrderCandidate | null) => void;
+  /**
+   * `requestParams`: los filtros de la consulta de la que salió la fila (con
+   * `keepPreviousData` pueden no ser los del buscador). El paso 2 vuelve a leer
+   * esa misma consulta.
+   */
+  onSelect: (
+    candidate: ReceiptOrderCandidate | null,
+    requestParams: ReceiptOnboardingParams | null,
+  ) => void;
+  /** Tipo de compra que viaja como `?tipo_compra=` (`null` = ambos). */
+  purchaseType: TipoCompra | null;
+  onPurchaseTypeChange: (value: TipoCompra | null) => void;
   /** Texto del buscador TAL CUAL se teclea. */
   search: string;
   onSearchChange: (value: string) => void;
@@ -69,12 +85,15 @@ interface ReceiptOrderSelectorProps {
 
 /** Estado de la consulta de onboarding que alimenta la lista. */
 export interface ReceiptOrderSelectorSource {
-  onboardingData: ReceiptOnboardingData | undefined;
+  onboardingData: ReceiptOnboardingQueryData | undefined;
+  /** Los filtros de la consulta actual (los del buscador, ya debounced). */
+  params: ReceiptOnboardingParams;
   isLoading: boolean;
   isInitialError: boolean;
   error: unknown;
   /** Lo pintado es de la búsqueda anterior: la nueva sigue en camino. */
   isPlaceholderData: boolean;
+  refetch: () => unknown;
 }
 
 interface ReceiptOrderSelectorViewProps extends ReceiptOrderSelectorProps {
@@ -98,8 +117,8 @@ const ORDER_TYPE_OPTIONS: { value: ReceiptOrderType; label: string }[] = [
 ];
 
 // Filtro de tipo de compra de la pestaña Compra: "todos" o un `TipoCompra`.
-// Se filtra en memoria sobre `busqueda.ordenes_compra` (sin `?tipo_compra=`),
-// así que cambiarlo no dispara ninguna consulta.
+// Viaja como `?tipo_compra=` (EC-996): el backend acota las OC antes de su tope
+// de 50, así que filtrar en memoria escondería OC del tipo elegido.
 type PurchaseTypeFilter = TipoCompra | "todos";
 
 const PURCHASE_TYPE_FILTER_OPTIONS: { value: PurchaseTypeFilter; label: string }[] = [
@@ -107,30 +126,15 @@ const PURCHASE_TYPE_FILTER_OPTIONS: { value: PurchaseTypeFilter; label: string }
   ...TIPO_COMPRA_OPTIONS,
 ];
 
-/** La fila de la pestaña Producción que corresponde a la orden elegida. */
-const selectedProductionRow = (candidate: ReceiptOrderCandidate | null): ProductionTabRow | null => {
-  if (!candidate) return null;
-  switch (candidate.type) {
-    case "compra":
-      return null;
-    case "produccion":
-      return candidate.salidaMaquila
-        ? { kind: "sm", salidaMaquila: candidate.salidaMaquila, order: candidate.order }
-        : { kind: "op", order: candidate.order };
-    case "salida-maquila":
-      return { kind: "sm", salidaMaquila: candidate.salidaMaquila, order: null };
-  }
-};
-
 /** Paso 1 de "Nueva Recepción", alimentado por `recepciones/onboarding/?q=`. */
 export function ReceiptOrderSelector({
-  term,
+  params,
   ...props
 }: ReceiptOrderSelectorProps & {
-  /** Término debounced que viaja como `?q=` (el mismo que usa el paso 2). */
-  term: string;
+  /** Filtros de la consulta (`q` ya debounced y el tipo de compra). */
+  params: ReceiptOnboardingParams;
 }) {
-  return <ReceiptOrderSelectorView {...props} source={useReceiptOnboardingData(term)} />;
+  return <ReceiptOrderSelectorView {...props} source={useReceiptOnboardingData(params)} />;
 }
 
 /**
@@ -143,6 +147,8 @@ export function ReceiptOrderSelectorView({
   onOrderTypeChange,
   selected,
   onSelect,
+  purchaseType,
+  onPurchaseTypeChange,
   search,
   onSearchChange,
   isDebouncing,
@@ -150,7 +156,6 @@ export function ReceiptOrderSelectorView({
   includeSalidasMaquila = true,
 }: ReceiptOrderSelectorViewProps) {
   const { onboardingData, isLoading, isInitialError: isError, error, isPlaceholderData } = source;
-  const [purchaseTypeFilter, setPurchaseTypeFilter] = useState<PurchaseTypeFilter>("todos");
   const busqueda = onboardingData?.busqueda;
   const term = search.trim().toLowerCase();
 
@@ -169,10 +174,10 @@ export function ReceiptOrderSelectorView({
     [busqueda?.ordenes_produccion, busqueda?.salidas_maquila, includeSalidasMaquila, term],
   );
 
-  const filteredPurchaseOrders =
-    purchaseTypeFilter === "todos"
-      ? purchaseOrders
-      : purchaseOrders.filter((order) => order.tipo_compra === purchaseTypeFilter);
+  // La fila elegida sale de la consulta pintada (con `keepPreviousData`, la
+  // anterior mientras llega la nueva).
+  const select = (candidate: ReceiptOrderCandidate | null) =>
+    onSelect(candidate, candidate ? (onboardingData?.requestParams ?? source.params) : null);
 
   const isCompra = orderType === "compra";
   const isSearching = isPlaceholderData || isDebouncing;
@@ -181,7 +186,7 @@ export function ReceiptOrderSelectorView({
 
   const handleTypeChange = (next: ReceiptOrderType) => {
     if (next === orderType) return;
-    onSelect(null); // La selección pertenece a la otra lista — limpiar
+    select(null); // La selección pertenece a la otra lista — limpiar
     onOrderTypeChange(next);
   };
 
@@ -196,7 +201,10 @@ export function ReceiptOrderSelectorView({
   }
 
   // ── Error state ───────────────────────────────────────────────────────────
-  if (isError) {
+  // Solo la PRIMERA carga (sin texto ni tipo) ocupa el paso entero. Una
+  // búsqueda o un filtro que falla se muestra dentro de la lista, con el
+  // buscador y "Reintentar" a la mano para corregirlo.
+  if (isError && isInitialReceiptOnboardingParams(source.params)) {
     return (
       <div className="p-4">
         <p className="text-sm font-semibold text-red-600 dark:text-red-400">
@@ -210,7 +218,13 @@ export function ReceiptOrderSelectorView({
   }
 
   // ── Estado vacío total: sin búsqueda, ningún tipo de orden tiene resultados ──
-  if (term === "" && !isSearching && purchaseOrders.length === 0 && productionRows.length === 0) {
+  if (
+    !isError &&
+    isInitialReceiptOnboardingParams(source.params) &&
+    !isSearching &&
+    purchaseOrders.length === 0 &&
+    productionRows.length === 0
+  ) {
     return (
       <p className="text-sm text-slate-400 text-center py-6">
         No hay órdenes disponibles para recepcionar.
@@ -239,10 +253,10 @@ export function ReceiptOrderSelectorView({
     search,
     onSearchChange,
     hasResults: onboardingData !== undefined,
-    isInitialError: false,
+    isInitialError: isError,
     isSearching,
-    onRetry: () => undefined,
-    errorMessage: "No se pudieron cargar las órdenes.",
+    onRetry: () => void source.refetch(),
+    errorMessage: onboardingLoadErrorMessage(error),
     maxHeightClassName: LIST_HEIGHT,
     renderIndicator: renderRadioIndicator,
   };
@@ -272,8 +286,8 @@ export function ReceiptOrderSelectorView({
                 elegida sigue fija arriba aunque el filtro la oculte. */}
             <SegmentedControl
               options={PURCHASE_TYPE_FILTER_OPTIONS}
-              value={purchaseTypeFilter}
-              onChange={setPurchaseTypeFilter}
+              value={purchaseType ?? "todos"}
+              onChange={(next) => onPurchaseTypeChange(next === "todos" ? null : next)}
               className="w-full sm:w-auto [&>button]:flex-1 [&>button]:px-2 sm:[&>button]:flex-none sm:[&>button]:px-5"
             />
           </div>
@@ -290,20 +304,20 @@ export function ReceiptOrderSelectorView({
             key="compra"
             {...listProps}
             searchPlaceholder="Buscar por folio, referencia o proveedor..."
-            results={filteredPurchaseOrders}
+            results={purchaseOrders}
             pinned={pinnedPurchaseOrders}
-            total={filteredPurchaseOrders.length}
+            total={purchaseOrders.length}
             getKey={(order) => order.id}
             isSelected={(order) => selected?.type === "compra" && selected.order.id === order.id}
             onSelect={(order) =>
-              onSelect(
+              select(
                 selected?.type === "compra" && selected.order.id === order.id
                   ? null
                   : { type: "compra", order },
               )
             }
             emptyMessage={
-              purchaseTypeFilter === "todos"
+              purchaseType === null
                 ? "No hay órdenes de compra disponibles."
                 : "No hay órdenes de compra de este tipo."
             }
@@ -341,7 +355,7 @@ export function ReceiptOrderSelectorView({
             }
             getItemDisabledReason={productionTabRowDisabledReason}
             onSelect={(row) =>
-              onSelect(
+              select(
                 pinnedProductionRow !== null && productionTabRowKey(row) === productionTabRowKey(pinnedProductionRow)
                   ? null
                   : productionTabRowCandidate(row),
