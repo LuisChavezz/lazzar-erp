@@ -6,7 +6,14 @@ import type {
   PackingListItem,
   PackingsKpis,
 } from "../interfaces/packing.interface";
-import type { PackingOnboardingData } from "../interfaces/packing-onboarding.interface";
+import type {
+  PackingOnboardingData,
+  PackingOnboardingPicking,
+} from "../interfaces/packing-onboarding.interface";
+import {
+  toCatalogSelectorQuery,
+  type CatalogSelectorParams,
+} from "@/src/utils/catalogSelectorQuery";
 
 /**
  * Página de la lista ligera de embarques (`GET /wms/packings/?vista=lista`,
@@ -43,19 +50,37 @@ export const getPackingDetail = async (id: number): Promise<Packing> => {
 };
 
 /**
- * Datos de onboarding para armar un packing (`GET /wms/packings/onboarding/`).
- *
- * Sin `pickingId` devuelve solo el catálogo de pickings candidatos. Con
- * `pickingId` añade el picking elegido y `packing_detalle`: el pendiente real
- * por empacar por línea. Ese pendiente cambia con el tiempo, así que el hook
- * que consume esta acción no lo cachea por mucho (ver `usePackingOnboarding`).
+ * Lo del surtido elegido para armar un packing
+ * (`GET /wms/packings/onboarding/?picking=&vista=detalle`, EC-987): `picking`
+ * y `packing_detalle`, el pendiente real por empacar por línea, sin la lista de
+ * candidatos (esa sale de `getPickingSelector`). Ese pendiente cambia con el
+ * tiempo, así que el hook que consume esta acción no lo cachea por mucho (ver
+ * `usePackingOnboarding`). Un surtido que ya no se puede empacar es un 400 con
+ * la clave `picking`.
  */
 export const getPackingOnboarding = async (
-  pickingId?: number | null,
+  pickingId: number,
 ): Promise<PackingOnboardingData> => {
-  const response = await v1_api.get<PackingOnboardingData>(
-    "/wms/packings/onboarding/",
-    pickingId ? { params: { picking: pickingId } } : undefined,
+  const response = await v1_api.get<PackingOnboardingData>("/wms/packings/onboarding/", {
+    params: { picking: pickingId, vista: "detalle" },
+  });
+  return response.data;
+};
+
+/**
+ * Surtidos por empacar (`GET /wms/pickings/selector/`, EC-987): los mismos
+ * candidatos del onboarding de packing, sin su tope de 50, con búsqueda en el
+ * servidor (`q`: folio, pedido, cliente, almacén o almacén actual), paginados y
+ * del más reciente al más antiguo. Contrato de EC-886 (`q`, `limit`, `offset`,
+ * `ids`); `ids` no salta las exclusiones: un surtido que ya no se puede empacar
+ * no regresa. Pide `C-WMS-PACKING`.
+ */
+export const getPickingSelector = async (
+  params: CatalogSelectorParams,
+): Promise<PaginatedListResponse<PackingOnboardingPicking>> => {
+  const response = await v1_api.get<PaginatedListResponse<PackingOnboardingPicking>>(
+    "/wms/pickings/selector/",
+    { params: toCatalogSelectorQuery(params) },
   );
   return response.data;
 };
