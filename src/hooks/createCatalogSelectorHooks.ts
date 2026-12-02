@@ -6,6 +6,7 @@ import { retryUnlessClientError } from "@/src/utils/retryUnlessClientError";
 import type { PaginatedListResponse } from "@/src/utils/serverListAdapters";
 import {
   CATALOG_SELECTOR_DEBOUNCE_MS,
+  CATALOG_SELECTOR_MAX_IDS,
   CATALOG_SELECTOR_PAGE_SIZE,
 } from "@/src/utils/catalogSelectorQuery";
 
@@ -23,13 +24,13 @@ export type CatalogSearchFilters<TParams extends CatalogSelectorBaseParams> = Om
   "ids" | "limit" | "offset"
 >;
 
-interface CatalogSelectorHooksConfig<TItem, TParams extends CatalogSelectorBaseParams> {
+interface CatalogSelectorHooksConfig<TItem extends { id: number }, TParams extends CatalogSelectorBaseParams> {
   /** Llave de la consulta para unos parámetros (con su prefijo de recurso). */
   queryKey: (params: TParams) => QueryKey;
   /** Petición al selector (siempre paginada: `{count, next, previous, results}`). */
   fetcher: (params: TParams) => Promise<PaginatedListResponse<TItem>>;
-  /** `toastId` del refetch fallido de la búsqueda y del conteo (uno por hook). */
-  toastIds: { search: string; total: string };
+  /** `toastId` del refetch fallido de la búsqueda, del conteo y de `useByIds` (uno por hook). */
+  toastIds: { search: string; total: string; byIds?: string };
   /** Copia del toast cuando falla el refetch de una búsqueda ya cargada. */
   searchErrorMessage: string;
 }
@@ -50,10 +51,17 @@ interface CatalogSelectorHooksConfig<TItem, TParams extends CatalogSelectorBaseP
  *   búsqueda anterior). Lo que esperan las props de `ServerSearchSelectList`.
  * - `useTotal(filters)`: ¿cuántas filas elegibles hay? Una página de UNA fila;
  *   lo que cuenta es `total` (`undefined` mientras carga o si falló).
+ * - `useByIds(ids)`: resuelve por `?ids=` lo ya elegido (sin `limit`, todo en
+ *   una página). `itemsById` trae lo que el backend devolvió; `isResolved` dice
+ *   que ya respondió, así que un id ausente de `itemsById` con `isResolved` es
+ *   uno que el selector ya no ofrece (en los de WMS, `ids` NO salta las
+ *   exclusiones: dejó de ser candidato). Sin ids no consulta. Los ids se
+ *   ordenan, se quitan repetidos y no positivos (la llave no depende del orden)
+ *   y se recortan a `CATALOG_SELECTOR_MAX_IDS`, el tope del backend.
  *
  * Un 4xx no se reintenta (`retryUnlessClientError`).
  */
-export function createCatalogSelectorHooks<TItem, TParams extends CatalogSelectorBaseParams>({
+export function createCatalogSelectorHooks<TItem extends { id: number }, TParams extends CatalogSelectorBaseParams>({
   queryKey,
   fetcher,
   toastIds,
@@ -114,5 +122,34 @@ export function createCatalogSelectorHooks<TItem, TParams extends CatalogSelecto
     return { total: data?.count, isLoading, isInitialError, error };
   };
 
-  return { useSearch, useSearchField, useTotal };
+  const useByIds = (
+    ids: readonly number[],
+    filters: Omit<CatalogSearchFilters<TParams>, "q"> = {} as Omit<CatalogSearchFilters<TParams>, "q">,
+  ) => {
+    const uniqueIds = [...new Set(ids.filter((id) => Number.isInteger(id) && id > 0))]
+      .sort((a, b) => a - b)
+      .slice(0, CATALOG_SELECTOR_MAX_IDS);
+    const params = { ...filters, ids: uniqueIds } as unknown as TParams;
+    const { data, isLoading, isFetching, isInitialError, error, refetch } = useGuardedQuery(
+      {
+        queryKey: queryKey(params),
+        queryFn: () => fetcher(params),
+        retry: retryUnlessClientError,
+        enabled: uniqueIds.length > 0,
+      },
+      { toastId: toastIds.byIds ?? `${toastIds.search}-by-ids` },
+    );
+
+    return {
+      itemsById: new Map((data?.results ?? []).map((item) => [item.id, item])),
+      isResolved: data !== undefined,
+      isLoading,
+      isFetching,
+      isInitialError,
+      error,
+      refetch,
+    };
+  };
+
+  return { useSearch, useSearchField, useTotal, useByIds };
 }
