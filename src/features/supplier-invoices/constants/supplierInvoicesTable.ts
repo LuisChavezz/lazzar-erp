@@ -14,9 +14,12 @@ import { dateParam, defineServerTable, positiveIdParam } from "@/src/utils/serve
  *   y se quita con su chip. Es también lo que deja de funcionar si se renombra:
  *   `supplierInvoicesHref` arma los enlaces de CxP, la SM y la OC con estos
  *   mismos nombres.
- * - Estatus y PDF NO van aquí: `?estatus=` no se valida en el backend (un valor
- *   desconocido responde 200 vacío) y no hay filtro por PDF, así que se filtran
- *   en memoria desde sus encabezados.
+ * - Estatus y PDF NO van aquí: se filtran en memoria desde sus encabezados. El
+ *   backend ya valida `?estatus=` (un valor fuera del catálogo responde 400,
+ *   nucleo-erp#1601), pero el endpoint devuelve el arreglo completo y la tabla
+ *   ya busca, ordena y pagina en memoria, así que filtrar las filas cargadas no
+ *   necesita otra petición (el patrón de las listas de finanzas, EC-1002). Por
+ *   PDF el backend no tiene filtro.
  * - `?factura=` tampoco: no filtra, abre el detalle de esa factura
  *   (`parseSupplierInvoicesFactura`).
  *

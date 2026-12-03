@@ -250,7 +250,9 @@ export const getColumns = () =>
  * Filtros de encabezado (estilo Excel) de esta tabla, para `withHeaderFilters`.
  * Filtran en MEMORIA las filas ya pedidas al servidor:
  * - La primera columna filtra por `estatus` (su badge), con ficha "Estatus: …".
- *   No va al servidor: `?estatus=` no se valida allá.
+ *   No va al servidor aunque `?estatus=` ya se valida allá (nucleo-erp#1601):
+ *   el endpoint devuelve el arreglo completo y filtrar las filas cargadas no
+ *   necesita otra petición (ver `ACCOUNTS_PAYABLE_TABLE`).
  * - El vencimiento filtra «Vencida / Al corriente / Cerrada» con la misma regla
  *   que pinta la celda (`getCxpVencimientoEstado`).
  */
