@@ -12,7 +12,7 @@ import {
 } from "@/src/constants/financePermissions";
 import { financeReadBlockReason, getFinanceReadState } from "@/src/utils/financeRead";
 import { useLineItemsFormErrors } from "@/src/hooks/useLineItemsFormErrors";
-import { useLostResponseCheck } from "@/src/hooks/useLostResponseCheck";
+import { useLostResponseCheck, type LostResponseCheck } from "@/src/hooks/useLostResponseCheck";
 import { runWithSubmitLock } from "@/src/utils/actionLocks";
 import { isActionOutcomeUnknown } from "@/src/utils/actionOutcome";
 import { useAccountingCustomers } from "@/src/features/accounting-customers/hooks/useAccountingCustomers";
@@ -123,12 +123,18 @@ export function useCreateCobroForm({
   draft,
   create,
   submitLockRef,
+  lostResponse: wizardLostResponse,
 }: {
   onSuccess?: () => void;
   draft?: CobroDraftSeed;
   /** Alta desde el asistente: el cliente y las CxC del Paso 1 (ver `CobroCreateSeed`). */
   create?: CobroCreateSeed;
   submitLockRef: RefObject<boolean>;
+  /**
+   * El bloqueo de respuesta perdida del ASISTENTE (alta): sobrevive a regresar
+   * al Paso 1. La edición de un borrador no lo pasa y usa uno propio.
+   */
+  lostResponse?: LostResponseCheck;
 }) {
   const isEdit = draft !== undefined;
   // Moneda (id) de las facturas del Paso 1; `null` sin facturas (borrador vacío).
@@ -309,7 +315,8 @@ export function useCreateCobroForm({
 
   // Sin respuesta, no se puede volver a enviar hasta releer cobros y CxC.
   const queryClient = useQueryClient();
-  const lostResponse = useLostResponseCheck();
+  const ownLostResponse = useLostResponseCheck();
+  const lostResponse = wizardLostResponse ?? ownLostResponse;
 
   // Sin confirmar el resultado, el banner no puede decir que no se guardó nada.
   const handleServerError = (parsed: ParsedCobroError) => {

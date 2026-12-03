@@ -5,7 +5,7 @@ import type { FormEvent, RefObject } from "react";
 import { useForm } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLineItemsFormErrors } from "@/src/hooks/useLineItemsFormErrors";
-import { useLostResponseCheck } from "@/src/hooks/useLostResponseCheck";
+import { useLostResponseCheck, type LostResponseCheck } from "@/src/hooks/useLostResponseCheck";
 import { runWithSubmitLock } from "@/src/utils/actionLocks";
 import { isActionOutcomeUnknown } from "@/src/utils/actionOutcome";
 import { useBankAccounts } from "@/src/features/bank-accounts/hooks/useBankAccounts";
@@ -61,10 +61,16 @@ export function usePaymentForm({
   seed,
   onSuccess,
   submitLockRef,
+  lostResponse: wizardLostResponse,
 }: {
   seed: PagoSeed;
   onSuccess?: () => void;
   submitLockRef: RefObject<boolean>;
+  /**
+   * El bloqueo de respuesta perdida del ASISTENTE: vive fuera del Paso 2, así
+   * que regresar al Paso 1 y volver no lo borra. Sin él, uno propio.
+   */
+  lostResponse?: LostResponseCheck;
 }) {
   // ── Catálogo de cuentas bancarias ────────────────────────────────────────
   const {
@@ -113,7 +119,8 @@ export function usePaymentForm({
 
   // Sin respuesta, no se puede volver a enviar hasta releer pagos y CxP.
   const queryClient = useQueryClient();
-  const lostResponse = useLostResponseCheck();
+  const ownLostResponse = useLostResponseCheck();
+  const lostResponse = wizardLostResponse ?? ownLostResponse;
 
   // Sin confirmar el resultado, el banner no puede decir que no se registró nada.
   const handleServerError = (parsed: ParsedPagoError) => {

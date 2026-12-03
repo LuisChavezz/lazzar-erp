@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { RefObject } from "react";
+import type { LostResponseCheck } from "@/src/hooks/useLostResponseCheck";
 import { useStore } from "@tanstack/react-form";
 import { FormInput } from "@/src/components/FormInput";
 import { FormSelect } from "@/src/components/FormSelect";
@@ -47,6 +48,8 @@ interface CreateCobroFormProps {
   create?: CobroCreateSeed;
   /** Regresa al Paso 1 del asistente, descartando lo capturado aquí. */
   onBack?: () => void;
+  /** Bloqueo de respuesta perdida, del asistente (sobrevive a "Regresar"). */
+  lostResponse?: LostResponseCheck;
   onCancel?: () => void;
   /** Candado del guardado, del diálogo que monta el formulario (ver `useCreateCobroForm`). */
   submitLockRef: RefObject<boolean>;
@@ -61,6 +64,7 @@ export function CreateCobroForm({
   onBack,
   onCancel,
   submitLockRef,
+  lostResponse: wizardLostResponse,
 }: CreateCobroFormProps) {
   const {
     form,
@@ -98,7 +102,13 @@ export function CreateCobroForm({
     handleSaveDraft,
     handleReset,
     isSubmitLocked,
-  } = useCreateCobroForm({ onSuccess, draft, create, submitLockRef });
+  } = useCreateCobroForm({
+    onSuccess,
+    draft,
+    create,
+    submitLockRef,
+    lostResponse: wizardLostResponse,
+  });
 
   const [isPickerOpen, setIsPickerOpen] = useState(false);
   const [isCustomerPickerOpen, setIsCustomerPickerOpen] = useState(false);
@@ -599,10 +609,13 @@ export function CreateCobroForm({
               <FormSecondaryButton
                 label="Regresar"
                 onClick={() => {
-                  if (isSubmitLocked()) return;
+                  // Sin respuesta confirmada, volver a entrar al paso permitiría
+                  // reenviar el mismo cobro.
+                  if (isSubmitLocked() || lostResponse.isBlocked) return;
                   onBack();
                 }}
-                disabled={isPending}
+                disabled={isPending || lostResponse.isBlocked}
+                aria-describedby={lostResponse.isBlocked ? "cobro-sin-respuesta-note" : undefined}
               />
             )}
             <FormCancelButton

@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { RefObject } from "react";
 import { Dialog } from "@radix-ui/themes";
 import { StepWizardDialog } from "@/src/components/StepWizardDialog";
+import { useLostResponseCheck } from "@/src/hooks/useLostResponseCheck";
 import { DialogHeader } from "@/src/components/DialogHeader";
 import { Button } from "@/src/components/Button";
 import { ReceiptIcon } from "@/src/components/Icons";
@@ -88,6 +89,10 @@ export function CobroCreateWizard({
     cliente: null,
     cuentas: [],
   });
+  // Sin respuesta del guardado, el bloqueo vive aquí y no en el Paso 2: regresar
+  // y volver a entrar no lo borra. Cerrar el diálogo sí (desmonta el asistente),
+  // como antes de los pasos.
+  const lostResponse = useLostResponseCheck();
 
   if (currentStep === "step-2" && selection.cliente) {
     return (
@@ -100,6 +105,7 @@ export function CobroCreateWizard({
         onBack={() => goToStep("step-1")}
         onSuccess={onCreated}
         submitLockRef={submitLockRef}
+        lostResponse={lostResponse}
       />
     );
   }

@@ -41,3 +41,6 @@ export const useLostResponseCheck = () => {
     },
   };
 };
+
+/** El bloqueo de `useLostResponseCheck`, para pasarlo de un asistente a su paso. */
+export type LostResponseCheck = ReturnType<typeof useLostResponseCheck>;

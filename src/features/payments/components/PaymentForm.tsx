@@ -1,6 +1,7 @@
 "use client";
 
 import type { RefObject } from "react";
+import type { LostResponseCheck } from "@/src/hooks/useLostResponseCheck";
 import { useStore } from "@tanstack/react-form";
 import { FormInput } from "@/src/components/FormInput";
 import { FormSelect } from "@/src/components/FormSelect";
@@ -29,13 +30,21 @@ interface PaymentFormProps {
   onSuccess: () => void;
   /** Candado del envío, del asistente (ver `usePaymentForm`). */
   submitLockRef: RefObject<boolean>;
+  /** Bloqueo de respuesta perdida, del asistente (sobrevive a "Regresar"). */
+  lostResponse?: LostResponseCheck;
 }
 
 /**
  * Paso 2 ("Pago") del alta de un pago: la cuenta bancaria (solo activas en la
  * moneda de las facturas), los datos del pago y el importe de cada línea.
  */
-export default function PaymentForm({ seed, onBack, onSuccess, submitLockRef }: PaymentFormProps) {
+export default function PaymentForm({
+  seed,
+  onBack,
+  onSuccess,
+  submitLockRef,
+  lostResponse: wizardLostResponse,
+}: PaymentFormProps) {
   const {
     form,
     isPending,
@@ -54,7 +63,7 @@ export default function PaymentForm({ seed, onBack, onSuccess, submitLockRef }: 
     handleCuentaChange,
     handleFormSubmit,
     handleReset,
-  } = usePaymentForm({ seed, onSuccess, submitLockRef });
+  } = usePaymentForm({ seed, onSuccess, submitLockRef, lostResponse: wizardLostResponse });
 
   // ── Suscripciones reactivas ──────────────────────────────────────────────
   const cuentaBancaria = useStore(form.store, (state) => state.values.cuenta_bancaria);
@@ -436,7 +445,18 @@ export default function PaymentForm({ seed, onBack, onSuccess, submitLockRef }: 
             />
           )}
           <div className="flex flex-wrap items-center justify-end gap-3">
-            <FormSecondaryButton label="Regresar" onClick={onBack} disabled={isPending} />
+            {/* Ni a media petición (el candado se toma antes de que `isPending`
+                se pinte) ni sin respuesta confirmada: volver a entrar al paso
+                permitiría reenviar el mismo pago. */}
+            <FormSecondaryButton
+              label="Regresar"
+              onClick={() => {
+                if (submitLockRef.current || lostResponse.isBlocked) return;
+                onBack();
+              }}
+              disabled={isPending || lostResponse.isBlocked}
+              aria-describedby={lostResponse.isBlocked ? "pago-sin-respuesta-note" : undefined}
+            />
             <FormCancelButton onClick={handleReset} disabled={isPending} />
             <FormSubmitButton
               isPending={isPending}
