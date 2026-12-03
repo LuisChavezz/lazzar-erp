@@ -1025,6 +1025,8 @@ test.describe("registrar un pago", () => {
       await expect(recheck(page)).toBeVisible();
       await expect(createDialog(page)).toContainText("el pago pudo haberse registrado");
       await expect(submitButton(page)).toBeDisabled();
+      // Tampoco se sale al Paso 1: volver a entrar permitiría reenviarlo.
+      await expect(createDialog(page).getByRole("button", { name: "Regresar" })).toBeDisabled();
       // Ni por otra vía que no sea el botón.
       await createDialog(page)
         .locator("form")

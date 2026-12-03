@@ -1200,6 +1200,8 @@ test.describe("registrar un cobro", () => {
       await expect(recheck(page)).toBeVisible();
       await expect(createDialog(page)).toContainText("el cobro pudo haberse registrado");
       await expect(submitButton(page)).toBeDisabled();
+      // Tampoco se sale al Paso 1: volver a entrar permitiría reenviarlo.
+      await expect(createDialog(page).getByRole("button", { name: "Regresar" })).toBeDisabled();
       await expect(draftButton(page)).toBeDisabled();
       // Ni por otra vía que no sea el botón, ni al descartar el aviso.
       await createDialog(page).getByRole("button", { name: "Descartar aviso" }).click();
