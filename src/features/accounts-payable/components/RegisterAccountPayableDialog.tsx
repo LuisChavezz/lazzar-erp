@@ -201,7 +201,16 @@ function AccountPayableDataStep({
         </p>
 
         <div className="flex flex-wrap items-center justify-end gap-3 pt-1">
-          <FormSecondaryButton label="Regresar" onClick={onBack} disabled={isPending} />
+          {/* El candado se toma antes de que `isPending` se pinte: sin revisarlo,
+              un clic justo después de enviar saldría del paso a media petición. */}
+          <FormSecondaryButton
+            label="Regresar"
+            onClick={() => {
+              if (submitLockRef.current) return;
+              onBack();
+            }}
+            disabled={isPending}
+          />
           <FormCancelButton onClick={handleReset} disabled={isPending} />
           <FormSubmitButton isPending={isPending} loadingLabel="Registrando...">
             Registrar cuenta
