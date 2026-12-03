@@ -30,10 +30,11 @@ function reduceDetalle<D extends { id: number }, T>(
  *  - OC: `orden_compra` + renglones de la OC;
  *  - OP: `orden_produccion` + renglones de la OP, y `salida_maquila` si se
  *    recibe una SM de esa OP (el backend la cierra, EC-912);
- *  - SM de OB/OR: solo `salida_maquila` y cabecera, con `detalle: []`.
+ *  - SM de OB/OR: `salida_maquila` y cabecera, con los renglones de la SM que
+ *    traen cantidad (`salida_maquila_detalle`, #1269).
  * `fechaRecepcion` es un parámetro para que la función sea pura.
  * `encuadreRfid` (EC-985) viaja solo en OC y en OP directa, y solo si hay uno
- * ligado: el backend lo descarta en una SM de OB/OR (nucleo-erp#1599).
+ * ligado: en una SM de OB/OR el backend lo rechaza con 400 (nucleo-erp#1599).
  */
 export function buildReceiptPayload(
   candidate: ReceiptOrderCandidate,

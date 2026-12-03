@@ -1,6 +1,5 @@
 import { isAxiosError } from "axios";
-import { firstNestedDrfMessage } from "@/src/utils/firstDrfMessage";
-import { readDrfLineErrors } from "@/src/utils/drfLineErrors";
+import { lineFieldMessages, readDrfLineErrors } from "@/src/utils/drfLineErrors";
 import type { ReceiptCreatePayload } from "../interfaces/receipt-onboarding.interface";
 
 /**
@@ -48,18 +47,27 @@ export interface ReceiptLineErrors {
 }
 
 /**
+ * Subcampos de un renglón que el formulario no manda (ni tiene dónde pintar):
+ * `ubicacion` ("La ubicación es requerida para este almacén." es regla del
+ * almacén, no del renglón), `lote` y `serie`. Van al toast, no a la fila.
+ */
+const FIELDS_NOT_IN_FORM = new Set(["ubicacion", "lote", "serie"]);
+
+/**
  * Reparte el 400 del alta de recepción entre sus renglones (EC-919).
  *
- * El onboarding manda los errores de renglón en `detalle`, siempre en lista
- * (nucleo-erp #1189), con la posición del renglón en el payload: "El renglón
- * #N …" o "La variante del renglón #N …". Si el serializer rechaza el formato
- * del renglón, `detalle` trae un error por posición: dict con solo los
- * renglones que fallaron (`{"1": {...}}`, DRF 3.18) o lista alineada
- * (`[{}, {...}]`); ver `readDrfLineErrors`. Un mensaje suelto se ubica solo
- * por su texto, nunca por su posición. `ubicacion`, `lote` y `serie` llegan
- * en la raíz, sin renglón (`_crear_renglones_recepcion`), y van al toast. Lo
- * que no se pueda ubicar (otra llave, o un mensaje sin `#N` como "La recepción debe tener
- * al menos un renglón…") queda fuera y `completo` es `false`: el toast lo dice.
+ * Desde nucleo-erp#1601 el error de un renglón llega en `detalle` por su
+ * posición en el payload, con la forma de DRF 3.18: dict con solo el renglón
+ * que falló (`{"1": {"cantidad_recibida": ["El renglón #2 (…) excede…"]}}`;
+ * la vista para en el primero). La lista alineada de antes (`[{}, {...}]`)
+ * se sigue leyendo; ver `readDrfLineErrors`. El mensaje trae aún "El renglón
+ * #N (…)", que sobra junto a la fila y se quita (`sinReferencia`).
+ * `ubicacion`, `lote` y `serie` también llegan en el renglón, pero el
+ * formulario no los manda: van al toast (`FIELDS_NOT_IN_FORM`).
+ * Un mensaje suelto (string o lista de strings) se ubica solo por su texto
+ * ("El renglón #N …"), nunca por su posición. Lo que no se pueda ubicar (otra
+ * llave, o un mensaje sin `#N` como "La recepción debe tener al menos un
+ * renglón…") queda fuera y `completo` es `false`: el toast lo dice.
  */
 export const receiptLineErrors = (error: unknown, lineIds: readonly number[]): ReceiptLineErrors => {
   const vacio = { porRenglon: {}, completo: false };
@@ -93,12 +101,18 @@ export const receiptLineErrors = (error: unknown, lineIds: readonly number[]): R
       sueltos.forEach(ubicarPorTexto);
       return;
     }
-    // Error del serializer por posición: `{cantidad_recibida: [...]}`.
-    const message = firstNestedDrfMessage(lineError);
+    // Error por posición: `{cantidad_recibida: [...]}`.
+    const fieldMessages = lineFieldMessages(lineError);
+    if (fieldMessages.some(({ field }) => field !== undefined && FIELDS_NOT_IN_FORM.has(field))) {
+      sinUbicar = true;
+    }
+    const message = fieldMessages.find(
+      ({ field }) => field === undefined || !FIELDS_NOT_IN_FORM.has(field),
+    )?.message;
     if (!message) return;
     const id = lineIds[index];
     if (id === undefined) sinUbicar = true;
-    else porRenglon[id] ??= message;
+    else porRenglon[id] ??= sinReferencia(message);
   });
 
   return { porRenglon, completo: !sinUbicar && Object.keys(porRenglon).length > 0 };

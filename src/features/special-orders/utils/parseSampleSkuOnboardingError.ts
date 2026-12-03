@@ -1,5 +1,6 @@
 import { AxiosError } from "axios";
 import { firstDrfMessage } from "@/src/utils/firstDrfMessage";
+import { lineFieldMessages, readDrfLineErrors } from "@/src/utils/drfLineErrors";
 
 export const SAMPLE_SKU_ONBOARDING_GENERIC_ERROR =
   "No se pudieron generar los SKU de producción.";
@@ -53,11 +54,12 @@ export interface ParsedSampleSkuOnboardingError {
  *    (línea con SKU, línea no especial, sin tallas con cantidad, color de la
  *    línea sin código): aviso de diálogo.
  *  - `{"color": "..."}`: bajo el selector de color.
- *  - `{"materia_prima_detalle": [{}, {"cantidad": ["..."]}]}`: un objeto por
- *    renglón enviado (vacío si ese renglón es válido), o un arreglo de strings
- *    cuando el error es de la lista completa. Si lo enviado no es una lista,
- *    DRF responde un OBJETO (`{"non_field_errors": ["..."]}`); también puede
- *    llegar un string plano. Ambos van al aviso de diálogo.
+ *  - `{"materia_prima_detalle": {"1": {"cantidad": ["..."]}}}`: solo los
+ *    renglones que fallaron, por su posición en lo enviado (DRF 3.18; el
+ *    componente repetido también, nucleo-erp#1601). La lista alineada de antes
+ *    (`[{}, {...}]`) se sigue leyendo (`readDrfLineErrors`). Un error de la
+ *    lista completa (arreglo de strings, `{"non_field_errors": [...]}` si lo
+ *    enviado no es una lista, o un string plano) va al aviso de diálogo.
  *
  * Función pura, sin React, como `parseEmbroideryOrderError`.
  */
@@ -87,29 +89,32 @@ export function parseSampleSkuOnboardingError(error: unknown): ParsedSampleSkuOn
       } else if (key === "color") {
         const message = firstDrfMessage(value);
         if (message) fieldErrors.color = message;
-      } else if (key === "materia_prima_detalle" && Array.isArray(value)) {
-        value.forEach((entry, index) => {
-          if (typeof entry === "string") {
-            formError ??= entry || undefined;
+      } else if (key === "materia_prima_detalle") {
+        // Por renglón: dict con solo los que fallaron (`{"1": {...}}`, DRF 3.18
+        // y nucleo-erp#1601, también el de duplicados) o la lista alineada de
+        // antes. Del arreglo entero: lista de strings, `non_field_errors` o un
+        // string plano, al aviso de diálogo.
+        const { lines, listMessages } = readDrfLineErrors(value);
+        if (listMessages[0]) formError ??= listMessages[0];
+        if (lines.length === 0 && listMessages.length === 0 && value && typeof value === "object") {
+          // Objeto sin posiciones ni `non_field_errors`: su primer mensaje, como antes.
+          formError ??= Object.values(value as Record<string, unknown>).map(firstDrfMessage).find(Boolean);
+        }
+        lines.forEach(({ index, error: lineError }) => {
+          // Un string en la posición de un renglón no dice de qué campo es:
+          // aviso de diálogo, como antes.
+          if (typeof lineError === "string" || Array.isArray(lineError)) {
+            formError ??= firstDrfMessage(lineError);
             return;
           }
-          if (!entry || typeof entry !== "object") return;
-          for (const [field, fieldValue] of Object.entries(entry as Record<string, unknown>)) {
-            const message = firstDrfMessage(fieldValue);
-            if (!message) continue;
-            const path = MATERIAL_INPUT_FIELDS.includes(field)
-              ? `materia_prima_detalle.${index}.${field}`
-              : `materia_prima_detalle.${index}`;
+          for (const { field, message } of lineFieldMessages(lineError)) {
+            const path =
+              field !== undefined && MATERIAL_INPUT_FIELDS.includes(field)
+                ? `materia_prima_detalle.${index}.${field}`
+                : `materia_prima_detalle.${index}`;
             fieldErrors[path] ??= message;
           }
         });
-      } else if (key === "materia_prima_detalle" && value && typeof value === "object") {
-        // Error de la lista completa en forma de OBJETO (lo que responde DRF
-        // cuando lo enviado no es una lista): no hay renglón al que atribuirlo.
-        const listErrors = value as Record<string, unknown>;
-        formError ??=
-          firstDrfMessage(listErrors.non_field_errors) ??
-          Object.values(listErrors).map(firstDrfMessage).find(Boolean);
       } else {
         // `detail`, `non_field_errors`, `{ error }` o una llave que este
         // archivo no conoce: no se pierde, va al aviso de diálogo.

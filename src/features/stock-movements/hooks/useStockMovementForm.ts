@@ -147,26 +147,13 @@ export function useStockMovementForm({ onSuccess }: { onSuccess?: () => void } =
   };
 
   // ─── Mutación ───────────────────────────────────────────────────────────
-  // El backend nombra sus campos distinto que el formulario: se traducen para
-  // que el error quede junto a su campo. `items` es el renglón (aquí siempre
-  // uno): "Item #1: SKU de muestra no encontrado." → sin el prefijo, en el SKU
-  // de muestra y en la variante (solo se ve el campo que está en pantalla).
-  const setHookError = (field: string, error: { message?: string }) => {
-    if (!error?.message) return;
-    const message = error.message;
-    if (field === "items") {
-      const sinRenglon = message.replace(/^Item #\d+:\s*/i, "");
-      setErrors((prev) => ({ ...prev, sku_muestra: sinRenglon, producto_variante_id: sinRenglon }));
-      return;
-    }
-    const BACKEND_FIELDS: Partial<Record<string, StockMovementField>> = {
-      ubicacion: "ubicacion_origen_id",
-      almacen: "almacen_origen_id",
-    };
-    const target = BACKEND_FIELDS[field] ?? (field as StockMovementField);
-    setErrors((prev) => ({ ...prev, [target]: message }));
+  // Los errores del 400 ya llegan traducidos a campos del formulario
+  // (`parseStockMovementError`): el renglón, la ubicación y el almacén del
+  // backend se pintan junto a su campo.
+  const setServerFieldErrors = (fieldErrors: Partial<Record<StockMovementField, string>>) => {
+    setErrors((prev) => ({ ...prev, ...fieldErrors }));
   };
-  const { mutateAsync: createMovement, isPending: isCreating } = useCreateStockMovement(setHookError);
+  const { mutateAsync: createMovement, isPending: isCreating } = useCreateStockMovement(setServerFieldErrors);
 
   // ─── Valores iniciales ──────────────────────────────────────────────────
   const defaultValues = useMemo<StockMovementFormValues>(

@@ -98,6 +98,75 @@ test("errores del serializer por posición y '#N' fuera de rango", () => {
   expect(receiptLineErrors(http400({ detalle: ["El renglón #5 no va en la SM SM-1."] }), [40]).completo).toBe(false);
 });
 
+test.describe("forma por índice de nucleo-erp#1601 (EC-1027)", () => {
+  test("quita '#N (… SKU …)' del mensaje del renglón", () => {
+    const error = http400({
+      detalle: {
+        "1": {
+          cantidad_recibida: [
+            "El renglón #2 (orden_compra_detalle 4812, SKU CH-100-G) excede la cantidad pendiente por recibir.",
+          ],
+        },
+      },
+    });
+    expect(receiptLineErrors(error, [4811, 4812])).toEqual({
+      porRenglon: { 4812: "Excede la cantidad pendiente por recibir." },
+      completo: true,
+    });
+  });
+
+  test("sin referencia entre paréntesis también, y SM de OB/OR", () => {
+    expect(
+      receiptLineErrors(
+        http400({ detalle: { "0": { orden_compra_detalle: ["El renglón #1 requiere orden_compra_detalle."] } } }),
+        [40],
+      ).porRenglon,
+    ).toEqual({ 40: "Requiere orden_compra_detalle." });
+    expect(
+      receiptLineErrors(
+        http400({
+          detalle: {
+            "0": { salida_maquila_detalle: ["El renglón #1 (salida_maquila_detalle 9) no va en la SM SM-00016."] },
+          },
+        }),
+        [9],
+      ).porRenglon,
+    ).toEqual({ 9: "No va en la SM SM-00016." });
+  });
+
+  test("'El producto del renglón…' queda intacto", () => {
+    const message = "El producto del renglón #1 (orden_compra_detalle 40) ya fue recibido completamente.";
+    expect(
+      receiptLineErrors(http400({ detalle: { "0": { orden_compra_detalle: [message] } } }), [40]),
+    ).toEqual({ porRenglon: { 40: message }, completo: true });
+  });
+
+  test("ubicacion, lote y serie no se atribuyen a la fila: van al toast", () => {
+    for (const [campo, mensaje] of [
+      ["ubicacion", "La ubicación es requerida para este almacén."],
+      ["lote", "El lote no existe o no pertenece al producto del renglón."],
+      ["serie", "El serie no existe o no pertenece al producto del renglón."],
+    ]) {
+      expect(receiptLineErrors(http400({ detalle: { "0": { [campo]: [mensaje] } } }), [40, 41])).toEqual({
+        porRenglon: {},
+        completo: false,
+      });
+    }
+  });
+
+  test("ubicacion en la raíz (forma de antes) sigue yendo al toast", () => {
+    expect(
+      receiptLineErrors(http400({ ubicacion: ["La ubicación es requerida para este almacén."] }), [40]),
+    ).toEqual({ porRenglon: {}, completo: false });
+  });
+
+  test("la lista vacía ya llega en lista: al toast", () => {
+    expect(
+      receiptLineErrors(http400({ detalle: ["La recepción debe tener al menos un renglón."] }), [40]),
+    ).toEqual({ porRenglon: {}, completo: false });
+  });
+});
+
 test("no es un 400: nada por renglón", () => {
   expect(receiptLineErrors(new Error("x"), [1])).toEqual({ porRenglon: {}, completo: false });
 });

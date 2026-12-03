@@ -3,19 +3,11 @@ import toast from "react-hot-toast";
 import { invalidateStockQueries } from "@/src/features/stock/utils/invalidateStockQueries";
 import { AxiosError } from "axios";
 import { firstDrfMessage } from "@/src/utils/firstDrfMessage";
-import { createStockMovement, type CreateStockMovementPayload } from "../services/actions";
-
-// `pedido` no es un campo del formulario (se elige aparte, ver
-// useStockMovementForm) — se excluye del mapeo genérico de errores por campo;
-// su error se obtiene por separado con `parseStockMovementPedidoError`.
-export type StockMovementFieldMapping =
-  | Exclude<keyof CreateStockMovementPayload, "pedido">
-  | "observaciones";
-
-type SetStockMovementError = (
-  field: StockMovementFieldMapping,
-  error: { type?: string; message?: string },
-) => void;
+import { createStockMovement } from "../services/actions";
+import {
+  parseStockMovementError,
+  type StockMovementFieldErrors,
+} from "../utils/parseStockMovementError";
 
 /**
  * Error de `pedido` normalizado a partir del contrato del backend:
@@ -38,7 +30,12 @@ export const parseStockMovementPedidoError = (error: unknown): { message: string
   return null;
 };
 
-export const useCreateStockMovement = (setError?: SetStockMovementError) => {
+/**
+ * Alta de un movimiento de stock. `onFieldErrors` recibe los errores del 400 ya
+ * traducidos a campos del formulario (`parseStockMovementError`); el toast se
+ * arma aquí con todos los mensajes, incluido el de `pedido`.
+ */
+export const useCreateStockMovement = (onFieldErrors?: (errors: StockMovementFieldErrors) => void) => {
   const queryClient = useQueryClient();
 
   return useMutation({
@@ -54,31 +51,13 @@ export const useCreateStockMovement = (setError?: SetStockMovementError) => {
         const data = error.response?.data;
 
         if (statusCode === 400 && data && typeof data === "object") {
-          // Recolectar mensajes de validación — el API puede devolver strings o arrays.
-          const fieldMessages: string[] = [];
-
-          Object.entries(data as Record<string, unknown>).forEach(([key, value]) => {
-            const message = firstDrfMessage(value);
-            if (!message) return;
-
-            // Establecer error por campo si hay callback — `pedido` se excluye:
-            // no es un campo del formulario, se lee aparte con
-            // `parseStockMovementPedidoError` en el `catch` del envío.
-            if (setError && key !== "pedido") {
-              setError(key as StockMovementFieldMapping, { type: "server", message });
-            }
-
-            // Recolectar mensaje para el toast (incluye `pedido`, a diferencia
-            // del `setError` de arriba).
-            fieldMessages.push(message);
-          });
-
-          // Mostrar toast con los mensajes de validación combinados.
-          if (fieldMessages.length > 0) {
-            toast.error(fieldMessages.join("\n"));
-          } else {
-            toast.error("Error de validación al registrar el movimiento de stock");
-          }
+          const { fieldErrors, messages } = parseStockMovementError(data);
+          if (Object.keys(fieldErrors).length > 0) onFieldErrors?.(fieldErrors);
+          toast.error(
+            messages.length > 0
+              ? messages.join("\n")
+              : "Error de validación al registrar el movimiento de stock",
+          );
         } else {
           toast.error(
             firstDrfMessage((error.response?.data as { detail?: unknown } | undefined)?.detail) ??
