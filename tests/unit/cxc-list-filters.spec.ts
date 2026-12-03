@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { v1_api } from "@/src/api/v1.api";
 import { withHeaderFilters } from "@/src/components/withHeaderFilters";
 import {
+  CXC_AMOUNT_SIZES,
   getAccountsReceivableColumns,
   getAccountsReceivableHeaderFilters,
 } from "@/src/features/accounts-receivable/components/AccountsReceivableColumns";
@@ -150,6 +151,35 @@ test.describe("columnas", () => {
       "vendedor_nombre",
     ]);
     expect(ids(true).sort()).toEqual(["estatus", "cfdi", "factura_folio", "moneda_codigo"].sort());
+  });
+
+  test("solo los importes llevan relleno compacto, con su ancho; las visibles suman 1217px", () => {
+    const columns = getAccountsReceivableColumns();
+    const compact = Object.fromEntries(
+      columns.filter((c) => c.meta?.compactPadding).map((c) => [idOf(c), c.size]),
+    );
+    expect(compact).toEqual(CXC_AMOUNT_SIZES);
+    expect(Object.keys(CXC_AMOUNT_SIZES).sort()).toEqual(
+      ["subtotal", "descuento", "impuestos", "total", "saldo"].sort(),
+    );
+    for (const c of columns) {
+      if (!(idOf(c) in CXC_AMOUNT_SIZES)) expect(c.meta?.compactPadding).toBeUndefined();
+    }
+    // 1217px: el contenedor de la tabla a 1440 px (EC-1008, EC-1028).
+    const visibleWidth = columns
+      .filter((c) => !c.meta?.hiddenByDefault)
+      .reduce((sum, c) => sum + (c.size ?? 0), 0);
+    expect(visibleWidth).toBe(1217);
+  });
+
+  test("un importe que no cabe se trunca con el valor completo en title", () => {
+    const total = getAccountsReceivableColumns().find((c) => idOf(c) === "total");
+    const renderTotal = total?.cell as (context: { row: { original: CuentaPorCobrarRow } }) => ReactNode;
+    const html = renderToStaticMarkup(
+      toReactElement(renderTotal({ row: { original: cuenta({ total: "1250000.00" }) } }) as never),
+    );
+    expect(html).toContain('class="block truncate"');
+    expect(html).toContain('title="$1,250,000.00"');
   });
 
   test("estatus y vencimiento filtran desde su encabezado; cliente y vendedor, no", () => {
