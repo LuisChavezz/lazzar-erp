@@ -21,7 +21,10 @@ export const cobrableCxcsQuery = (clienteId: number, monedaId: number | undefine
 
 interface CobrableCxcsParams {
   clienteId: number;
-  /** Moneda de la cuenta bancaria: id para el filtro de servidor, código para el de cliente. */
+  /**
+   * Moneda de la cuenta bancaria: el id filtra (en el servidor y aquí, como
+   * compara el backend: nucleo-erp#1549); el código solo se muestra.
+   */
   moneda: { id: number; codigo: string } | null;
 }
 
@@ -44,6 +47,9 @@ interface CobrableCxcsParams {
  * que el formulario lea el saldo vigente y el estado del CFDI de las líneas ya
  * agregadas: una CxC que falta en él se da por liquidada (`saldoFor`).
  */
+/** ¿El estatus admite un cobro? (Pendiente o Parcial; ver `ESTATUS_COBRABLES`). */
+export const isCxcEstatusCobrable = (estatus: string): boolean => ESTATUS_COBRABLES.has(estatus);
+
 export const useCobrableCxcs = ({ clienteId, moneda }: CobrableCxcsParams) => {
   const { data, isLoading, isInitialError, hasLoaded } = useGuardedQuery(
     {
@@ -57,7 +63,7 @@ export const useCobrableCxcs = ({ clienteId, moneda }: CobrableCxcsParams) => {
   const cuentas = data ?? [];
   return {
     cobrables: cuentas.filter(
-      (cuenta) => ESTATUS_COBRABLES.has(cuenta.estatus) && cuenta.moneda_codigo === moneda?.codigo,
+      (cuenta) => ESTATUS_COBRABLES.has(cuenta.estatus) && cuenta.moneda_id === moneda?.id,
     ),
     byId: new Map(cuentas.map((cuenta) => [cuenta.id, cuenta])),
     hasLoaded,

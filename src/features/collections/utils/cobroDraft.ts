@@ -80,8 +80,8 @@ export const COBRO_DRAFT_INACTIVE_CLIENT_MESSAGE =
 /**
  * Valores con que el formulario edita un borrador, con las líneas en el orden de
  * `sortCobroLineas`: guardar las vuelve a crear así. Moneda y saldo de cada
- * línea se resuelven contra el listado completo de CxC; una CxC que no aparezca queda con saldo 0 y `moneda_codigo` vacío, y el schema de
- * aplicar la señala como no encontrada. `moneda` es solo el respaldo mientras el catálogo de
+ * línea se resuelven contra el listado completo de CxC; una CxC que no aparezca queda con saldo 0, `moneda_id` nulo y `moneda_codigo` vacío, y el schema de
+ * aplicar la señala como no encontrada. `moneda`/`moneda_id` son solo el respaldo mientras el catálogo de
  * cuentas no la resuelve: el formulario usa la de la cuenta elegida.
  */
 export const cobroToFormValues = (
@@ -91,6 +91,7 @@ export const cobroToFormValues = (
   cliente: cobro.cliente,
   cuenta_bancaria: cobro.cuenta_bancaria,
   moneda: cobro.moneda_codigo,
+  moneda_id: cobro.moneda,
   fecha_cobro: cobro.fecha_cobro,
   // Siempre el guardado: el formulario decide con la moneda de la cuenta (ya
   // resuelta) si lo muestra y lo envía; en MXN no viaja.
@@ -104,6 +105,7 @@ export const cobroToFormValues = (
     return {
       cxc: linea.cxc,
       saldo: cxc?.saldo ?? "0.00",
+      moneda_id: cxc?.moneda_id ?? null,
       moneda_codigo: cxc?.moneda_codigo ?? "",
       factura_folio: getLineaFacturaLabel(linea),
       importe_aplicado: linea.importe_aplicado,
