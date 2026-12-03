@@ -77,6 +77,15 @@ test.describe("suma en centavos", () => {
     expect(notaCreditoTotal({ subtotal: "100", impuestos: "16" })).toBe("116.00");
     expect(notaCreditoTotal({ subtotal: "100", impuestos: "" })).toBeNull();
   });
+
+  test("la captura a medias no borra el total que se ve", () => {
+    expect(notaCreditoTotal({ subtotal: "100.", impuestos: ".5" })).toBe("100.50");
+    expect(notaCreditoTotal({ subtotal: "100.", impuestos: "16" })).toBe("116.00");
+    // El esquema la sigue rechazando al enviar; el payload solo ve valores completos.
+    const issues = issuesOf(values({ subtotal: "100.", impuestos: ".5" }));
+    expect(issues.subtotal).toMatch(/2 decimales/);
+    expect(issues.impuestos).toMatch(/2 decimales/);
+  });
 });
 
 test.describe("esquema del Paso 2", () => {

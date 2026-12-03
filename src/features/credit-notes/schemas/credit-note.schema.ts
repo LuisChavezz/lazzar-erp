@@ -4,6 +4,7 @@ import {
   toCents,
 } from "@/src/features/accounts-receivable/schemas/register-pending-invoice.schema";
 import { centsToMoney, sumMoneyCents } from "@/src/utils/moneyCents";
+import { normalizeCapturedDecimal } from "@/src/utils/decimal";
 
 /**
  * Esquema del formulario de alta de notas de crédito.
@@ -96,11 +97,20 @@ const money = z
  * Total de la nota en CENTAVOS enteros: `subtotal + impuestos`. `null` mientras
  * alguno falte o no tenga formato de dinero (su campo ya avisa). Definición
  * ÚNICA: la usan el total que se ve, el esquema y el payload.
+ *
+ * La captura a medias se normaliza ("100." cuenta como 100, ".5" como 0.5),
+ * como `sumImportesEnCentavos`, para que el total no desaparezca mientras se
+ * teclea. El esquema sigue rechazando esa captura al enviar, así que el payload
+ * solo ve valores completos.
  */
 export const notaCreditoTotalCents = (values: {
   subtotal: string;
   impuestos: string;
-}): number | null => sumMoneyCents([values.subtotal, values.impuestos]);
+}): number | null =>
+  sumMoneyCents([
+    normalizeCapturedDecimal(values.subtotal),
+    normalizeCapturedDecimal(values.impuestos),
+  ]);
 
 /** El total como decimal de la API ("116.00"), o `null` (ver `notaCreditoTotalCents`). */
 export const notaCreditoTotal = (values: { subtotal: string; impuestos: string }): string | null => {
