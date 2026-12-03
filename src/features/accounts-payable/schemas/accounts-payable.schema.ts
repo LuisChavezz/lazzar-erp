@@ -9,8 +9,8 @@ import type { FacturaProveedor } from "../interfaces/factura-proveedor.interface
  * (`factura_proveedor_folio`, `proveedor_nombre`, `moneda_codigo`). El mapeo al
  * cuerpo del API vive en `utils/buildCuentaPorPagarPayload.ts`.
  *
- * El formulario lo gobierna el selector de factura de proveedor: al elegirla se
- * siembran `proveedor`, `total` y el vencimiento precargado con
+ * El formulario lo gobierna la factura de proveedor elegida en el Paso 1 del
+ * asistente: siembra `proveedor`, `total` y el vencimiento precargado con
  * `valuesFromFacturaProveedor`, la definición única de esa derivación.
  *
  * ─── LO QUE ESTE ESQUEMA **NO** VALIDA, A PROPÓSITO ────────────────────────
@@ -59,18 +59,6 @@ export const CuentaPorPagarFormSchema = z.object({
 
 export type CuentaPorPagarFormValues = z.infer<typeof CuentaPorPagarFormSchema>;
 
-/** Valores iniciales del formulario — sin factura: la siembra el selector. */
-export const createEmptyCuentaPorPagarForm = (): CuentaPorPagarFormValues => ({
-  factura_proveedor: 0,
-  proveedor: 0,
-  total: "",
-  factura_proveedor_folio: null,
-  proveedor_nombre: null,
-  moneda_codigo: null,
-  fecha_vencimiento: "",
-  observaciones: "",
-});
-
 /**
  * Campos que siembra la factura elegida. Definición ÚNICA de la derivación
  * factura → CxP: `proveedor` y `total` salen de aquí y de ningún otro lado, de
@@ -90,4 +78,13 @@ export const valuesFromFacturaProveedor = (
   proveedor_nombre: factura.proveedor_nombre,
   moneda_codigo: factura.moneda_codigo,
   fecha_vencimiento: factura.fecha_vencimiento ?? "",
+});
+
+/**
+ * Valores con que arranca el Paso 2 ("Datos") del alta: los que siembra la
+ * factura elegida en el Paso 1 y las observaciones vacías.
+ */
+export const createCuentaPorPagarForm = (factura: FacturaProveedor): CuentaPorPagarFormValues => ({
+  ...valuesFromFacturaProveedor(factura),
+  observaciones: "",
 });
