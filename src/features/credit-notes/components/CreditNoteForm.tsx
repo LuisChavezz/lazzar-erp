@@ -2,11 +2,16 @@
 
 import { useState } from "react";
 import type { RefObject } from "react";
+import type { CuentaPorCobrar } from "@/src/features/accounts-receivable/interfaces/accounts-receivable.interface";
 import { useStore } from "@tanstack/react-form";
 import { useSession } from "next-auth/react";
 import { FormInput } from "@/src/components/FormInput";
 import { FormTextarea } from "@/src/components/FormTextarea";
-import { FormCancelButton, FormSubmitButton } from "@/src/components/FormButtons";
+import {
+  FormCancelButton,
+  FormSecondaryButton,
+  FormSubmitButton,
+} from "@/src/components/FormButtons";
 import { Button } from "@/src/components/Button";
 import { FormSection } from "@/src/components/FormSection";
 import { COMPACT_FIELD_CLS } from "@/src/constants/formStyles";
@@ -15,11 +20,11 @@ import { formatMoneyValueOrDash, formatQuantityValue } from "@/src/utils/formatC
 import { sanitizeDecimalInput } from "@/src/utils/decimal";
 import {
   centavosAMoneda,
+  notaCreditoTotal,
   sumTotalesDeLineasEnCentavos,
 } from "../schemas/credit-note.schema";
 import { useCreditNoteForm } from "../hooks/useCreditNoteForm";
 import { financeWriteBlock, getFinanceWriteState } from "@/src/utils/financeWrite";
-import { InvoiceSelectorDialog } from "./InvoiceSelectorDialog";
 import { InvoiceLinesSelectorDialog } from "./InvoiceLinesSelectorDialog";
 import {
   CREDIT_NOTE_EMIT_PERMISSION_REASON,
@@ -31,6 +36,10 @@ import { useCreditNoteInvoice } from "../hooks/useCreditNoteInvoice";
 import { getCreditNoteInvoiceGate, getCreditNoteInvoiceState } from "../utils/creditNoteInvoiceGate";
 
 interface CreditNoteFormProps {
+  /** Cuenta por cobrar de la factura elegida en el Paso 1 del asistente. */
+  cuenta: CuentaPorCobrar;
+  /** Regresa al Paso 1, descartando lo capturado aquí. */
+  onBack: () => void;
   onSuccess: () => void;
   /** Candado del envío, del diálogo (ver `useCreditNoteForm`). */
   submitLockRef: RefObject<boolean>;
@@ -62,7 +71,17 @@ const BANNER_TONES = {
   },
 } as const;
 
-export default function CreditNoteForm({ onSuccess, submitLockRef }: CreditNoteFormProps) {
+/**
+ * Paso 2 ("Importes") del alta de nota de crédito: datos, conceptos opcionales,
+ * subtotal e impuestos capturados y el total, que es su suma. La factura llega
+ * elegida del Paso 1; para cambiarla se regresa (lo capturado se descarta).
+ */
+export default function CreditNoteForm({
+  cuenta,
+  onBack,
+  onSuccess,
+  submitLockRef,
+}: CreditNoteFormProps) {
   const {
     form,
     isPending,
@@ -72,15 +91,13 @@ export default function CreditNoteForm({ onSuccess, submitLockRef }: CreditNoteF
     dismissBanner,
     getError,
     clearError,
-    handleFacturaChange,
     addLines,
     removeLine,
     submitAs,
     handleFormSubmit,
     handleReset,
-  } = useCreditNoteForm({ onSuccess, submitLockRef });
+  } = useCreditNoteForm({ cuenta, onSuccess, submitLockRef });
 
-  const [isInvoicePickerOpen, setIsInvoicePickerOpen] = useState(false);
   const [isLinesPickerOpen, setIsLinesPickerOpen] = useState(false);
 
   // ── Suscripciones reactivas ──────────────────────────────────────────────
@@ -89,6 +106,11 @@ export default function CreditNoteForm({ onSuccess, submitLockRef }: CreditNoteF
   const monedaCodigo = useStore(form.store, (state) => state.values.moneda_codigo);
   const cxcSaldo = useStore(form.store, (state) => state.values.cxc_saldo);
   const lines = useStore(form.store, (state) => state.values.nota_credito_detalles);
+  const subtotal = useStore(form.store, (state) => state.values.subtotal);
+  const impuestos = useStore(form.store, (state) => state.values.impuestos);
+  // El total NO se captura: es subtotal + impuestos, en centavos, y es lo que
+  // viaja en el POST (`buildNotaCreditoPayload`).
+  const total = notaCreditoTotal({ subtotal, impuestos });
   // Con qué estatus se está enviando: lo fija `submitAs` justo antes del envío,
   // así que sirve para poner la etiqueta de pendiente en el botón correcto.
   const estatusIntent = useStore(form.store, (state) => state.values.estatus);
@@ -134,11 +156,10 @@ export default function CreditNoteForm({ onSuccess, submitLockRef }: CreditNoteF
       ? getInvoiceUnstampedEmitWarning(selectedInvoice.invoice)
       : null;
 
-  // Suma de los conceptos desglosados. Es SOLO INFORMATIVA: no alimenta ningún
-  // campo del payload. El importe que se acredita es el `total` capturado abajo
-  // —el backend aplica ese valor a la cuenta por cobrar sin mirar las líneas—,
-  // así que esta suma existe para que el usuario vea si el desglose cuadra con
-  // lo que escribió, no para imponerlo.
+  // Suma de los conceptos desglosados. Es SOLO PARA MOSTRAR: no alimenta ningún
+  // campo del payload. El importe que se acredita es el total de la nota
+  // (subtotal + impuestos), así que esta suma existe para que el usuario vea si
+  // el desglose de conceptos cuadra con la nota, no para imponerlo.
   const sumaLineas = centavosAMoneda(sumTotalesDeLineasEnCentavos(lines));
 
   const bannerTone = BANNER_TONES[isSubmissionLocked ? "aviso" : "error"];
@@ -184,38 +205,23 @@ export default function CreditNoteForm({ onSuccess, submitLockRef }: CreditNoteF
             </div>
           )}
 
-          {/* ── Factura a acreditar ─────────────────────────────────────── */}
-          <FormSection title="Factura a acreditar" description="Solo facturas con saldo por cobrar">
-            <div className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 dark:border-white/10 bg-slate-50/60 dark:bg-white/5 px-4 py-3">
-              {factura > 0 ? (
-                <div className="flex flex-1 flex-wrap items-center justify-between gap-4 min-w-0">
-                  <div className="min-w-0">
-                    <p className="text-xs text-slate-400 dark:text-slate-500">Factura</p>
-                    <p className="text-sm font-semibold text-slate-800 dark:text-white truncate">
-                      {facturaFolio || `Factura #${factura}`}
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-xs text-slate-400 dark:text-slate-500">Saldo por cobrar</p>
-                    <p className="text-sm font-bold tabular-nums text-slate-800 dark:text-white">
-                      {formatMoneyValueOrDash(cxcSaldo, monedaCodigo)}
-                    </p>
-                  </div>
-                </div>
-              ) : (
-                <p className="text-sm text-slate-400 dark:text-slate-500 italic">
-                  Ninguna factura seleccionada.
+          {/* ── Factura a acreditar (elegida en el Paso 1) ─────────────── */}
+          <FormSection title="Factura a acreditar">
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 dark:border-white/10 bg-slate-50/60 dark:bg-white/5 px-4 py-3">
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-slate-800 dark:text-white truncate">
+                  {facturaFolio || `Factura #${factura}`}
                 </p>
-              )}
-              <Button
-                type="button"
-                variant="secondary"
-                rounded="full"
-                className="shrink-0"
-                onClick={() => setIsInvoicePickerOpen(true)}
-              >
-                {factura > 0 ? "Cambiar factura" : "Elegir factura"}
-              </Button>
+                <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                  {cuenta.cliente_nombre}
+                </p>
+              </div>
+              <div className="text-right">
+                <p className="text-xs text-slate-400 dark:text-slate-500">Saldo por cobrar</p>
+                <p className="text-sm font-bold tabular-nums text-slate-800 dark:text-white">
+                  {formatMoneyValueOrDash(cxcSaldo, monedaCodigo)}
+                </p>
+              </div>
             </div>
             {/* Sin poder consultar la factura elegida (no un `404`): se puede
                 guardar como borrador, y emitir tras reintentar la consulta. */}
@@ -245,7 +251,7 @@ export default function CreditNoteForm({ onSuccess, submitLockRef }: CreditNoteF
           {/* ── Datos del documento ─────────────────────────────────────── */}
           <FormSection
             title="Datos de la nota"
-            description="El total es el importe que se acreditará al saldo de la factura"
+            description="Captura el subtotal y los impuestos de la nota; el total es su suma"
           >
             <div className="grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-3">
               <form.Field name="folio">
@@ -285,9 +291,11 @@ export default function CreditNoteForm({ onSuccess, submitLockRef }: CreditNoteF
                 )}
               </form.Field>
 
-              {/* `subtotal` e `impuestos` son INFORMATIVOS: el backend los guarda
-                  pero no los usa para nada, y no se validan contra `total` ni
-                  entre sí porque el modelo no relaciona los tres. */}
+              {/* `subtotal` e `impuestos` se capturan y el total es su suma: el
+                  backend rechaza una nota cuyo desglose no suma el total
+                  (nucleo-erp#1549). No se derivan del total ni de los conceptos
+                  (varias tasas, créditos parciales). Un error del backend en
+                  `total` deja de valer al corregir cualquiera de los dos. */}
               <form.Field name="subtotal">
                 {(field) => (
                   <FormInput
@@ -300,6 +308,7 @@ export default function CreditNoteForm({ onSuccess, submitLockRef }: CreditNoteF
                     onChange={(event) => {
                       field.handleChange(sanitizeDecimalInput(event.target.value, 2));
                       clearError("subtotal");
+                      clearError("total");
                     }}
                     error={getError("subtotal")}
                   />
@@ -318,6 +327,7 @@ export default function CreditNoteForm({ onSuccess, submitLockRef }: CreditNoteF
                     onChange={(event) => {
                       field.handleChange(sanitizeDecimalInput(event.target.value, 2));
                       clearError("impuestos");
+                      clearError("total");
                     }}
                     error={getError("impuestos")}
                   />
@@ -349,18 +359,13 @@ export default function CreditNoteForm({ onSuccess, submitLockRef }: CreditNoteF
           {/* ── Conceptos acreditados ───────────────────────────────────── */}
           <FormSection
             title="Conceptos acreditados (opcional)"
-            description={
-              factura > 0
-                ? "Desglose documental: describe QUÉ se acredita. El importe lo fija el total de la nota."
-                : "Selecciona primero una factura"
-            }
+            description="Describe QUÉ se acredita; no cambia el subtotal, los impuestos ni el total de la nota."
           >
             <div className="flex justify-end">
               <Button
                 type="button"
                 variant="secondary"
                 rounded="full"
-                disabled={factura <= 0}
                 onClick={() => setIsLinesPickerOpen(true)}
               >
                 <span className="inline-flex items-center gap-1.5">
@@ -382,7 +387,7 @@ export default function CreditNoteForm({ onSuccess, submitLockRef }: CreditNoteF
                 {(arrayField) =>
                   arrayField.state.value.length === 0 ? (
                     // Sin líneas es un documento VÁLIDO: el backend no exige
-                    // ninguna y el crédito lo determina el total.
+                    // ninguna y el crédito lo determina el total de la nota.
                     <p className="text-sm text-slate-400 dark:text-slate-500 italic text-center py-8">
                       Sin conceptos desglosados. La nota puede emitirse así.
                     </p>
@@ -469,11 +474,10 @@ export default function CreditNoteForm({ onSuccess, submitLockRef }: CreditNoteF
                         );
                       })}
 
-                      {/* Suma informativa del desglose. NO es el importe que se
-                          acredita — ese es el `total` capturado abajo. Se muestra
-                          para que el usuario note si el desglose y el total no
-                          coinciden, pero nada le impide dejarlos distintos: el
-                          backend tampoco lo impide. */}
+                      {/* Suma de los conceptos, solo para mostrar. NO es el importe
+                          que se acredita —ese es el total de la nota, abajo—. Se
+                          muestra para que el usuario note si no coinciden; el
+                          backend no compara los conceptos con la nota. */}
                       <div className="flex items-center justify-end gap-3 pt-2 text-sm">
                         <span className="text-slate-500 dark:text-slate-400">
                           Suma de los conceptos
@@ -489,31 +493,27 @@ export default function CreditNoteForm({ onSuccess, submitLockRef }: CreditNoteF
             </div>
           </FormSection>
 
-          {/* ── Total de la nota ────────────────────────────────────────── */}
+          {/* ── Total de la nota (calculado, de solo lectura) ──────────── */}
           <FormSection title="Total de la nota">
             <div className="flex flex-wrap items-end justify-between gap-6">
               <p className="min-w-0 flex-1 text-xs text-slate-500 max-w-md">
-                Es el importe que se descontará del saldo por cobrar de la factura al
-                emitir. Se captura: no se calcula a partir de los conceptos.
+                Subtotal más impuestos. Es el importe que se descontará del saldo por
+                cobrar de la factura al emitir.
               </p>
-              <div className="w-full sm:w-56">
-                <form.Field name="total">
-                  {(field) => (
-                    <FormInput
-                      label="Total"
-                      inputMode="decimal"
-                      placeholder="0.00"
-                      className={COMPACT_FIELD_CLS}
-                      name={field.name}
-                      value={field.state.value}
-                      onChange={(event) => {
-                        field.handleChange(sanitizeDecimalInput(event.target.value, 2));
-                        clearError("total");
-                      }}
-                      error={getError("total")}
-                    />
-                  )}
-                </form.Field>
+              <div className="w-full sm:w-56 text-right">
+                <p className="text-xs text-slate-400 dark:text-slate-500">Total</p>
+                <p
+                  className="text-lg font-bold tabular-nums text-slate-900 dark:text-white"
+                  aria-live="polite"
+                  data-testid="credit-note-total"
+                >
+                  {total === null ? "—" : formatMoneyValueOrDash(total, monedaCodigo)}
+                </p>
+                {getError("total") && (
+                  <p role="alert" className="mt-1 text-sm font-medium text-rose-600 dark:text-rose-400">
+                    {getError("total")?.message}
+                  </p>
+                )}
               </div>
             </div>
           </FormSection>
@@ -554,6 +554,7 @@ export default function CreditNoteForm({ onSuccess, submitLockRef }: CreditNoteF
                 </>
               )}
               <div className="flex flex-wrap items-center justify-end gap-3">
+                <FormSecondaryButton label="Regresar" onClick={onBack} disabled={isPending} />
                 <FormCancelButton onClick={handleReset} disabled={isPending} />
                 {/* Dos salidas explícitas. Guardar como borrador NO toca la cuenta
                     por cobrar; emitir aplica el crédito de inmediato. El `fieldset`
@@ -595,15 +596,8 @@ export default function CreditNoteForm({ onSuccess, submitLockRef }: CreditNoteF
         </fieldset>
       </form>
 
-      {/* Selectores apilados ENCIMA del formulario, que permanece montado detrás
+      {/* Selector apilado ENCIMA del formulario, que permanece montado detrás
           para no perder lo capturado. */}
-      <InvoiceSelectorDialog
-        open={isInvoicePickerOpen}
-        onOpenChange={setIsInvoicePickerOpen}
-        selectedFacturaId={factura}
-        onConfirm={handleFacturaChange}
-      />
-
       <InvoiceLinesSelectorDialog
         open={isLinesPickerOpen}
         onOpenChange={setIsLinesPickerOpen}
