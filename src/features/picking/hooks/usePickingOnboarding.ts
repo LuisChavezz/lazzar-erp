@@ -244,6 +244,8 @@ export const usePickingOnboardingDetail = (
 
   return {
     data: query.data,
+    /** Última respuesta exitosa: la recarga tras datos viejos la compara. */
+    dataUpdatedAt: query.dataUpdatedAt,
     isLoading: query.isLoading,
     isInitialError: query.isInitialError,
     error: query.error,

@@ -7,6 +7,8 @@ import {
   FormSubmitButton,
 } from "@/src/components/FormButtons";
 import { Loader } from "@/src/components/Loader";
+import { StaleDataReloadNotice } from "@/src/components/StaleDataReloadNotice";
+import type { StaleDataReloadState } from "@/src/utils/staleDataReload";
 import { PickingLinesPanel } from "./PickingLinesPanel";
 import {
   ExclamationTriangleIcon,
@@ -21,6 +23,20 @@ interface PickingWizardStep2Props {
   onBack: () => void;
   onSuccess: () => void;
 }
+
+/**
+ * Aviso tras un rechazo por datos viejos (bajó el pendiente del pedido o la
+ * existencia del almacén). "Se actualizaron los datos" solo cuando de verdad
+ * llegó una lectura nueva; mientras tanto no se puede registrar.
+ */
+const RELOAD_COPY: Record<Exclude<StaleDataReloadState, "idle">, string> = {
+  updating:
+    "Las cantidades disponibles cambiaron (otro surtido o movimiento de inventario las modificó). Actualizando los datos…",
+  updated:
+    "Las cantidades disponibles cambiaron (otro surtido o movimiento de inventario las modificó). Se actualizaron los datos: revisa y vuelve a registrar.",
+  failed:
+    "Las cantidades disponibles cambiaron (otro surtido o movimiento de inventario las modificó) y no se pudieron actualizar. Tu captura sigue aquí.",
+};
 
 export function PickingWizardStep2({
   header,
@@ -47,8 +63,10 @@ export function PickingWizardStep2({
     selectedCount,
     serverBanner,
     dismissBanner,
-    staleNotice,
-    dismissStaleNotice,
+    reloadState,
+    isReloadBlocking,
+    reloadData,
+    dismissReloadNotice,
     isPending,
     handleSubmit,
   } = usePickingStep2Form({ header, onSuccess });
@@ -139,23 +157,12 @@ export function PickingWizardStep2({
       )}
 
       {/* ── Aviso de dato desactualizado (no fatal) ─────────────────────── */}
-      {staleNotice && (
-        <div
-          role="status"
-          className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 dark:border-amber-800/60 dark:bg-amber-900/20 px-4 py-3"
-        >
-          <InfoIcon className="w-5 h-5 shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" />
-          <p className="min-w-0 flex-1 text-sm text-amber-800 dark:text-amber-200">{staleNotice}</p>
-          <button
-            type="button"
-            onClick={dismissStaleNotice}
-            aria-label="Descartar aviso"
-            className="shrink-0 p-1 rounded-lg text-amber-500 hover:bg-amber-100 dark:hover:bg-amber-500/10 transition-colors cursor-pointer"
-          >
-            ×
-          </button>
-        </div>
-      )}
+      <StaleDataReloadNotice
+        state={reloadState}
+        copy={RELOAD_COPY}
+        onRetry={() => void reloadData()}
+        onDismiss={dismissReloadNotice}
+      />
 
       {/* ── Banner de error del backend ─────────────────────────────────── */}
       {serverBanner && (
@@ -245,7 +252,9 @@ export function PickingWizardStep2({
         <FormSubmitButton
           isPending={isPending}
           loadingLabel="Registrando..."
-          disabled={isPending || selectedCount === 0 || overAllocations.length > 0}
+          disabled={
+            isPending || isReloadBlocking || selectedCount === 0 || overAllocations.length > 0
+          }
         >
           Registrar surtido
         </FormSubmitButton>

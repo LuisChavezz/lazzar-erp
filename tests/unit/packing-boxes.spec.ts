@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { firstCajasMessage } from "@/src/features/packing/hooks/useCreatePacking";
 import { packingLineEtiqueta } from "@/src/features/packing/utils/packingLineLabel";
 import type { PackingOnboardingLine } from "@/src/features/packing/interfaces/packing-onboarding.interface";
-import { isReloadBlocking, resolveReloadState } from "@/src/features/packing/utils/packingReload";
+import { isReloadBlocking, resolveReloadState } from "@/src/utils/staleDataReload";
 import {
   boxesOnlyWith,
   boxesStatus,

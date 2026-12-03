@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
+import { useStaleDataReload } from "@/src/hooks/useStaleDataReload";
 import { useShippingOnboarding } from "./useShippingOnboarding";
 import { useCreateShipping, type ParsedShipmentError } from "./useCreateShipping";
 import {
@@ -28,7 +29,6 @@ interface UseShippingFormParams {
 export function useShippingForm({ onSuccess }: UseShippingFormParams) {
   const [selectedPackingId, setSelectedPackingId] = useState<number | null>(null);
   const [serverBanner, setServerBanner] = useState<string | null>(null);
-  const [staleNotice, setStaleNotice] = useState<string | null>(null);
   const [guia, setGuiaState] = useState("");
   // Cómo sale: por paquetería (paquetería + guía obligatorias) o local (chofer
   // obligatorio). Sin estos datos el envío no sale.
@@ -44,6 +44,7 @@ export function useShippingForm({ onSuccess }: UseShippingFormParams) {
   // en `packings/selector/` (ver `useShippingOnboarding`).
   const {
     data,
+    dataUpdatedAt,
     isLoading,
     isInitialError,
     isUnavailable,
@@ -52,6 +53,9 @@ export function useShippingForm({ onSuccess }: UseShippingFormParams) {
     refetch,
     isFetching,
   } = useShippingOnboarding(selectedPackingId);
+  // Recarga tras un rechazo por datos viejos: bloquea el registro hasta leer
+  // los datos nuevos y no dice que se actualizaron si la lectura falló.
+  const staleReload = useStaleDataReload(refetch, dataUpdatedAt);
 
   const packing = data?.packing ?? null;
   const rows: ShipmentOnboardingLine[] = selectedPackingId ? data?.despacho_detalle ?? [] : [];
@@ -91,7 +95,7 @@ export function useShippingForm({ onSuccess }: UseShippingFormParams) {
     setGuiasPorCajaState({});
     setChoferState(null);
     setServerBanner(null);
-    setStaleNotice(null);
+    staleReload.clear();
   };
 
   const setTipoEnvio = (value: ShipmentTipoEnvio) => {
@@ -171,13 +175,10 @@ export function useShippingForm({ onSuccess }: UseShippingFormParams) {
       // elegibilidad por línea (la casilla afectada quedará deshabilitada y
       // marcada como "Ya enviada") y se avisa de forma informativa.
       setServerBanner(null);
-      setStaleNotice(
-        "Alguna de las líneas marcadas ya había sido enviada por otro registro. Se actualizaron los datos: revisa la selección y vuelve a registrar.",
-      );
-      void refetch();
+      void staleReload.reload();
       return;
     }
-    setStaleNotice(null);
+    staleReload.clear();
     setServerBanner(parsed.formError ?? parsed.messages[0] ?? "Error al registrar el envío.");
   };
 
@@ -265,6 +266,7 @@ export function useShippingForm({ onSuccess }: UseShippingFormParams) {
   };
 
   const handleSubmit = async () => {
+    if (staleReload.isBlocking) return;
     setServerBanner(null);
     const payload = buildPayload();
     if (!payload) return;
@@ -289,8 +291,10 @@ export function useShippingForm({ onSuccess }: UseShippingFormParams) {
     isFetching,
     serverBanner,
     dismissBanner: () => setServerBanner(null),
-    staleNotice,
-    dismissStaleNotice: () => setStaleNotice(null),
+    reloadState: staleReload.reloadState,
+    isReloadBlocking: staleReload.isBlocking,
+    reloadData: staleReload.reload,
+    dismissReloadNotice: staleReload.clear,
     guia,
     setGuia,
     tipoEnvio,

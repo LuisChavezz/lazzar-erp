@@ -84,6 +84,8 @@ export const useShippingOnboarding = (packingId?: number | null) => {
 
   return {
     data: query.data,
+    /** Última respuesta exitosa: la recarga tras datos viejos la compara. */
+    dataUpdatedAt: query.dataUpdatedAt,
     isLoading: query.isLoading,
     isInitialError: query.isInitialError,
     isUnavailable: query.isDefinitiveError,
