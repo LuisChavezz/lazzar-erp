@@ -12,6 +12,8 @@ import { writeNotaCreditoActionResult } from "../utils/creditNoteDetailCache";
 import { logUnexpectedError, stampNotaCreditoErrorMessage } from "../utils/creditNoteErrors";
 import { invalidateCreditNoteQueries } from "./invalidateCreditNoteQueries";
 import { fetchFreshNotaCredito } from "./fetchFreshNotaCredito";
+import { PrecheckError } from "@/src/hooks/useMutationLock";
+import { getCreditNoteBreakdownBlockReason } from "../utils/creditNoteBreakdown";
 
 /** Candado del timbrado, ÚNICO por nota (ver `useStampNotaCredito`). */
 export const stampNotaCreditoMutationKey = (notaId: number) =>
@@ -52,6 +54,9 @@ export const useStampNotaCredito = (notaId: number) => {
       if (!isCreditNoteStampable(current)) {
         return { outcome: "not-stampable", nota: current };
       }
+      // Nota anterior a nucleo-erp#1549 que no cuadra: `timbrar/` respondería 400.
+      const breakdownReason = getCreditNoteBreakdownBlockReason(current);
+      if (breakdownReason) throw new PrecheckError(breakdownReason);
       const nota = await timbrarNotaCredito(notaId);
       return { outcome: "stamped", nota };
     },

@@ -27,6 +27,7 @@ import { isNotFoundError } from "@/src/utils/drfWriteErrors";
 import { fetchFreshInvoice } from "@/src/features/invoicing/hooks/invoiceActionMutation";
 import type { Invoice } from "@/src/features/invoicing/interfaces/invoice.interface";
 import { getInvoiceEmitPrecheckReason } from "../utils/creditNoteStamping";
+import { getCreditNoteBreakdownBlockReason } from "../utils/creditNoteBreakdown";
 import { writeNotaCreditoActionResult } from "../utils/creditNoteDetailCache";
 import { fetchFreshNotaCredito } from "./fetchFreshNotaCredito";
 
@@ -177,6 +178,9 @@ export const useEmitirNotaCredito = ({
       if (nota.estatus !== "Borrador") {
         throw new PrecheckError(`La nota ${nota.folio || `#${nota.id}`} ya no está en borrador.`);
       }
+      // Borrador anterior a nucleo-erp#1549 que no cuadra: el PATCH respondería 400.
+      const breakdownReason = getCreditNoteBreakdownBlockReason(nota);
+      if (breakdownReason) throw new PrecheckError(breakdownReason);
       const factura = await fetchFreshRelatedInvoice(queryClient, nota.factura);
       const blockReason = getInvoiceEmitPrecheckReason(nota.factura_folio, factura);
       if (blockReason) throw new PrecheckError(blockReason);

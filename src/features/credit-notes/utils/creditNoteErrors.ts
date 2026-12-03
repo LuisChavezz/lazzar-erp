@@ -233,14 +233,24 @@ export const STAMP_FAILED_TOAST_DURATION_MS = 20_000;
 export const CREDIT_NOTE_CREATE_UNCONFIRMED_MESSAGE =
   "No se pudo confirmar el resultado de la emisión: la nota pudo quedar registrada. Revisa el listado antes de capturarla de nuevo.";
 
+/** Salida de una nota emitida cuyo desglose no cuadra: sus importes ya no se editan (#615). */
+export const CREDIT_NOTE_STAMP_BREAKDOWN_FIX = "Cancela la nota y emite una nueva.";
+
 /**
  * Mensaje de un fallo de `timbrar/`, igual que `stampInvoiceErrorMessage`: el
  * motivo del backend tal cual bajo `cfdi` o `estatus`, luego cualquier campo, y
  * al final el extractor genérico. Un fallo sin confirmar no muestra el cuerpo.
+ *
+ * `total` es el desglose que no cuadra (nucleo-erp#1549): en `timbrar/` es la
+ * única regla con esa llave. Llega como lista (`{"total": ["..."]}`) o como
+ * texto (`{"total": "..."}`, la vista lo lanza fuera del serializer); las dos
+ * se leen, y se agrega la salida.
  */
 export const stampNotaCreditoErrorMessage = (error: unknown): string => {
   if (error instanceof PrecheckError) return error.message;
   if (isUnconfirmedFailure(error)) return CREDIT_NOTE_STAMP_UNCONFIRMED_MESSAGE;
+  const breakdown = drfFieldMessage(error, "cfdi") ? undefined : drfFieldMessage(error, "total");
+  if (breakdown) return `${breakdown} ${CREDIT_NOTE_STAMP_BREAKDOWN_FIX}`;
   return (
     drfFieldMessage(error, "cfdi") ??
     drfFieldMessage(error, "estatus") ??

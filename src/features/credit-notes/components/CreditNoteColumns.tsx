@@ -26,6 +26,7 @@ import {
 } from "../utils/creditNoteCfdiState";
 import { getClienteLabel, getFacturaLabel, getNotaLabel } from "../utils/creditNoteLabels";
 import { useCreditNoteRowActionsContext } from "../hooks/useCreditNoteRowActions";
+import { getCreditNoteBreakdownBlockReason } from "../utils/creditNoteBreakdown";
 
 // ── Folio: menú de la fila ────────────────────────────────────────────────────
 
@@ -52,6 +53,8 @@ function CreditNoteFolioCell({ nota }: { nota: NotaCreditoListRow }) {
   // Sin permiso de escritura, el motivo del permiso manda sobre el del CFDI.
   const cfdiCancelBlockReason =
     estatus !== "Cancelada" ? getCreditNoteCancelBlockReason(nota) : null;
+  // Borrador anterior a nucleo-erp#1549 que no cuadra: no se emite.
+  const breakdownBlockReason = getCreditNoteBreakdownBlockReason(nota);
 
   const items: ActionMenuItem[] = [
     { label: "Ver detalle", icon: ViewIcon, onSelect: () => onViewDetail(id) },
@@ -65,8 +68,10 @@ function CreditNoteFolioCell({ nota }: { nota: NotaCreditoListRow }) {
       icon: CheckCircleIcon,
       onSelect: () => onEmitir(id),
       visible: isDraft,
-      disabled: emitBlock.disabled,
-      description: emitBlock.description,
+      disabled: emitBlock.disabled || breakdownBlockReason !== null,
+      description: emitBlock.disabled
+        ? emitBlock.description
+        : (breakdownBlockReason ?? undefined),
     },
     // Cancelar sobre lo que aún puede cancelarse. Sobre una `Emitida` devuelve
     // el importe a la cuenta por cobrar; sobre un `Borrador` lo archiva sin
@@ -131,8 +136,9 @@ const creditNoteAmountColumn = (
  * El accessor de un campo que puede ser `null` devuelve `""`: un `null` en la
  * primera fila sacaría la columna de la búsqueda global (ver la nota de
  * `getColumnCanGlobalFilter` en `DataTable`). Los importes van como los manda el
- * backend, sin recalcular: `subtotal` e `impuestos` son informativos y pueden
- * estar en cero con un `total` mayor.
+ * backend, sin recalcular. Desde nucleo-erp#1549 `subtotal + impuestos` debe dar
+ * `total`, pero una nota anterior puede traerlos en cero con un `total` mayor
+ * (ver `creditNoteBreakdown`).
  */
 export const getCreditNoteColumns = () =>
   [

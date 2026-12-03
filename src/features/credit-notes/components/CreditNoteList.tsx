@@ -23,6 +23,7 @@ import {
   totalEsAcreditable,
 } from "../schemas/credit-note.schema";
 import { CREDIT_NOTES_TABLE } from "../constants/creditNotesTable";
+import { getCreditNoteBreakdownBlockReason } from "../utils/creditNoteBreakdown";
 import type { NotaCreditoListRow } from "../interfaces/credit-note.interface";
 import { CREDIT_NOTE_EXPORT_COLUMNS } from "../utils/creditNoteExport";
 import { getClienteLabel, getNotaLabel } from "../utils/creditNoteLabels";
@@ -246,6 +247,12 @@ export default function CreditNoteList() {
     const nota = findNota(id);
     if (nota && !totalEsAcreditable(nota.total)) {
       toast.error(TOTAL_CERO_MESSAGE);
+      return;
+    }
+    // El menú y el detalle ya lo deshabilitan; se repite por si la fila cambió.
+    const breakdownReason = nota ? getCreditNoteBreakdownBlockReason(nota) : null;
+    if (breakdownReason) {
+      toast.error(breakdownReason);
       return;
     }
     setEmitTargetId(id);
