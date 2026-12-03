@@ -12,9 +12,9 @@ import type {
 
 // ── Encuadre RFID ligado a la recepción (EC-985, nucleo-erp#1441) ──────────────
 // `POST recepciones/onboarding/` acepta `recepcion.encuadre_rfid`: un encuadre
-// ACEPTADO, sin recepción, de la misma OC u OP. El backend NO compara el
-// almacén (nucleo-erp#1598) ni las cantidades: el front fija el almacén al del
-// encuadre mientras está ligado y no toca las cantidades.
+// ACEPTADO, sin recepción, de la misma OC u OP y del mismo almacén (el backend
+// lo valida desde nucleo-erp#1598). Las cantidades no se comparan: el front fija
+// el almacén al del encuadre mientras está ligado y no toca las cantidades.
 
 /**
  * Parámetro de `/wms/receipts` que abre Nueva Recepción con ese encuadre ligado
@@ -84,8 +84,9 @@ export const resolveLinkedReconciliation = <T extends { id: number }>(
 
 /**
  * Mensaje del `400 {"encuadre_rfid": [...]}` del alta: no existe o es de otra
- * empresa, no está ACEPTADO, ya está ligado a otra recepción, o es de otra
- * orden. `null` si el error es otro.
+ * empresa, no está ACEPTADO, ya está ligado a otra recepción, es de otra
+ * orden, es de otro almacén (nucleo-erp#1598) o se mandó con una SM de OB/OR
+ * (nucleo-erp#1599). `null` si el error es otro.
  */
 export const reconciliationLinkRejection = (error: unknown): string | null => {
   if (!isAxiosError(error) || error.response?.status !== 400) return null;
