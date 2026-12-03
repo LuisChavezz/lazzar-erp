@@ -1,13 +1,18 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import type { RefObject } from "react";
 import { useStore } from "@tanstack/react-form";
 import { FormInput } from "@/src/components/FormInput";
 import { FormTextarea } from "@/src/components/FormTextarea";
-import { FormCancelButton, FormSubmitButton } from "@/src/components/FormButtons";
+import {
+  FormCancelButton,
+  FormSecondaryButton,
+  FormSubmitButton,
+} from "@/src/components/FormButtons";
 import { Button } from "@/src/components/Button";
 import { FormSection } from "@/src/components/FormSection";
-import { COMPACT_FIELD_CLS, READ_ONLY_INPUT_CLS } from "@/src/constants/formStyles";
+import { COMPACT_FIELD_CLS } from "@/src/constants/formStyles";
 import {
   DeleteIcon,
   ExclamationTriangleIcon,
@@ -27,21 +32,41 @@ import {
   centavosAMoneda,
 } from "../schemas/supplier-invoice.schema";
 import type { FacturaProveedor } from "../interfaces/supplier-invoice.interface";
+import type {
+  PurchaseOrder,
+  PurchaseOrderReceipt,
+} from "@/src/features/purchase-orders/interfaces/purchase-order.interface";
 import { useSupplierInvoiceForm } from "../hooks/useSupplierInvoiceForm";
-import { PurchaseOrderSelectorDialog } from "./PurchaseOrderSelectorDialog";
-import { ReceptionSelectorDialog } from "./ReceptionSelectorDialog";
 import { ReceptionLinesSelectorDialog } from "./ReceptionLinesSelectorDialog";
 
 interface SupplierInvoiceFormProps {
+  /** OC y recepción elegidas en el Paso 1 del asistente. */
+  oc: PurchaseOrder;
+  recepcion: PurchaseOrderReceipt;
+  /** Regresa al Paso 1, descartando lo capturado aquí. */
+  onBack: () => void;
   /** Recibe la factura recién creada (respuesta del POST). */
   onSuccess?: (factura: FacturaProveedor) => void;
+  /** Candado del envío, del asistente (ver `useSupplierInvoiceForm`). */
+  submitLockRef: RefObject<boolean>;
 }
 
 /** Copy único de lo que implica registrar, pintado junto a los botones de envío. */
 const REGISTRAR_AVISO =
   "Registrar genera la cuenta por pagar con el total de esta factura y congela sus importes: después ya no podrá cambiar el total, el proveedor ni la moneda, ni volver a borrador.";
 
-export default function SupplierInvoiceForm({ onSuccess }: SupplierInvoiceFormProps) {
+/**
+ * Paso 2 ("Partidas") del alta de factura de proveedor: datos de la factura,
+ * partidas de la recepción y totales DERIVADOS de ellas. La OC y la recepción
+ * llegan del Paso 1; para cambiarlas se regresa (lo capturado se descarta).
+ */
+export default function SupplierInvoiceForm({
+  oc: ordenCompra,
+  recepcion: recepcionElegida,
+  onBack,
+  onSuccess,
+  submitLockRef,
+}: SupplierInvoiceFormProps) {
   const {
     form,
     formRef,
@@ -52,17 +77,18 @@ export default function SupplierInvoiceForm({ onSuccess }: SupplierInvoiceFormPr
     dismissBanner,
     getError,
     clearError,
-    handleOcChange,
-    handleRecepcionChange,
     addLines,
     removeLine,
     submitAs,
     handleFormSubmit,
     handleReset,
-  } = useSupplierInvoiceForm({ onSuccess });
+  } = useSupplierInvoiceForm({
+    oc: ordenCompra,
+    recepcion: recepcionElegida,
+    onSuccess,
+    submitLockRef,
+  });
 
-  const [isOcPickerOpen, setIsOcPickerOpen] = useState(false);
-  const [isRecepcionPickerOpen, setIsRecepcionPickerOpen] = useState(false);
   const [isLinesPickerOpen, setIsLinesPickerOpen] = useState(false);
 
   // Mismo recurso que `PolizaForm`: el banner vive arriba y el usuario puede
@@ -125,93 +151,38 @@ export default function SupplierInvoiceForm({ onSuccess }: SupplierInvoiceFormPr
             </div>
           )}
 
-          {/* ── Orden de compra y recepción ─────────────────────────────── */}
+          {/* ── Documento (elegido en el Paso 1) ─────────────────────────── */}
           <FormSection
             title="Orden de compra y recepción"
-            description="La factura cubre mercancía recibida de una orden de compra"
+            description="Proveedor, moneda y sucursal se toman de la orden de compra"
           >
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-3">
-              <div>
-                <p className="text-xs font-medium text-slate-500 dark:text-slate-400 mb-2">
-                  Orden de compra
-                </p>
-                <div className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 dark:border-white/10 bg-slate-50/60 dark:bg-white/5 px-4 py-3">
-                  <div className="min-w-0">
-                    {oc > 0 ? (
-                      <>
-                        <p className="text-sm font-semibold text-slate-800 dark:text-white truncate">
-                          {ocFolio}
-                        </p>
-                        <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                          {proveedorNombre || "Sin proveedor"}
-                          {monedaCodigo ? ` · ${monedaCodigo}` : ""}
-                        </p>
-                      </>
-                    ) : (
-                      <p className="text-sm text-slate-400 italic">Ninguna seleccionada</p>
-                    )}
-                  </div>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    rounded="full"
-                    onClick={() => setIsOcPickerOpen(true)}
-                  >
-                    {oc > 0 ? "Cambiar" : "Elegir"}
-                  </Button>
-                </div>
-                {ocError && (
-                  <p className="mt-2 text-sm font-medium text-rose-600 dark:text-rose-400">
-                    {ocError.message}
-                  </p>
-                )}
+            <dl className="grid grid-cols-1 sm:grid-cols-3 gap-x-4 gap-y-2 rounded-2xl border border-slate-200 dark:border-white/10 bg-slate-50/60 dark:bg-white/5 px-4 py-3 text-sm">
+              <div className="min-w-0">
+                <dt className="text-xs text-slate-400 dark:text-slate-500">Orden de compra</dt>
+                <dd className="font-semibold text-slate-800 dark:text-white truncate">{ocFolio}</dd>
+                <dd className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                  {proveedorNombre || "Sin proveedor"}
+                  {monedaCodigo ? ` · ${monedaCodigo}` : ""}
+                </dd>
               </div>
-
-              <div>
-                <p className="text-xs font-medium text-slate-500 dark:text-slate-400 mb-2">
-                  Recepción
-                </p>
-                <div className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 dark:border-white/10 bg-slate-50/60 dark:bg-white/5 px-4 py-3">
-                  <div className="min-w-0">
-                    {recepcion > 0 ? (
-                      <p className="text-sm font-semibold text-slate-800 dark:text-white truncate">
-                        {recepcionFolio}
-                      </p>
-                    ) : (
-                      <p className="text-sm text-slate-400 italic">
-                        {oc > 0 ? "Ninguna seleccionada" : "Elige primero la orden de compra"}
-                      </p>
-                    )}
-                  </div>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    rounded="full"
-                    disabled={oc <= 0}
-                    onClick={() => setIsRecepcionPickerOpen(true)}
-                  >
-                    {recepcion > 0 ? "Cambiar" : "Elegir"}
-                  </Button>
-                </div>
-                {getError("recepcion") && (
-                  <p className="mt-2 text-sm font-medium text-rose-600 dark:text-rose-400">
-                    {getError("recepcion")?.message}
-                  </p>
-                )}
+              <div className="min-w-0">
+                <dt className="text-xs text-slate-400 dark:text-slate-500">Recepción</dt>
+                <dd className="font-semibold text-slate-800 dark:text-white truncate">{recepcionFolio}</dd>
               </div>
-
-              {/* Heredada de la OC, como el proveedor y la moneda: se muestra para
-                  que se vea en qué sucursal queda la factura, sin poder cambiarla. */}
-              <FormInput
-                label="Sucursal"
-                value={oc > 0 ? sucursalNombre || "Sin sucursal" : ""}
-                placeholder="Se toma de la orden de compra"
-                readOnly
-                tabIndex={-1}
-                aria-readonly="true"
-                className={`${COMPACT_FIELD_CLS} ${READ_ONLY_INPUT_CLS}`}
-              />
-            </div>
+              <div className="min-w-0">
+                <dt className="text-xs text-slate-400 dark:text-slate-500">Sucursal</dt>
+                <dd className="text-slate-700 dark:text-slate-200 truncate">
+                  {sucursalNombre || "Sin sucursal"}
+                </dd>
+              </div>
+            </dl>
+            {/* El backend puede rechazar la OC, la recepción o sus derivados: el
+                mensaje se pinta junto al documento que los determina. */}
+            {(ocError ?? getError("recepcion")) && (
+              <p className="text-sm font-medium text-rose-600 dark:text-rose-400">
+                {(ocError ?? getError("recepcion"))?.message}
+              </p>
+            )}
           </FormSection>
 
           {/* ── Datos de la factura ─────────────────────────────────────── */}
@@ -305,18 +276,13 @@ export default function SupplierInvoiceForm({ onSuccess }: SupplierInvoiceFormPr
           {/* ── Partidas ────────────────────────────────────────────────── */}
           <FormSection
             title="Partidas"
-            description={
-              recepcion > 0
-                ? "No se pueden modificar después de guardar la factura"
-                : "Elige primero la recepción"
-            }
+            description="No se pueden modificar después de guardar la factura"
           >
             <div className="flex justify-end">
               <Button
                 type="button"
                 variant="secondary"
                 rounded="full"
-                disabled={recepcion <= 0}
                 onClick={() => setIsLinesPickerOpen(true)}
               >
                 <span className="inline-flex items-center gap-1.5">
@@ -553,6 +519,7 @@ export default function SupplierInvoiceForm({ onSuccess }: SupplierInvoiceFormPr
               {REGISTRAR_AVISO}
             </p>
             <div className="flex flex-wrap items-center justify-end gap-3">
+              <FormSecondaryButton label="Regresar" onClick={onBack} disabled={isPending} />
               <FormCancelButton onClick={handleReset} disabled={isPending} />
               {/* El `fieldset` deshabilita ambos botones durante el envío; la
                   etiqueta de pendiente solo va en el que se pulsó. */}
@@ -579,21 +546,6 @@ export default function SupplierInvoiceForm({ onSuccess }: SupplierInvoiceFormPr
         </fieldset>
       </form>
 
-      <PurchaseOrderSelectorDialog
-        open={isOcPickerOpen}
-        onOpenChange={setIsOcPickerOpen}
-        selectedOc={
-          oc > 0 ? { id: oc, folio: ocFolio, proveedorNombre: proveedorNombre } : null
-        }
-        onConfirm={handleOcChange}
-      />
-      <ReceptionSelectorDialog
-        open={isRecepcionPickerOpen}
-        onOpenChange={setIsRecepcionPickerOpen}
-        ocId={oc}
-        selectedRecepcionId={recepcion}
-        onConfirm={handleRecepcionChange}
-      />
       <ReceptionLinesSelectorDialog
         open={isLinesPickerOpen}
         onOpenChange={setIsLinesPickerOpen}

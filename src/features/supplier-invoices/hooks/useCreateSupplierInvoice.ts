@@ -18,12 +18,16 @@ const FALLBACK = "Error al guardar la factura de proveedor";
  * El toast de éxito lo decide la RESPUESTA, no la intención: si la factura quedó
  * `Registrada` se dice que se generó la cuenta por pagar.
  */
+/** Llave del alta: con ella en vuelo el asistente no se cierra (`StepWizardDialog`). */
+export const createSupplierInvoiceMutationKey = ["create-supplier-invoice"] as const;
+
 export const useCreateSupplierInvoice = (
   onServerError?: (parsed: ParsedSupplierInvoiceError) => void,
 ) => {
   const queryClient = useQueryClient();
 
   return useMutation({
+    mutationKey: createSupplierInvoiceMutationKey,
     mutationFn: createSupplierInvoice,
     onSuccess: (factura) => {
       void invalidateSupplierInvoiceQueries(queryClient, factura);

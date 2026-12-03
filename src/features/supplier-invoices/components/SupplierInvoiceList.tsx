@@ -19,7 +19,7 @@ import { useListExport } from "@/src/hooks/useListExport";
 import { useRowActionLock } from "@/src/hooks/useRowActionLock";
 import { usePendingRecordIds } from "@/src/hooks/usePendingRecordIds";
 import { useUrlFilters } from "@/src/hooks/useUrlFilters";
-import { DIALOG_WIDTH_FORM, DIALOG_WIDTH_SECTIONED_FORM } from "@/src/constants/dialogWidths";
+import { DIALOG_WIDTH_FORM } from "@/src/constants/dialogWidths";
 import { buildDistinctFilterOptions } from "@/src/utils/columnFilterOptions";
 import { listErrorMessage } from "@/src/utils/listErrorMessage";
 import { urlFiltersMatch } from "@/src/utils/urlFiltersMatch";
@@ -76,7 +76,7 @@ import {
 import { SUPPLIER_INVOICE_EXPORT_COLUMNS, supplierInvoiceFolioLabel } from "../utils/supplierInvoiceExport";
 import { getColumns, getSupplierInvoiceHeaderFilters } from "./SupplierInvoiceColumns";
 import { SupplierInvoiceDetailDialog } from "./SupplierInvoiceDetailDialog";
-import SupplierInvoiceForm from "./SupplierInvoiceForm";
+import { SupplierInvoiceCreateDialog } from "./SupplierInvoiceCreateDialog";
 import SupplierInvoiceEditForm from "./SupplierInvoiceEditForm";
 
 /** Prefijo de todo lo de facturas de proveedor en caché: listas y detalle. */
@@ -725,28 +725,11 @@ export default function SupplierInvoiceList() {
                 />
                 {/* Sin permiso de escritura no hay alta: el botón se oculta. */}
                 {canWrite && (
-                  <MainDialog
-                    title={
-                      <DialogHeader
-                        title="Nueva Factura de Proveedor"
-                        subtitle="Factura de mercancía recibida contra una orden de compra"
-                        statusColor="indigo"
-                        icon={FacturaProveedorIcon}
-                      />
-                    }
+                  <SupplierInvoiceCreateDialog
                     open={isFormOpen}
                     onOpenChange={setIsFormOpen}
-                    maxWidth={DIALOG_WIDTH_SECTIONED_FORM}
-                    trigger={
-                      <Button variant="primary" rounded="full" className="hover:scale-105 active:scale-95">
-                        + Nueva factura
-                      </Button>
-                    }
-                  >
-                    {isFormOpen && (
-                      <SupplierInvoiceForm onSuccess={(factura) => void handleCreated(factura)} />
-                    )}
-                  </MainDialog>
+                    onCreated={(factura) => void handleCreated(factura)}
+                  />
                 )}
               </div>
             }
