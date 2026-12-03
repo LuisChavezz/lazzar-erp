@@ -21,10 +21,8 @@ import {
   getCreditNoteBreakdownBlockReason,
   isCreditNoteBreakdownBalanced,
 } from "@/src/features/credit-notes/utils/creditNoteBreakdown";
-import {
-  canContinueFromInvoiceStep,
-  resolveSelectedCuenta,
-} from "@/src/features/credit-notes/utils/creditNoteWizard";
+import { canContinueFromInvoiceStep } from "@/src/features/credit-notes/utils/creditNoteWizard";
+import { resolveSelectedCuenta } from "@/src/utils/documentSelection";
 
 /**
  * EC-1012: alta de nota de crédito con subtotal e impuestos capturados y el

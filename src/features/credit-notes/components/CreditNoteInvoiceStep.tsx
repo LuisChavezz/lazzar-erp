@@ -1,13 +1,11 @@
 "use client";
 
 import { Button } from "@/src/components/Button";
-import { Loader } from "@/src/components/Loader";
-import { SearchableSelectList } from "@/src/components/SearchableSelectList";
-import { renderRadioIndicator } from "@/src/components/RadioIndicator";
+import { DocumentSelectionList } from "@/src/components/DocumentSelectionList";
 import { SectionErrorNotice } from "@/src/components/SectionErrorNotice";
 import { formatMoneyValueOrDash } from "@/src/utils/formatCurrency";
 import { formatShortDate } from "@/src/utils/formatDate";
-import { readFailedAfterMount } from "@/src/features/accounts-receivable/utils/accounts-receivable.utils";
+import { deriveDocumentSelection, readFailedAfterMount } from "@/src/utils/documentSelection";
 import { useCuentasPorCobrar } from "@/src/features/accounts-receivable/hooks/useCuentasPorCobrar";
 import type { CuentaPorCobrar } from "@/src/features/accounts-receivable/interfaces/accounts-receivable.interface";
 import {
@@ -16,13 +14,13 @@ import {
 } from "../utils/creditNoteCxcEligibility";
 import { useCreditNoteInvoice } from "../hooks/useCreditNoteInvoice";
 import { getCreditNoteInvoiceGate, getCreditNoteInvoiceState } from "../utils/creditNoteInvoiceGate";
-import { canContinueFromInvoiceStep, resolveSelectedCuenta } from "../utils/creditNoteWizard";
+import { canContinueFromInvoiceStep } from "../utils/creditNoteWizard";
 
 interface CreditNoteInvoiceStepProps {
   /** La cuenta por cobrar elegida, o `null`. Se vuelve a leer de la lista vigente. */
   selected: CuentaPorCobrar | null;
   onSelect: (cuenta: CuentaPorCobrar | null) => void;
-  /** Avanza con la fila VIGENTE de la elegida (`resolveSelectedCuenta`). */
+  /** Avanza con la fila VIGENTE de la elegida (`deriveDocumentSelection`). */
   onContinue: (cuenta: CuentaPorCobrar) => void;
 }
 
@@ -41,7 +39,7 @@ interface CreditNoteInvoiceStepProps {
  * pedir al abrir (`refetchOnMount: "always"`): la factura pudo cancelarse en otra
  * sesión. Si ese refresco FALLA se muestra el error en vez de la copia en caché
  * (`readFailedAfterMount`) y no se avanza: no se elige con datos viejos. La
- * elegida se resuelve contra la lista vigente (`resolveSelectedCuenta`): si ya
+ * elegida se resuelve contra la lista vigente (`deriveDocumentSelection`): si ya
  * no aparece, no se avanza; si cambió, el Paso 2 recibe la fila nueva.
  *
  * Al elegir, la factura se lee FRESCA (`useCreditNoteInvoice`) y su estado
@@ -63,9 +61,16 @@ export function CreditNoteInvoiceStep({ selected, onSelect, onContinue }: Credit
     isInitialError || readFailedAfterMount({ isFetchedAfterMount, errorUpdatedAt, dataUpdatedAt });
 
   // La fila VIGENTE de la elegida: decide si se avanza y es la que llega al Paso 2.
-  const current = isLoading || isError ? null : resolveSelectedCuenta(cuentas, selected?.factura_id);
-  // Ya no aparece en la lista cargada (sin saldo, cancelada): se dice, y no se avanza.
-  const selectedGone = selected !== null && !isLoading && !isError && current === null;
+  // Si ya no aparece en la lista cargada (sin saldo, cancelada), se dice y no se avanza.
+  const selection = deriveDocumentSelection({
+    items: cuentas,
+    selected: selected ? [selected] : [],
+    getKey: (cuenta) => cuenta.factura_id,
+    isLoading,
+    isError,
+  });
+  const current = selection.current[0] ?? null;
+  const selectedGone = selection.gone.length > 0;
 
   const { refetch: refetchInvoice, ...invoiceRead } = useCreditNoteInvoice(
     selected ? selected.factura_id : null,
@@ -87,42 +92,35 @@ export function CreditNoteInvoiceStep({ selected, onSelect, onContinue }: Credit
 
   return (
     <div className="flex flex-col gap-4">
-      {isLoading ? (
-        <Loader title="Cargando facturas" message="Obteniendo las facturas con saldo por cobrar..." />
-      ) : isError ? (
-        <SectionErrorNotice
-          title="No se pudieron cargar las facturas por cobrar"
-          message="Vuelve a intentarlo para elegir la factura."
-          onRetry={() => void refetch()}
-          isRetrying={isFetching}
-        />
-      ) : (
-        <SearchableSelectList<CuentaPorCobrar>
-          items={cuentas}
-          searchPlaceholder="Buscar por folio de factura o cliente..."
-          filterPredicate={(cuenta, term) =>
-            (cuenta.factura_folio ?? "").toLowerCase().includes(term) ||
-            (cuenta.cliente_nombre ?? "").toLowerCase().includes(term)
-          }
-          getKey={(cuenta) => cuenta.factura_id}
-          isSelected={(cuenta) => cuenta.factura_id === selected?.factura_id}
-          onSelect={(cuenta) =>
-            onSelect(cuenta.factura_id === selected?.factura_id ? null : cuenta)
-          }
-          emptyMessage="No hay facturas con saldo por cobrar."
-          noResultsMessage="No se encontraron facturas"
-          renderIndicator={renderRadioIndicator}
-          pinSelected
-          getItemDisabledReason={getCreditNoteCxcSelectionBlockReason}
-          renderContent={(cuenta) => <CxcOption cuenta={cuenta} />}
-        />
-      )}
-
-      {selectedGone && (
-        <p role="alert" className="text-sm font-medium text-rose-600 dark:text-rose-400">
-          {`La factura ${selected.factura_folio || `#${selected.factura_id}`} ya no aparece entre las facturas con saldo por cobrar: elige otra.`}
-        </p>
-      )}
+      <DocumentSelectionList<CuentaPorCobrar, number>
+        mode="single"
+        items={cuentas}
+        isLoading={isLoading}
+        isError={isError}
+        isRetrying={isFetching}
+        onRetry={() => void refetch()}
+        loadingTitle="Cargando facturas"
+        loadingMessage="Obteniendo las facturas con saldo por cobrar..."
+        errorTitle="No se pudieron cargar las facturas por cobrar"
+        errorMessage="Vuelve a intentarlo para elegir la factura."
+        selected={selected ? [selected] : []}
+        onChange={(next) => onSelect(next[0] ?? null)}
+        getKey={(cuenta) => cuenta.factura_id}
+        searchPlaceholder="Buscar por folio de factura o cliente..."
+        filterPredicate={(cuenta, term) =>
+          (cuenta.factura_folio ?? "").toLowerCase().includes(term) ||
+          (cuenta.cliente_nombre ?? "").toLowerCase().includes(term)
+        }
+        emptyMessage="No hay facturas con saldo por cobrar."
+        noResultsMessage="No se encontraron facturas"
+        getItemDisabledReason={getCreditNoteCxcSelectionBlockReason}
+        renderContent={(cuenta) => <CxcOption cuenta={cuenta} />}
+        goneMessage={
+          selectedGone && selected
+            ? `La factura ${selected.factura_folio || `#${selected.factura_id}`} ya no aparece entre las facturas con saldo por cobrar: elige otra.`
+            : null
+        }
+      />
 
       {/* Estado de la factura elegida, leída fresca. */}
       {selected && invoiceRead.isInitialError && (
