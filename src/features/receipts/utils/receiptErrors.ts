@@ -51,7 +51,7 @@ export interface ReceiptLineErrors {
  * `ubicacion` ("La ubicación es requerida para este almacén." es regla del
  * almacén, no del renglón), `lote` y `serie`. Van al toast, no a la fila.
  */
-const SIN_CAMPO_EN_FORMULARIO = new Set(["ubicacion", "lote", "serie"]);
+const FIELDS_NOT_IN_FORM = new Set(["ubicacion", "lote", "serie"]);
 
 /**
  * Reparte el 400 del alta de recepción entre sus renglones (EC-919).
@@ -63,7 +63,7 @@ const SIN_CAMPO_EN_FORMULARIO = new Set(["ubicacion", "lote", "serie"]);
  * se sigue leyendo; ver `readDrfLineErrors`. El mensaje trae aún "El renglón
  * #N (…)", que sobra junto a la fila y se quita (`sinReferencia`).
  * `ubicacion`, `lote` y `serie` también llegan en el renglón, pero el
- * formulario no los manda: van al toast (`SIN_CAMPO_EN_FORMULARIO`).
+ * formulario no los manda: van al toast (`FIELDS_NOT_IN_FORM`).
  * Un mensaje suelto (string o lista de strings) se ubica solo por su texto
  * ("El renglón #N …"), nunca por su posición. Lo que no se pueda ubicar (otra
  * llave, o un mensaje sin `#N` como "La recepción debe tener al menos un
@@ -102,12 +102,12 @@ export const receiptLineErrors = (error: unknown, lineIds: readonly number[]): R
       return;
     }
     // Error por posición: `{cantidad_recibida: [...]}`.
-    const campos = lineFieldMessages(lineError);
-    if (campos.some(({ field }) => field !== undefined && SIN_CAMPO_EN_FORMULARIO.has(field))) {
+    const fieldMessages = lineFieldMessages(lineError);
+    if (fieldMessages.some(({ field }) => field !== undefined && FIELDS_NOT_IN_FORM.has(field))) {
       sinUbicar = true;
     }
-    const message = campos.find(
-      ({ field }) => field === undefined || !SIN_CAMPO_EN_FORMULARIO.has(field),
+    const message = fieldMessages.find(
+      ({ field }) => field === undefined || !FIELDS_NOT_IN_FORM.has(field),
     )?.message;
     if (!message) return;
     const id = lineIds[index];

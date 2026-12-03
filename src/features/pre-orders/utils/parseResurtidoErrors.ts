@@ -28,7 +28,8 @@ const LINE_FIELD_PRIORITY = ["sku", "variante", "producto", "cantidad"] as const
  * - `lineas` de la lista entera (`["Indica al menos un SKU."]`, o un string):
  *   va a `general.lineas`.
  *
- * Solo se lee `lineas`: el formulario nunca manda el alias `tallas`.
+ * Un renglón cuya posición no está en `enviadas` va a `general.lineas` (si está
+ * vacío). Solo se lee `lineas`: el formulario nunca manda el alias `tallas`.
  */
 export function parseResurtidoErrors(error: unknown, enviadas: readonly ResurtidoDraftLine[]): ResurtidoErrors {
   const data = (error as { response?: { data?: unknown } })?.response?.data;
@@ -46,7 +47,11 @@ export function parseResurtidoErrors(error: unknown, enviadas: readonly Resurtid
   if (listMessages[0]) general.lineas = listMessages[0];
   lines.forEach(({ index, error: lineError }) => {
     const linea = enviadas[index];
-    if (!linea) return;
+    if (!linea) {
+      // Posición fuera de lo enviado: no hay fila que marcar, pero el motivo se dice.
+      general.lineas ??= lineFieldMessages(lineError)[0]?.message;
+      return;
+    }
     const fields =
       lineError && typeof lineError === "object" && !Array.isArray(lineError)
         ? (lineError as Record<string, unknown>)

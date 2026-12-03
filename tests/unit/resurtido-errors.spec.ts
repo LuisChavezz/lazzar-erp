@@ -86,7 +86,13 @@ test("formas de antes: lista alineada, string suelto y errores generales", () =>
   });
 });
 
-test("un índice fuera de lo enviado o un error sin cuerpo no marca nada", () => {
-  expect(parseResurtidoErrors(http400({ lineas: { "7": { sku: ["x"] } } }), enviadas).porLinea).toEqual({});
+test("un índice fuera de lo enviado no marca fila: su motivo va a general.lineas", () => {
+  expect(parseResurtidoErrors(http400({ lineas: { "7": { sku: ["SKU no encontrado."] } } }), enviadas)).toEqual({
+    general: { lineas: "SKU no encontrado." },
+    porLinea: {},
+  });
+});
+
+test("un error sin cuerpo no marca nada", () => {
   expect(parseResurtidoErrors(new Error("red"), enviadas)).toEqual({ general: {}, porLinea: {} });
 });

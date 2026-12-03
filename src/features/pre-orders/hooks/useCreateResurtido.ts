@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
 import { firstDrfFieldMessage } from "@/src/utils/firstDrfFieldMessage";
+import { readDrfLineErrors } from "@/src/utils/drfLineErrors";
 import { createResurtido } from "../services/actions";
 import type { CreateResurtidoBody } from "../interfaces/pre-order.interface";
 
@@ -20,10 +21,17 @@ export const useCreateResurtido = () => {
       res.avisos?.forEach((aviso) => toast(aviso, { icon: "⚠️", duration: 6000 }));
       return queryClient.invalidateQueries({ queryKey: ["pre-orders"] });
     },
-    onError: (error) =>
+    onError: (error) => {
+      // Errores por renglón (`lineas`): el diálogo marca las prendas; el toast lo dice.
+      const data = (error as { response?: { data?: { lineas?: unknown } } })?.response?.data;
+      if (readDrfLineErrors(data?.lineas).lines.length > 0) {
+        toast.error("Revisa las prendas marcadas.");
+        return;
+      }
       toast.error(
         firstDrfFieldMessage(error) ??
           extractErrorMessage(error, "No se pudo generar la pre-orden."),
-      ),
+      );
+    },
   });
 };
