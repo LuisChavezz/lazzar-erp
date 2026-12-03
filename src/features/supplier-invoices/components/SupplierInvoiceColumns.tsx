@@ -294,8 +294,9 @@ export const getColumns = () =>
  * Filtros de encabezado (estilo Excel) de esta tabla, para `withHeaderFilters`.
  * Filtran en MEMORIA las filas ya pedidas al servidor:
  * - La primera columna filtra por `estatus` (su badge), con ficha "Estatus: …".
- *   No va al servidor: `?estatus=` no se valida allá (un valor desconocido
- *   responde 200 vacío).
+ *   No va al servidor aunque `?estatus=` ya se valida allá (nucleo-erp#1601):
+ *   el endpoint devuelve el arreglo completo y filtrar las filas cargadas no
+ *   necesita otra petición (ver `SUPPLIER_INVOICES_TABLE`).
  * - El folio filtra por su estado secundario, el PDF: el backend no tiene ese
  *   filtro.
  */

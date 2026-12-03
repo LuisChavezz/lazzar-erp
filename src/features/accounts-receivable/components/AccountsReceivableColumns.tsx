@@ -1,6 +1,6 @@
 "use client";
 
-import { ColumnDef, createColumnHelper } from "@tanstack/react-table";
+import { ColumnDef, createColumnHelper, flexRender } from "@tanstack/react-table";
 import { AccessibleLink } from "@/src/components/AccessibleLink";
 import { type ActionMenuItem } from "@/src/components/ActionMenu";
 import { amountColumn } from "@/src/components/amountColumn";
@@ -9,6 +9,7 @@ import { ViewIcon } from "@/src/components/Icons";
 import { StatusBadge } from "@/src/components/StatusBadge";
 import type { HeaderFilterSpec } from "@/src/components/withHeaderFilters";
 import { optionsFromConfig } from "@/src/utils/columnFilterOptions";
+import { formatMoneyValueOrDash, parseAmountOrNull } from "@/src/utils/formatCurrency";
 import { formatShortCalendarDate } from "@/src/utils/formatDate";
 import { invoiceDetailHref } from "@/src/features/invoicing/constants/invoiceDetailOrigins";
 import { INVOICE_CFDI_STATE_CONFIG } from "@/src/features/invoicing/utils/invoiceCfdiState";
@@ -63,29 +64,76 @@ function AccountsReceivableFolioCell({ cuenta }: { cuenta: CuentaPorCobrarRow })
 
 const columnHelper = createColumnHelper<CuentaPorCobrarRow>();
 
+type CxcAmountField = "subtotal" | "descuento" | "impuestos" | "total" | "saldo";
+
+/**
+ * Ancho (px) de cada importe, medido con la fuente real a 1440 px: el mayor de
+ * siete dígitos (81px, 88px en negritas en Total) y de su encabezado ordenado,
+ * más 16px de relleno compacto. Sumados a los demás (Cliente cede lo que
+ * falta) dan 1217px, el ancho del contenedor a 1440 px.
+ */
+export const CXC_AMOUNT_SIZES: Record<CxcAmountField, number> = {
+  subtotal: 102,
+  descuento: 114,
+  impuestos: 97,
+  total: 104,
+  saldo: 97,
+};
+
 /** La factura como texto: sin acceso a Facturación o sin datos de ella. */
 const FACTURA_TEXT_CLASS =
   "whitespace-nowrap font-mono text-xs font-semibold text-slate-600 dark:text-slate-300";
 
-/** Importe de la CxC en la moneda de su factura (`moneda_codigo`). */
+/**
+ * Importe de la CxC en la moneda de su factura (`moneda_codigo`). Con
+ * Descuento la tabla tiene diez columnas: para que quepan a 1440 px los
+ * importes llevan relleno compacto (`meta.compactPadding`, 8px por lado) y el
+ * ancho mínimo (`CXC_AMOUNT_SIZES`) para un importe de siete dígitos sin
+ * cortarse ("$9,999,999.99" ≈ 81px, 88px en negritas en Total) y para su
+ * encabezado con la flecha de orden (etiqueta + 20px; "DESCUENTO" ≈ 97px).
+ * Lo que aun así no quepa (un código de moneda sin símbolo, "XTS 999,999.99",
+ * u ocho dígitos) se trunca con "…" y el importe completo en `title`, en vez
+ * de invadir la celda de al lado: la tabla es `table-fixed` y el `<td>` no
+ * recorta.
+ */
 const cxcAmountColumn = (
-  field: "subtotal" | "impuestos" | "total" | "saldo",
+  field: CxcAmountField,
   header: string,
   strong = false,
-) =>
-  amountColumn<CuentaPorCobrarRow>({
+): ColumnDef<CuentaPorCobrarRow, string> => {
+  const column = amountColumn<CuentaPorCobrarRow>({
     id: field,
     header,
     getAmount: (row) => row[field],
     getCurrency: (row) => row.moneda_codigo,
     strong,
   });
+  return {
+    ...column,
+    size: CXC_AMOUNT_SIZES[field],
+    meta: { ...column.meta, compactPadding: true },
+    cell: (context) => {
+      const text = formatMoneyValueOrDash(
+        parseAmountOrNull(context.row.original[field]),
+        context.row.original.moneda_codigo || null,
+      );
+      return (
+        <span className="block truncate" title={text}>
+          {flexRender(column.cell, context)}
+        </span>
+      );
+    },
+  };
+};
 
 /**
  * Columnas del listado de CxC, con el formato de Facturación (mismo molde que
- * Notas de crédito). Tiene dos columnas más que Facturación (Vencimiento y
- * Saldo), así que Cliente y Vendedor son más angostos (truncan con `title`) y
- * solo Total va en negritas: las nueve caben a 1440 px sin scroll horizontal. No reciben nada: el callback del menú llega por
+ * Notas de crédito). Tiene tres columnas más que Facturación (Vencimiento,
+ * Descuento y Saldo), así que Cliente (98px) y Vendedor son más angostos
+ * (truncan con `title`), Cliente y los cinco importes llevan
+ * `meta.compactPadding` (los importes con los anchos de `CXC_AMOUNT_SIZES`) y
+ * solo Total va en negritas: las diez suman
+ * 1217px y caben a 1440 px sin scroll horizontal. No reciben nada: el callback del menú llega por
  * `AccountsReceivableRowActionsProvider`, así una acción no remonta las celdas.
  * El diálogo de detalle NO vive en una celda (las celdas se desmontan al
  * ordenar, paginar o filtrar): lo abre `AccountsReceivableList`.
@@ -93,8 +141,9 @@ const cxcAmountColumn = (
  * El accessor de un campo que puede ser `null` devuelve `""`: un `null` en la
  * primera fila sacaría la columna de la búsqueda global (ver la nota de
  * `getColumnCanGlobalFilter` en `DataTable`). Los importes van como los manda el
- * backend: `subtotal` e `impuestos` son los de la factura, `total` y `saldo`
- * los de la CxC.
+ * backend: `subtotal`, `descuento` e `impuestos` son los de la factura, `total`
+ * y `saldo` los de la CxC (`total = subtotal - descuento + impuestos`). El
+ * descuento va en positivo, como llega.
  */
 export const getAccountsReceivableColumns = () =>
   [
@@ -163,7 +212,11 @@ export const getAccountsReceivableColumns = () =>
     columnHelper.accessor((row) => getClienteLabel(row), {
       id: "cliente_nombre",
       header: "Cliente",
-      size: 150,
+      // Cede su ancho a los importes (`CXC_AMOUNT_SIZES`); trunca con `title`.
+      // Con relleno compacto le quedan 82px: el encabezado ordenado ("CLIENTE"
+      // + flecha ≈ 72px) cabe sin aplastar la flecha.
+      size: 98,
+      meta: { compactPadding: true },
       cell: (info) => (
         <span
           className="block truncate text-[13px] font-medium text-slate-700 dark:text-slate-200"
@@ -210,6 +263,7 @@ export const getAccountsReceivableColumns = () =>
       },
     }),
     cxcAmountColumn("subtotal", "Subtotal"),
+    cxcAmountColumn("descuento", "Descuento"),
     cxcAmountColumn("impuestos", "IVA"),
     cxcAmountColumn("total", "Total", true),
     cxcAmountColumn("saldo", "Saldo"),

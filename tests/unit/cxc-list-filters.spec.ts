@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { v1_api } from "@/src/api/v1.api";
 import { withHeaderFilters } from "@/src/components/withHeaderFilters";
 import {
+  CXC_AMOUNT_SIZES,
   getAccountsReceivableColumns,
   getAccountsReceivableHeaderFilters,
 } from "@/src/features/accounts-receivable/components/AccountsReceivableColumns";
@@ -54,6 +55,7 @@ const cuenta = (overrides: Partial<CuentaPorCobrarList> = {}): CuentaPorCobrarRo
       factura_cfdi_cancelacion_solicitada: false,
       factura_cfdi_pendiente: false,
       subtotal: "100.00",
+      descuento: "0.00",
       impuestos: "16.00",
       factura_cfdi_uuid: "UUID-1",
       vendedor: 8,
@@ -71,6 +73,7 @@ const sparse = cuenta({
   fecha_vencimiento: null,
   estatus: "Cancelada",
   subtotal: null,
+  descuento: null,
   impuestos: null,
   factura_cfdi_uuid: null,
   factura_cfdi_cancelado: null as unknown as boolean,
@@ -141,12 +144,42 @@ test.describe("columnas", () => {
       "cliente_nombre",
       "fecha_vencimiento",
       "subtotal",
+      "descuento",
       "impuestos",
       "total",
       "saldo",
       "vendedor_nombre",
     ]);
     expect(ids(true).sort()).toEqual(["estatus", "cfdi", "factura_folio", "moneda_codigo"].sort());
+  });
+
+  test("solo Cliente y los importes llevan relleno compacto, con su ancho; las visibles suman 1217px", () => {
+    const columns = getAccountsReceivableColumns();
+    const compact = Object.fromEntries(
+      columns.filter((c) => c.meta?.compactPadding).map((c) => [idOf(c), c.size]),
+    );
+    expect(compact).toEqual({ ...CXC_AMOUNT_SIZES, cliente_nombre: 98 });
+    expect(Object.keys(CXC_AMOUNT_SIZES).sort()).toEqual(
+      ["subtotal", "descuento", "impuestos", "total", "saldo"].sort(),
+    );
+    for (const c of columns) {
+      if (!(idOf(c) in compact)) expect(c.meta?.compactPadding).toBeUndefined();
+    }
+    // 1217px: el contenedor de la tabla a 1440 px (EC-1008, EC-1028).
+    const visibleWidth = columns
+      .filter((c) => !c.meta?.hiddenByDefault)
+      .reduce((sum, c) => sum + (c.size ?? 0), 0);
+    expect(visibleWidth).toBe(1217);
+  });
+
+  test("un importe que no cabe se trunca con el valor completo en title", () => {
+    const total = getAccountsReceivableColumns().find((c) => idOf(c) === "total");
+    const renderTotal = total?.cell as (context: { row: { original: CuentaPorCobrarRow } }) => ReactNode;
+    const html = renderToStaticMarkup(
+      toReactElement(renderTotal({ row: { original: cuenta({ total: "1250000.00" }) } }) as never),
+    );
+    expect(html).toContain('class="block truncate"');
+    expect(html).toContain('title="$1,250,000.00"');
   });
 
   test("estatus y vencimiento filtran desde su encabezado; cliente y vendedor, no", () => {
@@ -249,6 +282,7 @@ test.describe("exportación", () => {
       "Vencimiento",
       "Situación",
       "Subtotal",
+      "Descuento",
       "IVA",
       "Total",
       "Saldo",
@@ -265,12 +299,20 @@ test.describe("exportación", () => {
       Vencimiento: "15 nov 2026",
       Situación: "5 días vencida",
       Subtotal: "100",
+      Descuento: "0",
       IVA: "16",
       Total: "116",
       Saldo: "16",
       Moneda: "USD",
       Vendedor: "Ana Ruiz",
     });
+  });
+
+  test("el descuento sale en positivo, como lo manda el backend", () => {
+    // nucleo-erp#1601: total = subtotal - descuento + impuestos.
+    expect(
+      exported(cuenta({ descuento: "10.00", total: "106.00", saldo: "106.00" })),
+    ).toMatchObject({ Subtotal: "100", Descuento: "10", IVA: "16", Total: "106" });
   });
 
   test("lo que falta sale vacío o con su id, nunca «null»", () => {
@@ -281,6 +323,7 @@ test.describe("exportación", () => {
       Vencimiento: "",
       Situación: "",
       Subtotal: "",
+      Descuento: "",
       IVA: "",
       Vendedor: "",
     });

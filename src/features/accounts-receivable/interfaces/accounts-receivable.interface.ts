@@ -89,6 +89,12 @@ export interface CuentaPorCobrar {
 export interface CuentaPorCobrarList extends CuentaPorCobrar {
   /** `factura.subtotal` (string decimal). */
   subtotal: string | null;
+  /**
+   * `factura.descuento` (string decimal, nucleo-erp#1601); `"0.00"` sin
+   * descuento. `subtotal` va antes del descuento y `total` ya lo resta:
+   * `total = subtotal - descuento + impuestos`.
+   */
+  descuento: string | null;
   /** `factura.impuestos`: el IVA (string decimal). */
   impuestos: string | null;
   /** UUID del CFDI de la factura; `null` sin timbrar. */

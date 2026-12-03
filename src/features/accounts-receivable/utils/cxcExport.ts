@@ -18,6 +18,7 @@ export const CXC_EXPORT_COLUMNS: ListExportColumn<CuentaPorCobrarRow>[] = [
   { header: "Vencimiento", weight: 0.9, text: (r) => exportDate(r.fecha_vencimiento) },
   { header: "Situación", weight: 1, text: getVencimientoSituacion },
   { header: "Subtotal", weight: 1, text: (r) => exportAmount(r.subtotal) },
+  { header: "Descuento", weight: 1, text: (r) => exportAmount(r.descuento) },
   { header: "IVA", weight: 0.9, text: (r) => exportAmount(r.impuestos) },
   { header: "Total", weight: 1, text: (r) => exportAmount(r.total) },
   { header: "Saldo", weight: 1, text: (r) => exportAmount(r.saldo) },
