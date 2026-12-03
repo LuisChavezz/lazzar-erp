@@ -200,7 +200,7 @@ export const useCreateShipping = (onServerError?: (parsed: ParsedShipmentError) 
       onServerError?.(parsed);
 
       if (parsed.staleData) {
-        toast("Alguna línea ya había sido enviada; se actualizaron los datos. Revisa y reintenta.", {
+        toast("Alguna línea ya había sido enviada. Revisa la selección antes de volver a registrar.", {
           icon: "🔄",
         });
         return;

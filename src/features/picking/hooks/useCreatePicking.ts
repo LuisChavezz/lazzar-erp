@@ -40,7 +40,7 @@ export const useCreatePicking = (onServerError?: (parsed: ParsedPickingError) =>
       onServerError?.(parsed);
 
       if (parsed.staleData) {
-        toast("Las cantidades disponibles cambiaron; se actualizaron los datos. Revisa y reintenta.", {
+        toast("Las cantidades disponibles cambiaron. Revisa el surtido antes de volver a registrar.", {
           icon: "🔄",
         });
         return;
