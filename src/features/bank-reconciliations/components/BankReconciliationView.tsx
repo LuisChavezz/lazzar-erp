@@ -21,6 +21,7 @@ import { useDialogSession } from "@/src/hooks/useDialogSession";
 import { useDialogRecord } from "@/src/hooks/useDialogRecord";
 import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
 import { isNotFoundError } from "@/src/utils/drfWriteErrors";
+import { isInitialLoadError } from "@/src/utils/isInitialLoadError";
 import { useUrlFilters } from "@/src/hooks/useUrlFilters";
 import { useListExport } from "@/src/hooks/useListExport";
 import { urlFiltersMatch } from "@/src/utils/urlFiltersMatch";
@@ -556,7 +557,9 @@ export function BankReconciliationView() {
             value: filters.cuenta_bancaria,
             options: cuentaOptions,
             isLoading: !hasLoadedAccounts && !isErrorAccounts,
-            optionsError: isErrorAccounts
+            // Solo si las cuentas NUNCA cargaron: un refetch fallido conserva
+            // las opciones (el hook avisa por toast).
+            optionsError: isInitialLoadError(isErrorAccounts, hasLoadedAccounts)
               ? "No se pudieron cargar las cuentas bancarias."
               : undefined,
             fallbackLabel: (id) => `Cuenta #${id}`,
