@@ -12,7 +12,7 @@
  *     Sin esa guarda la query saldría antes de existir sesión y el Route
  *     Handler respondería 401.
  */
-import { useQuery } from "@tanstack/react-query";
+import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
 import {
   fetchEmbroideryImages,
   type NgrokImagesResponse,
@@ -21,10 +21,26 @@ import {
 export const embroideryImagesQueryKey = (email: string) =>
   ["embroidery-images", email] as const;
 
+/**
+ * No expone el `isError` crudo (ver `useGuardedQuery`): un refetch fallido
+ * conserva la galería y avisa con UN toast; el fallo de la carga inicial lo
+ * pinta cada selector en línea, con su "Reintentar".
+ */
 export const useFetchEmbroideryImages = (email: string | null | undefined) => {
-  return useQuery<NgrokImagesResponse, Error>({
-    queryKey: embroideryImagesQueryKey(email ?? ""),
-    queryFn: () => fetchEmbroideryImages(),
-    enabled: !!email,
-  });
+  const { data, hasLoaded, isFetching, isInitialError, refetch } = useGuardedQuery<
+    NgrokImagesResponse,
+    Error
+  >(
+    {
+      queryKey: embroideryImagesQueryKey(email ?? ""),
+      queryFn: () => fetchEmbroideryImages(),
+      enabled: !!email,
+    },
+    {
+      toastId: "embroidery-images-refetch-error",
+      errorMessage: "No se pudieron actualizar las imágenes del servidor. Mostrando las anteriores.",
+    },
+  );
+
+  return { data, hasLoaded, isFetching, isInitialError, refetch };
 };

@@ -14,7 +14,7 @@ import { hasPermission } from "@/src/utils/permissions";
 
 export default function UserList() {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
-  const { data: users, isLoading, isError, error } = useUsers();
+  const { data: users, isLoading, isInitialError, error } = useUsers();
   const { data: session } = useSession();
   // `hasPermission` ya cortocircuita para el rol admin, así que sustituye al
   // chequeo manual que vivía aquí. El alta usa su propio código
@@ -34,7 +34,7 @@ export default function UserList() {
       data={users ?? []}
       searchPlaceholder="Buscar usuario..."
       isLoading={isLoading}
-      isError={isError}
+      isError={isInitialError}
       errorTitle="Error al cargar usuarios"
       errorMessage={extractErrorMessage(error, "No se pudo cargar la información.")}
       loadingAriaLabel="Cargando usuarios"

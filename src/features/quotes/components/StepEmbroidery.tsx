@@ -3,10 +3,9 @@
  * Vista del paso de bordado: permite agregar especificaciones por
  * ubicación, validarlas y previsualizar imágenes.
  */
-import { memo, useCallback, useEffect, useState } from "react";
+import { memo, useCallback, useState } from "react";
 import { useSession } from "next-auth/react";
 import Image from "next/image";
-import toast from "react-hot-toast";
 import { FormInput } from "@/src/components/FormInput";
 import { FormSelect } from "@/src/components/FormSelect";
 import { ChevronDownIcon, ChevronUpIcon, DeleteIcon, EyeIcon } from "@/src/components/Icons";
@@ -123,17 +122,14 @@ export const StepEmbroidery = memo(function StepEmbroidery({
   const email = session?.user?.email;
   const {
     data: galleryData,
-    isPending: isFetchingGallery,
-    isError: isGalleryError,
+    hasLoaded: hasLoadedGallery,
+    isInitialError: isGalleryError,
     refetch: refetchGallery,
   } = useFetchEmbroideryImages(email);
-
-  // Toast de error centralizado; sólo se muestra una vez aunque haya múltiples specs
-  useEffect(() => {
-    if (isGalleryError) {
-      toast.error("No se pudieron cargar las imágenes del servidor.");
-    }
-  }, [isGalleryError]);
+  // Sin respuesta todavía y sin fallo inicial (antes, el `isPending` de TanStack).
+  const isFetchingGallery = !hasLoadedGallery && !isGalleryError;
+  // El fallo de la carga inicial lo pinta cada selector en línea; el de un
+  // refetch con la galería cargada lo avisa el hook con un solo toast.
 
   const galleryImages = galleryData?.imagenes ?? [];
 

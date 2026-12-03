@@ -70,7 +70,7 @@ export function OpportunityVendedorHeader({ column }: { column: OpportunityColum
 }
 
 function VendedorFilterHeader({ column }: { column: OpportunityColumn }) {
-  const { data: users, isLoading, isError } = useUsers();
+  const { data: users, isLoading, isInitialError: isUsersInitialError } = useUsers();
 
   const options = sortOpportunityCatalogOptions(
     (users ?? []).map((user) => ({
@@ -90,7 +90,7 @@ function VendedorFilterHeader({ column }: { column: OpportunityColumn }) {
         searchable={{ placeholder: "Buscar vendedor…" }}
         isLoading={isLoading}
         // Solo si el catálogo nunca cargó: un refetch fallido conserva `data`.
-        isError={isError && !users}
+        isError={isUsersInitialError}
       />
     </div>
   );

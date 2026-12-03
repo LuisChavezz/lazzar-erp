@@ -79,7 +79,7 @@ export default function AbsenceList() {
 
   const { absences, hasLoaded, dataUpdatedAt, isLoading, isInitialError, error, refetch } = useAbsences();
   const { employees } = useEmployees();
-  const { data: users, isError: isUsersError } = useUsers();
+  const { data: users, isInitialError: isUsersError } = useUsers();
   const { mutate: deleteAbsence } = useDeleteAbsence();
   const { mutate: approveAbsence, isPending: isApproving } = useApproveAbsence();
   const { data: session } = useSession();

@@ -32,7 +32,7 @@ interface EmailDetailProps {
  *   - `srcdoc` no realiza ninguna petición de red al origen del frame.
  */
 export const EmailDetail = ({ message, onBack }: EmailDetailProps) => {
-  const { detail, isPending, isError } = useGoogleMessage(message.id);
+  const { detail, isPending, isInitialError } = useGoogleMessage(message.id);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   // Encabezado: el del listado al instante; si el listado lo trajo vacío (un
   // mensaje que llegó solo como `{id}`), el del detalle en cuanto responde.
@@ -114,13 +114,13 @@ export const EmailDetail = ({ message, onBack }: EmailDetailProps) => {
             </div>
           )}
 
-          {isError && (
+          {isInitialError && (
             <p className="text-sm text-rose-500 dark:text-rose-400 pt-6">
               No se pudo cargar el contenido del correo. Intenta de nuevo más tarde.
             </p>
           )}
 
-          {!isPending && !isError && detail && (
+          {!isPending && !isInitialError && detail && (
             detail.body_html ? (
               /*
                * Iframe sandboxed — contexto de navegación aislado.

@@ -757,7 +757,7 @@ export function usePedidoMesaControlEditForm(pedidoId: number) {
     isLoading: isOnboardingLoading,
     isError: isOnboardingError,
   } = useQuoteOnboardingData();
-  const { data: satInfo, isError: isSatInfoError } = useSatInfo();
+  const { data: satInfo, isInitialError: isSatInfoError } = useSatInfo();
   // A diferencia de la edición de cotizaciones —que lee `catalogos.tallas`, un
   // campo que el backend nunca envía, y se queda con `[]`—, esta pantalla usa el
   // catálogo global real, como el alta. Sin él, el diálogo de tallas queda
@@ -1170,7 +1170,7 @@ export function usePedidoMesaControlEditForm(pedidoId: number) {
     pedidoNotRepresentable ||
     Boolean(contextoBloqueos) ||
     (isOnboardingError && !onboardingData) ||
-    (isSatInfoError && !satInfo);
+    isSatInfoError;
   const addressesCustomerId = extraServicesInitialized
     ? selectedCustomerId
     : (pedidoData?.cliente ?? 0);

@@ -22,7 +22,7 @@ export function CustomerAddressList({
   onAddAddress,
   onEditAddress,
 }: CustomerAddressListProps) {
-  const { addresses, isLoading, isError } = useCustomerAddresses({ customerId });
+  const { addresses, isLoading, isInitialError } = useCustomerAddresses({ customerId });
   const [search, setSearch] = useState("");
 
   if (isLoading) {
@@ -36,7 +36,7 @@ export function CustomerAddressList({
     );
   }
 
-  if (isError) {
+  if (isInitialError) {
     return (
       <div className="flex flex-col items-center justify-center py-10 gap-3">
         <div className="w-12 h-12 rounded-2xl bg-rose-50 dark:bg-rose-500/10 flex items-center justify-center text-rose-400">

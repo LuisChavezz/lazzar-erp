@@ -39,7 +39,7 @@ export default function IncidentList() {
   // Solo para resolver `reportado_por`. No bloquea ni la tabla ni el
   // formulario: mientras carga la columna dice "…" y si falla cae a
   // "Usuario #N" (ver `resolveUserName`).
-  const { data: users, isError: isUsersError } = useUsers();
+  const { data: users, isInitialError: isUsersError } = useUsers();
   const { mutate: toggleActivo, isPending: isTogglePending } = useToggleIncidentActivo();
   const busyIds = usePendingIncidentIds();
   // Aviso del diálogo de fila que se cerró porque su incidencia cambió por

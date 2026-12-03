@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
 import { googleGetEmailMessageById } from "../services/actions";
 import type { GoogleEmailMessageDetail } from "../interfaces/google.interface";
 
@@ -22,22 +22,29 @@ export const googleMessageQueryKey = (messageId: string) =>
  * prefetchQuery que se lanza al hacer hover sobre un ítem de la lista,
  * por lo que abrir un mensaje ya sobrevolado es instantáneo.
  *
+ * No expone el `isError` crudo (ver `useGuardedQuery`): un refetch fallido
+ * conserva el cuerpo ya pintado y avisa por toast. `isPending` es "sin respuesta
+ * todavía y sin fallo inicial"; `isInitialError`, que nunca cargó.
+ *
  * @param messageId - ID del mensaje de Gmail. La query se deshabilita si es undefined.
  */
 export const useGoogleMessage = (messageId: string | undefined) => {
-  const { data, isPending, isFetching, isError } = useQuery({
-    queryKey: googleMessageQueryKey(messageId ?? ""),
-    queryFn: () => googleGetEmailMessageById(messageId!),
-    enabled: !!messageId,
-    staleTime: 5 * 60 * 1000,
-    // Extrae el objeto `email` directamente del wrapper de respuesta.
-    select: (res) => res.email,
-  });
+  const { data, hasLoaded, isFetching, isInitialError } = useGuardedQuery(
+    {
+      queryKey: googleMessageQueryKey(messageId ?? ""),
+      queryFn: () => googleGetEmailMessageById(messageId!),
+      enabled: !!messageId,
+      staleTime: 5 * 60 * 1000,
+      // Extrae el objeto `email` directamente del wrapper de respuesta.
+      select: (res) => res.email,
+    },
+    { toastId: "google-email-message-refetch-error" },
+  );
 
   return {
     detail: data as GoogleEmailMessageDetail | undefined,
-    isPending,
+    isPending: !hasLoaded && !isInitialError,
     isFetching,
-    isError,
+    isInitialError,
   };
 };

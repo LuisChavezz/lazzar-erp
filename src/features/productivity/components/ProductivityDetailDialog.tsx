@@ -48,7 +48,7 @@ interface ProductivityDetailDialogProps {
 export function ProductivityDetailDialog({ record, open, onOpenChange }: ProductivityDetailDialogProps) {
   // `/usuarios/` es lento: se pide aquí, no en el listado, y este diálogo solo
   // se monta al abrir un detalle. Falla o id ausente → "Usuario #N".
-  const { data: users, isError: isUsersError } = useUsers();
+  const { data: users, isInitialError: isUsersError } = useUsers();
   const usersById = users ? new Map(users.map((user) => [user.id, user])) : null;
   const creadoPorNombre = resolveUserName(record.creado_por, usersById, isUsersError);
 

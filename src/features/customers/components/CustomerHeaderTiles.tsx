@@ -26,7 +26,9 @@ const SatLabelSkeleton = () => (
 );
 
 export const CustomerHeaderTiles = ({ customer }: { customer: Customer }) => {
-  const { data: satInfo, isPending: isSatPending } = useSatInfo();
+  const { data: satInfo, hasLoaded, isInitialError } = useSatInfo();
+  // Sin respuesta todavía y sin fallo inicial: esqueleto (antes, `isPending`).
+  const isSatPending = !hasLoaded && !isInitialError;
   const regimen = satInfo?.regimenes_fiscales.find(
     (item) => item.id_sat_regimen_fiscal === customer.sat_regimen_fiscal,
   );
