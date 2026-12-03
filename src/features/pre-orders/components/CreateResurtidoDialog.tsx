@@ -28,45 +28,8 @@ import {
   toLineaBody,
   type ResurtidoDraftLine,
 } from "../utils/resurtidoDraft";
+import { NO_RESURTIDO_ERRORS, parseResurtidoErrors, type ResurtidoErrors } from "../utils/parseResurtidoErrors";
 import { ResurtidoProductPicker } from "./ResurtidoProductPicker";
-
-type GeneralField = "sucursal" | "fecha_compromiso" | "notas" | "lineas" | "pedidos";
-type ResurtidoErrors = { general: Partial<Record<GeneralField, string>>; porLinea: Record<string, string> };
-
-const NO_ERRORS: ResurtidoErrors = { general: {}, porLinea: {} };
-const asText = (v: unknown): string | undefined =>
-  typeof v === "string" ? v : Array.isArray(v) && typeof v[0] === "string" ? v[0] : undefined;
-
-/**
- * Errores del POST: generales como string por campo; `lineas` como lista con
- * un objeto por renglón en el MISMO orden en que se mandó (`{}` sin error), o
- * como string (error de toda la lista).
- */
-const parseResurtidoErrors = (error: unknown, enviadas: ResurtidoDraftLine[]): ResurtidoErrors => {
-  const data = (error as { response?: { data?: unknown } })?.response?.data;
-  if (!data || typeof data !== "object") return NO_ERRORS;
-  const raw = data as Record<string, unknown>;
-  const general: ResurtidoErrors["general"] = {};
-  for (const key of ["sucursal", "fecha_compromiso", "notas", "pedidos"] as const) {
-    const msg = asText(raw[key]);
-    if (msg) general[key] = msg;
-  }
-  const porLinea: Record<string, string> = {};
-  if (Array.isArray(raw.lineas)) {
-    raw.lineas.forEach((item, i) => {
-      const linea = enviadas[i];
-      if (!linea || !item || typeof item !== "object") return;
-      const o = item as Record<string, unknown>;
-      const msg =
-        asText(o.sku) ?? asText(o.variante) ?? asText(o.producto) ?? asText(o.cantidad) ?? asText(Object.values(o)[0]);
-      if (msg) porLinea[linea.key] = msg;
-    });
-  } else {
-    const msg = asText(raw.lineas);
-    if (msg) general.lineas = msg;
-  }
-  return { general, porLinea };
-};
 
 const fieldError = (message?: string) => (message ? { message } : undefined);
 const qty = (n: number | undefined) => (n === undefined ? "—" : formatQuantityValue(n));
@@ -197,7 +160,7 @@ function CreateResurtidoForm({ onClose }: { onClose: () => void }) {
   const [pegado, setPegado] = useState("");
   const [lineas, setLineas] = useState<ResurtidoDraftLine[]>([]);
   const [aviso, setAviso] = useState<string | null>(null);
-  const [errors, setErrors] = useState<ResurtidoErrors>(NO_ERRORS);
+  const [errors, setErrors] = useState<ResurtidoErrors>(NO_RESURTIDO_ERRORS);
 
   const bySku = new Map(productVariants.map((v) => [v.sku.toUpperCase(), v]));
   const variantIds = lineas.flatMap((l) => ("variante" in l.ref ? [l.ref.variante] : []));
@@ -267,7 +230,7 @@ function CreateResurtidoForm({ onClose }: { onClose: () => void }) {
     event.preventDefault();
     if (!canSubmit) return;
     const enviadas = lineas;
-    setErrors(NO_ERRORS);
+    setErrors(NO_RESURTIDO_ERRORS);
     create.mutate(
       {
         origen: "resurtido",
