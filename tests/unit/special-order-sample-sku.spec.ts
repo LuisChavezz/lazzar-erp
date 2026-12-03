@@ -303,6 +303,44 @@ test.describe("parseSampleSkuOnboardingError con alta en catálogo", () => {
   });
 });
 
+test.describe("parseSampleSkuOnboardingError con errores por renglón (EC-1027)", () => {
+  test("dict por índice: componente repetido en el renglón 2 y cantidad en el 1", () => {
+    const parsed = parseSampleSkuOnboardingError(
+      httpError(400, {
+        materia_prima_detalle: {
+          "2": { componente: ["Material repetido (renglón 1)."] },
+          "1": { cantidad: ["Asegúrese de que este valor es mayor o igual a 0.0001."] },
+        },
+      }),
+    );
+    expect(parsed.formError).toBeUndefined();
+    expect(parsed.fieldErrors).toEqual({
+      "materia_prima_detalle.1.cantidad": "Asegúrese de que este valor es mayor o igual a 0.0001.",
+      "materia_prima_detalle.2": "Material repetido (renglón 1).",
+    });
+    expect(parsed.toastMessage).toBe("Revisa los campos marcados.");
+  });
+
+  test("la lista alineada de antes se sigue leyendo", () => {
+    const parsed = parseSampleSkuOnboardingError(
+      httpError(400, { materia_prima_detalle: [{}, { desperdicio: ["Número inválido."] }] }),
+    );
+    expect(parsed.fieldErrors).toEqual({ "materia_prima_detalle.1.desperdicio": "Número inválido." });
+  });
+
+  test("errores de la lista entera van al aviso de diálogo", () => {
+    for (const value of [
+      ["Se requiere al menos un insumo."],
+      "Se requiere al menos un insumo.",
+      { non_field_errors: ["Se requiere al menos un insumo."] },
+    ]) {
+      const parsed = parseSampleSkuOnboardingError(httpError(400, { materia_prima_detalle: value }));
+      expect(parsed.formError).toBe("Se requiere al menos un insumo.");
+      expect(parsed.fieldErrors).toEqual({});
+    }
+  });
+});
+
 test.describe("alta en catálogo por línea (EC-655)", () => {
   test("pendiente = tiene SKU de producción y aún no está en catálogo", () => {
     expect(isTallaPendingCatalogAlta(talla({ sku_produccion: "MP720-100-G" }))).toBe(true);
