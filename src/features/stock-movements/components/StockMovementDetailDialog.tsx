@@ -116,7 +116,13 @@ export function StockMovementDetailDialog({
   open,
   onOpenChange,
 }: StockMovementDetailDialogProps) {
-  const { data, isLoading, isError, error } = useStockMovementDetail(movementId, fuente);
+  const { data, isLoading, isInitialError, isDefinitiveError } = useStockMovementDetail(
+    movementId,
+    fuente,
+  );
+  // Solo la carga inicial fallida o el 400/404 cambian el diálogo por el error:
+  // un refetch fallido conserva el detalle y avisa por toast.
+  const isError = isInitialError || isDefinitiveError;
   // El detalle formal solo trae el id del almacén: el nombre sale del catálogo.
   const { data: almacenes } = useWarehouses();
   const almacenNombre =
@@ -167,7 +173,7 @@ export function StockMovementDetailDialog({
           <p className="text-xs text-red-500 dark:text-red-300 mt-1">
             {/* 400/404: el id no existe en el kardex (p. ej. el que manda una OC
                 en `documentos`, que no es el id del evento). No es reintentable. */}
-            {[400, 404].includes((error as { response?: { status?: number } })?.response?.status ?? 0)
+            {isDefinitiveError
               ? "Este movimiento no se encontró. Puedes buscarlo en Inventario → Movimientos."
               : "No se pudo cargar. Intenta nuevamente más tarde."}
           </p>

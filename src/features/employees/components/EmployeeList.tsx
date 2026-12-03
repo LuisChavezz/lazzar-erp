@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { useSession } from "next-auth/react";
 import { DataTable } from "@/src/components/DataTable";
@@ -38,7 +37,6 @@ export default function EmployeeList() {
   const [deactivateTargetId, setDeactivateTargetId] = useState<number | null>(null);
   const [reactivateTargetId, setReactivateTargetId] = useState<number | null>(null);
   const { employees, isLoading, isInitialError, error } = useEmployees();
-  const queryClient = useQueryClient();
   const { mutate: deactivateEmployee, isPending: isDeactivatePending } = useDeleteEmployee();
   const { mutate: reactivateEmployee, isPending: isReactivatePending } = useReactivateEmployee();
   const busyIds = usePendingEmployeeIds();
@@ -57,16 +55,6 @@ export default function EmployeeList() {
   // `hasPermission` ya cortocircuita para el rol "admin".
   const canEditHr = hasPermission("E-RH", session?.user);
   const canDeleteHr = hasPermission("D-RH", session?.user);
-
-  // Siembra la caché del detalle antes de que navegue el enlace "Ver detalle",
-  // para que la página pinte sin esperar al fetch (list y retrieve comparten
-  // serializer). Se siembra el `Employee` tal como llegó del listado, no la
-  // fila de la tabla: `EmployeeRow` lleva nombres resueltos que no son parte
-  // del recurso y no deben quedar en la caché del detalle.
-  const handleViewDetails = (employee: Employee) => {
-    const original = employees.find((item) => item.id === employee.id) ?? employee;
-    queryClient.setQueryData(["employees", employee.id], original);
-  };
 
   const handleEdit = (employee: Employee) => {
     setSelectedEmployee(employee);
@@ -155,7 +143,6 @@ export default function EmployeeList() {
   return (
     <EmployeeRowActionsProvider
       value={{
-        onView: handleViewDetails,
         onEdit: handleEdit,
         onDeactivate: (employee) => setDeactivateTargetId(employee.id),
         onReactivate: (employee) => setReactivateTargetId(employee.id),

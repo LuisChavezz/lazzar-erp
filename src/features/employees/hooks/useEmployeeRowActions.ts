@@ -11,8 +11,6 @@ import { reactivateEmployeeMutationKey } from "./useReactivateEmployee";
 // —justo un filtro— puede sacar la fila de la vista a mitad de la interacción.
 
 export interface EmployeeRowActionsContextValue {
-  /** Siembra la caché del detalle antes de que el enlace navegue. */
-  onView: (employee: Employee) => void;
   onEdit: (employee: Employee) => void;
   onDeactivate: (employee: Employee) => void;
   onReactivate: (employee: Employee) => void;
