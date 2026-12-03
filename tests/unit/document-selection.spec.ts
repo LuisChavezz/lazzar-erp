@@ -57,6 +57,17 @@ test.describe("selección del Paso 1", () => {
     );
   });
 
+  test("mientras se relee al abrir, la copia en caché no permite decidir", () => {
+    const lista = [{ id: 1, saldo: "1.00" }];
+    const base = { items: lista, selected: lista, getKey: key, isLoading: false, isError: false };
+    expect(deriveDocumentSelection({ ...base, isRefreshing: true })).toEqual({
+      isReady: false,
+      current: [],
+      gone: [],
+    });
+    expect(deriveDocumentSelection({ ...base, isRefreshing: false }).current).toEqual(lista);
+  });
+
   test("pulsar: única reemplaza o quita; múltiple alterna al final", () => {
     const a = { id: 1, saldo: "1.00" };
     const b = { id: 2, saldo: "2.00" };

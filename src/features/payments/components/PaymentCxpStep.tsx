@@ -144,17 +144,19 @@ function SupplierPayables({
   onSelect: (cuentas: CuentaPorPagar[]) => void;
   onContinue: (cuentas: CuentaPorPagar[]) => void;
 }) {
-  const { cuentasPorPagar, isLoading, isError, isFetching, refetch } = useCuentasPorPagar(
-    proveedorId,
-    { refetchOnMount: "always" },
-  );
+  const { cuentasPorPagar, isLoading, isError, isFetching, isFetchedAfterMount, refetch } =
+    useCuentasPorPagar(proveedorId, { refetchOnMount: "always" });
 
+  // Hasta que termina la relectura al abrir no se avanza: se sembraría el saldo
+  // de la copia en caché.
+  const isRefreshing = !isFetchedAfterMount;
   const selection = deriveDocumentSelection({
     items: cuentasPorPagar,
     selected,
     getKey: (cuenta) => cuenta.id,
     isLoading,
     isError,
+    isRefreshing,
   });
   // El candado sale de lo ELEGIDO (la primera), no de la lista.
   const lock = paymentCurrencyLock(selected);
@@ -216,7 +218,9 @@ function SupplierPayables({
 
       <div className="flex items-center justify-between gap-3 pt-2">
         <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-          {selection.current.length > 0
+          {isRefreshing && !isLoading && !isError
+            ? "Actualizando los saldos..."
+            : selection.current.length > 0
             ? `${selection.current.length} ${selection.current.length === 1 ? "factura elegida" : "facturas elegidas"}${
                 lockCodigo ? ` · ${lockCodigo}` : ""
               }`

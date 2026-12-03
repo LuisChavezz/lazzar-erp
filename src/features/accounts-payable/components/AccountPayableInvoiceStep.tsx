@@ -161,12 +161,16 @@ function SupplierInvoices({
   const disponibles = facturasSinCuentaPorPagar(facturas.facturasProveedor, cuentas.cuentasPorPagar);
   const registradas = facturas.facturasProveedor.filter((factura) => factura.estatus === "Registrada");
 
+  // Hasta que terminan las relecturas al abrir no se avanza: la copia en caché
+  // puede ofrecer una factura que ya tiene CxP.
+  const isRefreshing = !facturas.isFetchedAfterMount || !cuentas.isFetchedAfterMount;
   const selection = deriveDocumentSelection({
     items: disponibles,
     selected: selected ? [selected] : [],
     getKey: (factura) => factura.id,
     isLoading,
     isError,
+    isRefreshing,
   });
   const current = selection.current[0] ?? null;
   const gone = selection.gone[0] ?? null;
@@ -213,7 +217,9 @@ function SupplierInvoices({
 
       <div className="flex items-center justify-between gap-3 pt-2">
         <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-          {current
+          {isRefreshing && !isLoading && !isError
+            ? "Actualizando las facturas..."
+            : current
             ? `Factura elegida: ${facturaLabel(current)}`
             : "Solo facturas registradas que aún no tienen cuenta por pagar."}
         </p>

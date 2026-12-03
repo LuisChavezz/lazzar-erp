@@ -235,12 +235,16 @@ function CustomerReceivables({
   // `saldo_pendiente=true` ya excluye las canceladas; esto es la red de siempre.
   const items = cuentas.filter((cuenta) => isCxcEstatusCobrable(cuenta.estatus));
 
+  // Hasta que termina la relectura al abrir no se avanza: se sembraría el saldo
+  // de la copia en caché.
+  const isRefreshing = !isFetchedAfterMount;
   const selection = deriveDocumentSelection({
     items,
     selected,
     getKey: (cuenta) => cuenta.id,
     isLoading,
     isError,
+    isRefreshing,
   });
   // El candado de moneda sale de lo ELEGIDO (la primera), no de la lista.
   const lock = selected[0] ?? null;
@@ -309,7 +313,9 @@ function CustomerReceivables({
 
       <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
         <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-          {selection.current.length > 0
+          {isRefreshing && !isLoading && !isError
+            ? "Actualizando los saldos..."
+            : selection.current.length > 0
             ? `${selection.current.length} ${selection.current.length === 1 ? "factura elegida" : "facturas elegidas"}${
                 lock?.moneda_codigo ? ` · ${lock.moneda_codigo}` : ""
               }`
@@ -320,7 +326,7 @@ function CustomerReceivables({
           <FormSecondaryButton
             label="Continuar sin facturas"
             onClick={() => onContinue([])}
-            disabled={selected.length > 0}
+            disabled={selected.length > 0 || !selection.isReady}
           />
           <Button
             variant="primary"

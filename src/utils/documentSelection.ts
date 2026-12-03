@@ -62,11 +62,11 @@ export const resolveSelectedItems = <T, K>(
 };
 
 /**
- * Lo que el Paso 1 sabe de su lista: si se puede decidir con ella (cargó y su
- * última lectura no falló), las filas vigentes de lo elegido y lo que ya no
- * aparece. Mientras carga o con error, nada cuenta como vigente ni como
- * desaparecido: no se avanza y tampoco se acusa una desaparición que no se
- * puede confirmar.
+ * Lo que el Paso 1 sabe de su lista: si se puede decidir con ella (cargó, su
+ * última lectura no falló y, con `isRefreshing`, ya terminó la relectura al
+ * abrir), las filas vigentes de lo elegido y lo que ya no aparece. Mientras
+ * carga, se relee o con error, nada cuenta como vigente ni como desaparecido:
+ * no se avanza y tampoco se acusa una desaparición que no se puede confirmar.
  */
 export const deriveDocumentSelection = <T, K>({
   items,
@@ -74,14 +74,22 @@ export const deriveDocumentSelection = <T, K>({
   getKey,
   isLoading,
   isError,
+  isRefreshing = false,
 }: {
   items: readonly T[];
   selected: readonly T[];
   getKey: (item: T) => K;
   isLoading: boolean;
   isError: boolean;
+  /**
+   * La relectura al abrir (`refetchOnMount: "always"`) sigue en vuelo: la lista
+   * a la vista es la copia en caché y sus saldos pueden ser viejos. Con caché,
+   * `isLoading` es `false` durante esa relectura, así que hay que decirlo aparte
+   * (`!isFetchedAfterMount`). Si la relectura falla, manda `isError`.
+   */
+  isRefreshing?: boolean;
 }): { isReady: boolean; current: T[]; gone: T[] } => {
-  const isReady = !isLoading && !isError;
+  const isReady = !isLoading && !isError && !isRefreshing;
   if (!isReady) return { isReady, current: [], gone: [] };
   return { isReady, ...resolveSelectedItems(items, selected, getKey) };
 };
