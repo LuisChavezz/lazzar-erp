@@ -153,7 +153,7 @@ test.describe("el alta se quedó sin respuesta", () => {
     await expect(createDialog(page).getByLabel("Cargo", { exact: true }).first()).toHaveValue("0.00");
   });
 
-  test("con un filtro de fechas, el aviso dice que puede ocultarla", async ({ page }) => {
+  test("con un filtro de fechas, el aviso dice que los filtros pueden ocultarla", async ({ page }) => {
     await open(page, { search: "?fecha_inicio=2026-11-15&fecha_fin=2026-11-30" });
     await expect(menu(page, "POL-000002")).toBeVisible();
     await fillPolizaForm(page);
@@ -161,10 +161,27 @@ test.describe("el alta se quedó sin respuesta", () => {
     await draftButton(page).click();
     await expect(createDialog(page)).toContainText("La póliza POL-000009 sí se guardó como borrador");
     await expect(createDialog(page)).toContainText(
-      "Los filtros de fecha del listado pueden ocultarla: quítalos para verla.",
+      "Los filtros del listado pueden ocultarla: quítalos para verla.",
     );
     await expect(draftButton(page)).toBeDisabled();
     // La tabla filtrada no la trae: por eso se buscó en la completa.
+    await closeDialog(page);
+    await expect(row(page, "POL-000009")).toHaveCount(0);
+    expect(await writes(page)).toEqual([CREATE]);
+  });
+
+  test("con solo el filtro de otro responsable, el aviso dice que los filtros pueden ocultarla", async ({ page }) => {
+    // La sesión es del usuario 4: la póliza nueva no es de Beto Sol (5).
+    await open(page, { search: "?usuario_creacion=5" });
+    await expect(menu(page, "DIA-3")).toBeVisible();
+    await fillPolizaForm(page);
+    await setMode(page, { create: "cut" });
+    await draftButton(page).click();
+    await expect(createDialog(page)).toContainText("La póliza POL-000009 sí se guardó como borrador");
+    await expect(createDialog(page)).toContainText(
+      "Los filtros del listado pueden ocultarla: quítalos para verla.",
+    );
+    await expect(draftButton(page)).toBeDisabled();
     await closeDialog(page);
     await expect(row(page, "POL-000009")).toHaveCount(0);
     expect(await writes(page)).toEqual([CREATE]);

@@ -48,15 +48,12 @@ const STUBS = {
   // El paquete no pasa por el React Compiler: sin él, las columnas cambiarían en
   // cada render y remontarían las celdas, con lo que un menú abierto se cerraría.
   // Aquí son estables, como en la app (los filtros de encabezado se prueban en
-  // `poliza-list-filters.spec.ts`; aquí solo se anota con qué filas y estado se
-  // arman sus opciones, en \`__headerFilters\`).
+  // `poliza-list-filters.spec.ts`; aquí solo se anota con qué filas se arman sus
+  // opciones, en \`__headerFilters\`).
   "@/src/components/withHeaderFilters": `
     var stable;
-    exports.withHeaderFilters = function (columns, rows, specs, state) {
-      window.__headerFilters = {
-        rows: rows.map(function (row) { return row.id; }),
-        rowsError: Boolean(state && state.rowsError)
-      };
+    exports.withHeaderFilters = function (columns, rows) {
+      window.__headerFilters = { rows: rows.map(function (row) { return row.id; }) };
       return (stable = stable || columns);
     };
   `,
@@ -81,8 +78,9 @@ const STUBS = {
 };
 
 /**
- * Backend simulado: filtra por fechas. `__mode[clave]` decide la respuesta de
- * cada petición: la lista (`"all"` sin filtros o su `fecha_inicio`), `"detail"`,
+ * Backend simulado: filtra por fechas y `usuario_creacion`. `__mode[clave]` decide
+ * la respuesta de cada petición: la lista (`"all"` sin filtros, su `fecha_inicio`
+ * o, solo con responsable, `"u<id>"`), `"detail"`,
  * `"create"`, `"post"` (contabilizar), `"cancel"` y `"delete"`. `hold` la retiene
  * hasta `__release(clave)`, `fail` responde con un 500, `reject`, con un 400,
  * `missing`, con un 404, `cut` aplica el cambio pero se corta sin respuesta y
@@ -194,11 +192,13 @@ const HARNESS = `
         return drafts.map(function (row) { return { id: row.id, estatus: row.estatus }; });
       });
     }
-    var key = params.fecha_inicio || (params.fecha_fin ? "fechas" : "all");
+    var key = params.fecha_inicio
+      || (params.fecha_fin ? "fechas" : params.usuario_creacion ? "u" + params.usuario_creacion : "all");
     window.__requests.push(JSON.stringify(params));
     var result = rows.filter(function (row) {
       return (!params.fecha_inicio || (row.fecha && row.fecha >= params.fecha_inicio))
         && (!params.fecha_fin || (row.fecha && row.fecha <= params.fecha_fin))
+        && (!params.usuario_creacion || row.usuario_creacion === params.usuario_creacion)
         && (window.__hidden[key] || []).indexOf(row.id) === -1;
     });
     return respond(key, function () { return result; }, { fecha_fin: "No puede ser anterior a fecha_inicio." });
@@ -327,7 +327,7 @@ export type Mode = Record<
 >;
 
 interface HarnessWindow {
-  __headerFilters: { rows: number[]; rowsError: boolean };
+  __headerFilters: { rows: number[] };
   __mode: Mode;
   __hidden: Record<string, number[]>;
   __requests: string[];
@@ -434,7 +434,7 @@ export const state = (page: Page) =>
     };
   });
 
-/** Con qué filas (ids) se arman las opciones de los filtros de encabezado, y si fallaron. */
+/** Con qué filas (ids) se arman las opciones de los filtros de encabezado. */
 export const headerFilterSource = (page: Page) =>
   page.evaluate(() => (window as unknown as HarnessWindow).__headerFilters);
 

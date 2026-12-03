@@ -13,7 +13,7 @@ export type PolizaCreateCheckOutcome = "saved" | "absent" | "unknown";
 const savedMessage = (poliza: Poliza, hasActiveFilters: boolean) =>
   `La póliza ${poliza.folio || `#${poliza.id}`} sí se guardó como borrador, aunque no llegó la respuesta del servidor. No la vuelvas a enviar: cierra este formulario.${
     hasActiveFilters
-      ? " Los filtros de fecha del listado pueden ocultarla: quítalos para verla."
+      ? " Los filtros del listado pueden ocultarla: quítalos para verla."
       : ""
   }`;
 

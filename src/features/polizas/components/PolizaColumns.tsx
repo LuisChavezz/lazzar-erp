@@ -227,15 +227,12 @@ export const getColumns = () =>
 
 /**
  * Filtros de encabezado (estilo Excel) de esta tabla, para `withHeaderFilters`.
- * Filtran en memoria lo que devolvió el servidor. Las fechas NO van aquí: son
- * del servidor y viven solo en la barra (`DocumentListFilters`).
+ * Filtran en memoria lo que devolvió el servidor. Las fechas y el responsable
+ * NO van aquí: son del servidor y viven solo en la barra (`DocumentListFilters`).
  * - «Fecha / Origen» filtra por `estatus` (su badge) y «Póliza / Cuadre», por el
  *   cuadre (sus tres estados): el catálogo completo y, al final, cada valor
  *   desconocido de las filas, crudo.
  * - El tipo, del catálogo completo (`POLIZA_TIPO_CONFIG`, la misma lista del alta).
- * - El responsable compara el id crudo `usuario_creacion` y se rotula con su
- *   nombre, así dos homónimos no se mezclan. Es en memoria porque el backend
- *   ignora `?usuario_creacion=`. Es nullable: lleva la opción "Sin responsable".
  */
 export const POLIZA_HEADER_FILTERS: Partial<Record<string, HeaderFilterSpec<PolizaListRow>>> = {
   fecha: {
@@ -254,11 +251,5 @@ export const POLIZA_HEADER_FILTERS: Partial<Record<string, HeaderFilterSpec<Poli
     type: "options",
     get: (r) => r.tipo,
     options: optionsFromConfig(POLIZA_TIPO_CONFIG),
-  },
-  usuario_creacion_nombre: {
-    type: "distinct",
-    get: (r) => r.usuario_creacion,
-    label: getResponsableLabel,
-    emptyOption: "Sin responsable",
   },
 };

@@ -20,6 +20,7 @@ import { FINANCE_CANCEL_PERMISSION, POLIZA_WRITE_PERMISSION_REASON } from "@/src
 import { CancelReasonDialogFor } from "@/src/features/document-cancellation/components/CancelReasonDialog";
 import { listErrorMessage } from "@/src/utils/listErrorMessage";
 import { urlFiltersMatch } from "@/src/utils/urlFiltersMatch";
+import { buildDistinctFilterOptions } from "@/src/utils/columnFilterOptions";
 import { getStaleRowDialogNotice } from "@/src/utils/staleRowDialogNotice";
 import { useDialogRecord } from "@/src/hooks/useDialogRecord";
 import { useDialogSession } from "@/src/hooks/useDialogSession";
@@ -51,7 +52,7 @@ import {
 } from "../hooks/usePolizaRowActions";
 import { polizaCancelDialogContent } from "../utils/polizaCancelAction";
 import { POLIZA_EXPORT_COLUMNS } from "../utils/polizaExport";
-import { getPolizaCuadre, getPolizaLabel } from "../utils/polizaLabels";
+import { getPolizaCuadre, getPolizaLabel, getResponsableLabel } from "../utils/polizaLabels";
 import {
   POLIZA_GONE_MESSAGE,
   POLIZA_STATUS_CHANGED_MESSAGES,
@@ -60,6 +61,7 @@ import {
 import type { Poliza, PolizaListRow } from "../interfaces/poliza.interface";
 
 const ROWS_LOADING = "Espera a que termine de cargar el filtro.";
+const OPTIONS_ERROR = "No se pudieron cargar las opciones. Usa «Actualizar datos».";
 
 /**
  * Filas con el nombre de su sucursal. `branches` es `mis-sucursales`: una póliza
@@ -78,10 +80,10 @@ const withSucursalNames = (
 
 /**
  * Listado de pólizas, con el formato de Facturación (`InvoiceList`). Las fechas
- * filtran en el SERVIDOR y viven en la URL (`POLIZAS_TABLE`; la página envuelve
- * la lista en `<Suspense>`). La búsqueda, el orden, la página y los filtros de
- * encabezado (estatus, cuadre, tipo y responsable) son de la tabla, en memoria:
- * el endpoint no pagina.
+ * y el responsable filtran en el SERVIDOR y viven en la URL (`POLIZAS_TABLE`; la
+ * página envuelve la lista en `<Suspense>`). La búsqueda, el orden, la página y
+ * los filtros de encabezado (estatus, cuadre y tipo) son de la tabla, en
+ * memoria: el endpoint no pagina.
  */
 export default function PolizaList() {
   // Toda escritura de pólizas exige `FINANCE_WRITE_PERMISSION` (EC-733). Sin él,
@@ -112,10 +114,12 @@ export default function PolizaList() {
     refetch,
   } = usePolizas(filters);
   // El listado COMPLETO (sin filtros, la misma consulta de arriba). De él salen
-  // las opciones de los filtros de encabezado, que así no se reducen al filtrar.
+  // las opciones del responsable en la barra y los valores desconocidos de los
+  // filtros de encabezado, que así no se reducen al filtrar.
   const {
     polizas: allPolizas,
     hasLoaded: hasLoadedAll,
+    isLoading: isLoadingAll,
     isFetching: isFetchingAll,
     isInitialError: isErrorAll,
     refetch: refetchAll,
@@ -233,14 +237,9 @@ export default function PolizaList() {
 
   // Columnas estáticas: callbacks y "en vuelo" van por `PolizaRowActionsProvider`
   // (sin `useMemo`/`useCallback`: el React Compiler memoiza el componente). Las
-  // opciones de los filtros se arman con el listado completo; mientras no carga
-  // (o si falló), con las filas en pantalla, y Responsable avisa del fallo.
-  const columns = withHeaderFilters(
-    getColumns(),
-    hasLoadedAll ? allRows : rows,
-    POLIZA_HEADER_FILTERS,
-    { rowsError: isErrorAll },
-  );
+  // opciones de los filtros salen de su catálogo; los valores desconocidos, del
+  // listado completo o, mientras no carga (o si falló), de las filas en pantalla.
+  const columns = withHeaderFilters(getColumns(), hasLoadedAll ? allRows : rows, POLIZA_HEADER_FILTERS);
 
   // Excel/PDF: EXACTAMENTE las filas que deja ver la tabla (filtros, búsqueda y
   // orden), y solo si son las del filtro vigente. `hasLoaded` es `false` en la
@@ -397,6 +396,17 @@ export default function PolizaList() {
             onFromChange: (value) => setFilter("fecha_inicio", value),
             onToChange: (value) => setFilter("fecha_fin", value),
             fromLabel: "Fecha desde",
+          }}
+          responsable={{
+            name: "usuario_creacion",
+            label: "Responsable",
+            allLabel: "Todos los responsables",
+            value: filters.usuario_creacion,
+            options: buildDistinctFilterOptions(allPolizas, (r) => r.usuario_creacion, getResponsableLabel),
+            isLoading: isLoadingAll,
+            optionsError: isErrorAll ? OPTIONS_ERROR : undefined,
+            fallbackLabel: (id) => `Usuario #${id}`,
+            onChange: (id) => setFilter("usuario_creacion", id),
           }}
           hasActiveFilters={hasActiveFilters}
           onClear={clearFilters}

@@ -21,7 +21,8 @@ import {
 
 /**
  * EC-1006: las consultas, el bloqueo de filas, la exportación y las acciones con
- * un filtro del listado de pólizas, con la lista real.
+ * un filtro del listado de pólizas, con la lista real. EC-1023: el responsable
+ * se filtra en el servidor desde la barra (`?usuario_creacion=`).
  */
 
 const DRAFT = "DIA-1";
@@ -29,9 +30,11 @@ const POSTED = "POL-000002";
 const CANCELLED = "DIA-3";
 const FROM_15 = '{"fecha_inicio":"2026-11-15"}';
 const FROM_1 = '{"fecha_inicio":"2026-11-01"}';
+const BETO = '{"usuario_creacion":5}';
 
 const from = (page: Page) => page.getByLabel("Fecha desde");
 const to = (page: Page) => page.getByLabel("Hasta");
+const responsable = (page: Page) => page.getByLabel("Responsable", { exact: true });
 const search = (page: Page) => page.getByPlaceholder(/^Buscar póliza/);
 const refreshButton = (page: Page) => page.getByRole("button", { name: "Actualizar datos" });
 const csv = (page: Page) => page.getByRole("button", { name: "Exportar pólizas a Excel" });
@@ -60,10 +63,11 @@ test.describe("consultas", () => {
     expect((await state(page)).requests).toEqual([ALL]);
   });
 
-  test("la barra solo tiene las fechas, que van a la URL y al servidor", async ({ page }) => {
+  test("la barra tiene las fechas y el responsable, que van a la URL y al servidor", async ({ page }) => {
     await open(page);
     await expect(menu(page, DRAFT)).toBeVisible();
-    await expect(page.locator("select:visible")).toHaveCount(1); // Solo el tamaño de página.
+    // El responsable y el tamaño de página.
+    await expect(page.locator("select:visible")).toHaveCount(2);
     await setDate(page, "from", "2026-11-15");
     await expect(menu(page, DRAFT)).toHaveCount(0);
     await expect(menu(page, POSTED)).toBeVisible();
@@ -80,12 +84,56 @@ test.describe("consultas", () => {
     expect(await countRequests(page, ALL)).toBe(1);
   });
 
-  test("ni el responsable ni otro parámetro de la URL viajan nunca", async ({ page }) => {
+  test("el responsable viaja como `usuario_creacion`; otro parámetro de la URL, nunca", async ({ page }) => {
     await open(page, {
       search: "?usuario_creacion=4&cliente=2&estatus=Borrador&fecha_inicio=2026-11-15",
     });
     await expect(menu(page, POSTED)).toBeVisible();
-    expect((await state(page)).requests).toEqual([FROM_15, ALL].sort());
+    expect((await state(page)).requests).toEqual(
+      ['{"fecha_inicio":"2026-11-15","usuario_creacion":4}', ALL].sort(),
+    );
+  });
+
+  test("el responsable se elige en la barra, con opciones de la lista completa, y se limpia", async ({ page }) => {
+    await open(page);
+    await expect(menu(page, DRAFT)).toBeVisible();
+    await expect(responsable(page).locator("option")).toHaveText([
+      "Todos los responsables",
+      "Ana Ruiz",
+      "Beto Sol",
+    ]);
+    await responsable(page).selectOption("5");
+    await expect(menu(page, DRAFT)).toHaveCount(0);
+    await expect(menu(page, CANCELLED)).toBeVisible();
+    expect(new URL(page.url()).search).toBe("?usuario_creacion=5");
+    expect((await state(page)).requests).toEqual([BETO, ALL].sort());
+    // Con el filtro puesto, las opciones siguen siendo las de la lista completa.
+    await expect(responsable(page).locator("option")).toHaveText([
+      "Todos los responsables",
+      "Ana Ruiz",
+      "Beto Sol",
+    ]);
+
+    await responsable(page).selectOption("");
+    await expect(menu(page, DRAFT)).toBeVisible();
+    expect(new URL(page.url()).search).toBe("");
+  });
+
+  test("si la lista completa falla, el responsable lo dice y conserva el de la URL", async ({ page }) => {
+    await open(page, { search: "?usuario_creacion=5", mode: { all: "fail" } });
+    await expect(menu(page, CANCELLED)).toBeVisible();
+    await expect(responsable(page)).toHaveAccessibleDescription(/No se pudieron cargar las opciones/);
+    await expect(responsable(page)).toHaveValue("5");
+    await expect(responsable(page).locator("option")).toHaveText(["Todos los responsables", "Usuario #5"]);
+  });
+
+  test("cambiar de responsable vuelve a la página 1", async ({ page }) => {
+    await open(page, { extra: manyRows });
+    await expect(menu(page, DRAFT)).toBeVisible();
+    await page.getByRole("button", { name: /siguiente/i }).click();
+    await expect(menu(page, DRAFT)).toHaveCount(0);
+    await responsable(page).selectOption("4");
+    await expect(menu(page, DRAFT)).toBeVisible();
   });
 
   test("un rango invertido no se aplica y se dice por qué", async ({ page }) => {
@@ -141,20 +189,22 @@ test.describe("consultas", () => {
   });
 });
 
-test.describe("opciones de los filtros de encabezado con un filtro de fechas", () => {
-  test("mientras la lista completa no carga, salen de las filas en pantalla", async ({ page }) => {
+test.describe("opciones de los filtros con un filtro de fechas", () => {
+  test("mientras la lista completa no carga, el encabezado usa las filas en pantalla y el responsable espera", async ({ page }) => {
     await open(page, { search: "?fecha_inicio=2026-11-15", mode: { all: "hold" } });
     await expect(menu(page, POSTED)).toBeVisible();
-    await expect.poll(() => headerFilterSource(page)).toEqual({ rows: [2], rowsError: false });
+    await expect.poll(() => headerFilterSource(page)).toEqual({ rows: [2] });
+    await expect(responsable(page)).toBeDisabled();
     await release(page, "all");
     // Ya con la completa: también quien no está en el filtro.
-    await expect.poll(() => headerFilterSource(page)).toEqual({ rows: [1, 2, 3], rowsError: false });
+    await expect.poll(() => headerFilterSource(page)).toEqual({ rows: [1, 2, 3] });
+    await expect(responsable(page)).toBeEnabled();
   });
 
-  test("si la lista completa falla, salen de las filas en pantalla y se marca el fallo", async ({ page }) => {
+  test("si la lista completa falla, el encabezado usa las filas en pantalla", async ({ page }) => {
     await open(page, { search: "?fecha_inicio=2026-11-15", mode: { all: "fail" } });
     await expect(menu(page, POSTED)).toBeVisible();
-    await expect.poll(() => headerFilterSource(page)).toEqual({ rows: [2], rowsError: true });
+    await expect.poll(() => headerFilterSource(page)).toEqual({ rows: [2] });
   });
 });
 
@@ -271,15 +321,28 @@ test.describe("búsqueda y exportación", () => {
   });
 
   test("con la URL ya en otro filtro, el clic se rechaza en lugar de exportar lo anterior", async ({ page }) => {
-    await open(page);
-    await expect(menu(page, DRAFT)).toBeVisible();
-    // El `replaceState` del prototipo no avisa: la URL cambió y el render aún no.
-    await page.evaluate(() =>
-      History.prototype.replaceState.call(history, null, "", "?fecha_inicio=2026-11-15"),
-    );
+    for (const search of ["?fecha_inicio=2026-11-15", "?usuario_creacion=5"]) {
+      await open(page);
+      await expect(menu(page, DRAFT)).toBeVisible();
+      // El `replaceState` del prototipo no avisa: la URL cambió y el render aún no.
+      await page.evaluate(
+        (next) => History.prototype.replaceState.call(history, null, "", next),
+        search,
+      );
+      await csv(page).click();
+      await expect(page.getByText("Las pólizas aún se están actualizando"), search).toBeVisible();
+      expect((await state(page)).exports, search).toEqual([]);
+    }
+  });
+
+  test("con un responsable, exporta solo lo que devolvió el servidor", async ({ page }) => {
+    await open(page, { search: "?usuario_creacion=5" });
+    await expect(menu(page, CANCELLED)).toBeVisible();
     await csv(page).click();
-    await expect(page.getByText("Las pólizas aún se están actualizando")).toBeVisible();
-    expect((await state(page)).exports).toEqual([]);
+    await expect.poll(async () => (await state(page)).exports.length).toBe(1);
+    const lines = (await state(page)).exports[0].text.trim().split("\n");
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toContain("Beto Sol");
   });
 
   test("espera a las sucursales; si fallan, lo dice en vez de exportar ids, y las vuelve a pedir", async ({ page }) => {

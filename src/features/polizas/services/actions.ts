@@ -3,14 +3,14 @@ import type { CreatePolizaPayload, Poliza } from "../interfaces/poliza.interface
 
 /**
  * Filtros de servidor que usa el listado: las fechas, sobre `fecha`, con ambos
- * extremos incluidos. Mal formadas o en un rango invertido responden `400`.
- *
- * El listado no filtra por responsable: `?usuario_creacion=` existe desde
- * nucleo-erp#1592 (EC-1021), pero solo lo usa `getOwnDraftIds`.
+ * extremos incluidos, y `usuario_creacion`, quien dio de alta la póliza
+ * (nucleo-erp#1592, EC-1021). Un valor inválido o un rango invertido responden
+ * `400`; un usuario sin pólizas en la empresa, `200 []`.
  */
 export interface PolizaListParams {
   fecha_inicio?: string;
   fecha_fin?: string;
+  usuario_creacion?: number;
 }
 
 /**
