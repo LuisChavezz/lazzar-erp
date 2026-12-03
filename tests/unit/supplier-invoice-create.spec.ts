@@ -165,17 +165,33 @@ test.describe("payload del alta", () => {
           precio_unitario: "100.00",
           descuento: "10.00",
           impuesto: "30.40",
-          subtotal: "190.00",
+          // BRUTO (cantidad × precio), como lo valida el backend.
+          subtotal: "200.00",
           total: "220.40",
         },
       ],
     });
   });
 
-  // Convención actual del front: la partida va NETA de su descuento y la
-  // cabecera BRUTA. Con descuento, nucleo-erp #385 espera lo contrario (ver el
-  // reporte de EC-1012); sin descuento ambas coinciden.
-  test("la cabecera suma las partidas con la convención del front", () => {
+  /**
+   * La regla del backend (nucleo-erp #385, `completar_linea` y
+   * `encabezado_cuadra`): por renglón `total = subtotal − descuento + impuesto`,
+   * y la cabecera es la suma de los renglones, campo por campo.
+   */
+  const cumpleRegla385 = (payload: ReturnType<typeof buildSupplierInvoicePayload>) => {
+    const cents = (value: string) => Math.round(Number(value) * 100);
+    for (const l of payload.factura_proveedor_detalles) {
+      expect(cents(l.total)).toBe(cents(l.subtotal) - cents(l.descuento) + cents(l.impuesto));
+    }
+    const suma = (campo: "subtotal" | "descuento" | "impuesto" | "total") =>
+      payload.factura_proveedor_detalles.reduce((acc, l) => acc + cents(l[campo]), 0);
+    expect(cents(payload.subtotal)).toBe(suma("subtotal"));
+    expect(cents(payload.descuento)).toBe(suma("descuento"));
+    expect(cents(payload.impuestos)).toBe(suma("impuesto"));
+    expect(cents(payload.total)).toBe(suma("total"));
+  };
+
+  test("con descuento capturado en la partida cumple la regla del backend", () => {
     const parsed = SupplierInvoiceFormSchema.parse(
       values({
         factura_proveedor_detalles: [
@@ -185,12 +201,46 @@ test.describe("payload del alta", () => {
       }),
     );
     const payload = buildSupplierInvoicePayload(parsed);
-    const suma = (campo: "subtotal" | "impuesto" | "total") =>
-      payload.factura_proveedor_detalles.reduce((acc, l) => acc + Math.round(Number(l[campo]) * 100), 0);
-    const cents = (value: string) => Math.round(Number(value) * 100);
-    expect(cents(payload.subtotal) - cents(payload.descuento)).toBe(suma("subtotal"));
-    expect(cents(payload.impuestos)).toBe(suma("impuesto"));
-    expect(cents(payload.total)).toBe(suma("total"));
-    expect(payload.total).toBe("220.52");
+    cumpleRegla385(payload);
+    expect(payload.factura_proveedor_detalles[0]).toMatchObject({
+      subtotal: "200.00",
+      descuento: "10.00",
+      impuesto: "30.40",
+      total: "220.40",
+    });
+    expect(payload).toMatchObject({ subtotal: "200.10", descuento: "10.00", total: "220.52" });
+  });
+
+  test("con el descuento de la OC (captura manual) cumple la regla del backend", () => {
+    const parsed = SupplierInvoiceFormSchema.parse(
+      values({
+        factura_proveedor_detalles: [
+          line({
+            descuento_manual_requerido: true,
+            cantidad: "3",
+            precio_unitario: "33.33",
+            descuento: "9.99",
+          }),
+        ],
+      }),
+    );
+    const payload = buildSupplierInvoicePayload(parsed);
+    cumpleRegla385(payload);
+    // 3 × 33.33 = 99.99 bruto; base 90.00; IVA 14.40.
+    expect(payload.factura_proveedor_detalles[0]).toMatchObject({
+      subtotal: "99.99",
+      descuento: "9.99",
+      impuesto: "14.40",
+      total: "104.40",
+    });
+  });
+
+  test("sin descuento, subtotal bruto y neto coinciden", () => {
+    const parsed = SupplierInvoiceFormSchema.parse(
+      values({ factura_proveedor_detalles: [line({ descuento: "0" })] }),
+    );
+    const payload = buildSupplierInvoicePayload(parsed);
+    cumpleRegla385(payload);
+    expect(payload.factura_proveedor_detalles[0]).toMatchObject({ subtotal: "200.00", total: "232.00" });
   });
 });
