@@ -44,12 +44,17 @@ const clampToPending = (quantities: QuantityMap, data: InvoiceOnboardingData): Q
  * llega un render tarde— y el diálogo no se cierra a media petición.
  */
 export function useInvoiceOnboardingStep2(pedidoId: number, submitLockRef: RefObject<boolean>) {
-  const onboarding = useInvoiceOnboarding(pedidoId);
+  // Primero el estado de la recarga tras datos viejos: mientras viaja o si
+  // falló, la consulta calla su toast (el aviso ámbar ya lo dice).
+  const staleReloadState = useStaleDataReload();
+  const onboarding = useInvoiceOnboarding(pedidoId, {
+    silent: staleReloadState.silenceDataToast,
+  });
   const { data } = onboarding;
   const { mutateAsync, isPending } = useCreateInvoiceFromOnboarding();
   // Recarga tras el `400` de pendientes: bloquea el envío hasta leer los datos
   // nuevos y no dice que se actualizaron si la lectura falló.
-  const staleReload = useStaleDataReload(onboarding.refetch, onboarding.dataUpdatedAt);
+  const staleReload = staleReloadState.track(onboarding.refetch, onboarding.dataUpdatedAt);
 
   const [quantities, setQuantities] = useState<QuantityMap>(new Map());
   const [errorMessages, setErrorMessages] = useState<string[]>([]);

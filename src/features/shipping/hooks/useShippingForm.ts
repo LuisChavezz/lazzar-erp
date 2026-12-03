@@ -42,6 +42,9 @@ export function useShippingForm({ onSuccess }: UseShippingFormParams) {
   // Onboarding con alcance al packing elegido (elegibilidad por línea, caché
   // mínima). Con `selectedPackingId` en `null` no consulta: el selector busca
   // en `packings/selector/` (ver `useShippingOnboarding`).
+  // Primero el estado de la recarga tras datos viejos: mientras viaja o si
+  // falló, la consulta calla su toast (el aviso ámbar ya lo dice).
+  const staleReloadState = useStaleDataReload();
   const {
     data,
     dataUpdatedAt,
@@ -52,10 +55,10 @@ export function useShippingForm({ onSuccess }: UseShippingFormParams) {
     error,
     refetch,
     isFetching,
-  } = useShippingOnboarding(selectedPackingId);
+  } = useShippingOnboarding(selectedPackingId, { silent: staleReloadState.silenceDataToast });
   // Recarga tras un rechazo por datos viejos: bloquea el registro hasta leer
   // los datos nuevos y no dice que se actualizaron si la lectura falló.
-  const staleReload = useStaleDataReload(refetch, dataUpdatedAt);
+  const staleReload = staleReloadState.track(refetch, dataUpdatedAt);
 
   const packing = data?.packing ?? null;
   const rows: ShipmentOnboardingLine[] = selectedPackingId ? data?.despacho_detalle ?? [] : [];

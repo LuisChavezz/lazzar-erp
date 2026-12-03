@@ -67,8 +67,11 @@ function buildPackingPayload(
 
 export function usePackingStep2Form({ pickingId, onSuccess }: UsePackingStep2FormParams) {
   // ─── Onboarding del picking elegido (pendiente por línea, caché mínima) ────
+  // Primero el estado de la recarga tras datos viejos: mientras viaja o si
+  // falló, la consulta calla su toast (el aviso ámbar ya lo dice).
+  const staleReloadState = useStaleDataReload();
   const { data, dataUpdatedAt, isLoading, isInitialError, isUnavailable, refetch } =
-    usePackingOnboarding(pickingId);
+    usePackingOnboarding(pickingId, { silent: staleReloadState.silenceDataToast });
 
   const rows = useMemo(() => data?.packing_detalle ?? [], [data]);
   const pendingRowsCount = useMemo(
@@ -95,7 +98,7 @@ export function usePackingStep2Form({ pickingId, onSuccess }: UsePackingStep2For
   // ─── Cajas del embarque: qué lleva cada una y cuánto pesa ──────────────────
   const [boxes, setBoxesState] = useState<PackingBox[]>(() => [newPackingBox()]);
   const [serverBanner, setServerBanner] = useState<string | null>(null);
-  const staleReload = useStaleDataReload(refetch, dataUpdatedAt);
+  const staleReload = staleReloadState.track(refetch, dataUpdatedAt);
   const { reloadState } = staleReload;
   // Solo lo marcan los cambios del usuario: el autollenado usa `setBoxesState`.
   const [wasEdited, setWasEdited] = useState(false);

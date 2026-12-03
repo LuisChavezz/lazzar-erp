@@ -29,7 +29,11 @@ export const invoiceOnboardingQueryKey = (pedidoId: number) =>
  * por el error. Un `404` es definitivo (`isNotFound`): el pedido no existe o
  * es de otra empresa.
  */
-export const useInvoiceOnboarding = (pedidoId: number) => {
+export const useInvoiceOnboarding = (
+  pedidoId: number,
+  /** `silent`: sin toast de refetch fallido (p. ej. durante la recarga tras datos viejos). */
+  { silent = false }: { silent?: boolean } = {},
+) => {
   // Pedido cuya lectura de ESTE montaje ya respondió bien.
   const [freshId, setFreshId] = useState<number | null>(null);
   const isFresh = freshId === pedidoId;
@@ -47,7 +51,7 @@ export const useInvoiceOnboarding = (pedidoId: number) => {
       errorMessage: "No se pudieron actualizar las piezas del pedido. Mostrando datos anteriores.",
       isDefinitiveError: isNotFoundError,
       // Antes de la primera lectura buena el fallo lo pinta el paso.
-      silent: !isFresh,
+      silent: !isFresh || silent,
     },
   );
   const readFailed = readFailedAfterMount(query);

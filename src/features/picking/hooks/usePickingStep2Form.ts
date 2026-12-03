@@ -184,6 +184,9 @@ export function usePickingStep2Form({ header, onSuccess }: UsePickingStep2FormPa
   // ya no trae el catálogo de almacenes, EC-987). `loadRejection`: el backend
   // rechazó el pedido o un almacén (400 con su clave, p. ej. "Almacén no
   // encontrado o sin acceso.") o falta `C-WMS-PICKING` (403); trae su mensaje.
+  // Primero el estado de la recarga tras datos viejos: mientras viaja o si
+  // falló, la consulta calla su toast (el aviso ámbar ya lo dice).
+  const staleReloadState = useStaleDataReload();
   const {
     data,
     dataUpdatedAt,
@@ -193,12 +196,15 @@ export function usePickingStep2Form({ header, onSuccess }: UsePickingStep2FormPa
     rejection: loadRejection,
     refetch,
     isFetching,
-  } = usePickingOnboardingDetail({
+  } = usePickingOnboardingDetail(
+    {
       pedido: header.pedido,
       almacenOrigen: header.almacen_origen,
       almacenDestino: header.almacen_destino,
       programacionDestino: header.programacion_destino,
-    });
+    },
+    { silent: staleReloadState.silenceDataToast },
+  );
 
   const rows = useMemo(() => data?.picking_detalle ?? [], [data]);
   const pendingRowsCount = useMemo(
@@ -263,7 +269,7 @@ export function usePickingStep2Form({ header, onSuccess }: UsePickingStep2FormPa
   const [serverBanner, setServerBanner] = useState<string | null>(null);
   // Recarga tras un rechazo por datos viejos: bloquea el registro hasta leer
   // los datos nuevos y no dice que se actualizaron si la lectura falló.
-  const staleReload = useStaleDataReload(refetch, dataUpdatedAt);
+  const staleReload = staleReloadState.track(refetch, dataUpdatedAt);
   const submitInFlight = useRef(false);
 
   const setQuantity = (tallaId: number, value: string) => {
