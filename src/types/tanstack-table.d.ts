@@ -43,6 +43,14 @@ declare module "@tanstack/react-table" {
      */
     align?: "left" | "center" | "right";
     /**
+     * Relleno horizontal compacto (8px por lado en vez de 16) en el
+     * encabezado y la celda de esta columna, aplicado por `DataTable` como
+     * `meta.align`. Para importes en tablas que deben caber sin scroll
+     * horizontal (Subtotal, Descuento, IVA, Total y Saldo de CxC). Si se
+     * omite, el relleno de siempre.
+     */
+    compactPadding?: boolean;
+    /**
      * SOLO modo servidor de `DataTable` (prop `server`); inerte en modo
      * cliente. Campo de `ordering` del backend por el que ordena esta columna
      * (sin signo: `"monto_estimado"`). La columna solo es ordenable si el campo

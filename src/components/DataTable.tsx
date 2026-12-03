@@ -554,6 +554,11 @@ export function DataTable<TData, TValue>({
   // Clases derivadas de `density`: un único punto de ternario en vez de
   // repetirlo en cada className de encabezado/celda.
   const cellPaddingCls = density === "compact" ? "px-4 py-2.5" : "px-6 py-4";
+  // `meta.compactPadding`: 8px por lado en el encabezado y la celda de ESA
+  // columna (el relleno vertical no cambia). Opt-in: sin ella, `cellPaddingCls`.
+  const compactCellPaddingCls = density === "compact" ? "px-2 py-2.5" : "px-2 py-4";
+  const paddingClsFor = (meta: { compactPadding?: boolean } | undefined) =>
+    meta?.compactPadding ? compactCellPaddingCls : cellPaddingCls;
   const bodyTextCls = density === "compact" ? "text-[13px]" : "text-sm";
   // ── Modo panel (diseño aprobado) ──────────────────────────────────────────
   // Altura mínima de fila SOLO en modo panel (`framed`, ver la doc de la
@@ -1724,7 +1729,7 @@ export function DataTable<TData, TValue>({
                           moveColumn(draggedId, header.column.id);
                         }
                       }}
-                      className={`${cellPaddingCls} ${hideOnMobileCls} font-semibold transition-colors group/th sticky top-0 z-10 bg-slate-50 dark:bg-zinc-900 ${
+                      className={`${paddingClsFor(columnMeta)} ${hideOnMobileCls} font-semibold transition-colors group/th sticky top-0 z-10 bg-slate-50 dark:bg-zinc-900 ${
                         canSort
                           ? "cursor-pointer select-none hover:text-slate-700 dark:hover:text-slate-300"
                           : ""
@@ -1852,7 +1857,7 @@ export function DataTable<TData, TValue>({
                         return (
                           <td
                             key={cell.id}
-                            className={`${cellPaddingCls} ${hideOnMobileCls} ${cellAlignCls} ${rowMinHeightCls}`}
+                            className={`${paddingClsFor(cellMeta)} ${hideOnMobileCls} ${cellAlignCls} ${rowMinHeightCls}`}
                             style={{ width: cell.column.getSize() }}
                           >
                             {flexRender(cell.column.columnDef.cell, cell.getContext())}
