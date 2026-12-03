@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import type { RefObject } from "react";
-import toast from "react-hot-toast";
 import { runWithSubmitLock } from "@/src/utils/actionLocks";
+import { useStaleDataReload } from "@/src/hooks/useStaleDataReload";
 import type { Invoice } from "../interfaces/invoice.interface";
 import type { InvoiceOnboardingData } from "../interfaces/invoice-onboarding.interface";
 import { invoiceOnboardingPayloadSchema } from "../schemas/invoice-onboarding.schema";
@@ -47,10 +47,12 @@ export function useInvoiceOnboardingStep2(pedidoId: number, submitLockRef: RefOb
   const onboarding = useInvoiceOnboarding(pedidoId);
   const { data } = onboarding;
   const { mutateAsync, isPending } = useCreateInvoiceFromOnboarding();
+  // Recarga tras el `400` de pendientes: bloquea el envío hasta leer los datos
+  // nuevos y no dice que se actualizaron si la lectura falló.
+  const staleReload = useStaleDataReload(onboarding.refetch, onboarding.dataUpdatedAt);
 
   const [quantities, setQuantities] = useState<QuantityMap>(new Map());
   const [errorMessages, setErrorMessages] = useState<string[]>([]);
-  const [staleNotice, setStaleNotice] = useState(false);
   const [createdInvoice, setCreatedInvoice] = useState<Invoice | null>(null);
 
   // Cada carga NUEVA del onboarding (refetch tras un 400 de pendientes) recorta
@@ -99,8 +101,8 @@ export function useInvoiceOnboardingStep2(pedidoId: number, submitLockRef: RefOb
   };
 
   const submitUnlocked = async () => {
-    if (!data || onboarding.isFetching) return;
-    setStaleNotice(false);
+    if (!data || onboarding.isFetching || staleReload.isBlocking) return;
+    staleReload.clear();
     const parsed = invoiceOnboardingPayloadSchema.safeParse({
       pedido: data.pedido,
       factura_detalles: Array.from(numericQuantities, ([pedido_detalle_talla, cantidad]) => ({
@@ -122,10 +124,9 @@ export function useInvoiceOnboardingStep2(pedidoId: number, submitLockRef: RefOb
       setErrorMessages(messages);
       if (isStalePending) {
         // Otra factura tomó esas piezas: se recargan los pendientes (lo
-        // capturado se recorta a ellos) y se deja reintentar.
-        setStaleNotice(true);
-        void onboarding.refetch();
-        toast("Las piezas pendientes cambiaron; se actualizaron los datos.", { icon: "ℹ️" });
+        // capturado se recorta a ellos) y se deja reintentar. El aviso dice
+        // que se actualizaron solo cuando la lectura nueva llega.
+        void staleReload.reload();
       }
     }
   };
@@ -148,11 +149,15 @@ export function useInvoiceOnboardingStep2(pedidoId: number, submitLockRef: RefOb
     estimate,
     // Mientras se recargan los pendientes (p. ej. tras un 400 de piezas ya
     // tomadas) no se envía: las cantidades aún no se recortan a los nuevos.
-    canSubmit: estimate.piezas > 0 && !isPending && !onboarding.isFetching,
+    // Tampoco si esa recarga falló: se capturaría contra pendientes viejos.
+    canSubmit:
+      estimate.piezas > 0 && !isPending && !onboarding.isFetching && !staleReload.isBlocking,
     submit,
     isPending,
     errorMessages,
-    staleNotice,
+    reloadState: staleReload.reloadState,
+    reloadData: staleReload.reload,
+    dismissReloadNotice: staleReload.clear,
     createdInvoice,
   };
 }

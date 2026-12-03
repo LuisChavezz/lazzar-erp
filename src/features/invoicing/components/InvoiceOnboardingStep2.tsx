@@ -3,9 +3,10 @@
 import type { RefObject } from "react";
 import { Loader } from "@/src/components/Loader";
 import { ErrorState } from "@/src/components/ErrorState";
+import { StaleDataReloadNotice } from "@/src/components/StaleDataReloadNotice";
+import type { StaleDataReloadState } from "@/src/utils/staleDataReload";
 import { FormSecondaryButton, FormSubmitButton } from "@/src/components/FormButtons";
 import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
-import { isNotFoundError } from "@/src/utils/drfWriteErrors";
 import { formatCurrency, safeParseAmount } from "@/src/utils/formatCurrency";
 import { useCurrencies } from "@/src/features/currency/hooks/useCurrencies";
 import { findCurrency } from "@/src/features/currency/utils/currencyLookup";
@@ -22,6 +23,20 @@ interface InvoiceOnboardingStep2Props {
   /** Candado del envío, del diálogo (ver `useInvoiceOnboardingStep2`). */
   submitLockRef: RefObject<boolean>;
 }
+
+/**
+ * Aviso tras el `400` de pendientes (otra factura tomó piezas). "Se
+ * actualizaron" solo cuando de verdad llegó una lectura nueva; mientras tanto
+ * no se puede enviar.
+ */
+const RELOAD_COPY: Record<Exclude<StaleDataReloadState, "idle">, string> = {
+  updating:
+    "Otra factura tomó parte de estas piezas mientras capturabas. Actualizando los pendientes…",
+  updated:
+    "Otra factura tomó parte de estas piezas mientras capturabas. Los pendientes se actualizaron y las cantidades se ajustaron; revisa y vuelve a intentar.",
+  failed:
+    "Otra factura tomó parte de estas piezas mientras capturabas y no se pudieron actualizar los pendientes. Tu captura sigue aquí.",
+};
 
 /**
  * Paso 2 de "Nueva Factura": piezas por talla del pedido elegido.
@@ -53,13 +68,15 @@ export function InvoiceOnboardingStep2({
     return <Loader title="Cargando piezas" message="Obteniendo lo pendiente por facturar..." />;
   }
 
-  if (onboarding.isError || !data) {
+  // Solo si las piezas NUNCA cargaron (o el pedido ya no existe): un refetch
+  // fallido conserva la captura y avisa por toast.
+  if (onboarding.isNotFound || onboarding.isInitialError || !data) {
     return (
       <div className="space-y-4">
         <ErrorState
           title="No se pudieron cargar las piezas del pedido"
           message={
-            isNotFoundError(onboarding.error)
+            onboarding.isNotFound
               ? "El pedido no existe o no pertenece a tu empresa."
               : extractErrorMessage(onboarding.error, "Intenta de nuevo.")
           }
@@ -93,12 +110,12 @@ export function InvoiceOnboardingStep2({
         </div>
       )}
 
-      {step.staleNotice && (
-        <div className="rounded-lg border border-sky-200 dark:border-sky-800 bg-sky-50 dark:bg-sky-900/20 px-3 py-2 text-xs text-sky-700 dark:text-sky-300">
-          Otra factura tomó parte de estas piezas mientras capturabas. Los pendientes se
-          actualizaron y las cantidades se ajustaron; revisa y vuelve a intentar.
-        </div>
-      )}
+      <StaleDataReloadNotice
+        state={step.reloadState}
+        copy={RELOAD_COPY}
+        onRetry={() => void step.reloadData()}
+        onDismiss={step.dismissReloadNotice}
+      />
 
       <InvoiceTallaLinesTable
         tallas={step.tallas}
