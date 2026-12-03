@@ -342,7 +342,13 @@ export function PurchaseOrderDetailDialog({
   onOpenChange,
 }: PurchaseOrderDetailDialogProps) {
   // Solo se dispara la petición cuando el diálogo está abierto.
-  const { purchaseOrder, isLoading, isError, error } = usePurchaseOrder(orderId, open);
+  const { purchaseOrder, isLoading, isInitialError, isUnavailable, error } = usePurchaseOrder(
+    orderId,
+    open,
+  );
+  // Solo la carga inicial fallida o el 404/403 cambian el diálogo por el error:
+  // un refetch fallido conserva la orden y avisa por toast.
+  const isError = isInitialError || isUnavailable;
 
   // Recepción cuyo detalle se está consultando. `null` mantiene deshabilitada la
   // consulta del diálogo anidado (misma convención centinela que `useReceiptDetail`).
@@ -403,7 +409,9 @@ export function PurchaseOrderDetailDialog({
               Error al cargar el detalle de la orden
             </p>
             <p className="text-xs text-red-500 dark:text-red-300 mt-1">
-              {(error as Error)?.message ?? "Intenta nuevamente más tarde."}
+              {isUnavailable
+                ? "Se eliminó o ya no tienes acceso a ella."
+                : ((error as Error)?.message ?? "Intenta nuevamente más tarde.")}
             </p>
           </div>
         )}

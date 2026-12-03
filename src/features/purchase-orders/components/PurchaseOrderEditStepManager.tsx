@@ -28,7 +28,9 @@
  */
 
 import { useCallback, useState } from "react";
-import { usePrefetchQuery, useQuery } from "@tanstack/react-query";
+import { usePrefetchQuery } from "@tanstack/react-query";
+import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
+import { readFailedAfterMount } from "@/src/utils/documentSelection";
 import { StepProgressBar } from "@/src/components/StepProgressBar";
 import { pedidoSearchQueryOptions } from "@/src/features/orders/hooks/usePedidoSearch";
 import { LINKABLE_PEDIDO_ESTATUS } from "../constants/linkablePedidos";
@@ -101,17 +103,30 @@ export function PurchaseOrderEditStepManager({
   // y, si otro usuario confirmó la orden, se editaría una AUTORIZADA sin el
   // aviso. Mismas opciones de query que `usePurchaseOrder` (misma llave, así
   // que la caché se comparte); solo cambia el refetch al montar, aquí.
-  const {
-    data: detail,
-    isFetchedAfterMount: isDetailFresh,
-    isError: isDetailError,
-    error: detailError,
-  } = useQuery<PurchaseOrderDetail>({
-    ...purchaseOrderQueryOptions(initialData.id),
-    refetchOnMount: "always",
-    // Un 404/403 (la orden se eliminó o ya no es visible) no se reintenta.
-    retry: retryUnlessClientError,
-  });
+  //
+  // Pasa por `useGuardedQuery`: la lectura al abrir que falla cuenta como error
+  // aunque haya copia en caché (`readFailedAfterMount`), pero solo mientras no
+  // hay foto; un refetch fallido DESPUÉS de la foto conserva el asistente y lo
+  // capturado, y avisa por toast. Un 404/403 es definitivo en cualquier momento
+  // (`isDefinitiveError`): la orden se eliminó o ya no es visible.
+  const detailQuery = useGuardedQuery<PurchaseOrderDetail>(
+    {
+      ...purchaseOrderQueryOptions(initialData.id),
+      refetchOnMount: "always",
+      // Un 4xx que no es definitivo (p. ej. un 400) tampoco se reintenta.
+      retry: retryUnlessClientError,
+    },
+    {
+      // Mismo `toastId` y texto que `usePurchaseOrder` (misma llave): con la
+      // página y este diálogo montados, un fallo da UN solo toast.
+      toastId: "purchase-order-refetch-error",
+      errorMessage: "No se pudo actualizar la orden de compra. Mostrando datos anteriores.",
+      isDefinitiveError: isNotFoundOrForbiddenError,
+    },
+  );
+  const { data: detail, isFetchedAfterMount: isDetailFresh, error: detailError } = detailQuery;
+  // La lectura de ESTA apertura falló (aunque la caché tenga una copia).
+  const freshReadFailed = detailQuery.isInitialError || readFailedAfterMount(detailQuery);
 
   // Foto del detalle tomada UNA vez, en cuanto llega la lectura fresca. Siembra
   // el encabezado (Step 1) y los renglones (Step 2) y es la `fecha_vencimiento`
@@ -134,7 +149,8 @@ export function PurchaseOrderEditStepManager({
   const pedidoSelection = usePedidoSelectionMemory();
   const [linesResets, setLinesResets] = useState(0);
 
-  if (snapshot === null && isDetailFresh && detail) {
+  // Solo con la lectura de ESTA apertura: si falló, `detail` es la copia en caché.
+  if (snapshot === null && isDetailFresh && detail && !freshReadFailed) {
     setSnapshot(detail);
     lines.reset(linesStateFrom(seedFromDetalles(detail.detalles)));
   }
@@ -189,11 +205,13 @@ export function PurchaseOrderEditStepManager({
   // Hasta que la lectura fresca del detalle termina (con éxito o con error) se
   // muestra el estado de carga, aunque haya una copia en caché.
   const isLoading = isOnboardingLoading || !isDetailFresh;
-  const isError = isOnboardingError || isDetailError;
   // Un 404/403 del detalle es definitivo: la orden se eliminó o el usuario ya
   // no puede verla, así que el aviso no invita a reintentar. El error de los
   // catálogos (onboarding) tiene su propio mensaje (`onboardingLoadErrorMessage`).
-  const isOrderGone = !isOnboardingError && isNotFoundOrForbiddenError(detailError);
+  const isOrderGone = !isOnboardingError && detailQuery.isDefinitiveError;
+  // Otro fallo del detalle solo cuenta antes de la foto (la lectura al abrir).
+  const isDetailError = snapshot === null && freshReadFailed;
+  const isError = isOnboardingError || isOrderGone || isDetailError;
   let errorTitle = "Error al cargar los datos de la orden";
   let errorMessage: string;
   if (isOnboardingError) {

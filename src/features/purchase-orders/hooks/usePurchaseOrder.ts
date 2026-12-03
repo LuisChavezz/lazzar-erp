@@ -1,4 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
+import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
+import { isNotFoundOrForbiddenError } from "@/src/utils/drfWriteErrors";
 import { getPurchaseOrder } from "../services/actions";
 import { PurchaseOrderDetail } from "../interfaces/purchase-order.interface";
 
@@ -23,24 +24,39 @@ export const purchaseOrderQueryOptions = (id: number) => ({
  *                deshabilitada (útil mientras no se ha seleccionado una orden).
  * @param enabled Permite diferir la petición hasta que se necesite, por
  *                ejemplo al abrir el diálogo de detalle.
+ *
+ * No expone el `isError` crudo (ver `useGuardedQuery`): las mutaciones de
+ * compras invalidan `["purchase-orders"]` con la página o el diálogo abiertos,
+ * y un refetch fallido conserva la orden y avisa por toast. Un 404/403 es
+ * definitivo (`isUnavailable`): la orden se eliminó o ya no es visible, y no se
+ * muestra la copia anterior. Mismo criterio que la edición de la orden.
  */
 export const usePurchaseOrder = (id: number | null, enabled = true) => {
   const {
     data: purchaseOrder,
     isLoading,
-    isError,
+    isInitialError,
+    isDefinitiveError,
     error,
     refetch,
     isFetching,
-  } = useQuery<PurchaseOrderDetail>({
-    ...purchaseOrderQueryOptions(id as number),
-    enabled: enabled && id != null,
-  });
+  } = useGuardedQuery<PurchaseOrderDetail>(
+    {
+      ...purchaseOrderQueryOptions(id as number),
+      enabled: enabled && id != null,
+    },
+    {
+      toastId: "purchase-order-refetch-error",
+      errorMessage: "No se pudo actualizar la orden de compra. Mostrando datos anteriores.",
+      isDefinitiveError: isNotFoundOrForbiddenError,
+    },
+  );
 
   return {
     purchaseOrder,
     isLoading,
-    isError,
+    isInitialError,
+    isUnavailable: isDefinitiveError,
     error,
     refetch,
     isFetching,

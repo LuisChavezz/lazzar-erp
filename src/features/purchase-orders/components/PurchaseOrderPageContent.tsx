@@ -651,7 +651,7 @@ export function PurchaseOrderPageContent({
   // `Number.isInteger` acota antes de consultar: el segmento de ruta es texto
   // libre, así que "1.5" o "abc" no deben llegar al backend como id.
   const isValidId = Number.isInteger(numericId) && numericId > 0;
-  const { purchaseOrder, isLoading, isError, error } = usePurchaseOrder(
+  const { purchaseOrder, isLoading, isInitialError, isUnavailable, error } = usePurchaseOrder(
     numericId,
     isValidId,
   );
@@ -712,10 +712,24 @@ export function PurchaseOrderPageContent({
     return <ProcurementRouteSkeleton variant="detail" backLink={<div>{BackLink}</div>} />;
   }
 
-  // El caso "no existe o no tienes acceso" llega por aquí: el backend responde
-  // 404 y no 403, porque su queryset acotado por tenant no distingue un id
-  // ajeno de uno inexistente.
-  if (isError || !purchaseOrder) {
+  // "No existe o no tienes acceso": el backend responde 404 y no 403, porque su
+  // queryset acotado por tenant no distingue un id ajeno de uno inexistente. Es
+  // definitivo: gana aunque haya datos en caché.
+  if (isUnavailable) {
+    return (
+      <div className="w-full space-y-6">
+        <div>{BackLink}</div>
+        <ErrorState
+          title="La orden de compra no está disponible"
+          message="Se eliminó o ya no tienes acceso a ella."
+        />
+      </div>
+    );
+  }
+
+  // Error de pantalla completa SOLO si nunca hubo respuesta: un refetch
+  // fallido con la orden cargada la conserva y avisa por toast.
+  if (isInitialError || !purchaseOrder) {
     return (
       <div className="w-full space-y-6">
         <div>{BackLink}</div>
