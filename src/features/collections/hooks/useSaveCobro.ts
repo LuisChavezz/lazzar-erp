@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { AxiosError } from "axios";
 import { parseLineItemsDrfError, type ParsedLineItemsError } from "@/src/utils/parseLineItemsDrfError";
+import { firstDocumentIdInMessage, rewriteParsedDocumentIds } from "@/src/utils/documentIdMessages";
 import { createCobro, updateCobro } from "../services/actions";
 import { cobroLabel } from "../utils/collection.utils";
 import { isActionOutcomeUnknown } from "@/src/utils/actionOutcome";
@@ -61,9 +62,6 @@ const FORM_LEVEL_KEYS = [
 /** Mensaje de DRF para un FK fuera del queryset del campo (en español o inglés). */
 const DOES_NOT_EXIST_RE = /objeto no existe|does not exist/i;
 
-/** "La CxC 15 …" / "… de la CxC 15." / "CxC 15 no encontrada." → 15. */
-const CXC_ID_IN_MESSAGE_RE = /\bCxC (\d+)\b/;
-
 /** Error de alta o edición de un cobro, normalizado (ver `ParsedLineItemsError`). */
 export interface ParsedCobroError extends ParsedLineItemsError<CobroHeaderErrorField> {
   /**
@@ -90,6 +88,8 @@ export const COBRO_UPDATE_UNCONFIRMED_MESSAGE =
  *    hablan de UNA CxC por su id y se asignan a la línea con ese `cxc` (si no
  *    se encuentra, al banner, como "Las líneas solo se editan mientras el cobro
  *    es Borrador.");
+ *  - los mensajes que nombran una CxC por id se reescriben con el folio de su
+ *    factura (`folioByCxc`, las líneas enviadas);
  *  - `estatus`, `empresa` y los errores de póliza van al banner.
  *
  *  - un `cliente` o `cuenta_bancaria` que "no existe" (el serializer solo
@@ -103,7 +103,18 @@ export const COBRO_UPDATE_UNCONFIRMED_MESSAGE =
 export function parseCobroError(
   error: unknown,
   cxcIds: readonly number[],
-  { isUpdate = false }: { isUpdate?: boolean } = {},
+  {
+    isUpdate = false,
+    folioByCxc = new Map(),
+  }: {
+    isUpdate?: boolean;
+    /**
+     * Folio de la factura de cada CxC ENVIADA: los mensajes que nombran una CxC
+     * por id se reescriben con él (`rewriteParsedDocumentIds`). Sin él, quedan
+     * tal cual.
+     */
+    folioByCxc?: ReadonlyMap<number, string>;
+  } = {},
 ): ParsedCobroError {
   if (isActionOutcomeUnknown(error)) {
     const message = isUpdate ? COBRO_UPDATE_UNCONFIRMED_MESSAGE : COBRO_CREATE_UNCONFIRMED_MESSAGE;
@@ -124,8 +135,8 @@ export function parseCobroError(
     validationMessage: `Error de validación al ${verb} el cobro.`,
     wholeArrayStringsAreUnindexed: true,
     resolveUnindexedLine: (message) => {
-      const match = CXC_ID_IN_MESSAGE_RE.exec(message);
-      return match ? cxcIds.indexOf(Number(match[1])) : -1;
+      const id = firstDocumentIdInMessage(message, "CxC");
+      return id === null ? -1 : cxcIds.indexOf(id);
     },
   });
 
@@ -141,7 +152,13 @@ export function parseCobroError(
       parsed.messages = parsed.messages.map((message) => (message === raw ? friendly : message));
     }
   }
-  return parsed;
+  return rewriteParsedDocumentIds(parsed, "CxC", folioByCxc);
+}
+
+/** Lo que recibe el guardado: el cuerpo y las líneas, para nombrar sus errores por folio. */
+export interface SaveCobroVariables {
+  payload: CreateCobroPayload;
+  lines: readonly { cxc: number; factura_folio: string }[];
 }
 
 /** Llave del guardado: la del borrador que se edita o, en un alta, sin id. */
@@ -179,7 +196,7 @@ export const useSaveCobro = (
 
   return useMutation({
     mutationKey: saveCobroMutationKey(cobroId ?? null),
-    mutationFn: (payload: CreateCobroPayload) =>
+    mutationFn: ({ payload }: SaveCobroVariables) =>
       cobroId === undefined ? createCobro(payload) : updateCobro(cobroId, payload),
     onSuccess: async (cobro) => {
       const label = cobroLabel(cobro);
@@ -196,12 +213,12 @@ export const useSaveCobro = (
         toast.success(`Borrador ${label} guardado`);
       }
     },
-    onError: (error, payload) => {
+    onError: (error, { payload, lines }) => {
       const isUpdate = cobroId !== undefined;
       const parsed = parseCobroError(
         error,
         payload.cobro_detalles.map((line) => line.cxc),
-        { isUpdate },
+        { isUpdate, folioByCxc: new Map(lines.map((line) => [line.cxc, line.factura_folio])) },
       );
       onServerError?.(parsed);
       if (parsed.unconfirmed) {

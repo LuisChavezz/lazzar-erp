@@ -22,12 +22,16 @@ import {
  * paso, los selectores de CxP que `payments` haya cacheado por proveedor, donde
  * la cuenta nueva también debe aparecer.
  */
+/** Llave del alta: con ella en vuelo el asistente no se cierra (`StepWizardDialog`). */
+export const createCuentaPorPagarMutationKey = ["create-cuenta-por-pagar"] as const;
+
 export const useCreateCuentaPorPagar = (
   onServerError?: (parsed: ParsedCuentaPorPagarError) => void,
 ) => {
   const queryClient = useQueryClient();
 
   return useMutation({
+    mutationKey: createCuentaPorPagarMutationKey,
     mutationFn: createCuentaPorPagar,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["cuentas-por-pagar"] });

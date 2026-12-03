@@ -1,19 +1,18 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import type { FormEvent, RefObject } from "react";
 import { useForm } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLineItemsFormErrors } from "@/src/hooks/useLineItemsFormErrors";
-import { useLostResponseCheck } from "@/src/hooks/useLostResponseCheck";
+import { useLostResponseCheck, type LostResponseCheck } from "@/src/hooks/useLostResponseCheck";
 import { runWithSubmitLock } from "@/src/utils/actionLocks";
 import { isActionOutcomeUnknown } from "@/src/utils/actionOutcome";
-import { useSuppliers } from "@/src/features/suppliers/hooks/useSuppliers";
 import { useBankAccounts } from "@/src/features/bank-accounts/hooks/useBankAccounts";
 import {
   PagoFormSchema,
-  createEmptyPagoForm,
-  type PagoFormValues,
+  createPagoForm,
+  monedaIdDelPago,
   type PagoLineFormValues,
 } from "../schemas/payment.schema";
 import { buildPagoPayload } from "../utils/buildPagoPayload";
@@ -21,10 +20,11 @@ import { rereadPagoAfterLostResponse } from "./refreshPagoLists";
 import { useCreatePago, type ParsedPagoError } from "./useCreatePago";
 import type { CuentaPorPagar } from "@/src/features/accounts-payable/interfaces/accounts-payable.interface";
 
-/** Siembra una línea a partir de la CxP elegida en el selector. */
-const lineFromCuentaPorPagar = (cuenta: CuentaPorPagar): PagoLineFormValues => ({
+/** Siembra una línea a partir de una CxP elegida en el Paso 1. */
+export const lineFromCuentaPorPagar = (cuenta: CuentaPorPagar): PagoLineFormValues => ({
   cxp: cuenta.id,
   saldo: cuenta.saldo,
+  moneda_id: cuenta.moneda_id,
   moneda_codigo: cuenta.moneda_codigo,
   factura_folio: cuenta.factura_proveedor_folio ?? `CxP #${cuenta.id}`,
   // El importe arranca en el SALDO COMPLETO: aplicar la factura entera es el
@@ -34,46 +34,69 @@ const lineFromCuentaPorPagar = (cuenta: CuentaPorPagar): PagoLineFormValues => (
   observaciones: "",
 });
 
+/** Lo que el Paso 1 decidió: el proveedor y las CxP vigentes elegidas. */
+export interface PagoSeed {
+  proveedor: { id: number; nombre: string };
+  cuentas: CuentaPorPagar[];
+}
+
+/** Las líneas con que arranca el Paso 2 (y a las que regresa "Limpiar"). */
+const formFromSeed = (seed: PagoSeed) =>
+  createPagoForm(seed.proveedor.id, seed.cuentas.map(lineFromCuentaPorPagar));
+
 /**
- * Formulario de alta de un pago.
+ * Paso 2 ("Pago") del alta de un pago: cuenta bancaria, datos del pago e
+ * importe por línea. El proveedor y las CxP llegan del Paso 1 (`seed`); para
+ * cambiarlos se regresa, y lo capturado aquí se descarta.
  *
- * `submitLockRef` es el ÚNICO candado del envío y es del diálogo: se toma de
+ * La cuenta bancaria solo se elige entre las ACTIVAS cuya moneda (id) es la de
+ * las facturas: el backend lo exige al aplicar (nucleo-erp#1549). Como todas las
+ * ofrecidas comparten moneda, cambiar de cuenta nunca toca las líneas.
+ *
+ * `submitLockRef` es el ÚNICO candado del envío y es del asistente: se toma de
  * forma síncrona al enviar, ANTES de la validación, y se suelta al terminar. El
  * diálogo lo lee para no cerrarse a media petición.
  */
 export function usePaymentForm({
+  seed,
   onSuccess,
   submitLockRef,
+  lostResponse: wizardLostResponse,
 }: {
+  seed: PagoSeed;
   onSuccess?: () => void;
   submitLockRef: RefObject<boolean>;
+  /**
+   * El bloqueo de respuesta perdida del ASISTENTE: vive fuera del Paso 2, así
+   * que regresar al Paso 1 y volver no lo borra. Sin él, uno propio.
+   */
+  lostResponse?: LostResponseCheck;
 }) {
-  // ── Catálogos de cabecera ────────────────────────────────────────────────
-  const {
-    suppliers,
-    isLoading: isLoadingSuppliers,
-    isInitialError: isErrorSuppliers,
-  } = useSuppliers();
+  // ── Catálogo de cuentas bancarias ────────────────────────────────────────
   const {
     bankAccounts,
     hasLoaded: hasLoadedBankAccounts,
-    isLoading: isLoadingBankAccounts,
+    isLoading: isLoadingFormData,
     isError: isErrorBankAccounts,
   } = useBankAccounts();
+  // Solo cuenta "falló la PRIMERA carga": un refetch fallido con datos en caché
+  // no debe tirar el formulario y las líneas ya capturadas.
+  const isErrorFormData = isErrorBankAccounts && !hasLoadedBankAccounts;
 
-  const isLoadingFormData = isLoadingSuppliers || isLoadingBankAccounts;
-  // Si un catálogo falla LA PRIMERA VEZ no se puede armar el formulario con
-  // selects válidos: una lista vacía por error de red se confundiría con un
-  // catálogo legítimamente vacío.
-  //
-  // Pero un refetch fallido CON datos en caché no debe tirar el formulario: el
-  // usuario puede llevar varias líneas capturadas y `PaymentForm` sustituye toda
-  // la pantalla por la tarjeta de error, perdiéndolas sin vuelta atrás. Basta con
-  // que cualquier mutación vecina invalide `["bank-accounts"]` y el refetch falle.
-  // Mismo criterio `isError && !hasLoaded` que usa el resto de finanzas.
-  // Proveedores ya llega filtrado: `useSuppliers` expone `isInitialError`.
-  const isErrorFormData =
-    isErrorSuppliers || (isErrorBankAccounts && !hasLoadedBankAccounts);
+  // Moneda (id y código) de las facturas elegidas en el Paso 1.
+  const seedLines = seed.cuentas.map(lineFromCuentaPorPagar);
+  const monedaId = monedaIdDelPago(seedLines) ?? null;
+  const monedaCodigo = seedLines[0]?.moneda_codigo ?? null;
+
+  // Solo cuentas ACTIVAS y en la moneda de las facturas.
+  const bankAccountOptions = bankAccounts
+    .filter((c) => c.activo && monedaId !== null && c.moneda === monedaId)
+    .map((c) => ({
+      value: c.id,
+      moneda: c.moneda,
+      label: [c.alias, c.banco_nombre, c.moneda_codigo].filter(Boolean).join(" · "),
+    }));
+  const hasActiveBankAccounts = bankAccounts.some((c) => c.activo);
 
   // ── Estado de UI ─────────────────────────────────────────────────────────
   // Errores de cabecera y de línea, y el banner de "todo o nada" (helper
@@ -94,41 +117,10 @@ export function usePaymentForm({
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Claves estables por línea, para que borrar una línea intermedia no reutilice
-  // el estado local de otra. Arranca vacío: las líneas las siembra el selector.
-  const lineKeyCounter = useRef(0);
-  const [lineKeys, setLineKeys] = useState<number[]>([]);
-
-  // ── Opciones derivadas ───────────────────────────────────────────────────
-  const supplierOptions = useMemo(
-    () => suppliers.map((s) => ({ value: s.id, label: s.nombre })),
-    [suppliers],
-  );
-
-  // Solo cuentas ACTIVAS: pagar desde una cuenta dada de baja no tiene sentido.
-  const bankAccountOptions = useMemo(
-    () =>
-      bankAccounts
-        .filter((c) => c.activo)
-        .map((c) => ({
-          value: c.id,
-          label: [c.alias, c.banco_nombre, c.moneda_codigo]
-            .filter(Boolean)
-            .join(" · "),
-        })),
-    [bankAccounts],
-  );
-
-  const missingItems = useMemo(() => {
-    const items: string[] = [];
-    if (supplierOptions.length === 0) items.push("Proveedores registrados");
-    if (bankAccountOptions.length === 0) items.push("Cuentas bancarias activas");
-    return items;
-  }, [supplierOptions.length, bankAccountOptions.length]);
-
   // Sin respuesta, no se puede volver a enviar hasta releer pagos y CxP.
   const queryClient = useQueryClient();
-  const lostResponse = useLostResponseCheck();
+  const ownLostResponse = useLostResponseCheck();
+  const lostResponse = wizardLostResponse ?? ownLostResponse;
 
   // Sin confirmar el resultado, el banner no puede decir que no se registró nada.
   const handleServerError = (parsed: ParsedPagoError) => {
@@ -139,7 +131,13 @@ export function usePaymentForm({
     useCreatePago(handleServerError);
 
   // ── Formulario ───────────────────────────────────────────────────────────
-  const defaultValues = useMemo<PagoFormValues>(() => createEmptyPagoForm(), []);
+  // Solo al montar: proveedor y líneas no cambian dentro del Paso 2.
+  const [defaultValues] = useState(() => formFromSeed(seed));
+  // Claves de las líneas sembradas.
+  const lineKeyCounter = useRef(defaultValues.pago_detalles.length);
+  const [lineKeys, setLineKeys] = useState<number[]>(() =>
+    defaultValues.pago_detalles.map((_, index) => index),
+  );
 
   const form = useForm({
     defaultValues,
@@ -157,13 +155,10 @@ export function usePaymentForm({
       setIsSubmitting(true);
 
       try {
-        await createPagoMutation(buildPagoPayload(parsed.data));
-        // Valores frescos en cada limpieza: reusar un objeto memoizado haría que
-        // una sola instancia de `pago_detalles` respaldara el montaje inicial y
-        // todos los `reset`, y bastaría una escritura en sitio del arreglo para
-        // que el siguiente alta arrancara con las líneas del pago anterior.
-        form.reset(createEmptyPagoForm());
-        setLineKeys([]);
+        await createPagoMutation({
+          payload: buildPagoPayload(parsed.data),
+          lines: parsed.data.pago_detalles,
+        });
         clearErrors();
         setServerBanner(null);
         onSuccess?.();
@@ -187,21 +182,6 @@ export function usePaymentForm({
   const isPending = isSubmitting || isCreating;
 
   // ── Líneas ───────────────────────────────────────────────────────────────
-  /** Agrega de golpe las CxP que el selector devolvió. */
-  const addLines = (cuentas: CuentaPorPagar[]) => {
-    if (cuentas.length === 0) return;
-    const newKeys: number[] = [];
-    cuentas.forEach((cuenta) => {
-      form.pushFieldValue("pago_detalles", lineFromCuentaPorPagar(cuenta));
-      newKeys.push(lineKeyCounter.current++);
-    });
-    setLineKeys((prev) => [...prev, ...newKeys]);
-    // Agregar al FINAL no recorre los índices existentes, así que sus errores
-    // siguen siendo válidos y se conservan a propósito. Solo se limpia el error
-    // del arreglo ("agrega al menos una cuenta"), que acaba de dejar de aplicar.
-    clearError("pago_detalles");
-  };
-
   const removeLine = (index: number) => {
     form.removeFieldValue("pago_detalles", index);
     setLineKeys((prev) => prev.filter((_, i) => i !== index));
@@ -209,18 +189,14 @@ export function usePaymentForm({
   };
 
   /**
-   * Cambiar de proveedor VACÍA las líneas: las CxP del proveedor anterior no
-   * pueden aplicarse a un pago del nuevo (el backend valida que cada `cxp`
-   * pertenezca a la empresa, y aplicar la factura de otro proveedor sería un
-   * error de negocio aunque pasara). También suelta el candado de moneda, que se
-   * vuelve a fijar con la primera CxP que se elija.
+   * Elegir la cuenta guarda también su moneda (id), para validar que sea la de
+   * las facturas. Las ofrecidas ya comparten esa moneda: las líneas se quedan.
    */
-  const handleProveedorChange = (proveedorId: number) => {
-    form.setFieldValue("proveedor", proveedorId);
-    form.setFieldValue("pago_detalles", []);
-    setLineKeys([]);
-    resetLineErrors();
-    clearError("proveedor");
+  const handleCuentaChange = (cuentaId: number) => {
+    const account = bankAccountOptions.find((option) => option.value === cuentaId);
+    form.setFieldValue("cuenta_bancaria", cuentaId);
+    form.setFieldValue("cuenta_moneda", account?.moneda ?? null);
+    clearError("cuenta_bancaria");
   };
 
   // ── Submit / reset ───────────────────────────────────────────────────────
@@ -234,8 +210,10 @@ export function usePaymentForm({
 
   const handleReset = () => {
     if (submitLockRef.current) return;
-    form.reset(createEmptyPagoForm());
-    setLineKeys([]);
+    // Valores frescos: las líneas del Paso 1 con su importe original y la
+    // cabecera en blanco.
+    form.reset(formFromSeed(seed));
+    setLineKeys(seed.cuentas.map(() => lineKeyCounter.current++));
     clearErrors();
     setServerBanner(null);
   };
@@ -245,18 +223,17 @@ export function usePaymentForm({
     isPending,
     isLoadingFormData,
     isErrorFormData,
-    missingItems,
-    supplierOptions,
+    hasActiveBankAccounts,
     bankAccountOptions,
+    monedaCodigo,
     lineKeys,
     serverBanner,
     dismissBanner: () => setServerBanner(null),
     lostResponse,
     getError,
     clearError,
-    addLines,
     removeLine,
-    handleProveedorChange,
+    handleCuentaChange,
     handleFormSubmit,
     handleReset,
   };

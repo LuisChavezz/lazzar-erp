@@ -7,11 +7,6 @@ import toast from "react-hot-toast";
 import { DataTable, type DataTableHandle } from "@/src/components/DataTable";
 import { DocumentListFilters } from "@/src/components/DocumentListFilters";
 import { ListExportButtons } from "@/src/components/ListExportButtons";
-import { Button } from "@/src/components/Button";
-import { MainDialog } from "@/src/components/MainDialog";
-import { DialogHeader } from "@/src/components/DialogHeader";
-import { ReceiptIcon } from "@/src/components/Icons";
-import { DIALOG_WIDTH_SECTIONED_FORM } from "@/src/constants/dialogWidths";
 import { useDialogRecord } from "@/src/hooks/useDialogRecord";
 import { useListExport } from "@/src/hooks/useListExport";
 import { useUrlFilters } from "@/src/hooks/useUrlFilters";
@@ -22,7 +17,7 @@ import { urlFiltersMatch } from "@/src/utils/urlFiltersMatch";
 import { withHeaderFilters } from "@/src/components/withHeaderFilters";
 import { getCollectionColumns, getCollectionHeaderFilters } from "./CollectionColumns";
 import { CollectionDetailDialog } from "./CollectionDetailDialog";
-import { CreateCobroForm } from "./CreateCobroForm";
+import { CobroCreateDialog } from "./CobroCreateDialog";
 import { CobroRepStampDialog } from "./CobroRepStampDialog";
 import { CobroRepCancelDialog } from "./CobroRepCancelDialog";
 import { FINANCE_WRITE_PERMISSION } from "@/src/constants/financePermissions";
@@ -104,10 +99,6 @@ export function CollectionList() {
   const { data: session } = useSession();
   const canCreate = hasPermission(FINANCE_WRITE_PERMISSION, session?.user);
   const [isFormOpen, setIsFormOpen] = useState(false);
-  // Candado del alta (ver `useCreateCobroForm`): se toma al enviar, ANTES de la
-  // validación, así que el diálogo no se cierra (Cerrar, X, Esc) desde el primer
-  // frame; cerrarlo a medias escondería su resultado. Se lee en el handler.
-  const createSubmitLockRef = useRef(false);
 
   // Estado de los diálogos en la VISTA, no en la celda: una celda se desmonta al
   // ordenar, filtrar o paginar, y el estatus del cobro (uno de los filtros)
@@ -292,40 +283,7 @@ export function CollectionList() {
                   onPdf={() => void exportPdf()}
                 />
                 {canCreate && (
-                  <MainDialog
-                    title={
-                      <DialogHeader
-                        title="Registrar Cobro"
-                        subtitle="Aplicación contra cuentas por cobrar"
-                        statusColor="emerald"
-                        icon={ReceiptIcon}
-                      />
-                    }
-                    open={isFormOpen}
-                    onOpenChange={(open) => {
-                      if (!open && createSubmitLockRef.current) return;
-                      setIsFormOpen(open);
-                    }}
-                    maxWidth={DIALOG_WIDTH_SECTIONED_FORM}
-                    trigger={
-                      <Button
-                        variant="primary"
-                        rounded="full"
-                        className="hover:scale-105 active:scale-95"
-                      >
-                        + Nuevo cobro
-                      </Button>
-                    }
-                  >
-                    {/* Montado solo con el diálogo abierto: los catálogos se piden bajo
-                        demanda y cada alta arranca limpia. */}
-                    {isFormOpen && (
-                      <CreateCobroForm
-                        onSuccess={() => setIsFormOpen(false)}
-                        submitLockRef={createSubmitLockRef}
-                      />
-                    )}
-                  </MainDialog>
+                  <CobroCreateDialog open={isFormOpen} onOpenChange={setIsFormOpen} />
                 )}
               </div>
             }

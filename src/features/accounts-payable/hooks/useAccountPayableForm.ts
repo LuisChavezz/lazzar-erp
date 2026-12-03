@@ -1,15 +1,14 @@
 "use client";
 
 import { useRef, useState } from "react";
-import type { FormEvent } from "react";
+import type { FormEvent, RefObject } from "react";
 import { useForm } from "@tanstack/react-form";
 import type { FormFieldError } from "@/src/utils/getFieldError";
 import { scrollToFirstValidationError } from "@/src/utils/scrollToFirstValidationError";
-import { useSuppliers } from "@/src/features/suppliers/hooks/useSuppliers";
+import { runWithSubmitLock } from "@/src/utils/actionLocks";
 import {
   CuentaPorPagarFormSchema,
-  createEmptyCuentaPorPagarForm,
-  valuesFromFacturaProveedor,
+  createCuentaPorPagarForm,
 } from "../schemas/accounts-payable.schema";
 import { buildCuentaPorPagarPayload } from "../utils/buildCuentaPorPagarPayload";
 import {
@@ -29,31 +28,29 @@ export interface AccountPayableServerError {
   canRetry: boolean;
 }
 
-/** Errores que dependen de la factura elegida y dejan de aplicar al cambiarla. */
-const FACTURA_DERIVED_ERROR_KEYS = [
-  "factura_proveedor",
-  "proveedor",
-  "total",
-  "fecha_vencimiento",
-] as const;
-
-export function useAccountPayableForm({ onSuccess }: { onSuccess?: () => void } = {}) {
-  // ── Catálogo de proveedores ──────────────────────────────────────────────
-  const {
-    suppliers,
-    isLoading: isLoadingSuppliers,
-    isInitialError: isErrorSuppliers,
-  } = useSuppliers();
-
-  const isLoadingFormData = isLoadingSuppliers;
-  // Solo cuenta la carga INICIAL (`useSuppliers` expone `isInitialError`): un
-  // refetch fallido con proveedores en caché no tira el formulario y avisa por
-  // toast desde el hook.
-  const isErrorFormData = isErrorSuppliers;
-
-  const supplierOptions = suppliers.map((s) => ({ value: s.id, label: s.nombre }));
-  const missingItems = supplierOptions.length === 0 ? ["Proveedores registrados"] : [];
-
+/**
+ * Paso 2 ("Datos") del alta manual de una cuenta por pagar.
+ *
+ * `factura` es la elegida en el Paso 1: siembra `proveedor`, `total` y el
+ * vencimiento con `createCuentaPorPagarForm` (la definición única de la
+ * derivación factura → CxP), así que lo que viaja no puede discrepar del cruce
+ * del backend. El formulario se monta al entrar al Paso 2 y se desmonta al
+ * regresar: cambiar de factura descarta lo capturado.
+ *
+ * `submitLockRef` es el candado del envío y es del asistente: se toma de forma
+ * SÍNCRONA al enviar (`runWithSubmitLock`), antes de la validación, y se suelta
+ * al terminar. Con él se ignoran el segundo clic o Enter, "Limpiar" y el cierre
+ * del diálogo a media petición.
+ */
+export function useAccountPayableForm({
+  factura,
+  onSuccess,
+  submitLockRef,
+}: {
+  factura: FacturaProveedor;
+  onSuccess?: () => void;
+  submitLockRef: RefObject<boolean>;
+}) {
   // ── Estado de UI ─────────────────────────────────────────────────────────
   // Ref al `<form>` para llevar la vista al primer campo inválido tras una
   // validación local fallida (mismo cableado que `usePolizaForm`).
@@ -108,9 +105,8 @@ export function useAccountPayableForm({ onSuccess }: { onSuccess?: () => void } 
     useCreateCuentaPorPagar(handleServerError);
 
   // ── Formulario ───────────────────────────────────────────────────────────
-  // `useState` con inicializador: una sola instancia estable de los valores
-  // iniciales, sin memoización manual (el React Compiler está activo).
-  const [defaultValues] = useState(createEmptyCuentaPorPagarForm);
+  // Solo al montar: la factura no cambia dentro del Paso 2 (se cambia en el 1).
+  const [defaultValues] = useState(() => createCuentaPorPagarForm(factura));
 
   const form = useForm({
     defaultValues,
@@ -132,20 +128,19 @@ export function useAccountPayableForm({ onSuccess }: { onSuccess?: () => void } 
       }
       setErrors({});
 
-      // El reenvío concurrente ya lo impide `form.handleSubmit()`, que no
-      // reentra mientras hay un envío en vuelo.
+      // El reenvío concurrente lo impide el candado del envío (`submitLockRef`).
       setIsSubmitting(true);
 
       try {
         await createCuentaMutation(buildCuentaPorPagarPayload(parsed.data));
-        form.reset(createEmptyCuentaPorPagarForm());
         setErrors({});
         setServerError(null);
         onSuccess?.();
       } catch {
-        // El error ya se repartió en `handleServerError` y el toast salió desde
-        // la mutación. Se captura para que el rechazo de `mutateAsync` no escape
-        // por el `void form.handleSubmit()` como unhandled rejection.
+        // El error ya se repartió en `handleServerError` (banner + errores por
+        // campo) y el toast salió desde la mutación. Se captura aquí a propósito:
+        // sin este `catch`, el rechazo de `mutateAsync` escaparía por el
+        // `void form.handleSubmit()` como unhandled rejection.
       } finally {
         setIsSubmitting(false);
       }
@@ -154,64 +149,23 @@ export function useAccountPayableForm({ onSuccess }: { onSuccess?: () => void } 
 
   const isPending = isSubmitting || isCreating;
 
-  // ── Proveedor y factura ──────────────────────────────────────────────────
-  /**
-   * Cambiar de proveedor DESCARTA la factura elegida y todo lo que salió de ella:
-   * la factura de otro proveedor no puede originar una CxP de este (el backend
-   * lo rechaza con 400 en `proveedor`).
-   */
-  const handleProveedorChange = (proveedorId: number) => {
-    const empty = createEmptyCuentaPorPagarForm();
-    form.setFieldValue("proveedor", proveedorId);
-    form.setFieldValue("factura_proveedor", empty.factura_proveedor);
-    form.setFieldValue("total", empty.total);
-    form.setFieldValue("factura_proveedor_folio", empty.factura_proveedor_folio);
-    form.setFieldValue("proveedor_nombre", empty.proveedor_nombre);
-    form.setFieldValue("moneda_codigo", empty.moneda_codigo);
-    form.setFieldValue("fecha_vencimiento", empty.fecha_vencimiento);
-    clearErrors(...FACTURA_DERIVED_ERROR_KEYS);
-    setServerError(null);
+  const submit = () => {
+    void runWithSubmitLock(submitLockRef, () => form.handleSubmit());
   };
 
-  /**
-   * Siembra el formulario desde la factura elegida con
-   * `valuesFromFacturaProveedor`, la definición única de la derivación: así
-   * `proveedor` y `total` nunca discrepan del cruce del backend. El vencimiento
-   * se PRECARGA y queda editable; `observaciones` no se toca.
-   */
-  const handleFacturaChange = (factura: FacturaProveedor) => {
-    // Re-confirmar la MISMA factura no cambia nada: el selector único siembra su
-    // selección tentativa con la actual, así que "Confirmar selección" está
-    // habilitado desde que se abre y un clic de más revertiría el vencimiento
-    // que el usuario hubiera ajustado a mano al de la factura.
-    if (factura.id === form.state.values.factura_proveedor) return;
-    const values = valuesFromFacturaProveedor(factura);
-    form.setFieldValue("factura_proveedor", values.factura_proveedor);
-    form.setFieldValue("proveedor", values.proveedor);
-    form.setFieldValue("total", values.total);
-    form.setFieldValue("factura_proveedor_folio", values.factura_proveedor_folio);
-    form.setFieldValue("proveedor_nombre", values.proveedor_nombre);
-    form.setFieldValue("moneda_codigo", values.moneda_codigo);
-    form.setFieldValue("fecha_vencimiento", values.fecha_vencimiento);
-    clearErrors(...FACTURA_DERIVED_ERROR_KEYS);
-    // Un aviso previo (p. ej. factura duplicada) hablaba de la factura anterior.
-    setServerError(null);
-  };
-
-  // ── Submit / reset ───────────────────────────────────────────────────────
   /** Reintento tras un 409: reenvía exactamente los mismos valores. */
-  const retrySubmit = () => {
-    void form.handleSubmit();
-  };
+  const retrySubmit = submit;
 
   const handleFormSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     event.stopPropagation();
-    void form.handleSubmit();
+    submit();
   };
 
+  /** "Limpiar": regresa el vencimiento y las observaciones a lo de la factura. */
   const handleReset = () => {
-    form.reset(createEmptyCuentaPorPagarForm());
+    if (submitLockRef.current) return;
+    form.reset(createCuentaPorPagarForm(factura));
     setErrors({});
     setServerError(null);
   };
@@ -220,17 +174,11 @@ export function useAccountPayableForm({ onSuccess }: { onSuccess?: () => void } 
     form,
     formRef,
     isPending,
-    isLoadingFormData,
-    isErrorFormData,
-    missingItems,
-    supplierOptions,
     serverError,
     dismissServerError: () => setServerError(null),
     retrySubmit,
     getError,
     clearErrors,
-    handleProveedorChange,
-    handleFacturaChange,
     handleFormSubmit,
     handleReset,
   };

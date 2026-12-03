@@ -31,10 +31,20 @@ export const CUENTAS_POR_PAGAR_LIST_KEY = ["cuentas-por-pagar", "list"] as const
  * filas del anterior (`isPlaceholderData`) mientras llega el nuevo. Un `400` (un
  * filtro inválido) no se reintenta.
  */
-export const useCuentasPorPagar = (params: CuentaPorPagarQueryParams = {}) => {
+export const useCuentasPorPagar = (
+  params: CuentaPorPagarQueryParams = {},
+  /**
+   * `refetchOnMount: "always"`: relee al montar aunque la caché esté fresca (el
+   * Paso 1 del alta manual de CxP, que no debe decidir con un listado viejo).
+   * Sin la opción, el comportamiento de siempre.
+   */
+  { refetchOnMount }: { refetchOnMount?: "always" } = {},
+) => {
   const {
     data,
     dataUpdatedAt,
+    errorUpdatedAt,
+    isFetchedAfterMount,
     hasLoaded,
     isLoading,
     isFetching,
@@ -48,6 +58,7 @@ export const useCuentasPorPagar = (params: CuentaPorPagarQueryParams = {}) => {
       queryFn: () => getCuentasPorPagar(params),
       placeholderData: keepPreviousData,
       retry: retryUnlessClientError,
+      ...(refetchOnMount ? { refetchOnMount } : {}),
     },
     { toastId: "cuentas-por-pagar-refetch-error" },
   );
@@ -55,6 +66,8 @@ export const useCuentasPorPagar = (params: CuentaPorPagarQueryParams = {}) => {
   return {
     cuentasPorPagar: data ?? [],
     dataUpdatedAt,
+    errorUpdatedAt,
+    isFetchedAfterMount,
     hasLoaded,
     isLoading,
     isFetching,

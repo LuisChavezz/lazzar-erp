@@ -22,7 +22,7 @@ import type { CobroReferencia } from "../interfaces/collection.interface";
  *   hasta 2 decimales).
  * - `CobroFormSchema` ("Registrar" / "Aplicar"): lo anterior más las reglas que
  *   el backend aplica en `aplicar_cobro` —al menos una línea, cada importe <= el
- *   saldo de su CxC, sin CxC repetidas y toda CxC en la moneda de la cuenta
+ *   saldo de su CxC, sin CxC repetidas y toda CxC en la moneda (por id) de la cuenta
  *   bancaria—, para ahorrar el 400 de ida y vuelta (el 400 sigue siendo la
  *   autoridad, p. ej. ante una factura cancelada mientras tanto).
  *
@@ -32,6 +32,19 @@ import type { CobroReferencia } from "../interfaces/collection.interface";
  */
 
 const MONEY_MESSAGE = "Importe inválido (usa hasta 2 decimales)";
+
+/**
+ * Aviso de una línea cuya factura está en otra moneda (por id) que la cuenta.
+ * Con el mismo código (una moneda global y una privada) se dice así, para no
+ * leer "en USD; en USD".
+ */
+export const cobroLineCurrencyMismatchMessage = (
+  facturaCodigo: string,
+  cuentaCodigo: string | null,
+): string =>
+  facturaCodigo && cuentaCodigo && facturaCodigo !== cuentaCodigo
+    ? `La factura está en ${facturaCodigo}; la cuenta bancaria, en ${cuentaCodigo}`
+    : `La factura y la cuenta bancaria están en monedas distintas${facturaCodigo ? ` (ambas ${facturaCodigo})` : ""}`;
 
 /** Moneda en que el backend fija el tipo de cambio en 1 (y no lo pide). */
 export const COBRO_MONEDA_LOCAL = LOCAL_CURRENCY;
@@ -48,7 +61,15 @@ const CobroLineBaseSchema = z.object({
   cxc: z.number().int().positive(),
   /** Saldo vigente de la CxC: el TECHO del importe al aplicar. */
   saldo: z.string(),
-  /** Moneda de la factura de la CxC, para el candado contra la cuenta. */
+  /**
+   * Id de la moneda de la factura de la CxC, para el candado contra la cuenta:
+   * se compara por ID, como el backend (nucleo-erp#1549). `Moneda.codigo_iso`
+   * no es único (hay monedas globales y privadas con el mismo código), así que
+   * comparar códigos daría por iguales dos monedas que el backend distingue.
+   * `null` si la CxC no se encontró (borrador con una CxC que ya no aparece).
+   */
+  moneda_id: z.number().nullable(),
+  /** Código de la moneda de la factura, solo para mostrar ("" si no se encontró). */
   moneda_codigo: z.string(),
   /** Folio de la factura (o `CxC #id` de respaldo), solo para mostrar. */
   factura_folio: z.string(),
@@ -83,6 +104,8 @@ const cobroHeaderShape = {
    * cobro. No viaja al API; la fija el formulario al elegir la cuenta.
    */
   moneda: z.string().nullable(),
+  /** Id de esa moneda (`moneda` de la cuenta): con él se compara. No viaja al API. */
+  moneda_id: z.number().nullable(),
   // `<input type="date">` entrega "" o "YYYY-MM-DD". Vacío es válido: el backend
   // aplica su default (hoy) cuando la llave se OMITE (ver `buildCobroPayload`).
   fecha_cobro: z.string(),
@@ -151,7 +174,7 @@ export const CobroFormSchema = z
     data.cobro_detalles.forEach((line, index) => {
       // Línea de un borrador cuya CxC no vino en el listado (ver
       // `cobroToFormValues`): sin moneda ni saldo no se puede aplicar.
-      if (!line.moneda_codigo) {
+      if (line.moneda_id === null) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           message: "No se encontró la cuenta por cobrar de esta línea: quítala para aplicar el cobro",
@@ -160,12 +183,12 @@ export const CobroFormSchema = z
       }
     });
 
-    if (data.moneda) {
+    if (data.moneda_id !== null) {
       data.cobro_detalles.forEach((line, index) => {
-        if (line.moneda_codigo && line.moneda_codigo !== data.moneda) {
+        if (line.moneda_id !== null && line.moneda_id !== data.moneda_id) {
           ctx.addIssue({
             code: z.ZodIssueCode.custom,
-            message: `La factura está en ${line.moneda_codigo}; la cuenta bancaria, en ${data.moneda}`,
+            message: cobroLineCurrencyMismatchMessage(line.moneda_codigo, data.moneda),
             path: ["cobro_detalles", index, "_form"],
           });
         }
@@ -192,6 +215,7 @@ export const createEmptyCobroForm = (): CobroFormValues => ({
   cliente: 0,
   cuenta_bancaria: 0,
   moneda: null,
+  moneda_id: null,
   fecha_cobro: "",
   tipo_cambio: "",
   metodo_pago: "Transferencia",

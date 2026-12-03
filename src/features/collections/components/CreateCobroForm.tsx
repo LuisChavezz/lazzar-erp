@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { RefObject } from "react";
+import type { LostResponseCheck } from "@/src/hooks/useLostResponseCheck";
 import { useStore } from "@tanstack/react-form";
 import { FormInput } from "@/src/components/FormInput";
 import { FormSelect } from "@/src/components/FormSelect";
@@ -12,7 +13,7 @@ import { Loader } from "@/src/components/Loader";
 import { LostResponseNotice } from "@/src/components/LostResponseNotice";
 import { DeleteIcon, InfoIcon, PlusIcon, RejectIcon } from "@/src/components/Icons";
 import { FormSection } from "@/src/components/FormSection";
-import { COMPACT_FIELD_CLS } from "@/src/constants/formStyles";
+import { COMPACT_FIELD_CLS, READ_ONLY_INPUT_CLS } from "@/src/constants/formStyles";
 import { centavosAMoneda, sumImportesEnCentavos } from "@/src/utils/sumImportesEnCentavos";
 import { ItemPickerButton } from "@/src/components/ItemPickerButton";
 import { MainDialog } from "@/src/components/MainDialog";
@@ -22,7 +23,12 @@ import { requiresTipoCambio } from "@/src/utils/tipoCambio";
 import { COBRO_REFERENCIA_LABELS } from "../constants/collectionStatus";
 import { METODO_PAGO_OPTIONS } from "@/src/features/payments/constants/paymentStatus";
 import { COBRO_REFERENCIAS, type CobroFormValues } from "../schemas/createCobro.schema";
-import { customerLabel, useCreateCobroForm, type CobroDraftSeed } from "../hooks/useCreateCobroForm";
+import {
+  customerLabel,
+  useCreateCobroForm,
+  type CobroCreateSeed,
+  type CobroDraftSeed,
+} from "../hooks/useCreateCobroForm";
 import { COBRO_DRAFT_INACTIVE_ACCOUNT_MESSAGE, COBRO_DRAFT_INACTIVE_CLIENT_MESSAGE } from "../utils/cobroDraft";
 import { CobroAmount } from "./CobroAmount";
 import { CxcSelectorDialog } from "./CxcSelectorDialog";
@@ -34,6 +40,16 @@ interface CreateCobroFormProps {
    * limpia el formulario; con él, cierra (`onCancel`).
    */
   draft?: CobroDraftSeed;
+  /**
+   * Alta desde el asistente (`CobroCreateDialog`): el cliente y las CxC del
+   * Paso 1. El cliente queda de solo lectura y las líneas no se agregan aquí:
+   * para cambiarlas se regresa (`onBack`).
+   */
+  create?: CobroCreateSeed;
+  /** Regresa al Paso 1 del asistente, descartando lo capturado aquí. */
+  onBack?: () => void;
+  /** Bloqueo de respuesta perdida, del asistente (sobrevive a "Regresar"). */
+  lostResponse?: LostResponseCheck;
   onCancel?: () => void;
   /** Candado del guardado, del diálogo que monta el formulario (ver `useCreateCobroForm`). */
   submitLockRef: RefObject<boolean>;
@@ -41,10 +57,19 @@ interface CreateCobroFormProps {
 
 const OPTION_CLS = "bg-white dark:bg-zinc-900 text-slate-900 dark:text-white";
 
-export function CreateCobroForm({ onSuccess, draft, onCancel, submitLockRef }: CreateCobroFormProps) {
+export function CreateCobroForm({
+  onSuccess,
+  draft,
+  create,
+  onBack,
+  onCancel,
+  submitLockRef,
+  lostResponse: wizardLostResponse,
+}: CreateCobroFormProps) {
   const {
     form,
     isEdit,
+    noMatchingAccount,
     isPending,
     submittingEstatus,
     isClienteLocked,
@@ -77,7 +102,13 @@ export function CreateCobroForm({ onSuccess, draft, onCancel, submitLockRef }: C
     handleSaveDraft,
     handleReset,
     isSubmitLocked,
-  } = useCreateCobroForm({ onSuccess, draft, submitLockRef });
+  } = useCreateCobroForm({
+    onSuccess,
+    draft,
+    create,
+    submitLockRef,
+    lostResponse: wizardLostResponse,
+  });
 
   const [isPickerOpen, setIsPickerOpen] = useState(false);
   const [isCustomerPickerOpen, setIsCustomerPickerOpen] = useState(false);
@@ -91,6 +122,7 @@ export function CreateCobroForm({ onSuccess, draft, onCancel, submitLockRef }: C
   // permiso para leer alguno de los dos catálogos (EC-734) tampoco se puede
   // elegir, así que el envío queda bloqueado con el mismo motivo.
   const isBlocked =
+    noMatchingAccount ||
     isClienteInactivo ||
     isCuentaInactiva ||
     customersBlockReason !== null ||
@@ -98,6 +130,7 @@ export function CreateCobroForm({ onSuccess, draft, onCancel, submitLockRef }: C
     lostResponse.isBlocked;
   const blockedNoteIds =
     [
+      noMatchingAccount && "cobro-sin-cuenta-note",
       isClienteInactivo && "cobro-cliente-inactivo-note",
       customersBlockReason && "cobro-cliente-permiso-note",
       isCuentaInactiva && "cobro-cuenta-inactiva-note",
@@ -173,35 +206,48 @@ export function CreateCobroForm({ onSuccess, draft, onCancel, submitLockRef }: C
               {/* Selector buscable de la app (mismo que los demás selectores
                   apilados): el cliente elegido queda fijo arriba de la lista
                   aunque la búsqueda lo excluya (#262). */}
-              <div>
-                <ItemPickerButton
+              {create ? (
+                <FormInput
                   label="Cliente"
-                  placeholder="Seleccionar cliente..."
-                  selectedLabel={selectedCustomer ? customerLabel(selectedCustomer) : draftCustomerLabel}
-                  onClick={() => setIsCustomerPickerOpen(true)}
+                  name="cliente"
+                  readOnly
+                  tabIndex={-1}
+                  aria-readonly="true"
+                  value={create.clienteLabel}
                   error={getError("cliente")}
-                  disabled={isClienteLocked || customersBlockReason !== null}
+                  className={`${COMPACT_FIELD_CLS} ${READ_ONLY_INPUT_CLS}`}
                 />
-                {customersBlockReason && (
-                  <p id="cobro-cliente-permiso-note" className="mt-1.5 text-xs font-medium text-amber-700 dark:text-amber-400">
-                    {customersBlockReason}
-                  </p>
-                )}
-                {/* La nota se omite cuando el mismo aviso ya está como error del campo. */}
-                {isClienteInactivo ? (
-                  !getError("cliente") && (
-                    <p id="cobro-cliente-inactivo-note" className="mt-1.5 text-xs font-medium text-amber-700 dark:text-amber-400">
-                      {COBRO_DRAFT_INACTIVE_CLIENT_MESSAGE}
+              ) : (
+                <div>
+                  <ItemPickerButton
+                    label="Cliente"
+                    placeholder="Seleccionar cliente..."
+                    selectedLabel={selectedCustomer ? customerLabel(selectedCustomer) : draftCustomerLabel}
+                    onClick={() => setIsCustomerPickerOpen(true)}
+                    error={getError("cliente")}
+                    disabled={isClienteLocked || customersBlockReason !== null}
+                  />
+                  {customersBlockReason && (
+                    <p id="cobro-cliente-permiso-note" className="mt-1.5 text-xs font-medium text-amber-700 dark:text-amber-400">
+                      {customersBlockReason}
                     </p>
-                  )
-                ) : (
-                  isClienteLocked && (
-                    <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
-                      Para cambiar de cliente, primero quita las cuentas por cobrar del borrador.
-                    </p>
-                  )
-                )}
-              </div>
+                  )}
+                  {/* La nota se omite cuando el mismo aviso ya está como error del campo. */}
+                  {isClienteInactivo ? (
+                    !getError("cliente") && (
+                      <p id="cobro-cliente-inactivo-note" className="mt-1.5 text-xs font-medium text-amber-700 dark:text-amber-400">
+                        {COBRO_DRAFT_INACTIVE_CLIENT_MESSAGE}
+                      </p>
+                    )
+                  ) : (
+                    isClienteLocked && (
+                      <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+                        Para cambiar de cliente, primero quita las cuentas por cobrar del borrador.
+                      </p>
+                    )
+                  )}
+                </div>
+              )}
 
               <div>
                 <FormSelect
@@ -226,6 +272,16 @@ export function CreateCobroForm({ onSuccess, draft, onCancel, submitLockRef }: C
                 {bankAccountsBlockReason && (
                   <p id="cobro-cuenta-permiso-note" className="mt-1.5 text-xs font-medium text-amber-700 dark:text-amber-400">
                     {bankAccountsBlockReason}
+                  </p>
+                )}
+                {noMatchingAccount && (
+                  <p id="cobro-sin-cuenta-note" className="mt-1.5 text-xs font-medium text-amber-700 dark:text-amber-400">
+                    {`No hay cuentas bancarias activas en ${create?.cuentas[0]?.moneda_codigo || "la moneda de las facturas"}. Da de alta una o regresa y elige facturas en otra moneda.`}
+                  </p>
+                )}
+                {create && create.cuentas.length > 0 && !noMatchingAccount && !getError("cuenta_bancaria") && (
+                  <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+                    Solo cuentas activas en {create.cuentas[0].moneda_codigo}, la moneda de las facturas.
                   </p>
                 )}
                 {isCuentaInactiva && !getError("cuenta_bancaria") && (
@@ -359,25 +415,33 @@ export function CreateCobroForm({ onSuccess, draft, onCancel, submitLockRef }: C
           </FormSection>
 
           <FormSection title="Cuentas por cobrar aplicadas">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+            {create ? (
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                {canPickLines
-                  ? `Facturas del cliente en ${moneda}, la moneda de la cuenta bancaria`
-                  : "Selecciona primero el cliente y la cuenta bancaria"}
+                {create.cuentas.length > 0
+                  ? "Las facturas que eligiste en el paso anterior. Para cambiarlas, regresa."
+                  : "Sin facturas. Para agregarlas, regresa al paso anterior o edita el borrador después."}
               </p>
-              <Button
-                type="button"
-                variant="secondary"
-                rounded="full"
-                disabled={!canPickLines}
-                onClick={() => setIsPickerOpen(true)}
-              >
-                <span className="inline-flex items-center gap-1.5">
-                  <PlusIcon className="w-3.5 h-3.5" />
-                  Agregar cuentas
-                </span>
-              </Button>
-            </div>
+            ) : (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {canPickLines
+                    ? `Facturas del cliente en ${moneda}, la moneda de la cuenta bancaria`
+                    : "Selecciona primero el cliente y la cuenta bancaria"}
+                </p>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  rounded="full"
+                  disabled={!canPickLines}
+                  onClick={() => setIsPickerOpen(true)}
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <PlusIcon className="w-3.5 h-3.5" />
+                    Agregar cuentas
+                  </span>
+                </Button>
+              </div>
+            )}
 
             <div>
               {getError("cobro_detalles") && (
@@ -390,7 +454,9 @@ export function CreateCobroForm({ onSuccess, draft, onCancel, submitLockRef }: C
                 {(arrayField) =>
                   arrayField.state.value.length === 0 ? (
                     <p className="text-sm text-slate-400 dark:text-slate-500 italic text-center py-6">
-                      Sin cuentas por cobrar seleccionadas.
+                      {create
+                        ? "Sin facturas: el cobro solo se puede guardar como borrador."
+                        : "Sin cuentas por cobrar seleccionadas."}
                     </p>
                   ) : (
                     <div className="space-y-3">
@@ -515,6 +581,11 @@ export function CreateCobroForm({ onSuccess, draft, onCancel, submitLockRef }: C
               (o aplicar, en edición) valida el cobro completo. Una línea cuyo
               CFDI ya no admite cobros bloquea solo registrar/aplicar, con el
               motivo junto a los botones (mismo patrón que "Emitir nota"). */}
+          {create && lines.length === 0 && (
+            <p role="status" className="-mb-2 text-xs text-slate-500 dark:text-slate-400 text-right">
+              Sin facturas, el cobro solo se guarda como borrador; agrégalas después al editarlo.
+            </p>
+          )}
           {applyBlockReason && (
             <p
               id="cobro-apply-block-reason"
@@ -534,6 +605,19 @@ export function CreateCobroForm({ onSuccess, draft, onCancel, submitLockRef }: C
           )}
           <div className="flex flex-wrap items-center justify-end gap-3 pt-1">
             {/* En edición cierra sin guardar; en el alta limpia el formulario. */}
+            {onBack && (
+              <FormSecondaryButton
+                label="Regresar"
+                onClick={() => {
+                  // Sin respuesta confirmada, volver a entrar al paso permitiría
+                  // reenviar el mismo cobro.
+                  if (isSubmitLocked() || lostResponse.isBlocked) return;
+                  onBack();
+                }}
+                disabled={isPending || lostResponse.isBlocked}
+                aria-describedby={lostResponse.isBlocked ? "cobro-sin-respuesta-note" : undefined}
+              />
+            )}
             <FormCancelButton
               label={isEdit ? "Cancelar" : undefined}
               onClick={() => {
@@ -555,7 +639,7 @@ export function CreateCobroForm({ onSuccess, draft, onCancel, submitLockRef }: C
             />
             <FormSubmitButton
               isPending={isPending}
-              disabled={isBlocked || applyBlockReason !== null}
+              disabled={isBlocked || applyBlockReason !== null || (create !== undefined && lines.length === 0)}
               aria-describedby={
                 [blockedNoteIds, applyBlockReason && "cobro-apply-block-reason"].filter(Boolean).join(" ") || undefined
               }
@@ -614,7 +698,7 @@ export function CreateCobroForm({ onSuccess, draft, onCancel, submitLockRef }: C
         )}
       </MainDialog>
 
-      {selectorMoneda && cliente > 0 && (
+      {!create && selectorMoneda && cliente > 0 && (
         <CxcSelectorDialog
           open={isPickerOpen}
           onOpenChange={setIsPickerOpen}

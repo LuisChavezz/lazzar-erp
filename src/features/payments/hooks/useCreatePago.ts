@@ -2,7 +2,9 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { isActionOutcomeUnknown } from "@/src/utils/actionOutcome";
 import { parseLineItemsDrfError, type ParsedLineItemsError } from "@/src/utils/parseLineItemsDrfError";
+import { firstDocumentIdInMessage, rewriteParsedDocumentIds } from "@/src/utils/documentIdMessages";
 import { createPago } from "../services/actions";
+import type { CreatePagoPayload } from "../interfaces/payment.interface";
 import { refreshPagoEffects } from "./refreshPagoLists";
 
 /** Campos de cabecera que el backend puede señalar en un `400`. */
@@ -47,13 +49,35 @@ const HEADER_FIELDS: PagoHeaderErrorField[] = [
   "total_pagado",
 ];
 
+/** Llaves del cuerpo que no son de ningún campo y van al banner. */
+const FORM_LEVEL_KEYS = [
+  "detail",
+  "non_field_errors",
+  // EC-874: las facturas de las líneas son de varias sucursales.
+  "sucursal",
+] as const;
+
+/** Una línea ENVIADA: su CxP y el folio de su factura, para nombrarla. */
+export interface SentPagoLine {
+  cxp: number;
+  factura_folio: string;
+}
+
 /**
  * Normaliza el error de `POST /finanzas/pagos/` con el parser compartido de
- * documentos con líneas. Pagos conserva su reparto de siempre: una lista de
- * strings en `pago_detalles` se pinta por POSICIÓN (cada string en su línea), y
- * un string suelto va al banner.
+ * documentos con líneas. Lo propio de pagos:
+ *  - `pago_detalles` hecho solo de strings son errores de NEGOCIO ("La CxP 12
+ *    aparece más de una vez en el pago.", "Importe 60 excede saldo 50 de la
+ *    CxP 12."), no de la primera línea: hablan de UNA CxP por su id y se
+ *    asignan a la línea con ese `cxp` (si no se encuentra, al banner).
+ *  - `sucursal` (facturas de varias sucursales) va al banner.
+ *  - los mensajes que nombran una CxP por id se reescriben con el folio de su
+ *    factura (`rewriteParsedDocumentIds`), usando las líneas enviadas.
+ *
+ * `lines` son las líneas enviadas, en su orden. Sin ellas (pruebas) se reparte
+ * igual pero sin asignar ni reescribir por id.
  */
-export function parsePagoError(error: unknown): ParsedPagoError {
+export function parsePagoError(error: unknown, lines: readonly SentPagoLine[] = []): ParsedPagoError {
   if (isActionOutcomeUnknown(error)) {
     return {
       unconfirmed: true,
@@ -63,13 +87,34 @@ export function parsePagoError(error: unknown): ParsedPagoError {
       messages: [PAGO_CREATE_UNCONFIRMED_MESSAGE],
     };
   }
-  return parseLineItemsDrfError(error, {
+  const cxpIds = lines.map((line) => line.cxp);
+  const parsed = parseLineItemsDrfError(error, {
     linesKey: "pago_detalles",
     headerFields: HEADER_FIELDS,
+    formLevelKeys: FORM_LEVEL_KEYS,
     genericMessage: "Error al registrar el pago.",
     validationMessage: "Error de validación al registrar el pago.",
+    wholeArrayStringsAreUnindexed: true,
+    resolveUnindexedLine: (message) => {
+      const id = firstDocumentIdInMessage(message, "CxP");
+      return id === null ? -1 : cxpIds.indexOf(id);
+    },
   });
+  return rewriteParsedDocumentIds(
+    parsed,
+    "CxP",
+    new Map(lines.map((line) => [line.cxp, line.factura_folio])),
+  );
 }
+
+/** Lo que recibe la mutación: el cuerpo y las líneas para nombrar sus errores. */
+export interface CreatePagoVariables {
+  payload: CreatePagoPayload;
+  lines: readonly SentPagoLine[];
+}
+
+/** Llave del alta: con ella en vuelo el asistente no se cierra (`StepWizardDialog`). */
+export const createPagoMutationKey = ["create-pago"] as const;
 
 /**
  * Mutación de alta de pago. `onServerError` recibe el error ya normalizado para
@@ -90,13 +135,14 @@ export const useCreatePago = (
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: createPago,
+    mutationKey: createPagoMutationKey,
+    mutationFn: ({ payload }: CreatePagoVariables) => createPago(payload),
     onSuccess: () => {
       void refreshPagoEffects(queryClient);
       toast.success("Pago registrado correctamente");
     },
-    onError: (error) => {
-      const parsed = parsePagoError(error);
+    onError: (error, { lines }) => {
+      const parsed = parsePagoError(error, lines);
       onServerError?.(parsed);
 
       const toastMessage =

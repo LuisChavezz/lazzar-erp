@@ -37,7 +37,11 @@ export interface CuentaPorCobrar {
   factura_id: number;
   /** `null` si la factura no tiene folio. */
   factura_folio: string | null;
-  moneda_id: number;
+  /**
+   * `null` cuando la factura es de otra empresa: el serializer la oculta
+   * (`CAMPOS_FACTURA_AJENA`, como en CxP #1518).
+   */
+  moneda_id: number | null;
   moneda_codigo: string;
   /** Fecha ISO `YYYY-MM-DD`. */
   fecha_emision: string;

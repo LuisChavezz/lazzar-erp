@@ -204,14 +204,8 @@ export const computeAgingBuckets = (
   });
 
 /**
- * ¿La lectura de ESTA instancia falló después de montarse? Es decir, ya vio una
- * respuesta propia (`isFetchedAfterMount`) y el último error es posterior a los
- * últimos datos. Para un consumidor que relee al montarse
- * (`refetchOnMount: "always"`) y no debe decidir con la copia en caché si esa
- * relectura falla: el selector de facturas de notas de crédito.
+ * ¿La lectura de ESTA instancia falló después de montarse? Vive con las demás
+ * reglas del Paso 1 de los asistentes (`src/utils/documentSelection.ts`); se
+ * reexporta aquí para sus consumidores de CxC.
  */
-export const readFailedAfterMount = (state: {
-  isFetchedAfterMount: boolean;
-  errorUpdatedAt: number;
-  dataUpdatedAt: number;
-}): boolean => state.isFetchedAfterMount && state.errorUpdatedAt > state.dataUpdatedAt;
+export { readFailedAfterMount } from "@/src/utils/documentSelection";

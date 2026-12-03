@@ -48,7 +48,7 @@ const STUBS = {
     exports.useSuppliers = function () { return { suppliers: suppliers, isLoading: false, isInitialError: false }; };
   `,
   "@/src/features/bank-accounts/hooks/useBankAccounts": `
-    var bankAccounts = [{ id: 3, alias: "BBVA", banco_nombre: "BBVA", moneda_codigo: "MXN", activo: true }];
+    var bankAccounts = [{ id: 3, alias: "BBVA", banco_nombre: "BBVA", moneda: 1, moneda_codigo: "MXN", activo: true }];
     exports.useBankAccounts = function () {
       return { bankAccounts: bankAccounts, hasLoaded: true, isLoading: false, isError: false };
     };
@@ -217,7 +217,7 @@ const HARNESS = `
     window.__cxpReads += 1;
     return respond("cxp", function () {
       return [{
-        id: 900, factura_proveedor_folio: "F-9", saldo: "500.00", moneda_codigo: "MXN",
+        id: 900, factura_proveedor_folio: "F-9", saldo: "500.00", moneda_id: 1, moneda_codigo: "MXN",
         estatus: "Pendiente", fecha_vencimiento: null
       }];
     });
@@ -911,12 +911,11 @@ test.describe("registrar un pago", () => {
     createDialog(page).getByRole("button", { name: "Cerrar" }).last().click();
   const fillForm = async (page: Page) => {
     await page.getByRole("button", { name: "+ Nuevo pago" }).click();
+    // Paso 1: proveedor y CxP. Paso 2: la cuenta (el primer <select> del paso).
     await createDialog(page).locator("select").nth(0).selectOption("8");
-    await createDialog(page).locator("select").nth(1).selectOption("3");
-    await page.getByRole("button", { name: "Agregar cuentas" }).click();
-    const picker = dialogs(page).last();
-    await picker.getByRole("button", { name: /F-9/ }).click();
-    await picker.getByRole("button", { name: "Confirmar selección" }).click();
+    await createDialog(page).getByRole("button", { name: /F-9/ }).click();
+    await createDialog(page).getByRole("button", { name: "Continuar" }).click();
+    await createDialog(page).locator("select").nth(0).selectOption("3");
     await expect(createDialog(page)).toContainText("$500.00");
   };
   const create = async (page: Page) => {
@@ -980,8 +979,11 @@ test.describe("registrar un pago", () => {
   test("con un error de validación, el diálogo se puede volver a cerrar", async ({ page }) => {
     await open(page);
     await page.getByRole("button", { name: "+ Nuevo pago" }).click();
+    await createDialog(page).locator("select").nth(0).selectOption("8");
+    await createDialog(page).getByRole("button", { name: /F-9/ }).click();
+    await createDialog(page).getByRole("button", { name: "Continuar" }).click();
     await submitButton(page).click();
-    await expect(createDialog(page)).toContainText("El proveedor es requerido");
+    await expect(createDialog(page)).toContainText("La cuenta bancaria es requerida");
     await closeDialog(page);
     await expect(createDialog(page)).toHaveCount(0);
   });
@@ -1023,6 +1025,8 @@ test.describe("registrar un pago", () => {
       await expect(recheck(page)).toBeVisible();
       await expect(createDialog(page)).toContainText("el pago pudo haberse registrado");
       await expect(submitButton(page)).toBeDisabled();
+      // Tampoco se sale al Paso 1: volver a entrar permitiría reenviarlo.
+      await expect(createDialog(page).getByRole("button", { name: "Regresar" })).toBeDisabled();
       // Ni por otra vía que no sea el botón.
       await createDialog(page)
         .locator("form")

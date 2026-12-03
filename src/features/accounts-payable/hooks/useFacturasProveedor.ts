@@ -9,7 +9,7 @@ import type {
 /**
  * useFacturasProveedor
  *
- * Facturas de proveedor para el selector del alta manual de CxP
+ * Facturas de proveedor para el Paso 1 del alta manual de CxP
  * (`GET /finanzas/facturas-proveedor/`).
  *
  * La consulta queda DESHABILITADA mientras `params.proveedor` no sea un id real:
@@ -25,15 +25,28 @@ import type {
  * excluye las que ya tienen una CxP (el endpoint no ofrece ese filtro). Cruzarlas
  * contra el listado de CxP es cosa del selector.
  */
-export const useFacturasProveedor = (params: FacturaProveedorQueryParams) => {
+export const useFacturasProveedor = (
+  params: FacturaProveedorQueryParams,
+  /** `refetchOnMount: "always"`: relee al montar aunque la caché esté fresca. */
+  { refetchOnMount }: { refetchOnMount?: "always" } = {},
+) => {
   const proveedor = params.proveedor ?? 0;
 
-  const { data, isLoading, isError, error, refetch, isFetching } = useQuery<
-    FacturaProveedor[]
-  >({
+  const {
+    data,
+    isLoading,
+    isError,
+    error,
+    refetch,
+    isFetching,
+    isFetchedAfterMount,
+    errorUpdatedAt,
+    dataUpdatedAt,
+  } = useQuery<FacturaProveedor[]>({
     queryKey: ["facturas-proveedor", params],
     queryFn: () => getSupplierInvoices(params),
     enabled: proveedor > 0,
+    ...(refetchOnMount ? { refetchOnMount } : {}),
   });
 
   return {
@@ -43,5 +56,8 @@ export const useFacturasProveedor = (params: FacturaProveedorQueryParams) => {
     error,
     refetch,
     isFetching,
+    isFetchedAfterMount,
+    errorUpdatedAt,
+    dataUpdatedAt,
   };
 };

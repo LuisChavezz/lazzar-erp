@@ -136,6 +136,7 @@ const HARNESS = `
         id: cxc[0], factura_folio: cxc[1], cliente: cxc[2], saldo: "500.00",
         // Las del cobro 1, en la moneda de su cuenta.
         moneda_codigo: cxc[0] <= 103 ? "USD" : "MXN",
+        moneda_id: cxc[0] <= 103 ? 2 : 1,
         estatus: "Pendiente", fecha_vencimiento: null, cobrable: true
       };
     });
@@ -1115,9 +1116,10 @@ test.describe("registrar un cobro", () => {
     await page.getByRole("button", { name: "+ Nuevo cobro" }).click();
     await createDialog(page).getByText("Seleccionar cliente...").click();
     await pick(page, /BETO/);
+    // Paso 1: la CxC; Paso 2: la cuenta, ya filtrada a su moneda.
+    await createDialog(page).getByRole("button", { name: /F-9/ }).click();
+    await createDialog(page).getByRole("button", { name: "Continuar", exact: true }).click();
     await createDialog(page).locator('select[name="cuenta_bancaria"]').selectOption("3");
-    await createDialog(page).getByRole("button", { name: /Agregar/ }).click();
-    await pick(page, /F-9/);
     await expect(createDialog(page)).toContainText("F-9");
   };
 
@@ -1198,6 +1200,8 @@ test.describe("registrar un cobro", () => {
       await expect(recheck(page)).toBeVisible();
       await expect(createDialog(page)).toContainText("el cobro pudo haberse registrado");
       await expect(submitButton(page)).toBeDisabled();
+      // Tampoco se sale al Paso 1: volver a entrar permitiría reenviarlo.
+      await expect(createDialog(page).getByRole("button", { name: "Regresar" })).toBeDisabled();
       await expect(draftButton(page)).toBeDisabled();
       // Ni por otra vía que no sea el botón, ni al descartar el aviso.
       await createDialog(page).getByRole("button", { name: "Descartar aviso" }).click();

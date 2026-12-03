@@ -12,7 +12,7 @@ import {
 } from "@/src/constants/financePermissions";
 import { financeReadBlockReason, getFinanceReadState } from "@/src/utils/financeRead";
 import { useLineItemsFormErrors } from "@/src/hooks/useLineItemsFormErrors";
-import { useLostResponseCheck } from "@/src/hooks/useLostResponseCheck";
+import { useLostResponseCheck, type LostResponseCheck } from "@/src/hooks/useLostResponseCheck";
 import { runWithSubmitLock } from "@/src/utils/actionLocks";
 import { isActionOutcomeUnknown } from "@/src/utils/actionOutcome";
 import { useAccountingCustomers } from "@/src/features/accounting-customers/hooks/useAccountingCustomers";
@@ -61,6 +61,18 @@ export interface CobroDraftSeed {
   cuentaBancariaLabel: string;
 }
 
+/**
+ * Alta desde el asistente (`CobroCreateDialog`): el cliente y las CxC VIGENTES
+ * que eligió el Paso 1, todas en una moneda. Sin CxC es un borrador vacío
+ * ("Continuar sin facturas"): solo se puede guardar como borrador.
+ */
+export interface CobroCreateSeed {
+  cliente: number;
+  /** Etiqueta del cliente (el campo es de solo lectura en el Paso 2). */
+  clienteLabel: string;
+  cuentas: CuentaPorCobrar[];
+}
+
 /** Con qué estatus se envía: guardar borrador o registrar/aplicar. */
 interface CobroSubmitMeta {
   estatus: Extract<CobroEstatus, "Borrador" | "Aplicado">;
@@ -81,6 +93,7 @@ interface CobroSubmitMeta {
 const lineFromCuentaPorCobrar = (cuenta: CuentaPorCobrar): CobroLineFormValues => ({
   cxc: cuenta.id,
   saldo: cuenta.saldo,
+  moneda_id: cuenta.moneda_id,
   moneda_codigo: cuenta.moneda_codigo,
   factura_folio: cuenta.factura_folio || `CxC #${cuenta.id}`,
   // Arranca en el SALDO COMPLETO (el caso normal); editable para abonos parciales.
@@ -108,9 +121,24 @@ const lineFromCuentaPorCobrar = (cuenta: CuentaPorCobrar): CobroLineFormValues =
 export function useCreateCobroForm({
   onSuccess,
   draft,
+  create,
   submitLockRef,
-}: { onSuccess?: () => void; draft?: CobroDraftSeed; submitLockRef: RefObject<boolean> }) {
+  lostResponse: wizardLostResponse,
+}: {
+  onSuccess?: () => void;
+  draft?: CobroDraftSeed;
+  /** Alta desde el asistente: el cliente y las CxC del Paso 1 (ver `CobroCreateSeed`). */
+  create?: CobroCreateSeed;
+  submitLockRef: RefObject<boolean>;
+  /**
+   * El bloqueo de respuesta perdida del ASISTENTE (alta): sobrevive a regresar
+   * al Paso 1. La edición de un borrador no lo pasa y usa uno propio.
+   */
+  lostResponse?: LostResponseCheck;
+}) {
   const isEdit = draft !== undefined;
+  // Moneda (id) de las facturas del Paso 1; `null` sin facturas (borrador vacío).
+  const seedMonedaId = create?.cuentas[0]?.moneda_id ?? null;
   // ── Permisos de lectura de los catálogos (EC-734) ─────────────────────────
   // Los dos catálogos son de OTRA sección: clientes de contabilidad (su
   // subcódigo o `R-CONTABILIDAD`) y cuentas bancarias (solo `R-CONTABILIDAD`).
@@ -205,9 +233,16 @@ export function useCreateCobroForm({
   // `isCuentaInactiva`). Las demás inactivas siguen ocultas.
   const draftCuentaId = draft?.values.cuenta_bancaria;
   const activeBankAccounts = bankAccounts.filter((account) => account.activo);
+  // En el alta con facturas, además, solo las de su moneda (por id): el backend
+  // exige que coincidan al aplicar (nucleo-erp#1549).
   const selectableBankAccounts = bankAccounts.filter(
-    (account) => account.activo || (draftCuentaId !== undefined && account.id === draftCuentaId),
+    (account) =>
+      (account.activo || (draftCuentaId !== undefined && account.id === draftCuentaId)) &&
+      (seedMonedaId === null || account.moneda === seedMonedaId),
   );
+  // Hay cuentas activas, pero ninguna en la moneda de las facturas del Paso 1.
+  const noMatchingAccount =
+    seedMonedaId !== null && activeBankAccounts.length > 0 && selectableBankAccounts.length === 0;
   // Sin permiso para un catálogo, el borrador conserva a la vista su cliente y su
   // cuenta (de solo lectura): el selector está deshabilitado y no se consulta.
   const draftLabels = getBlockedCatalogDraftLabels(draft, {
@@ -228,7 +263,8 @@ export function useCreateCobroForm({
   // abrirse (y mostrar por qué no se guarda) aunque ya no haya activos.
   const missingItems: string[] = [];
   // Un catálogo sin permiso no "falta": su selector ya dice por qué no se usa.
-  if (!isEdit && canReadCustomers && activeCustomers.length === 0) missingItems.push("Clientes activos");
+  // En el asistente el cliente ya se eligió en el Paso 1.
+  if (!isEdit && !create && canReadCustomers && activeCustomers.length === 0) missingItems.push("Clientes activos");
   if (!isEdit && canReadBankAccounts && activeBankAccounts.length === 0) {
     missingItems.push("Cuentas bancarias activas");
   }
@@ -236,6 +272,9 @@ export function useCreateCobroForm({
   /** Código de moneda de una cuenta del catálogo (`null` si no se resuelve). */
   const monedaOf = (cuentaId: number): string | null =>
     bankAccounts.find((account) => account.id === cuentaId)?.moneda_codigo || null;
+  /** Id de la moneda de una cuenta del catálogo (`null` si no se resuelve): con él se compara. */
+  const monedaIdOf = (cuentaId: number): number | null =>
+    bankAccounts.find((account) => account.id === cuentaId)?.moneda ?? null;
 
   // ── Estado de UI ──────────────────────────────────────────────────────────
   // Errores de cabecera y de línea, y el banner de "todo o nada" (helper
@@ -259,13 +298,25 @@ export function useCreateCobroForm({
 
   // Claves estables por línea, para que borrar una intermedia no reutilice el
   // estado local de otra. Las líneas del borrador arrancan con las suyas.
-  const initialLineCount = draft?.values.cobro_detalles.length ?? 0;
+  // Valores con que arranca (y a los que regresa "Limpiar" en el alta).
+  const initialValues = (): CobroFormValues =>
+    draft?.values ??
+    (create
+      ? {
+          ...createEmptyCobroForm(),
+          cliente: create.cliente,
+          cobro_detalles: create.cuentas.map(lineFromCuentaPorCobrar),
+        }
+      : createEmptyCobroForm());
+  const [defaultValues] = useState(initialValues);
+  const initialLineCount = defaultValues.cobro_detalles.length;
   const lineKeyCounter = useRef(initialLineCount);
   const [lineKeys, setLineKeys] = useState<number[]>(() => Array.from({ length: initialLineCount }, (_, i) => i));
 
   // Sin respuesta, no se puede volver a enviar hasta releer cobros y CxC.
   const queryClient = useQueryClient();
-  const lostResponse = useLostResponseCheck();
+  const ownLostResponse = useLostResponseCheck();
+  const lostResponse = wizardLostResponse ?? ownLostResponse;
 
   // Sin confirmar el resultado, el banner no puede decir que no se guardó nada.
   const handleServerError = (parsed: ParsedCobroError) => {
@@ -285,7 +336,7 @@ export function useCreateCobroForm({
 
   // ── Formulario ────────────────────────────────────────────────────────────
   const form = useForm({
-    defaultValues: draft?.values ?? createEmptyCobroForm(),
+    defaultValues,
     // Enter y el botón principal registran/aplican; "Guardar borrador" pasa el suyo.
     // Por defecto NO envía: un envío que no pase los saldos vigentes (cualquier
     // otra vía que `handleFormSubmit`/`handleSaveDraft`) no puede validarlos.
@@ -321,7 +372,11 @@ export function useCreateCobroForm({
       }
       // La moneda sale de la cuenta elegida; la sembrada solo cubre un catálogo
       // que aún no la resolvía.
-      const current = { ...value, moneda: monedaOf(value.cuenta_bancaria) ?? value.moneda };
+      const current = {
+        ...value,
+        moneda: monedaOf(value.cuenta_bancaria) ?? value.moneda,
+        moneda_id: monedaIdOf(value.cuenta_bancaria) ?? value.moneda_id,
+      };
 
       // El techo de cada línea es su saldo VIGENTE, no el que traía al
       // agregarse (ver `saldoFor`). Un borrador no lo valida: el saldo se
@@ -336,7 +391,10 @@ export function useCreateCobroForm({
       setSubmittingEstatus(meta.estatus);
 
       try {
-        await saveCobroMutation(buildCobroPayload(parsed.data, meta.estatus));
+        await saveCobroMutation({
+          payload: buildCobroPayload(parsed.data, meta.estatus),
+          lines: parsed.data.cobro_detalles,
+        });
         // eslint-disable-next-line @typescript-eslint/no-use-before-define -- resetAll usa form (declarado abajo); binding no primitivo, ver CLAUDE.md (EC-701)
         if (!isEdit) resetAll();
         onSuccess?.();
@@ -440,8 +498,8 @@ export function useCreateCobroForm({
 
   const resetAll = () => {
     // Valores frescos en cada limpieza (no un objeto compartido).
-    form.reset(createEmptyCobroForm());
-    setLineKeys([]);
+    form.reset(initialValues());
+    setLineKeys(form.state.values.cobro_detalles.map(() => lineKeyCounter.current++));
     clearErrors();
     setServerBanner(null);
   };
@@ -485,19 +543,24 @@ export function useCreateCobroForm({
   };
 
   /**
-   * Cambiar a una cuenta de OTRA moneda vacía las líneas y el tipo de cambio: la
-   * cuenta fija la moneda del cobro, y las CxC elegidas y su tipo de cambio eran
-   * de la moneda anterior. Con la misma moneda (conocida) se conservan.
+   * Cambiar a una cuenta de OTRA moneda (por id) vacía las líneas y el tipo de
+   * cambio: la cuenta fija la moneda del cobro, y las CxC elegidas y su tipo de
+   * cambio eran de la moneda anterior. Con la misma moneda (conocida) se
+   * conservan. En el alta, la moneda conocida antes de elegir cuenta es la de
+   * las facturas del Paso 1, y solo se ofrecen cuentas de esa moneda: elegir
+   * cuenta nunca vacía las líneas.
    */
   const handleCuentaChange = (cuentaId: number) => {
     if (cuentaId === form.getFieldValue("cuenta_bancaria")) return;
     const account = selectableBankAccounts.find((item) => item.id === cuentaId);
-    const previousMoneda = monedaOf(form.getFieldValue("cuenta_bancaria")) ?? form.getFieldValue("moneda");
-    const nextMoneda = account?.moneda_codigo || null;
+    const previousMonedaId =
+      monedaIdOf(form.getFieldValue("cuenta_bancaria")) ?? form.getFieldValue("moneda_id") ?? seedMonedaId;
+    const nextMonedaId = account?.moneda ?? null;
     form.setFieldValue("cuenta_bancaria", cuentaId);
-    form.setFieldValue("moneda", nextMoneda);
+    form.setFieldValue("moneda", account?.moneda_codigo || null);
+    form.setFieldValue("moneda_id", nextMonedaId);
     clearError("cuenta_bancaria");
-    if (previousMoneda !== null && previousMoneda === nextMoneda) return;
+    if (previousMonedaId !== null && previousMonedaId === nextMonedaId) return;
     form.setFieldValue("tipo_cambio", "");
     clearError("tipo_cambio");
     clearLines();
@@ -524,6 +587,7 @@ export function useCreateCobroForm({
   return {
     form,
     isEdit,
+    noMatchingAccount,
     isPending,
     submittingEstatus,
     isClienteLocked,

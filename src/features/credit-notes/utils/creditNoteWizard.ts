@@ -1,19 +1,6 @@
 /**
- * La cuenta por cobrar elegida TAL COMO VIENE en la lista vigente (por
- * `factura_id`), o `null` si la lista ya no la trae (se quedó sin saldo, se
- * canceló) o no hay elección. Es la fila que decide si se avanza y la que llega
- * al Paso 2: su `saldo` (el techo del total) y sus banderas del CFDI son los de
- * la última lectura, no los del momento en que se eligió.
- */
-export const resolveSelectedCuenta = <T extends { factura_id: number }>(
-  cuentas: readonly T[],
-  facturaId: number | null | undefined,
-): T | null =>
-  facturaId == null ? null : (cuentas.find((cuenta) => cuenta.factura_id === facturaId) ?? null);
-
-/**
  * ¿Se puede pasar del Paso 1 ("Factura") al 2 ("Importes")? Con la lista de CxC
- * sin error, la elegida presente en ella (`resolveSelectedCuenta`) y elegible
+ * sin error, la elegida presente en ella (`resolveSelectedCuenta`, `src/utils/documentSelection.ts`) y elegible
  * (`getCreditNoteCxcSelectionBlockReason`), y su factura, leída fresca,
  * admitiendo al menos el borrador (`draftBlockReason` de
  * `getCreditNoteInvoiceGate`). Lo que solo bloquea la EMISIÓN (factura sin
@@ -26,7 +13,7 @@ export const canContinueFromInvoiceStep = ({
   selectionBlockReason,
   draftBlockReason,
 }: {
-  /** La fila vigente de la elegida (`resolveSelectedCuenta`). */
+  /** La fila vigente de la elegida (`resolveSelectedCuenta`, `src/utils/documentSelection.ts`). */
   cuenta: object | null;
   /** La lista de CxC no cargó o su refresco falló. */
   listError: boolean;
