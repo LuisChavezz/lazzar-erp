@@ -153,17 +153,17 @@ test.describe("columnas", () => {
     expect(ids(true).sort()).toEqual(["estatus", "cfdi", "factura_folio", "moneda_codigo"].sort());
   });
 
-  test("solo los importes llevan relleno compacto, con su ancho; las visibles suman 1217px", () => {
+  test("solo Cliente y los importes llevan relleno compacto, con su ancho; las visibles suman 1217px", () => {
     const columns = getAccountsReceivableColumns();
     const compact = Object.fromEntries(
       columns.filter((c) => c.meta?.compactPadding).map((c) => [idOf(c), c.size]),
     );
-    expect(compact).toEqual(CXC_AMOUNT_SIZES);
+    expect(compact).toEqual({ ...CXC_AMOUNT_SIZES, cliente_nombre: 98 });
     expect(Object.keys(CXC_AMOUNT_SIZES).sort()).toEqual(
       ["subtotal", "descuento", "impuestos", "total", "saldo"].sort(),
     );
     for (const c of columns) {
-      if (!(idOf(c) in CXC_AMOUNT_SIZES)) expect(c.meta?.compactPadding).toBeUndefined();
+      if (!(idOf(c) in compact)) expect(c.meta?.compactPadding).toBeUndefined();
     }
     // 1217px: el contenedor de la tabla a 1440 px (EC-1008, EC-1028).
     const visibleWidth = columns

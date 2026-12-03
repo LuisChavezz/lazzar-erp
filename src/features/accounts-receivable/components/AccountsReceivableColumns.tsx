@@ -130,8 +130,9 @@ const cxcAmountColumn = (
  * Columnas del listado de CxC, con el formato de Facturación (mismo molde que
  * Notas de crédito). Tiene tres columnas más que Facturación (Vencimiento,
  * Descuento y Saldo), así que Cliente (98px) y Vendedor son más angostos
- * (truncan con `title`), los cinco importes llevan `meta.compactPadding` con
- * los anchos de `CXC_AMOUNT_SIZES` y solo Total va en negritas: las diez suman
+ * (truncan con `title`), Cliente y los cinco importes llevan
+ * `meta.compactPadding` (los importes con los anchos de `CXC_AMOUNT_SIZES`) y
+ * solo Total va en negritas: las diez suman
  * 1217px y caben a 1440 px sin scroll horizontal. No reciben nada: el callback del menú llega por
  * `AccountsReceivableRowActionsProvider`, así una acción no remonta las celdas.
  * El diálogo de detalle NO vive en una celda (las celdas se desmontan al
@@ -212,7 +213,10 @@ export const getAccountsReceivableColumns = () =>
       id: "cliente_nombre",
       header: "Cliente",
       // Cede su ancho a los importes (`CXC_AMOUNT_SIZES`); trunca con `title`.
+      // Con relleno compacto le quedan 82px: el encabezado ordenado ("CLIENTE"
+      // + flecha ≈ 72px) cabe sin aplastar la flecha.
       size: 98,
+      meta: { compactPadding: true },
       cell: (info) => (
         <span
           className="block truncate text-[13px] font-medium text-slate-700 dark:text-slate-200"
