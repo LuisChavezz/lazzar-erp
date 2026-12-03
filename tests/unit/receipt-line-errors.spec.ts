@@ -23,6 +23,7 @@ const recepcionBase = {
   fecha_recepcion: "2026-11-21T00:00:00Z",
   remision: "",
   factura_referencia: "",
+  facturas_referencia: [],
   observaciones: "",
   transportista: null,
 };

@@ -80,6 +80,8 @@ export interface PickingOnboardingDetailParams {
   pedido: number;
   almacenOrigen: number | null;
   almacenDestino: number | null;
+  /** Servicio elegido: el backend acota `picking_detalle` a sus tallas (nucleo-erp#1593). */
+  programacionDestino?: string | null;
 }
 
 /**
@@ -101,10 +103,12 @@ export const getPickingOnboardingDetail = async ({
   pedido,
   almacenOrigen,
   almacenDestino,
+  programacionDestino,
 }: PickingOnboardingDetailParams): Promise<PickingOnboardingDetailData> => {
   const params: Record<string, number | string> = { pedido, vista: "detalle" };
   if (almacenOrigen) params.almacen_origen = almacenOrigen;
   if (almacenDestino) params.almacen_destino = almacenDestino;
+  if (programacionDestino) params.programacion_destino = programacionDestino;
   const response = await v1_api.get<PickingOnboardingDetailData>("/wms/pickings/onboarding/", {
     params,
   });

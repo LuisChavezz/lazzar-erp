@@ -32,7 +32,6 @@ import { EmbroideryStatusSelect } from "./EmbroideryStatusSelect";
 import { EmbroideryMachineField } from "./EmbroideryMachineField";
 import { InlineObservationsField } from "@/src/components/InlineObservationsField";
 import { EmbroideryOperatorSelect } from "./EmbroideryOperatorSelect";
-import { EmbroideryProveedorSelect } from "./EmbroideryProveedorSelect";
 import { EmbroideryProgressSummary } from "./EmbroideryProgressSummary";
 import { EmbroideryAvancesHistory } from "./EmbroideryAvancesHistory";
 import { EmbroideryOrderPdfButton } from "./EmbroideryOrderPdfButton";
@@ -323,22 +322,12 @@ export function EmbroideryOrderDetailContent({
                   />
                 )}
               </InfoField>
-              {/* Proveedor: dónde se borda. Sin proveedor NO es un dato que
-                  falte —se borda en casa—, así que se rotula "Bordado interno". */}
+              {/* Proveedor: dónde se borda. Solo lectura: lo fija la salida a
+                  maquila (SM) hacia otro centro de confección, no se edita a
+                  mano. Sin proveedor se borda en casa: "Bordado interno". */}
               <InfoField label="Proveedor">
-                {isReadOnly ? (
-                  (data.proveedor_nombre?.trim() ?? "") || (
-                    <span className="text-slate-500 dark:text-slate-400">Bordado interno</span>
-                  )
-                ) : (
-                  <EmbroideryProveedorSelect
-                    proveedorNombre={data.proveedor_nombre}
-                    proveedorId={data.proveedor}
-                    onProveedorChange={(proveedorId) =>
-                      updateOrder.mutate({ proveedor: proveedorId })
-                    }
-                    isPending={updateOrder.isPending}
-                  />
+                {(data.proveedor_nombre?.trim() ?? "") || (
+                  <span className="text-slate-500 dark:text-slate-400">Bordado interno</span>
                 )}
               </InfoField>
               <InfoField label="Empresa">{textOrDash(data.empresa_nombre)}</InfoField>

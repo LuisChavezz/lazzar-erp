@@ -338,7 +338,7 @@ export function EmbroideryOrderDetailDialog({
               <InfoField label="Operador asignado">
                 {textOrDash(order.usuario_nombre)}
               </InfoField>
-              {/* Solo lectura, como todo este diálogo: el proveedor se asigna
+              {/* Solo lectura, como todo este diálogo: el proveedor lo fija la SM
                   en la página de la orden. Sin proveedor se enuncia "Bordado
                   interno" —el significado real del `null`— y no el guion largo
                   de `textOrDash`, que se leería como dato faltante. */}

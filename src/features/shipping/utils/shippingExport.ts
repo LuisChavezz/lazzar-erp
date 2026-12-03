@@ -1,5 +1,5 @@
 import { exportDate, exportNum, type ListExportColumn } from "@/src/utils/listExport";
-import { shipmentTransporteLabel } from "../components/ShippingColumns";
+import { shipmentGuias, shipmentTransporteLabel } from "../components/ShippingColumns";
 import type { ShipmentListItem } from "../interfaces/shipping.interface";
 import { SHIPMENT_STATUS_CONFIG } from "../constants/shipmentStatus";
 import { shipmentDisplayStatus } from "./shipmentDelivery";
@@ -38,7 +38,7 @@ export const SHIPPING_EXPORT_COLUMNS: ListExportColumn<ShipmentListItem>[] = [
   { header: "Cliente", weight: 2, text: (r) => r.cliente_nombre ?? "" },
   { header: "Transporte", weight: 1.1, text: shipmentTransporteLabel },
   { header: "Chofer", weight: 1.3, text: (r) => (r.tipo_envio === "LOCAL" ? (r.chofer_nombre ?? "") : "") },
-  { header: "Guía", weight: 1.4, text: (r) => r.guia ?? "" },
+  { header: "Guía", weight: 1.4, text: (r) => shipmentGuias(r).join(", ") },
   { header: "Piezas", weight: 0.6, text: (r) => String(exportNum(r.piezas)) },
   { header: "Líneas", weight: 0.6, text: (r) => String(exportNum(r.lineas)) },
   { header: "Cajas", weight: 0.6, text: (r) => String(exportNum(r.cajas)) },

@@ -19,7 +19,7 @@
  * - Una recepción no tiene importes ni moneda: no hay nada que ocultar por rol.
  */
 import { View } from "@react-pdf/renderer";
-import type { ReceiptDetail, ReceiptDetailLine } from "@/src/features/receipts/interfaces/receipt.interface";
+import { receiptFacturas, type ReceiptDetail, type ReceiptDetailLine } from "@/src/features/receipts/interfaces/receipt.interface";
 import { receiptOrigin, receiptPdfDescriptor } from "@/src/features/receipts/utils/receiptPdf";
 import {
   formatCantidadRecibida,
@@ -128,7 +128,7 @@ export const ReceiptPdfDocument = ({ receipt, company }: ReceiptPdfDocumentProps
               ? [{ label: "Salida a maquila", value: origin.salidaMaquila }]
               : []),
             { label: "Remisión", value: textOrDash(receipt.remision) },
-            { label: "Factura de referencia", value: textOrDash(receipt.factura_referencia) },
+            { label: "Factura de referencia", value: textOrDash(receiptFacturas(receipt).join(", ")) },
           ]}
         />
         <PdfInfoCard

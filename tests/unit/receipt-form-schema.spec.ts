@@ -21,7 +21,7 @@ const base = {
   almacen: 1,
   serie_codigo: "RC",
   remision: "",
-  factura_referencia: "",
+  facturas_referencia: [""],
   observaciones: "",
 };
 
@@ -155,4 +155,11 @@ test.describe("pendiente exacto y tope manual (EC-900)", () => {
     expect(sumarCantidades([10.3, -0.1])).toBe(10.2);
     expect(sumarCantidades([])).toBe(0);
   });
+});
+
+test("facturas_referencia rechaza folios repetidos, sin importar mayúsculas (#1617)", () => {
+  const facturas = ReceiptFormSchema.shape.facturas_referencia;
+  expect(facturas.safeParse(["F-1", "f-1 "]).success).toBe(false);
+  expect(facturas.safeParse(["F-1", "F-2", ""]).success).toBe(true);
+  expect(facturas.safeParse(["", ""]).success).toBe(true);
 });

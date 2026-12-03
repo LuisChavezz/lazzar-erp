@@ -184,12 +184,13 @@ const isDefinitiveRejection = (error: unknown) => pickingOnboardingRejection(err
  * rechazado invalida además el catálogo del Paso 1 (`invalidateIfPedidoRejected`).
  */
 export const usePickingOnboardingDetail = (
-  { pedido, almacenOrigen, almacenDestino }: PickingOnboardingDetailParams,
+  { pedido, almacenOrigen, almacenDestino, programacionDestino }: PickingOnboardingDetailParams,
   { enabled = true }: { enabled?: boolean } = {},
 ) => {
   const normalizedPedido = pedido > 0 ? pedido : null;
   const normalizedOrigen = almacenOrigen && almacenOrigen > 0 ? almacenOrigen : null;
   const normalizedDestino = almacenDestino && almacenDestino > 0 ? almacenDestino : null;
+  const normalizedServicio = programacionDestino || null;
   const isSuggestion = normalizedOrigen === null;
   const queryClient = useQueryClient();
   const queryKey = [
@@ -197,6 +198,7 @@ export const usePickingOnboardingDetail = (
     normalizedPedido,
     normalizedOrigen,
     normalizedDestino,
+    normalizedServicio,
   ] as const;
 
   const query = useGuardedQuery<PickingOnboardingDetailData>(
@@ -208,6 +210,7 @@ export const usePickingOnboardingDetail = (
             pedido: normalizedPedido ?? 0,
             almacenOrigen: normalizedOrigen,
             almacenDestino: normalizedDestino,
+            programacionDestino: normalizedServicio,
           });
         } catch (error) {
           invalidateIfPedidoRejected(queryClient, error);

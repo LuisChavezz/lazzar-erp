@@ -20,6 +20,8 @@ interface WorkOrderStatusSelectProps<S extends WorkOrderStatus> {
   isPending?: boolean;
   /** Sin permiso de edición: degrada al badge de solo lectura. */
   readOnly?: boolean;
+  /** Completado (5) es terminal: ya no se cambia a mano (O.R.). */
+  lockCompleted?: boolean;
 }
 
 /**
@@ -38,11 +40,12 @@ export function WorkOrderStatusSelect<S extends WorkOrderStatus>({
   onStatusChange,
   isPending = false,
   readOnly = false,
+  lockCompleted = false,
 }: WorkOrderStatusSelectProps<S>) {
   const current = statusEntry(currentStatus, statusDisplay);
   // El enum de cada módulo es exactamente 1-7, así que los destinos comunes son
   // valores de su tipo.
-  const transitions = getWorkOrderTransitions(currentStatus) as S[];
+  const transitions = getWorkOrderTransitions(currentStatus, { lockCompleted }) as S[];
 
   if (readOnly || transitions.length === 0) {
     return (

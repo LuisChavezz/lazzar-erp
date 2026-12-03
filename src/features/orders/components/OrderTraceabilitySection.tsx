@@ -455,7 +455,7 @@ export function OrderTraceabilitySection({
                 marcar 0% aunque Confirmado o Programado avancen. */}
             {!isCancelled && (
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Avance operativo de Asignado a Embarcado
+                Avance operativo de Surtido a Embarcado
               </p>
             )}
           </div>

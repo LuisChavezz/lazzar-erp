@@ -3,7 +3,7 @@ import { exportDate, exportNum, type ListExportColumn } from "@/src/utils/listEx
 import { receiptInspeccionLabel, receiptPedidosText } from "./receiptInspeccion";
 import { receiptTipoOrigenLabel } from "../constants/receiptOrigin";
 import { getReceiptEstatusLabel } from "../constants/receiptStatus";
-import type { Receipt } from "../interfaces/receipt.interface";
+import { receiptFacturas, type Receipt } from "../interfaces/receipt.interface";
 import { RECEIPT_ALCANCE_LABEL, receiptAlcance } from "./receiptAlcance";
 import { receiptOrigenFolio } from "../components/ReceiptColumns";
 
@@ -24,7 +24,7 @@ export const RECEIPT_EXPORT_COLUMNS: ListExportColumn<Receipt>[] = [
   { header: "Almacén", weight: 1.4, text: (r) => r.almacen_nombre ?? "" },
   { header: "Fecha recepción", weight: 1, text: (r) => exportDate(r.fecha_recepcion) },
   { header: "Remisión", weight: 1, text: (r) => r.remision ?? "" },
-  { header: "Factura", weight: 1, text: (r) => r.factura_referencia ?? "" },
+  { header: "Factura", weight: 1, text: (r) => receiptFacturas(r).join(", ") },
   { header: "Piezas", weight: 0.6, text: (r) => String(exportNum(r.piezas_recibidas)) },
   { header: "Renglones", weight: 0.7, text: (r) => String(r.renglones ?? "") },
   { header: "Calidad", weight: 1.1, text: (r) => receiptInspeccionLabel(r.inspeccion_estado) },

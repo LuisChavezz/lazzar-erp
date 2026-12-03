@@ -303,6 +303,7 @@ export function ReflectiveOrderDetailContent({
                   onStatusChange={(next) => updateOrder.mutate({ estatus_reflejante: next })}
                   isPending={updateOrder.isPending}
                   readOnly={!canEdit}
+                  lockCompleted
                 />
               </InfoField>
               <div className="grid grid-cols-2 gap-4">

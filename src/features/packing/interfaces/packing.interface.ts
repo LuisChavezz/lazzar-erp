@@ -28,7 +28,20 @@ import type { PedidoVinculado } from "@/src/features/orders/interfaces/pedido-vi
  * reales — los otros tres se cubren desde ahora (ver
  * `constants/packingStatus.ts`).
  */
-export type PackingEstado = "PENDIENTE" | "EN_PROCESO" | "COMPLETADO" | "CANCELADO";
+export type PackingEstado =
+  | "PENDIENTE"
+  | "ENVIADO_PARCIAL"
+  | "ENVIADO"
+  | "EN_PROCESO"
+  | "COMPLETADO"
+  | "CANCELADO";
+
+/** Envío en el que salió (parte de) un embarque, nucleo-erp#1615. El envío no tiene folio. */
+export interface PackingDespacho {
+  id: number;
+  guia: string;
+  guias?: { caja: number; caja_numero: number | null; guia: string }[];
+}
 
 /**
  * Renglón de detalle del packing, tal cual viaja embebido en
@@ -127,6 +140,8 @@ export interface Packing extends WmsCancellationFields {
   packing_detalle: PackingDetalleLine[];
   /** Cajas del embarque. Ausente en embarques anteriores al empaque por cajas. */
   cajas?: PackingCaja[];
+  /** Envíos del embarque (solo `?vista=lista`), nucleo-erp#1615. */
+  despachos?: PackingDespacho[];
 }
 
 /**
@@ -147,6 +162,7 @@ export interface PackingListItem
     | "peso_total"
     | "operador_nombre"
     | "created_at"
+    | "despachos"
   > {
   /** Σ `cantidad_empacada`, como número; los cancelados conservan la suya. */
   piezas: number;

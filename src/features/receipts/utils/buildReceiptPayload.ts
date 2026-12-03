@@ -41,13 +41,19 @@ export function buildReceiptPayload(
   fechaRecepcion: string = new Date().toISOString(),
   encuadreRfid: number | null = null,
 ): ReceiptCreatePayload {
+  const facturas = (values.facturas_referencia ?? [])
+    .map((f) => f.trim())
+    .filter(Boolean);
   // Campos de cabecera compartidos (idénticos para los tres flujos).
   const recepcionBase = {
     almacen: values.almacen,
     serie_codigo: values.serie_codigo,
     fecha_recepcion: fechaRecepcion,
     remision: values.remision,
-    factura_referencia: values.factura_referencia,
+    // `facturas_referencia` (#1617) lleva todos; `factura_referencia` repite el
+    // primero por compatibilidad.
+    factura_referencia: facturas[0] ?? "",
+    facturas_referencia: facturas,
     observaciones: values.observaciones,
     transportista: null,
   };

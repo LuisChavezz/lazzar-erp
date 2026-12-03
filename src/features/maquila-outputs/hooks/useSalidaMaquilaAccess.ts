@@ -6,6 +6,7 @@ import {
   canReadSalidaMaquila,
   canWriteSalidaMaquila,
 } from "../utils/salidaMaquilaAccess";
+import type { SalidaMaquilaOrigen } from "../interfaces/salida-maquila.interface";
 
 /**
  * Permisos de las pantallas de SM leídos de la sesión, con el estado
@@ -18,7 +19,7 @@ import {
  *   regla que la ruta del listado (`R-PRODUCCION-OP`); pendiente cuenta como no.
  * - `canWrite` / `canGenerate`: acciones; mientras está pendiente no se ofrecen.
  */
-export const useSalidaMaquilaAccess = (): {
+export const useSalidaMaquilaAccess = (origen: SalidaMaquilaOrigen = "OP"): {
   amounts: PermissionGate;
   canRead: boolean;
   canWrite: boolean;
@@ -26,9 +27,9 @@ export const useSalidaMaquilaAccess = (): {
 } => {
   const { isPending, user } = useRouteAccess();
   return {
-    canRead: !isPending && canReadSalidaMaquila(user),
+    canRead: !isPending && canReadSalidaMaquila(user, origen),
     amounts: permissionGate(isPending, canSeeProductionCosts(user)),
-    canWrite: !isPending && canWriteSalidaMaquila(user),
-    canGenerate: !isPending && canGenerateSalidaMaquila(user),
+    canWrite: !isPending && canWriteSalidaMaquila(user, origen),
+    canGenerate: !isPending && canGenerateSalidaMaquila(user, origen),
   };
 };

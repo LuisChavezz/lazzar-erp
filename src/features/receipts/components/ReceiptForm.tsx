@@ -80,6 +80,7 @@ export default function ReceiptForm({
     formKey,
     isPending,
     warehouses,
+    almacenFijo,
     seriesDisponibles,
     conRenglones,
     getError,
@@ -237,7 +238,7 @@ export default function ReceiptForm({
                     name={field.name}
                     value={field.state.value}
                     // Con un encuadre RFID ligado, el almacén es el suyo (EC-985).
-                    disabled={reconciliation.almacenLocked}
+                    disabled={almacenFijo || reconciliation.almacenLocked}
                     aria-describedby={reconciliation.almacenLocked ? "receipt-almacen-locked" : undefined}
                     onChange={(event) => {
                       const next = Number(event.target.value);
@@ -302,29 +303,68 @@ export default function ReceiptForm({
                 )}
               </form.Field>
 
-              {/* Factura de referencia */}
-              <form.Field name="factura_referencia">
-                {(field) => (
-                  <FormInput
-                    label="Factura de Referencia"
-                    placeholder="Folio de la factura"
-                    forceUppercase
-                    name={field.name}
-                    value={field.state.value}
-                    onChange={(event) => {
-                      field.handleChange(event.target.value);
-                      clearFieldErrors("factura_referencia");
-                    }}
-                    onBlur={() => {
-                      field.handleBlur();
-                      validateField(
-                        "factura_referencia",
-                        field.state.value,
-                      );
-                    }}
-                    error={getError("factura_referencia")}
-                  />
-                )}
+              {/* Facturas del proveedor (#1617): una o varias */}
+              <form.Field name="facturas_referencia" mode="array">
+                {(field) => {
+                  const folios = field.state.value ?? [""];
+                  return (
+                    <div className="flex w-full flex-col gap-2">
+                      {folios.map((folio, index) => (
+                        <div key={index} className="flex items-end gap-2">
+                          <div className="min-w-0 flex-1">
+                            <FormInput
+                              label={
+                                folios.length > 1
+                                  ? `Factura de Referencia ${index + 1}`
+                                  : "Factura de Referencia"
+                              }
+                              placeholder="Folio de la factura"
+                              forceUppercase
+                              name={`facturas_referencia.${index}`}
+                              value={folio}
+                              onChange={(event) => {
+                                field.replaceValue(index, event.target.value);
+                                clearFieldErrors("facturas_referencia");
+                              }}
+                              onBlur={() => {
+                                field.handleBlur();
+                                validateField("facturas_referencia", field.state.value);
+                              }}
+                            />
+                          </div>
+                          {folios.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                field.removeValue(index);
+                                clearFieldErrors("facturas_referencia");
+                              }}
+                              aria-label={`Quitar factura ${index + 1}`}
+                              title="Quitar factura"
+                              className="mb-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10"
+                            >
+                              <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+                                <path d="M6 6l12 12M18 6L6 18" />
+                              </svg>
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                      {getError("facturas_referencia") && (
+                        <p className="ml-1 text-xs font-medium text-rose-600 dark:text-rose-400">
+                          {getError("facturas_referencia")?.message}
+                        </p>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => field.pushValue("")}
+                        className="self-start rounded-md px-1 text-xs font-semibold text-sky-600 hover:underline dark:text-sky-400"
+                      >
+                        + Agregar factura
+                      </button>
+                    </div>
+                  );
+                }}
               </form.Field>
 
               {/* Serie de recepción — segmented control */}

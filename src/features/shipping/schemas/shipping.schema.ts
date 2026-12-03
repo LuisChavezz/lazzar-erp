@@ -46,6 +46,15 @@ export const SHIPMENT_PAQUETERIAS = [
 ] as const;
 export type ShipmentPaqueteria = (typeof SHIPMENT_PAQUETERIAS)[number]["value"];
 
+/** Las que se ofrecen al registrar un envío; el resto va por "Otra" con su nombre. */
+export const SHIPMENT_PAQUETERIAS_EN_FORMULARIO: readonly ShipmentPaqueteria[] = [
+  "FEDEX",
+  "DHL",
+  "PAQUETEXPRESS",
+  "OTRA",
+];
+export const SHIPMENT_PAQUETERIA_OTRA_MAX_LENGTH = 60;
+
 
 /**
  * Body completo de `POST /wms/despachos/`.
@@ -73,6 +82,17 @@ export const CreateShipmentPayloadSchema = z.object({
     .optional(),
   tipo_envio: z.enum(["PAQUETERIA", "LOCAL"]),
   paqueteria: z.string().max(40).optional(),
+  /** Una guía por caja del embarque (nucleo-erp#1613); sustituye a `guia`. */
+  guias: z
+    .array(
+      z.object({
+        caja: z.number().int().min(1),
+        guia: z.string().min(1).max(SHIPMENT_GUIA_MAX_LENGTH),
+      }),
+    )
+    .optional(),
+  /** Nombre de la paquetería cuando es "OTRA". */
+  paqueteria_otra: z.string().max(SHIPMENT_PAQUETERIA_OTRA_MAX_LENGTH).optional(),
   chofer: z.number().int().min(1).optional(),
   despacho_detalle: z
     .array(CreateShipmentDetalleLineSchema)

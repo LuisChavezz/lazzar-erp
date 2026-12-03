@@ -110,7 +110,7 @@ export const getTrazabilidadSemaforoConfig = (semaforo: string): StatusBadgeConf
  *   órdenes de producción. La clave `"maquila"` no cambia.
  */
 const PASO_LABEL_OVERRIDES: Partial<Record<TrazabilidadPasoClave, string>> = {
-  surtido: "Asignado",
+  surtido: "Surtido",
   maquila: "Confección",
 };
 
