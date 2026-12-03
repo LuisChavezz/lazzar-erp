@@ -67,19 +67,29 @@ const columnHelper = createColumnHelper<CuentaPorCobrarRow>();
 const FACTURA_TEXT_CLASS =
   "whitespace-nowrap font-mono text-xs font-semibold text-slate-600 dark:text-slate-300";
 
-/** Importe de la CxC en la moneda de su factura (`moneda_codigo`). */
+/**
+ * Importe de la CxC en la moneda de su factura (`moneda_codigo`). Con
+ * Descuento la tabla tiene diez columnas: para que quepan a 1440 px los
+ * importes llevan relleno compacto (`meta.compactPadding`, 8px por lado) y el
+ * ancho mínimo para un importe de seis dígitos sin cortarse ("$999,999.99"
+ * ≈ 71px, 77px en negritas en Total) y para su encabezado sin ordenar
+ * ("DESCUENTO" ≈ 77px).
+ */
 const cxcAmountColumn = (
   field: "subtotal" | "descuento" | "impuestos" | "total" | "saldo",
   header: string,
+  size: number,
   strong = false,
-) =>
-  amountColumn<CuentaPorCobrarRow>({
+) => {
+  const column = amountColumn<CuentaPorCobrarRow>({
     id: field,
     header,
     getAmount: (row) => row[field],
     getCurrency: (row) => row.moneda_codigo,
     strong,
   });
+  return { ...column, size, meta: { ...column.meta, compactPadding: true } };
+};
 
 /**
  * Columnas del listado de CxC, con el formato de Facturación (mismo molde que
@@ -210,11 +220,11 @@ export const getAccountsReceivableColumns = () =>
         );
       },
     }),
-    cxcAmountColumn("subtotal", "Subtotal"),
-    cxcAmountColumn("descuento", "Descuento"),
-    cxcAmountColumn("impuestos", "IVA"),
-    cxcAmountColumn("total", "Total", true),
-    cxcAmountColumn("saldo", "Saldo"),
+    cxcAmountColumn("subtotal", "Subtotal", 92),
+    cxcAmountColumn("descuento", "Descuento", 98),
+    cxcAmountColumn("impuestos", "IVA", 88),
+    cxcAmountColumn("total", "Total", 94, true),
+    cxcAmountColumn("saldo", "Saldo", 88),
     columnHelper.accessor((row) => row.vendedor_nombre ?? "", {
       id: "vendedor_nombre",
       header: "Vendedor",
