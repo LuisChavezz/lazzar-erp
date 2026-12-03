@@ -69,7 +69,7 @@ const FACTURA_TEXT_CLASS =
 
 /** Importe de la CxC en la moneda de su factura (`moneda_codigo`). */
 const cxcAmountColumn = (
-  field: "subtotal" | "impuestos" | "total" | "saldo",
+  field: "subtotal" | "descuento" | "impuestos" | "total" | "saldo",
   header: string,
   strong = false,
 ) =>
@@ -85,7 +85,7 @@ const cxcAmountColumn = (
  * Columnas del listado de CxC, con el formato de Facturación (mismo molde que
  * Notas de crédito). Tiene dos columnas más que Facturación (Vencimiento y
  * Saldo), así que Cliente y Vendedor son más angostos (truncan con `title`) y
- * solo Total va en negritas: las nueve caben a 1440 px sin scroll horizontal. No reciben nada: el callback del menú llega por
+ * solo Total va en negritas: las diez caben a 1440 px sin scroll horizontal. No reciben nada: el callback del menú llega por
  * `AccountsReceivableRowActionsProvider`, así una acción no remonta las celdas.
  * El diálogo de detalle NO vive en una celda (las celdas se desmontan al
  * ordenar, paginar o filtrar): lo abre `AccountsReceivableList`.
@@ -93,8 +93,9 @@ const cxcAmountColumn = (
  * El accessor de un campo que puede ser `null` devuelve `""`: un `null` en la
  * primera fila sacaría la columna de la búsqueda global (ver la nota de
  * `getColumnCanGlobalFilter` en `DataTable`). Los importes van como los manda el
- * backend: `subtotal` e `impuestos` son los de la factura, `total` y `saldo`
- * los de la CxC.
+ * backend: `subtotal`, `descuento` e `impuestos` son los de la factura, `total`
+ * y `saldo` los de la CxC (`total = subtotal - descuento + impuestos`). El
+ * descuento va en positivo, como llega.
  */
 export const getAccountsReceivableColumns = () =>
   [
@@ -210,6 +211,7 @@ export const getAccountsReceivableColumns = () =>
       },
     }),
     cxcAmountColumn("subtotal", "Subtotal"),
+    cxcAmountColumn("descuento", "Descuento"),
     cxcAmountColumn("impuestos", "IVA"),
     cxcAmountColumn("total", "Total", true),
     cxcAmountColumn("saldo", "Saldo"),

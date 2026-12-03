@@ -54,6 +54,7 @@ const cuenta = (overrides: Partial<CuentaPorCobrarList> = {}): CuentaPorCobrarRo
       factura_cfdi_cancelacion_solicitada: false,
       factura_cfdi_pendiente: false,
       subtotal: "100.00",
+      descuento: "0.00",
       impuestos: "16.00",
       factura_cfdi_uuid: "UUID-1",
       vendedor: 8,
@@ -71,6 +72,7 @@ const sparse = cuenta({
   fecha_vencimiento: null,
   estatus: "Cancelada",
   subtotal: null,
+  descuento: null,
   impuestos: null,
   factura_cfdi_uuid: null,
   factura_cfdi_cancelado: null as unknown as boolean,
@@ -141,6 +143,7 @@ test.describe("columnas", () => {
       "cliente_nombre",
       "fecha_vencimiento",
       "subtotal",
+      "descuento",
       "impuestos",
       "total",
       "saldo",
@@ -249,6 +252,7 @@ test.describe("exportación", () => {
       "Vencimiento",
       "Situación",
       "Subtotal",
+      "Descuento",
       "IVA",
       "Total",
       "Saldo",
@@ -265,12 +269,20 @@ test.describe("exportación", () => {
       Vencimiento: "15 nov 2026",
       Situación: "5 días vencida",
       Subtotal: "100",
+      Descuento: "0",
       IVA: "16",
       Total: "116",
       Saldo: "16",
       Moneda: "USD",
       Vendedor: "Ana Ruiz",
     });
+  });
+
+  test("el descuento sale en positivo, como lo manda el backend", () => {
+    // nucleo-erp#1601: total = subtotal - descuento + impuestos.
+    expect(
+      exported(cuenta({ descuento: "10.00", total: "106.00", saldo: "106.00" })),
+    ).toMatchObject({ Subtotal: "100", Descuento: "10", IVA: "16", Total: "106" });
   });
 
   test("lo que falta sale vacío o con su id, nunca «null»", () => {
@@ -281,6 +293,7 @@ test.describe("exportación", () => {
       Vencimiento: "",
       Situación: "",
       Subtotal: "",
+      Descuento: "",
       IVA: "",
       Vendedor: "",
     });
