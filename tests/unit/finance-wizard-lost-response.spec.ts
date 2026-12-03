@@ -34,7 +34,7 @@ const step2 = `
   }
 `;
 
-const CASES = [
+const CASES: { name: string; entry: string; wizard: string; stubs: Record<string, string> }[] = [
   {
     name: "pagos",
     entry: "@/src/features/payments/components/PaymentCreateDialog",
