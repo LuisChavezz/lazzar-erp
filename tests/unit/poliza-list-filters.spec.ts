@@ -13,12 +13,16 @@ import {
   getResponsableLabel,
   type PolizaOrigenSource,
 } from "@/src/features/polizas/utils/polizaLabels";
+import { buildDistinctFilterOptions } from "@/src/utils/columnFilterOptions";
 import { buildListCsv } from "@/src/utils/listExport";
 import { readServerTableState } from "@/src/utils/serverTableParams";
 import { harness } from "./support/headerFilterHarness";
 import { polizaRow } from "./support/polizaFixture";
 
-/** EC-1006: filtros en la URL, textos, columnas y exportación del listado de pólizas. */
+/**
+ * EC-1006: filtros en la URL, textos, columnas y exportación del listado de
+ * pólizas. EC-1023: el responsable es filtro de servidor (`?usuario_creacion=`).
+ */
 
 const listRow = (overrides: Partial<PolizaListRow> = {}): PolizaListRow => ({
   ...polizaRow(overrides),
@@ -50,20 +54,26 @@ test.describe("filtros en la URL", () => {
     return readServerTableState(POLIZAS_TABLE, (key) => params.get(key)).filters;
   };
 
-  test("solo lee las fechas, con los nombres del backend", () => {
-    expect(read("fecha_inicio=2026-11-01&fecha_fin=2026-11-30")).toEqual({
+  test("lee las fechas y el responsable, con los nombres del backend", () => {
+    expect(read("fecha_inicio=2026-11-01&fecha_fin=2026-11-30&usuario_creacion=4")).toEqual({
       fecha_inicio: "2026-11-01",
       fecha_fin: "2026-11-30",
+      usuario_creacion: 4,
     });
   });
 
-  test("responsable, tercero y estatus en la URL no son filtros de servidor", () => {
-    expect(read("usuario_creacion=4&cliente=2&proveedor=3&estatus=Borrador")).toEqual({});
+  test("tercero y estatus en la URL no son filtros de servidor", () => {
+    expect(read("cliente=2&proveedor=3&estatus=Borrador")).toEqual({});
   });
 
-  test("una fecha mal formada se descarta; un rango invertido descarta las dos", () => {
+  test("cada valor inválido se descarta por separado; un rango invertido descarta las dos fechas", () => {
     expect(read("fecha_inicio=20261101&fecha_fin=2026-11-30")).toEqual({ fecha_fin: "2026-11-30" });
-    expect(read("fecha_inicio=2026-11-30&fecha_fin=2026-11-01")).toEqual({});
+    expect(read("fecha_inicio=2026-11-30&fecha_fin=2026-11-01&usuario_creacion=4")).toEqual({
+      usuario_creacion: 4,
+    });
+    for (const value of ["abc", "0", "-1", "1.5", ""]) {
+      expect(read(`usuario_creacion=${value}&fecha_fin=2026-11-30`), value).toEqual({ fecha_fin: "2026-11-30" });
+    }
   });
 
   test("viajan como parámetros de la petición", async () => {
@@ -73,7 +83,7 @@ test.describe("filtros en la URL", () => {
       calls.push([url, config]);
       return { data: [] };
     }) as typeof v1_api.get;
-    const params = { fecha_inicio: "2026-11-01", fecha_fin: "2026-11-30" };
+    const params = { fecha_inicio: "2026-11-01", fecha_fin: "2026-11-30", usuario_creacion: 4 };
     try {
       await getPolizas(params);
       await getPolizas();
@@ -225,13 +235,9 @@ test.describe("columnas", () => {
     expect(cellText("folio", sparse)).toBe("#31");
   });
 
-  test("solo estatus, cuadre, tipo y responsable llevan filtro de encabezado", () => {
-    expect(Object.keys(POLIZA_HEADER_FILTERS)).toEqual([
-      "fecha",
-      "folio",
-      "tipo",
-      "usuario_creacion_nombre",
-    ]);
+  test("solo estatus, cuadre y tipo llevan filtro de encabezado; el responsable, no", () => {
+    expect(Object.keys(POLIZA_HEADER_FILTERS)).toEqual(["fecha", "folio", "tipo"]);
+    expect(column("usuario_creacion_nombre").meta?.headerFilter).toBeUndefined();
     expect(labels("fecha")).toEqual(["Todos", "Borrador", "Contabilizada", "Cancelada"]);
     expect(labels("folio")).toEqual(["Todos", "Cuadra", "No cuadra", "Sin importes"]);
     expect(labels("tipo")).toEqual(["Todos", "Diario", "Ingreso", "Egreso", "Ajuste"]);
@@ -245,30 +251,11 @@ test.describe("columnas", () => {
     expect(ids("tipo", "Ajuste")).toEqual([32]);
   });
 
-  test("el responsable filtra por id, sin juntar homónimos, y hay «Sin responsable»", () => {
-    const [todos, sin, ...people] = options("usuario_creacion_nombre");
-    expect([todos.label, sin.label]).toEqual(["Todos", "Sin responsable"]);
-    expect(people).toEqual([
+  test("las opciones del responsable en la barra van por id, sin juntar homónimos ni «Sin responsable»", () => {
+    expect(buildDistinctFilterOptions(rows, (r) => r.usuario_creacion, getResponsableLabel)).toEqual([
       { value: "1", label: "Ana Ruiz" },
       { value: "2", label: "Ana Ruiz" },
     ]);
-    expect(ids("usuario_creacion_nombre", "1")).toEqual([899, 32]);
-    expect(ids("usuario_creacion_nombre", "2")).toEqual([33]);
-    expect(ids("usuario_creacion_nombre", sin.value ?? "")).toEqual([31]);
-  });
-
-  test("si las filas de las opciones fallaron, solo responsable lo dice: las demás salen del catálogo", () => {
-    const withError = withHeaderFilters(
-      getColumns() as ColumnDef<PolizaListRow, unknown>[],
-      rows,
-      POLIZA_HEADER_FILTERS,
-      { rowsError: true },
-    );
-    const isError = (id: string) =>
-      withError.find((definition) => idOf(definition) === id)?.meta?.headerFilter?.isError;
-    expect(isError("usuario_creacion_nombre")).toBe(true);
-    expect(["fecha", "folio", "tipo"].map(isError)).toEqual([false, false, false]);
-    expect(column("usuario_creacion_nombre").meta?.headerFilter?.isError).toBe(false);
   });
 });
 

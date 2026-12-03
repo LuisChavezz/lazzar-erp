@@ -1,4 +1,4 @@
-import { dateParam, defineServerTable } from "@/src/utils/serverTableParams";
+import { dateParam, defineServerTable, positiveIdParam } from "@/src/utils/serverTableParams";
 
 /**
  * Filtros del listado de pólizas en la URL, con los nombres de parámetro del
@@ -6,18 +6,20 @@ import { dateParam, defineServerTable } from "@/src/utils/serverTableParams";
  * LEER y ESCRIBIR la URL (`useUrlFilters`), porque el endpoint devuelve un
  * arreglo plano y `DataTable` busca, ordena y pagina en memoria.
  *
- * Solo las fechas, que filtran por `fecha` con ambos extremos incluidos: una
- * póliza sin fecha no cumple ningún rango. La póliza no tiene tercero, y el
- * backend ignora `?usuario_creacion=`, así que el responsable se filtra en
- * memoria desde su encabezado.
+ * - `fecha_inicio`/`fecha_fin` filtran por `fecha` con ambos extremos incluidos:
+ *   una póliza sin fecha no cumple ningún rango.
+ * - `usuario_creacion` es quien dio de alta la póliza, el usuario de
+ *   `usuario_creacion_nombre` (EC-1021). No hay un valor para "sin
+ *   responsable". La póliza no tiene tercero.
  *
- * Una fecha inválida en la URL se trata como ausente y un rango invertido
- * descarta ambas: el backend responde `400` a los dos.
+ * Un valor inválido en la URL se trata como ausente y un rango invertido
+ * descarta ambas fechas: el backend responde `400` a los dos.
  */
 export const POLIZAS_TABLE = defineServerTable({
   filters: {
     fecha_inicio: dateParam,
     fecha_fin: dateParam,
+    usuario_creacion: positiveIdParam,
   },
   dateRanges: [{ from: "fecha_inicio", to: "fecha_fin" }],
 });
