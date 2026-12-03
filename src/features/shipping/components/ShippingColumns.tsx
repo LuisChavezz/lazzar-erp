@@ -17,6 +17,10 @@ import { useShipmentsFiltros } from "../hooks/useShipmentsTable";
 import { isShipmentCancelled } from "../utils/shipmentCancelAction";
 import { shipmentDisplayStatus } from "../utils/shipmentDelivery";
 
+/** Guías del envío: una por caja (nucleo-erp#1613) o la guía única de antes. */
+export const shipmentGuias = (row: Pick<ShipmentListItem, "guia" | "guias">): string[] =>
+  row.guias && row.guias.length > 0 ? row.guias.map((g) => g.guia) : row.guia ? [row.guia] : [];
+
 const columnHelper = createColumnHelper<ShipmentListItem>();
 
 type ShipmentColumn = Column<ShipmentListItem, unknown>;
@@ -164,7 +168,17 @@ export const getShipmentColumns = ({ onOpenDetail }: ShipmentColumnsCallbacks) =
     columnHelper.accessor("guia", {
       meta: { label: "Guía", serverSort: "guia", serverFilter: "con_guia" },
       header: ({ column }) => <FilterHeader title="Guía" column={column} options={GUIA_OPTIONS} label="guía" />,
-      cell: ({ row }) => <GuiaCell guia={row.original.guia} />,
+      cell: ({ row }) => {
+        const guias = shipmentGuias(row.original);
+        if (guias.length <= 1) return <GuiaCell guia={guias[0] ?? ""} />;
+        return (
+          <div className="flex flex-col gap-0.5">
+            {guias.map((g) => (
+              <GuiaCell key={g} guia={g} />
+            ))}
+          </div>
+        );
+      },
     }),
     columnHelper.accessor("piezas", {
       id: "contenido",

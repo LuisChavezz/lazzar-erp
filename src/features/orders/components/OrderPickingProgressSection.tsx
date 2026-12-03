@@ -72,24 +72,24 @@ export function OrderPickingProgressSection({ tracker }: { tracker?: PedidoTrack
     <SheetSection
       icon={<PackingIcon className="w-5 h-5" />}
       title="Avance de surtido"
-      subtitle="Prendas asignadas y surtidas contra lo pedido."
+      subtitle="Prendas surtidas y completadas contra lo pedido."
     >
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <MetricCard label="Prendas del pedido" done={totalPrendas} />
         <MetricCard
-          label="Prendas asignadas"
+          label="Prendas surtidas"
           done={formatExactQuantityValue(tracker.total_asignado)}
           total={totalPrendas}
         />
         <MetricCard
-          label="Prendas surtidas"
+          label="Prendas completadas"
           done={formatExactQuantityValue(tracker.total_surtido)}
           total={totalPrendas}
         />
       </div>
       <div className="mt-4 space-y-3">
-        <TrackerBar label="Avance asignado" value={tracker.pct_asignado_pedido} tone="sky" />
-        <TrackerBar label="Avance surtido" value={tracker.pct_surtido_pedido} tone="emerald" />
+        <TrackerBar label="Avance surtido" value={tracker.pct_asignado_pedido} tone="sky" />
+        <TrackerBar label="Avance completado" value={tracker.pct_surtido_pedido} tone="emerald" />
       </div>
     </SheetSection>
   );

@@ -36,7 +36,20 @@ export const buildReceiptFormSchema = ({
         "La serie no está configurada en la sucursal de la orden",
       ),
     remision: z.string().optional().default(""),
-    factura_referencia: z.string().optional().default(""),
+    /** Folios de factura del proveedor (#1617): uno por renglón, sin repetir. */
+    facturas_referencia: z
+      .array(z.string())
+      .default([""])
+      .superRefine((folios, ctx) => {
+        const vistos = new Set<string>();
+        for (const folio of folios.map((f) => f.trim().toUpperCase()).filter(Boolean)) {
+          if (vistos.has(folio)) {
+            ctx.addIssue({ code: "custom", message: `La factura ${folio} está repetida` });
+            return;
+          }
+          vistos.add(folio);
+        }
+      }),
     observaciones: z.string().optional().default(""),
     /** Cerrar la SM aunque regresen menos piezas de las enviadas (#1269). */
     cerrar_salida_maquila: z.boolean().optional(),

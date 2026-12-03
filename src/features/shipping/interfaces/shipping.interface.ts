@@ -107,6 +107,8 @@ export interface Shipment extends WmsCancellationFields {
   envio: number | null;
   /** Texto libre capturado al registrar; `""` cuando se registró sin guía. */
   guia: string;
+  /** Guía de cada caja (nucleo-erp#1613), ordenadas por número de caja. */
+  guias?: ShipmentGuiaCaja[];
   packing_folio: string;
   packing_estado: string;
   pedido: number;
@@ -169,6 +171,7 @@ export interface ShipmentListItem
     | "tipo_envio"
     | "paqueteria_display"
     | "guia"
+    | "guias"
     | "chofer_nombre"
   > {
   /** Σ `cantidad_empacada`, como número. */
@@ -236,4 +239,11 @@ export interface CreateShipmentPayload {
   /** Empleado chofer (catálogo `choferes` del onboarding); obligatorio si es LOCAL. */
   chofer?: number;
   despacho_detalle: CreateShipmentDetalleLine[];
+}
+
+/** Guía de una caja del envío. */
+export interface ShipmentGuiaCaja {
+  caja: number;
+  caja_numero: number | null;
+  guia: string;
 }

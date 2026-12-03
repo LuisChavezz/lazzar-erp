@@ -50,8 +50,11 @@ export const isWorkOrderTerminal = (estatus: WorkOrderStatus): boolean =>
  */
 export const getWorkOrderTransitions = (
   currentStatus: WorkOrderStatus,
+  { lockCompleted = false }: { lockCompleted?: boolean } = {},
 ): WorkOrderStatus[] => {
   if (isWorkOrderTerminal(currentStatus)) return [];
+  // O.R.: una vez finalizada, su estatus ya no se mueve a mano.
+  if (lockCompleted && currentStatus === COMPLETED_STATUS) return [];
   return WORK_ORDER_STATUS_CODES.filter(
     (estatus) => estatus !== currentStatus && estatus !== CANCELLED_STATUS,
   );

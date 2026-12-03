@@ -190,12 +190,23 @@ export function useReceiptForm({
   // encuadre de entrada). Se calcula UNA vez al montar (el formulario se monta
   // de nuevo con cada orden elegida): un refetch del catálogo nunca pisa lo que
   // el usuario haya elegido después.
+  // Lo que se recibe de una OP (directa o de maquila) es prenda terminada:
+  // entra siempre a Producto Terminado de la sucursal, sin elegir (salvo que
+  // llegue ligada a un encuadre RFID, que trae su propio almacén).
+  const PRODUCTO_TERMINADO_ALMACEN_ID = 1; // id del almacén Producto Terminado
+  const almacenPT =
+    candidate.type === "produccion" && entry.almacen === null
+      ? (warehouses.find((w) => w.id_almacen === PRODUCTO_TERMINADO_ALMACEN_ID) ??
+        warehouses.find((w) => /PRODUCTO\s+TERMINADO/i.test(w.nombre)) ??
+        null)
+      : null;
+  const almacenFijo = almacenPT !== null;
   const [almacenInicial] = useState(() =>
     entry.almacen !== null
       ? entry.almacen
       : candidate.type === "compra"
         ? almacenPreseleccionado(candidate.order.almacen_id, warehouses)
-        : 0,
+        : (almacenPT?.id_almacen ?? 0),
   );
 
   // ── Encuadre RFID ligado (EC-985) ─────────────────────────────────────
@@ -233,7 +244,7 @@ export function useReceiptForm({
       almacen: almacenInicial,
       serie_codigo: serieInicial,
       remision: "",
-      factura_referencia: "",
+      facturas_referencia: [""],
       observaciones: "",
       cantidades: {},
     }),
@@ -468,6 +479,7 @@ export function useReceiptForm({
     formKey,
     isPending: createReceiptMutation.isPending,
     warehouses,
+    almacenFijo,
     seriesDisponibles,
     conRenglones,
     candidate,

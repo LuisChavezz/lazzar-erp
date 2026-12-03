@@ -35,6 +35,33 @@ const errorText = (error: unknown, fallback: string) =>
   extractErrorMessage(error, fallback);
 
 /**
+ * 400 de `crear-op/` por renglón (nucleo-erp#1616):
+ * `{"renglones": [{renglon, sku, errores}]}`. Se dice qué prenda falla y por
+ * qué ("Renglón 2 · SKU 3053100UNI: …"); sin esa forma, el texto de siempre.
+ */
+const crearOpErrorText = (error: unknown): string => {
+  const data = (error as { response?: { data?: unknown } })?.response?.data;
+  const renglones = (data as { renglones?: unknown })?.renglones;
+  if (Array.isArray(renglones) && renglones.length > 0) {
+    const partes = renglones.slice(0, 3).map((r) => {
+      const { renglon, sku, errores } = (r ?? {}) as {
+        renglon?: number | string;
+        sku?: string | null;
+        errores?: unknown;
+      };
+      const donde = [renglon != null ? `Renglón ${renglon}` : null, sku ? `SKU ${sku}` : null]
+        .filter(Boolean)
+        .join(" · ");
+      const que = deepFirstMessage(errores) ?? "dato inválido";
+      return donde ? `${donde}: ${que}` : que;
+    });
+    const resto = renglones.length > 3 ? ` (y ${renglones.length - 3} más)` : "";
+    return `No se pudo crear la OP. ${partes.join(" · ")}${resto}`;
+  }
+  return errorText(error, "No se pudo crear la orden de producción.");
+};
+
+/**
  * Acciones de una pre-orden. Todas refrescan las pre-órdenes y los pedidos
  * especiales (traen `pre_orden`); confirmar también las OC (puede crear una)
  * y crear OP las órdenes de producción. Cada mutación lleva llave por
@@ -75,8 +102,7 @@ export const usePreOrderActions = (id: number) => {
       // `["pre-orders"]` incluye el detalle: ahí la omisión pasa a `registrada`.
       return refresh("production-orders");
     },
-    onError: (error) =>
-      toast.error(errorText(error, "No se pudo crear la orden de producción.")),
+    onError: (error) => toast.error(crearOpErrorText(error)),
   });
 
   const cancelar = useMutation({

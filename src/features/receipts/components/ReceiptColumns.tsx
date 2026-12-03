@@ -10,7 +10,8 @@ import { tipoCompraLabel } from "@/src/features/purchase-orders/constants/purcha
 import { ALL_FILTER_OPTION } from "@/src/utils/columnFilterOptions";
 import { formatShortDate } from "@/src/utils/formatDate";
 import { getMexicoTimeHHMM, MEXICO_TIME_ZONE } from "@/src/utils/mexicoTime";
-import type { Receipt, ReceiptsFiltros } from "../interfaces/receipt.interface";
+import { receiptFacturas, type Receipt, type ReceiptsFiltros } from "../interfaces/receipt.interface";
+import { HoverCard } from "@radix-ui/themes";
 import { getReceiptEstatusLabel, RECEIPT_STATUS_CONFIG } from "../constants/receiptStatus";
 import { receiptTipoOrigenLabel } from "../constants/receiptOrigin";
 import {
@@ -232,12 +233,34 @@ export const getReceiptColumns = ({
               className="font-mono text-[13px] font-semibold text-slate-700 dark:text-slate-200"
             />
             {otros.length > 0 && (
-              <span
-                className="rounded-full bg-slate-100 dark:bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 dark:text-slate-300"
-                title={receiptPedidosText(otros)}
-              >
-                +{otros.length}
-              </span>
+              // Hover (y toque/foco) con los demás pedidos como links.
+              <HoverCard.Root openDelay={100} closeDelay={150}>
+                <HoverCard.Trigger>
+                  <button
+                    type="button"
+                    aria-label={`Otros pedidos: ${receiptPedidosText(otros)}`}
+                    className="rounded-full bg-slate-100 dark:bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-sky-100 hover:text-sky-700 dark:hover:bg-sky-500/20 dark:hover:text-sky-300 cursor-pointer"
+                  >
+                    +{otros.length}
+                  </button>
+                </HoverCard.Trigger>
+                <HoverCard.Content size="1" side="bottom" align="start" maxWidth="240px">
+                  <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                    También ligada a
+                  </p>
+                  <ul className="space-y-1">
+                    {otros.map((p) => (
+                      <li key={p.id}>
+                        <ReceiptPedidoLink
+                          pedidoId={p.id}
+                          folio={p.folio}
+                          className="font-mono text-[13px] font-semibold text-slate-700 dark:text-slate-200"
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                </HoverCard.Content>
+              </HoverCard.Root>
             )}
           </span>
         );
@@ -333,7 +356,7 @@ export const getReceiptColumns = ({
               </svg>
               {r.almacen_nombre || "—"}
             </span>
-            {(r.remision || r.factura_referencia) && (
+            {(r.remision || receiptFacturas(r).length > 0) && (
               <span className="mt-0.5 truncate text-[11px] text-slate-500 dark:text-slate-400">
                 {r.remision && (
                   <>
@@ -343,12 +366,15 @@ export const getReceiptColumns = ({
                     </b>
                   </>
                 )}
-                {r.remision && r.factura_referencia && " · "}
-                {r.factura_referencia && (
+                {r.remision && receiptFacturas(r).length > 0 && " · "}
+                {receiptFacturas(r).length > 0 && (
                   <>
                     Fact.{" "}
-                    <b className="font-mono font-semibold text-slate-700 dark:text-slate-200">
-                      {r.factura_referencia}
+                    <b
+                      className="font-mono font-semibold text-slate-700 dark:text-slate-200"
+                      title={receiptFacturas(r).join(", ")}
+                    >
+                      {receiptFacturas(r).join(", ")}
                     </b>
                   </>
                 )}

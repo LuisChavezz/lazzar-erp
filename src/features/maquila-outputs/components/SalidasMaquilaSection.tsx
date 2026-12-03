@@ -28,7 +28,8 @@ export interface GenerarSalidaMaquilaSlotProps {
  * Salidas a maquila de una orden (OP, OB u OR, EC-911), en su detalle: las que
  * ya hay y "Generar SM". No se genera sobre una orden cancelada (el backend la
  * rechaza). "Generar SM" exige `C-PRODUCCION-OP` y `R-PRODUCCION-COSTOS`;
- * cancelar, solo el primero. Mismos permisos en los tres orígenes.
+ * cancelar, solo el primero. En O.B./O.R. basta además `C-PRODUCCION-OB`
+ * (ver y leer con `R-PRODUCCION-OB`), nucleo-erp#1603.
  *
  * El diálogo de alta lo pone quien monta la sección (`renderGenerarDialog`):
  * la OP pide su retrieve al abrirlo; OB y OR pasan los renglones que su página
@@ -40,7 +41,7 @@ export interface GenerarSalidaMaquilaSlotProps {
  * no se pinta, así que dentro ningún permiso está pendiente.
  */
 export function SalidasMaquilaSection(props: SalidasMaquilaSectionProps) {
-  const access = useSalidaMaquilaAccess();
+  const access = useSalidaMaquilaAccess(props.origen);
   return access.canRead ? <SalidasMaquilaSectionContent {...props} access={access} /> : null;
 }
 

@@ -13,6 +13,12 @@ import type { PackingListItem } from "../interfaces/packing.interface";
 
 const columnHelper = createColumnHelper<PackingListItem>();
 
+/** Guías con las que salió el embarque: las de cada caja o la única del envío. */
+export const packingGuias = (row: Pick<PackingListItem, "despachos">): string[] =>
+  (row.despachos ?? []).flatMap((d) =>
+    d.guias && d.guias.length > 0 ? d.guias.map((g) => g.guia) : d.guia ? [d.guia] : [],
+  );
+
 /**
  * Columnas del listado de embarques en MODO SERVIDOR: `meta.serverSort` es el
  * campo de `ordering` (lista blanca en `packingsTable`). El detalle (un solo
@@ -51,6 +57,26 @@ export const getPackingColumns = ({ onViewDetail }: { onViewDetail: (packingId: 
     header: "Estatus",
     meta: { serverSort: "estado" },
     cell: (info) => <StatusBadge status={info.getValue()} config={PACKING_STATUS_CONFIG} />,
+  }),
+  columnHelper.accessor((row) => packingGuias(row).join(" "), {
+    id: "guias",
+    header: "Guía",
+    cell: ({ row }) => {
+      const guias = packingGuias(row.original);
+      if (guias.length === 0) return <span className="text-sm text-slate-400">—</span>;
+      return (
+        <div className="flex flex-col gap-0.5">
+          {guias.map((g) => (
+            <span
+              key={g}
+              className="font-mono text-xs font-semibold tracking-wide text-slate-800 dark:text-slate-100"
+            >
+              {g}
+            </span>
+          ))}
+        </div>
+      );
+    },
   }),
   columnHelper.accessor("numero_cajas", {
     header: "Cajas",

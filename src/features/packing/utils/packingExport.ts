@@ -1,3 +1,4 @@
+import { packingGuias } from "../components/PackingColumns";
 import { exportDate, exportNum, type ListExportColumn } from "@/src/utils/listExport";
 import { PACKING_STATUS_CONFIG } from "../constants/packingStatus";
 import type { PackingListItem } from "../interfaces/packing.interface";
@@ -9,6 +10,7 @@ export const PACKING_EXPORT_COLUMNS: ListExportColumn<PackingListItem>[] = [
   { header: "Pedido", weight: 1.1, text: (r) => r.pedido_folio ?? "" },
   { header: "Cliente", weight: 2, text: (r) => r.pedido_vinculado?.cliente?.nombre ?? "" },
   { header: "Estatus", weight: 1, text: (r) => PACKING_STATUS_CONFIG[r.estado]?.label ?? r.estado },
+  { header: "Guía", weight: 1.2, text: (r) => packingGuias(r).join(", ") },
   { header: "Cajas", weight: 0.6, text: (r) => String(exportNum(r.numero_cajas)) },
   // Las suma el backend (la fila ligera no trae `packing_detalle`).
   { header: "Piezas", weight: 0.6, text: (r) => String(exportNum(r.piezas)) },

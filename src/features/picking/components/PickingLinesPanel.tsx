@@ -14,6 +14,7 @@ import { PendingQuantities } from "@/src/utils/pendingQuantities";
 import { RfidFeedMemory } from "@/src/features/rfid-scanner/utils/rfidScansParams";
 import type { RfidScan } from "@/src/features/rfid-scanner/interfaces/rfid-scanner.interface";
 import { anyScannable, groupByProduct, leerEnSurtido } from "../utils/pickingScan";
+import { getProgramacionDestinoLabel } from "../utils/pickingDestino";
 
 interface PickingLinesPanelProps {
   rows: PickingOnboardingTalla[];
@@ -234,6 +235,14 @@ export function PickingLinesPanel({
                                   Muestra
                                 </span>
                               )}
+                              {row.servicios?.map((servicio) => (
+                                <span
+                                  key={servicio}
+                                  className="rounded-full bg-sky-50 dark:bg-sky-500/10 px-2 py-0.5 text-[10px] font-semibold text-sky-700 dark:text-sky-300"
+                                >
+                                  {getProgramacionDestinoLabel(servicio)}
+                                </span>
+                              ))}
                               {lleno && <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">✓ completa</span>}
                             </p>
                             <p

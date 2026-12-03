@@ -250,8 +250,19 @@ function ShippingDetailContent({ shipment }: { shipment: Shipment }) {
           ) : (
             <>
               <InfoField label="Paquetería">{textOrDash(shipment.paqueteria_display)}</InfoField>
-              <InfoField label="Guía">
-                <span className="font-mono">{textOrDash(shipment.guia)}</span>
+              <InfoField label={shipment.guias && shipment.guias.length > 1 ? "Guías" : "Guía"}>
+                {shipment.guias && shipment.guias.length > 0 ? (
+                  <ul className="space-y-0.5">
+                    {shipment.guias.map((g) => (
+                      <li key={g.caja}>
+                        <span className="text-slate-500 dark:text-slate-400">Caja {g.caja_numero ?? "—"} · </span>
+                        <span className="font-mono">{g.guia}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <span className="font-mono">{textOrDash(shipment.guia)}</span>
+                )}
               </InfoField>
             </>
           )}

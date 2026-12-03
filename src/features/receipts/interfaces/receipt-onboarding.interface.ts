@@ -241,6 +241,8 @@ interface ReceiptCreateRecepcionBase {
   fecha_recepcion: string;
   remision: string;
   factura_referencia: string;
+  /** Varios folios de factura del proveedor (#1617). */
+  facturas_referencia: string[];
   observaciones: string;
   transportista: number | null;
 }

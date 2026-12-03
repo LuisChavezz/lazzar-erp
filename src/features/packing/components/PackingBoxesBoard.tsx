@@ -295,11 +295,11 @@ export function PackingBoxesBoard({
 
       {/* ── Matriz prenda × caja ───────────────────────────────────────── */}
       <div className="max-h-[42vh] overflow-auto">
-        <table className="w-full text-sm">
+        <table className="w-full text-xs">
           <thead className="sticky top-0 z-10 bg-white dark:bg-zinc-900 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
             <tr className="border-b border-slate-100 dark:border-white/5">
-              <th className="px-4 py-2 text-left">Prenda</th>
-              <th className="px-2 py-2 text-right">Por empacar</th>
+              <th className="px-3 py-2 text-left">Prenda</th>
+              <th className="px-2 py-2 text-right whitespace-nowrap">Por empacar</th>
               {columnas.map((i) => (
                 <th
                   key={boxes[i].id}
@@ -332,17 +332,17 @@ export function PackingBoxesBoard({
                           : ""
                   }
                 >
-                  <td className="px-4 py-2 align-top">
-                    <div className="flex items-start gap-3">
+                  <td className="px-3 py-2 align-top">
+                    <div className="flex min-w-0 max-w-[22rem] items-start gap-2">
                       {conCodigos && (
-                        <div className="w-28 shrink-0 text-xs">
+                        <div className="w-20 shrink-0 text-[11px]">
                           <SkuCode linea={codigosDe(row)} />
                         </div>
                       )}
                       <div className="min-w-0">
-                        <p className="flex items-center gap-2">
+                        <p className="flex items-start gap-1.5">
                           <span
-                            className="truncate font-semibold text-slate-800 dark:text-slate-100"
+                            className="line-clamp-2 font-semibold leading-snug text-slate-800 dark:text-slate-100"
                             title={nombre}
                           >
                             {nombre}
@@ -406,7 +406,7 @@ export function PackingBoxesBoard({
                             e.currentTarget.select();
                           }}
                           aria-label={`Piezas de ${nombre}${row.talla_nombre ? ` ${row.talla_nombre}` : ""} en la caja ${i + 1}`}
-                          className={`mx-auto block h-9 w-16 rounded-lg border bg-white dark:bg-zinc-900 text-center text-sm font-semibold tabular-nums focus:outline-none focus:ring-2 focus:ring-accent/30 ${
+                          className={`mx-auto block h-8 w-14 rounded-lg border bg-white dark:bg-zinc-900 text-center text-sm font-semibold tabular-nums focus:outline-none focus:ring-2 focus:ring-accent/30 ${
                             boxQty(box, key) > 0
                               ? "border-accent/50 text-slate-900 dark:text-white"
                               : "border-slate-200 dark:border-white/10 text-slate-400"
@@ -434,7 +434,7 @@ export function PackingBoxesBoard({
                       </div>
                     </td>
                   )}
-                  <td className="px-4 py-2 text-right align-top tabular-nums">
+                  <td className="px-3 py-2 text-right align-top tabular-nums whitespace-nowrap">
                     {falta === 0 ? (
                       <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
                         <CheckIcon className="h-3.5 w-3.5" aria-hidden="true" />{" "}

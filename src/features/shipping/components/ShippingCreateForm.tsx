@@ -10,6 +10,8 @@ import { ShippingPackingSelector } from "./ShippingPackingSelector";
 import {
   SHIPMENT_GUIA_MAX_LENGTH,
   SHIPMENT_PAQUETERIAS,
+  SHIPMENT_PAQUETERIAS_EN_FORMULARIO,
+  SHIPMENT_PAQUETERIA_OTRA_MAX_LENGTH,
   type ShipmentTipoEnvio,
 } from "../schemas/shipping.schema";
 
@@ -60,6 +62,12 @@ export function ShippingCreateForm({ onSuccess }: ShippingCreateFormProps) {
     setTipoEnvio,
     paqueteria,
     setPaqueteria,
+    paqueteriaOtra,
+    setPaqueteriaOtra,
+    cajasEnvio,
+    guiaPorCaja,
+    guiasPorCaja,
+    setGuiaCaja,
     chofer,
     setChofer,
     choferes,
@@ -70,7 +78,10 @@ export function ShippingCreateForm({ onSuccess }: ShippingCreateFormProps) {
 
   const hasPacking = selectedPackingId !== null;
   const listo = selectedCount > 0 && transporteFaltante === null;
-  const paqueteriaLabel = SHIPMENT_PAQUETERIAS.find((p) => p.value === paqueteria)?.label;
+  const paqueteriaLabel =
+    paqueteria === "OTRA"
+      ? paqueteriaOtra.trim() || "Otra"
+      : SHIPMENT_PAQUETERIAS.find((p) => p.value === paqueteria)?.label;
   // Enter en un campo de texto no registra: el envío es irreversible.
   const blockEnter = (event: React.KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "Enter" && !event.nativeEvent.isComposing) event.preventDefault();
@@ -239,7 +250,9 @@ export function ShippingCreateForm({ onSuccess }: ShippingCreateFormProps) {
                         Paquetería <span className="text-rose-500">*</span>
                       </p>
                       <div role="radiogroup" aria-label="Paquetería" className="flex flex-wrap gap-1.5">
-                        {SHIPMENT_PAQUETERIAS.map((p) => {
+                        {SHIPMENT_PAQUETERIAS.filter((p) =>
+                          SHIPMENT_PAQUETERIAS_EN_FORMULARIO.includes(p.value),
+                        ).map((p) => {
                           const active = paqueteria === p.value;
                           return (
                             <button
@@ -259,7 +272,57 @@ export function ShippingCreateForm({ onSuccess }: ShippingCreateFormProps) {
                           );
                         })}
                       </div>
+                      {paqueteria === "OTRA" && (
+                        <input
+                          aria-label="Nombre de la paquetería"
+                          aria-required="true"
+                          autoFocus
+                          autoComplete="off"
+                          placeholder="¿Cuál paquetería?"
+                          maxLength={SHIPMENT_PAQUETERIA_OTRA_MAX_LENGTH}
+                          value={paqueteriaOtra}
+                          onChange={(event) => setPaqueteriaOtra(event.target.value)}
+                          onKeyDown={blockEnter}
+                          className={`mt-2 h-8 w-56 rounded-lg border bg-white dark:bg-zinc-900 px-2.5 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500 ${
+                            paqueteriaOtra.trim() ? "border-slate-200 dark:border-white/10" : "border-amber-300 dark:border-amber-500/40"
+                          }`}
+                        />
+                      )}
                     </div>
+                    {guiaPorCaja ? (
+                      <div>
+                        <p className="mb-1 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                          Guía por caja <span className="text-rose-500">*</span>
+                        </p>
+                        <div className="grid gap-1.5 sm:grid-cols-2">
+                          {cajasEnvio.map((c) => {
+                            const valor = guiasPorCaja[c.caja] ?? "";
+                            return (
+                              <label key={c.caja} className="flex items-center gap-2">
+                                <span className="w-14 shrink-0 text-xs font-semibold text-slate-600 dark:text-slate-300">
+                                  Caja {c.numero ?? "—"}
+                                </span>
+                                <input
+                                  aria-required="true"
+                                  autoComplete="off"
+                                  placeholder={paqueteriaLabel ? `Guía de ${paqueteriaLabel}` : "Número de guía"}
+                                  maxLength={SHIPMENT_GUIA_MAX_LENGTH}
+                                  value={valor}
+                                  onChange={(event) => setGuiaCaja(c.caja, event.target.value.toUpperCase())}
+                                  onKeyDown={blockEnter}
+                                  className={`h-9 min-w-0 flex-1 rounded-lg border bg-white dark:bg-zinc-900 px-2.5 font-mono text-sm font-bold tracking-wider text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500 ${
+                                    valor.trim() ? "border-slate-200 dark:border-white/10" : "border-amber-300 dark:border-amber-500/40"
+                                  }`}
+                                />
+                              </label>
+                            );
+                          })}
+                        </div>
+                        <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                          Cada caja sale con su propia guía. No se pueden agregar después.
+                        </p>
+                      </div>
+                    ) : (
                     <div>
                       <label htmlFor="guia" className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">
                         Guía <span className="text-rose-500">*</span>
@@ -282,6 +345,7 @@ export function ShippingCreateForm({ onSuccess }: ShippingCreateFormProps) {
                         Sin guía no sale: no se puede agregar después.
                       </p>
                     </div>
+                    )}
                   </>
                 ) : (
                   <div>
@@ -349,7 +413,7 @@ export function ShippingCreateForm({ onSuccess }: ShippingCreateFormProps) {
                     {" por "}
                     <b className="text-slate-800 dark:text-slate-100">
                       {tipoEnvio === "PAQUETERIA"
-                        ? `${paqueteriaLabel} · ${guia.trim()}`
+                        ? `${paqueteriaLabel} · ${guiaPorCaja ? `${cajasEnvio.length} guías` : guia.trim()}`
                         : choferes.find((c) => c.id === chofer)?.nombre ?? "chofer"}
                     </b>
                   </>

@@ -34,6 +34,8 @@ export function useShippingForm({ onSuccess }: UseShippingFormParams) {
   // obligatorio). Sin estos datos el envío no sale.
   const [tipoEnvio, setTipoEnvioState] = useState<ShipmentTipoEnvio>("PAQUETERIA");
   const [paqueteria, setPaqueteriaState] = useState<ShipmentPaqueteria | null>(null);
+  const [paqueteriaOtra, setPaqueteriaOtraState] = useState("");
+  const [guiasPorCaja, setGuiasPorCajaState] = useState<Record<number, string>>({});
   const [chofer, setChoferState] = useState<number | null>(null);
   const submitInFlight = useRef(false);
 
@@ -85,6 +87,8 @@ export function useShippingForm({ onSuccess }: UseShippingFormParams) {
     // registraría con una guía ajena y sin la confirmación de "sin guía".
     setGuiaState("");
     setPaqueteriaState(null);
+    setPaqueteriaOtraState("");
+    setGuiasPorCajaState({});
     setChoferState(null);
     setServerBanner(null);
     setStaleNotice(null);
@@ -98,16 +102,49 @@ export function useShippingForm({ onSuccess }: UseShippingFormParams) {
     setPaqueteriaState(value);
     if (serverBanner) setServerBanner(null);
   };
+  const setPaqueteriaOtra = (value: string) => {
+    setPaqueteriaOtraState(value);
+    if (serverBanner) setServerBanner(null);
+  };
   const setChofer = (value: number) => {
     setChoferState(value);
     if (serverBanner) setServerBanner(null);
   };
 
+  const setGuiaCaja = (caja: number, value: string) => {
+    setGuiasPorCajaState((prev) => ({ ...prev, [caja]: value }));
+    if (serverBanner) setServerBanner(null);
+  };
+
+  /**
+   * Cajas que salen (las de las líneas disponibles), por número. Con más de
+   * una, cada caja lleva su propia guía (nucleo-erp#1613).
+   */
+  const cajasMap = new Map<number, number | null>();
+  for (const row of rows) {
+    if (!row.disponible_para_despacho || row.caja === null) continue;
+    if (!effectiveCheckedIds.has(row.packing_detalle)) continue;
+    cajasMap.set(row.caja, row.caja_numero);
+  }
+  const cajasEnvio = [...cajasMap.entries()]
+    .map(([caja, numero]) => ({ caja, numero }))
+    .sort((a, b) => (a.numero ?? a.caja) - (b.numero ?? b.caja));
+  const guiaPorCaja = tipoEnvio === "PAQUETERIA" && cajasEnvio.length > 1;
+  const guiasCapturadas = cajasEnvio.map((c) => (guiasPorCaja[c.caja] ?? "").trim());
+  const guiasRepetidas =
+    new Set(guiasCapturadas.filter(Boolean)).size < guiasCapturadas.filter(Boolean).length;
+
   /** Lo que falta para poder registrar (null = listo). Un solo mensaje, en orden. */
   let transporteFaltante: string | null = null;
   if (tipoEnvio === "PAQUETERIA") {
     if (!paqueteria) transporteFaltante = "Elige la paquetería";
-    else if (!guia.trim()) transporteFaltante = "Captura la guía";
+    else if (paqueteria === "OTRA" && !paqueteriaOtra.trim())
+      transporteFaltante = "Escribe el nombre de la paquetería";
+    else if (guiaPorCaja) {
+      const sinGuia = cajasEnvio.find((_, i) => !guiasCapturadas[i]);
+      if (sinGuia) transporteFaltante = `Captura la guía de la caja ${sinGuia.numero ?? ""}`.trim();
+      else if (guiasRepetidas) transporteFaltante = "Cada caja necesita una guía distinta";
+    } else if (!guia.trim()) transporteFaltante = "Captura la guía";
   } else if (chofer === null) {
     transporteFaltante = "Elige el chofer que lo lleva";
   }
@@ -188,10 +225,17 @@ export function useShippingForm({ onSuccess }: UseShippingFormParams) {
     // Se envía la SALIDA del parseo, no el objeto original: `z.object`
     // descarta claves desconocidas, así que `envio` no puede colarse (ver
     // `CreateShipmentPayloadSchema`). La guía solo aplica a paquetería.
-    const trimmedGuia = tipoEnvio === "PAQUETERIA" ? guia.trim() : "";
+    const trimmedGuia = tipoEnvio === "PAQUETERIA" && !guiaPorCaja ? guia.trim() : "";
     const transporte =
       tipoEnvio === "PAQUETERIA"
-        ? { tipo_envio: tipoEnvio, paqueteria: paqueteria ?? undefined }
+        ? {
+            tipo_envio: tipoEnvio,
+            paqueteria: paqueteria ?? undefined,
+            ...(paqueteria === "OTRA" ? { paqueteria_otra: paqueteriaOtra.trim() } : {}),
+            ...(guiaPorCaja
+              ? { guias: cajasEnvio.map((c, i) => ({ caja: c.caja, guia: guiasCapturadas[i] })) }
+              : {}),
+          }
         : { tipo_envio: tipoEnvio, chofer: chofer ?? undefined };
     const parsed = CreateShipmentPayloadSchema.safeParse({
       packing: selectedPackingId,
@@ -253,6 +297,12 @@ export function useShippingForm({ onSuccess }: UseShippingFormParams) {
     setTipoEnvio,
     paqueteria,
     setPaqueteria,
+    paqueteriaOtra,
+    setPaqueteriaOtra,
+    cajasEnvio,
+    guiaPorCaja,
+    guiasPorCaja,
+    setGuiaCaja,
     chofer,
     setChofer,
     choferes: data?.choferes ?? [],

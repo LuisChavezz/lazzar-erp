@@ -62,8 +62,8 @@ export function OrderPickingFoliosSection({
                 <th className="px-3 py-2 text-left font-semibold">Operador</th>
                 {/* De ESTE folio, no del pedido — ver la nota del componente. */}
                 <th className="px-3 py-2 text-right font-semibold">Líneas</th>
-                <th className="px-3 py-2 text-right font-semibold">Asignada</th>
                 <th className="px-3 py-2 text-right font-semibold">Surtida</th>
+                <th className="px-3 py-2 text-right font-semibold">Completada</th>
               </tr>
             </thead>
             <tbody>

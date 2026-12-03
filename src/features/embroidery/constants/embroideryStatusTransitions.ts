@@ -38,7 +38,11 @@ const TERMINAL_STATUSES: ReadonlySet<EmbroideryOrderStatus> = new Set([
  * DESTINO. Distinto de terminal: esto acota la lista de opciones, no la
  * editabilidad de la orden que ya está en ese estatus.
  */
-const HIDDEN_DESTINATIONS: ReadonlySet<EmbroideryOrderStatus> = new Set([EMBROIDERY_STATUS_CANCELLED]);
+// Finalizado tampoco se elige a mano: lo pone el avance o la recepción.
+const HIDDEN_DESTINATIONS: ReadonlySet<EmbroideryOrderStatus> = new Set([
+  EMBROIDERY_STATUS_CANCELLED,
+  EMBROIDERY_STATUS_FINISHED,
+]);
 
 /**
  * ¿La orden está en un estatus terminal?

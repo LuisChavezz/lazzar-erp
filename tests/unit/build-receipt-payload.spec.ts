@@ -18,7 +18,7 @@ const values = (cantidades: Record<string, string> = {}): ReceiptFormValues => (
   almacen: 3,
   serie_codigo: "RC",
   remision: "R-55",
-  factura_referencia: "",
+  facturas_referencia: [""],
   observaciones: "",
   cantidades,
 });
@@ -29,6 +29,7 @@ const cabecera = {
   fecha_recepcion: FECHA,
   remision: "R-55",
   factura_referencia: "",
+  facturas_referencia: [],
   observaciones: "",
   transportista: null,
 };
@@ -236,4 +237,14 @@ test.describe("encuadre RFID ligado (EC-985)", () => {
     expect("encuadre_rfid" in deOp.recepcion).toBe(false);
     expect("encuadre_rfid" in deOb.recepcion).toBe(false);
   });
+});
+
+test("manda varios folios de factura sin vacíos; el primero en factura_referencia (#1617)", () => {
+  const payload = buildReceiptPayload(
+    { type: "salida-maquila", salidaMaquila: sm(27, "OB") },
+    { ...values(), facturas_referencia: [" F-1 ", "", "F-2"] },
+    FECHA,
+  );
+  expect(payload.recepcion.facturas_referencia).toEqual(["F-1", "F-2"]);
+  expect(payload.recepcion.factura_referencia).toBe("F-1");
 });

@@ -127,7 +127,7 @@ test("#N se resuelve contra el detalle ENVIADO (sin los renglones en 0)", () => 
     almacen: 1,
     serie_codigo: "RC",
     remision: "",
-    factura_referencia: "",
+    facturas_referencia: [""],
     observaciones: "",
     cantidades: { "120": "1", "121": "0", "122": "2" },
   });

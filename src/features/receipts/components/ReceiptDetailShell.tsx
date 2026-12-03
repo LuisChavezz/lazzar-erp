@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReceiptDetail, ReceiptDetailLine } from "../interfaces/receipt.interface";
+import { receiptFacturas, type ReceiptDetail, type ReceiptDetailLine } from "../interfaces/receipt.interface";
 import { StatusBadge } from "@/src/components/StatusBadge";
 import { InfoTile, InfoTileGrid } from "@/src/components/DetailDialogPrimitives";
 import { RECEIPT_STATUS_CONFIG } from "../constants/receiptStatus";
@@ -142,7 +142,9 @@ export function ReceiptDetailShell({
         {showRemisionFacturaSection && (
           <>
             <InfoTile label="Remisión">{receipt.remision || "—"}</InfoTile>
-            <InfoTile label="Factura de referencia">{receipt.factura_referencia || "—"}</InfoTile>
+            <InfoTile label={receiptFacturas(receipt).length > 1 ? "Facturas de referencia" : "Factura de referencia"}>
+              {receiptFacturas(receipt).join(", ") || "—"}
+            </InfoTile>
           </>
         )}
       </InfoTileGrid>

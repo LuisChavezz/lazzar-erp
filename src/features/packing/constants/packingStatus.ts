@@ -9,10 +9,21 @@ import type { PackingEstado } from "../interfaces/packing.interface";
  * backend que empiece a usarlos no requiera tocar el frontend.
  */
 export const PACKING_STATUS_CONFIG: Record<PackingEstado, StatusBadgeConfigEntry> = {
+  // nucleo-erp#1615: el envío mueve el estado. PENDIENTE = empacado, sin enviar.
   PENDIENTE: {
-    label: "Pendiente",
+    label: "Por enviar",
     cls: "bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-400",
     dot: "bg-amber-500",
+  },
+  ENVIADO_PARCIAL: {
+    label: "Enviado parcial",
+    cls: "bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-400",
+    dot: "bg-sky-500",
+  },
+  ENVIADO: {
+    label: "Enviado",
+    cls: "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400",
+    dot: "bg-emerald-500",
   },
   EN_PROCESO: {
     label: "En proceso",

@@ -235,6 +235,11 @@ export interface PickingOnboardingTalla {
   producto_variante_sku?: string | null;
   producto_codigo?: string | null;
   producto_cod_proscai?: string | null;
+  /**
+   * Servicios que lleva la partida (BORDADO, REFLEJANTE, CORTE_MANGA), nucleo-erp#1593.
+   * Con `?programacion_destino=` el backend ya devuelve solo las tallas de ese servicio.
+   */
+  servicios?: string[];
   /** Lo que trae impreso la etiqueta (EAN/código de barras), si es distinto del SKU. */
   codigo_barras?: string | null;
 }

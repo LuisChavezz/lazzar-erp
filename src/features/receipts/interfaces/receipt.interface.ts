@@ -29,6 +29,8 @@ export interface Receipt extends ReceiptCancellationFields {
   folio: string;
   remision: string | null;
   factura_referencia: string | null;
+  /** Todos los folios de factura (#1617); las viejas traen `[factura_referencia]`. */
+  facturas_referencia?: string[] | null;
   fecha_recepcion: string;
   estatus: number;
   activo: boolean;
@@ -161,6 +163,8 @@ export interface ReceiptDetail extends ReceiptCancellationFields {
   folio: string;
   remision: string | null;
   factura_referencia: string | null;
+  /** Todos los folios de factura (#1617); las viejas traen `[factura_referencia]`. */
+  facturas_referencia?: string[] | null;
   fecha_recepcion: string; // ISO datetime string
   estatus: number;
   estatus_label: string;
@@ -184,4 +188,14 @@ export interface ReceiptDetail extends ReceiptCancellationFields {
    * si se ofrece "Cancelar". Solo en el retrieve; ausente = no se ofrece.
    */
   puede_cancelar?: boolean;
+}
+
+/** Folios de factura de una recepción: `facturas_referencia` o, si no viene, el único. */
+export function receiptFacturas(r: {
+  factura_referencia: string | null;
+  facturas_referencia?: string[] | null;
+}): string[] {
+  const lista = (r.facturas_referencia ?? []).filter(Boolean);
+  if (lista.length > 0) return lista;
+  return r.factura_referencia ? [r.factura_referencia] : [];
 }

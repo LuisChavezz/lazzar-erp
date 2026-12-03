@@ -67,7 +67,7 @@ function LinePickingTracker({ tracker }: { tracker: PedidoDetalleLinea["tracker_
     <div className="px-4 py-2.5 border-b border-slate-100 dark:border-white/10 bg-slate-50/60 dark:bg-white/[0.02] flex flex-wrap items-center gap-x-8 gap-y-2 text-[11px]">
       <div className="flex items-center gap-2">
         <span className="text-slate-500 dark:text-slate-400 shrink-0">
-          Asignado{" "}
+          Surtido{" "}
           <span className="tabular-nums">
             ({formatExactQuantityValue(tracker.total_asignado_linea)} / {totalPrendas})
           </span>
@@ -76,7 +76,7 @@ function LinePickingTracker({ tracker }: { tracker: PedidoDetalleLinea["tracker_
       </div>
       <div className="flex items-center gap-2">
         <span className="text-slate-500 dark:text-slate-400 shrink-0">
-          Surtido{" "}
+          Completado{" "}
           <span className="tabular-nums">
             ({formatExactQuantityValue(tracker.total_surtido_linea)} / {totalPrendas})
           </span>
@@ -96,8 +96,8 @@ function SizesTable({ tallas }: { tallas: Talla[] }) {
             <th className="px-3 py-2 text-left font-semibold">Talla</th>
             <th className="px-3 py-2 text-left font-semibold">Variante / SKU</th>
             <th className="px-3 py-2 text-right font-semibold">Cantidad</th>
-            <th className="px-3 py-2 text-right font-semibold">Asignado</th>
             <th className="px-3 py-2 text-right font-semibold">Surtido</th>
+            <th className="px-3 py-2 text-right font-semibold">Completado</th>
             <th className="px-3 py-2 text-right font-semibold">Avance</th>
           </tr>
         </thead>

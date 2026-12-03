@@ -188,6 +188,7 @@ export function usePickingStep2Form({ header, onSuccess }: UsePickingStep2FormPa
       pedido: header.pedido,
       almacenOrigen: header.almacen_origen,
       almacenDestino: header.almacen_destino,
+      programacionDestino: header.programacion_destino,
     });
 
   const rows = useMemo(() => data?.picking_detalle ?? [], [data]);
