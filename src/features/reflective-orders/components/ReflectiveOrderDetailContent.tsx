@@ -159,7 +159,8 @@ export function ReflectiveOrderDetailContent({
   orderId,
 }: ReflectiveOrderDetailContentProps) {
   const numericId = Number(orderId);
-  const { data, isLoading, isError, error } = useReflectiveOrderDetail(numericId);
+  const { data, isLoading, isNotFound, isInitialError, error } =
+    useReflectiveOrderDetail(numericId);
   // Edición de la ficha (estatus y observaciones). El hook re-consulta
   // el detalle al terminar; solo la disparan los controles de abajo, que no se
   // pintan en los estados de carga/error.
@@ -213,10 +214,24 @@ export function ReflectiveOrderDetailContent({
     );
   }
 
-  // El caso "no existe o no tienes acceso" llega por aquí: el backend responde
-  // 404 y no 403, porque su `get_queryset()` acotado por tenant no distingue un
-  // id ajeno de uno inexistente.
-  if (isError || !data) {
+  // "No existe o no tienes acceso": el backend responde 404 y no 403, porque su
+  // `get_queryset()` acotado por tenant no distingue un id ajeno de uno
+  // inexistente. Es definitivo: gana aunque haya datos en caché.
+  if (isNotFound) {
+    return (
+      <div className="w-full space-y-6">
+        <div>{BackLink}</div>
+        <ErrorState
+          title="Orden de reflejante no disponible"
+          message="La orden no existe o no tienes acceso a ella."
+        />
+      </div>
+    );
+  }
+
+  // Error de pantalla completa SOLO si nunca hubo respuesta: un refetch
+  // fallido (p. ej. tras editar o cancelar) conserva la orden y avisa por toast.
+  if (isInitialError || !data) {
     return (
       <div className="w-full space-y-6">
         <div>{BackLink}</div>

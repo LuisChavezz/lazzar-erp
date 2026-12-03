@@ -203,7 +203,9 @@ export function ReflectiveOrderDetailDialog({
   open,
   onOpenChange,
 }: ReflectiveOrderDetailDialogProps) {
-  const { data: order, isLoading, isError, error } = useReflectiveOrderDetail(orderId);
+  const { data: order, isLoading, isNotFound, isInitialError, error } =
+    useReflectiveOrderDetail(orderId);
+  const hasFailed = isNotFound || isInitialError;
 
   // Porcentaje solo para mostrar; `cantidad_contratada` puede ser 0 (pedido sin
   // líneas de reflejante vivas) y dividir daría "∞%".
@@ -226,7 +228,7 @@ export function ReflectiveOrderDetailDialog({
               Detalle de Orden de Reflejante
             </p>
             <p className="text-xs text-slate-500 dark:text-slate-400 font-mono font-normal mt-0.5">
-              {order ? order.folio_reflejante : isError ? "Error al cargar" : "Cargando…"}
+              {order ? order.folio_reflejante : hasFailed ? "Error al cargar" : "Cargando…"}
             </p>
           </div>
         </div>
@@ -237,13 +239,20 @@ export function ReflectiveOrderDetailDialog({
           `EmbroideryOrderDetailDialog`/`StockTransferDetailDialog`). */}
       {isLoading && <Loader title="Cargando detalle de la orden..." className="py-16" />}
 
-      {/* `isError` sin `hasLoaded`: aquí no hay refetch en segundo plano que
-          proteger —la consulta se monta con el diálogo y muere con él—, así que
-          un error siempre ES el de la carga inicial. El caso "no existe o no
-          tienes acceso" llega por esta misma vía: el backend responde 404 y no
-          403, porque su `get_queryset()` acotado por tenant no distingue un id
-          ajeno de uno inexistente. */}
-      {isError && (
+      {/* El 404 es DEFINITIVO: el backend lo responde para un id inexistente y
+          para uno ajeno (su `get_queryset()` acotado por tenant no distingue
+          los dos casos, por eso no hay 403). */}
+      {isNotFound && (
+        <ErrorState
+          title="Orden de reflejante no disponible"
+          message="La orden no existe o no tienes acceso a ella."
+        />
+      )}
+
+      {/* Solo la carga inicial: con el diálogo abierto SÍ hay refetch en segundo
+          plano (el alta o la cancelación de una recepción invalida los detalles
+          de OR), y uno fallido conserva la orden y avisa por toast. */}
+      {isInitialError && (
         <ErrorState
           title="No se pudo cargar la orden de reflejante"
           message={extractErrorMessage(
@@ -253,7 +262,7 @@ export function ReflectiveOrderDetailDialog({
         />
       )}
 
-      {!isLoading && !isError && order && (
+      {!isLoading && !hasFailed && order && (
         <div className="space-y-5">
           {/* Quién, cuándo y por qué se canceló (nucleo-erp#1355, EC-948). */}
           {isWorkOrderTerminal(order.estatus_reflejante) && (
@@ -301,7 +310,7 @@ export function ReflectiveOrderDetailDialog({
 
           {/* Cobertura sobre el pedido. `order` ya está garantizado no-nulo en
               esta rama —el bloque completo vive dentro de
-              `!isLoading && !isError && order &&`—, así que no hace falta ningún
+              `!isLoading && !hasFailed && order &&`—, así que no hace falta ningún
               gate propio: el trío llega siempre con el resto del detalle
               (`OrdenReflejanteRetrieveSerializer` hereda del de listado), venga
               la orden de la tabla o del enlace del 409 de duplicado. */}
