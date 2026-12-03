@@ -24,7 +24,8 @@ export const embroideryImagesQueryKey = (email: string) =>
 /**
  * No expone el `isError` crudo (ver `useGuardedQuery`): un refetch fallido
  * conserva la galería y avisa con UN toast; el fallo de la carga inicial lo
- * pinta cada selector en línea, con su "Reintentar".
+ * avisa `StepEmbroidery` con su propio toast y lo pinta cada selector en
+ * línea, con su "Reintentar".
  */
 export const useFetchEmbroideryImages = (email: string | null | undefined) => {
   const { data, hasLoaded, isFetching, isInitialError, refetch } = useGuardedQuery<
