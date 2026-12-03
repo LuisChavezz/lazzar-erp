@@ -407,7 +407,9 @@ export function CreateCobroForm({
           <FormSection title="Cuentas por cobrar aplicadas">
             {create ? (
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Las facturas que eligiste en el paso anterior. Para cambiarlas, regresa.
+                {create.cuentas.length > 0
+                  ? "Las facturas que eligiste en el paso anterior. Para cambiarlas, regresa."
+                  : "Sin facturas. Para agregarlas, regresa al paso anterior o edita el borrador después."}
               </p>
             ) : (
             <div className="flex flex-wrap items-center justify-between gap-3">
