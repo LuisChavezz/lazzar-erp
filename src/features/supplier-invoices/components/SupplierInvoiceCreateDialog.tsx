@@ -1,5 +1,6 @@
 "use client";
 
+import { Dialog } from "@radix-ui/themes";
 import { StepWizardDialog } from "@/src/components/StepWizardDialog";
 import { DialogHeader } from "@/src/components/DialogHeader";
 import { Button } from "@/src/components/Button";
@@ -56,6 +57,12 @@ export function SupplierInvoiceCreateDialog({
       steps={SUPPLIER_INVOICE_WIZARD_STEPS}
       labels={SUPPLIER_INVOICE_WIZARD_STEP_LABELS}
       submitMutationKey={createSupplierInvoiceMutationKey}
+      // Solo para lectores de pantalla: sin descripción, Radix avisa en la consola.
+      intro={
+        <Dialog.Description className="sr-only">
+          Elige la orden de compra y la recepción, y captura la factura del proveedor.
+        </Dialog.Description>
+      }
     >
       {(wizard) => <SupplierInvoiceCreateWizard {...wizard} onCreated={onCreated} />}
     </StepWizardDialog>

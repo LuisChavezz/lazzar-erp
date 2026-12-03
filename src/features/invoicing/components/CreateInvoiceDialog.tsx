@@ -23,6 +23,7 @@
 
 import { useState } from "react";
 import type { RefObject } from "react";
+import { Dialog } from "@radix-ui/themes";
 import { StepWizardDialog } from "@/src/components/StepWizardDialog";
 import { DialogHeader } from "@/src/components/DialogHeader";
 import { Button } from "@/src/components/Button";
@@ -59,6 +60,12 @@ export function CreateInvoiceDialog({ open, onOpenChange }: CreateInvoiceDialogP
       steps={INVOICE_WIZARD_STEPS}
       labels={INVOICE_WIZARD_STEP_LABELS}
       submitMutationKey={createInvoiceFromOnboardingMutationKey}
+      // Solo para lectores de pantalla: sin descripción, Radix avisa en la consola.
+      intro={
+        <Dialog.Description className="sr-only">
+          Elige el pedido y captura las piezas por talla que vas a facturar.
+        </Dialog.Description>
+      }
     >
       {(wizard) => <CreateInvoiceWizard {...wizard} />}
     </StepWizardDialog>
