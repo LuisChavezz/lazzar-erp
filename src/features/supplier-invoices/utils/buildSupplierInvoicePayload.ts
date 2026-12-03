@@ -30,7 +30,11 @@ const optional = (raw: string, uppercase = false): string | null => {
  *    `total` al registrar, así que tienen que ser la suma exacta de lo facturado.
  *  - los importes de cada RENGLÓN (`subtotal`, `impuesto`, `total`) se derivan con
  *    `calcularImportesLinea` a partir de cantidad, precio, descuento y la tasa de
- *    IVA de cabecera.
+ *    IVA de cabecera. El `subtotal` del renglón viaja BRUTO (`cantidad × precio`,
+ *    antes del descuento), la convención del backend (nucleo-erp #385): por
+ *    renglón `total = subtotal − descuento + impuesto`, y la cabecera es la suma
+ *    de los renglones. Mandarlo neto hacía que cualquier factura con descuento
+ *    respondiera 400 (EC-1012).
  *  - `cantidad` viaja con 2 decimales: el esquema ya bloqueó cualquier cantidad
  *    con decimales significativos más allá del segundo, así que `toFixed(2)` aquí
  *    no redondea nada — solo da forma canónica.
@@ -66,7 +70,7 @@ export function buildSupplierInvoicePayload(
         precio_unitario: Number(line.precio_unitario).toFixed(2),
         descuento: centavosAMoneda(importes.descuentoCents),
         impuesto: centavosAMoneda(importes.impuestoCents),
-        subtotal: centavosAMoneda(importes.subtotalCents),
+        subtotal: centavosAMoneda(importes.brutoCents),
         total: centavosAMoneda(importes.totalCents),
       };
     });

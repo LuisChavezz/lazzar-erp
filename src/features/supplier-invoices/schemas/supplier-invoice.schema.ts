@@ -102,7 +102,10 @@ export interface ImportesLinea {
   /** `cantidad × precio_unitario`, antes del descuento. */
   brutoCents: number;
   descuentoCents: number;
-  /** `bruto − descuento`. Es el `subtotal` del RENGLÓN (convención del importe de la OC). */
+  /**
+   * `bruto − descuento`: la base del impuesto (convención del importe de la OC).
+   * NO es el `subtotal` que viaja en el renglón: ese es el bruto (nucleo-erp #385).
+   */
   subtotalCents: number;
   impuestoCents: number;
   /** `subtotal + impuesto`. */
@@ -172,9 +175,9 @@ export interface TotalesFactura {
  *
  * La cabecera sigue la identidad del resto de facturas del proyecto
  * (`total = subtotal − descuento + impuestos`, la que valida el alta de CxC
- * pendiente): por eso su `subtotal` es el BRUTO, mientras que el `subtotal` de
- * cada renglón ya viene neto de su descuento. Ambas convenciones suman al mismo
- * `total`.
+ * pendiente): por eso su `subtotal` es el BRUTO, igual que el `subtotal` que
+ * viaja en cada renglón (nucleo-erp #385: la cabecera es la suma de los
+ * renglones).
  */
 export const calcularTotales = (
   lines: SupplierInvoiceLineFormValues[],

@@ -9,9 +9,6 @@ import { useSession } from "next-auth/react";
 import { DataTable, type DataTableHandle } from "@/src/components/DataTable";
 import { ListExportButtons } from "@/src/components/ListExportButtons";
 import { DocumentListFilters } from "@/src/components/DocumentListFilters";
-import { Button } from "@/src/components/Button";
-import { MainDialog } from "@/src/components/MainDialog";
-import { DialogHeader } from "@/src/components/DialogHeader";
 import { ConfirmDialog } from "@/src/components/ConfirmDialog";
 import { withHeaderFilters } from "@/src/components/withHeaderFilters";
 import { useDialogSession } from "@/src/hooks/useDialogSession";
@@ -21,21 +18,19 @@ import { buildDistinctFilterOptions } from "@/src/utils/columnFilterOptions";
 import { listErrorMessage } from "@/src/utils/listErrorMessage";
 import { urlFiltersMatch } from "@/src/utils/urlFiltersMatch";
 import { getFinanceWriteState, guardFinanceWrite } from "@/src/utils/financeWrite";
-import { DIALOG_WIDTH_SECTIONED_FORM } from "@/src/constants/dialogWidths";
-import { NotaCreditoIcon } from "@/src/components/Icons";
 import {
   TOTAL_CERO_MESSAGE,
   totalEsAcreditable,
 } from "../schemas/credit-note.schema";
 import { CREDIT_NOTES_TABLE } from "../constants/creditNotesTable";
+import { getCreditNoteBreakdownBlockReason } from "../utils/creditNoteBreakdown";
 import type { NotaCreditoListRow } from "../interfaces/credit-note.interface";
 import { CREDIT_NOTE_EXPORT_COLUMNS } from "../utils/creditNoteExport";
 import { getClienteLabel, getNotaLabel } from "../utils/creditNoteLabels";
 import { getCreditNoteColumns, getCreditNoteHeaderFilters } from "./CreditNoteColumns";
 import { CreditNoteRowActionsProvider } from "../hooks/useCreditNoteRowActions";
 import { CreditNoteDetailDialog } from "./CreditNoteDetailDialog";
-import { CreditNoteDialogDescription } from "./CreditNoteDialogDescription";
-import CreditNoteForm from "./CreditNoteForm";
+import { CreditNoteCreateDialog } from "./CreditNoteCreateDialog";
 import { useRowActionLock } from "@/src/hooks/useRowActionLock";
 import { usePendingRecordIds } from "@/src/hooks/usePendingRecordIds";
 import { useCreditNoteDialogNota } from "../hooks/useCreditNoteDialogNota";
@@ -117,11 +112,6 @@ export default function CreditNoteList() {
   const { mutateAsync: deleteNotaAsync } = useDeleteNotaCredito();
 
   const [isFormOpen, setIsFormOpen] = useState(false);
-  // Candado del envío del alta (ver `useCreditNoteForm`): se toma al enviar,
-  // ANTES de la validación, y se lee en el `onOpenChange` del diálogo, así que
-  // no se cierra (X, Cerrar, Esc) desde el primer frame. El alta emitida mueve
-  // el saldo de la CxC; cerrar a medias escondería su resultado.
-  const formSubmitLockRef = useRef(false);
   // Estado de TODOS los diálogos en la vista, no en la celda de acciones: una
   // celda se desmonta al ordenar, filtrar o paginar, y las tres mutaciones
   // cambian el `estatus` —que es justo el filtro de la tabla—, así que con el
@@ -257,6 +247,12 @@ export default function CreditNoteList() {
     const nota = findNota(id);
     if (nota && !totalEsAcreditable(nota.total)) {
       toast.error(TOTAL_CERO_MESSAGE);
+      return;
+    }
+    // El menú y el detalle ya lo deshabilitan; se repite por si la fila cambió.
+    const breakdownReason = nota ? getCreditNoteBreakdownBlockReason(nota) : null;
+    if (breakdownReason) {
+      toast.error(breakdownReason);
       return;
     }
     setEmitTargetId(id);
@@ -418,44 +414,7 @@ export default function CreditNoteList() {
                 onPdf={() => void exportPdf()}
               />
               {canWrite && (
-                <MainDialog
-                  title={
-                    <DialogHeader
-                      title="Nueva Nota de Crédito"
-                      subtitle="Crédito sobre una factura con saldo por cobrar"
-                      statusColor="violet"
-                      icon={NotaCreditoIcon}
-                    />
-                  }
-                  open={isFormOpen}
-                  onOpenChange={(open) => {
-                    if (!open && formSubmitLockRef.current) return;
-                    setIsFormOpen(open);
-                  }}
-                  maxWidth={DIALOG_WIDTH_SECTIONED_FORM}
-                  trigger={
-                    <Button
-                      variant="primary"
-                      rounded="full"
-                      className="hover:scale-105 active:scale-95"
-                    >
-                      + Nueva nota
-                    </Button>
-                  }
-                >
-                  <CreditNoteDialogDescription>
-                    Captura una nota de crédito y guárdala como borrador o emítela.
-                  </CreditNoteDialogDescription>
-                  {/* Se monta solo mientras el diálogo está abierto: así los catálogos
-                      de sus selectores se piden bajo demanda y cada alta arranca
-                      limpia. */}
-                  {isFormOpen && (
-                    <CreditNoteForm
-                      onSuccess={() => setIsFormOpen(false)}
-                      submitLockRef={formSubmitLockRef}
-                    />
-                  )}
-                </MainDialog>
+                <CreditNoteCreateDialog open={isFormOpen} onOpenChange={setIsFormOpen} />
               )}
             </div>
           }

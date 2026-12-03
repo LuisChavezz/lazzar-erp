@@ -445,6 +445,12 @@ const CREATE_FAILURE_TOAST_ID = "crear-nota-credito-timbrado";
  * dentro de la misma transacción que aplica la nota, así que esos rechazos no
  * dejan nada guardado y llegan como errores de validación.
  */
+/**
+ * Llave del alta: con ella en vuelo el asistente no se cierra
+ * (`StepWizardDialog`).
+ */
+export const createNotaCreditoMutationKey = ["create-nota-credito"] as const;
+
 export const useCreateNotaCredito = (
   onServerError?: (
     parsed: ParsedNotaCreditoError,
@@ -454,6 +460,7 @@ export const useCreateNotaCredito = (
   const queryClient = useQueryClient();
 
   return useMutation({
+    mutationKey: createNotaCreditoMutationKey,
     mutationFn: createNotaCredito,
     onSuccess: (nota) => {
       // Tras corregir un rechazo (`cancelled`) el reenvío exitoso retira el aviso

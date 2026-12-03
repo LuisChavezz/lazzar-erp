@@ -55,6 +55,9 @@ const STUBS = {
     exports.useInvoiceRetrieveFresh = function () { return { data: undefined }; };
     exports.invoiceRetrieveFreshOptions = function (id) { return { queryKey: ["invoice-detail", id] }; };
   `,
+  "@/src/features/credit-notes/components/CreditNoteInvoiceStep": `
+    exports.CreditNoteInvoiceStep = function () { return null; };
+  `,
   "@/src/features/credit-notes/components/CreditNoteForm": `
     exports.__esModule = true; exports.default = function () { return null; };
   `,

@@ -40,6 +40,7 @@ import {
   isCreditNoteStampPending,
   type RelatedInvoiceStampState,
 } from "../utils/creditNoteStamping";
+import { getCreditNoteBreakdownBlockReason } from "../utils/creditNoteBreakdown";
 import { CreditNoteStampDialog } from "./CreditNoteStampDialog";
 import { CreditNoteCfdiReconcileDialog } from "./CreditNoteCfdiReconcileDialog";
 import { CreditNoteDialogDescription } from "./CreditNoteDialogDescription";
@@ -110,6 +111,7 @@ export function CreditNoteDetailDialog({
       {isDraft && onEmitir && (
         <CreditNoteEmitPanel
           notaId={nota.id}
+          breakdownBlockReason={getCreditNoteBreakdownBlockReason(nota)}
           rejection={emitRejection}
           onEmitir={onEmitir}
           isEmitting={isEmitting}
@@ -129,11 +131,14 @@ export function CreditNoteDetailDialog({
  */
 function CreditNoteEmitPanel({
   notaId,
+  breakdownBlockReason,
   rejection,
   onEmitir,
   isEmitting,
 }: {
   notaId: number;
+  /** Borrador anterior a nucleo-erp#1549 que no cuadra: no se emite (`creditNoteBreakdown`). */
+  breakdownBlockReason: string | null;
   rejection: string | null;
   onEmitir: () => void;
   isEmitting: boolean;
@@ -144,10 +149,12 @@ function CreditNoteEmitPanel({
     getFinanceWriteState(session?.user, sessionStatus),
     CREDIT_NOTE_EMIT_PERMISSION_REASON,
   );
-  const canEmit = !emitBlock.disabled;
+  const canEmit = !emitBlock.disabled && breakdownBlockReason === null;
+  // El permiso manda sobre el desglose, como en el resto del módulo.
+  const blockedNote = emitBlock.description ?? breakdownBlockReason;
   const rejectionId = `credit-note-${notaId}-emit-rejection`;
   const blockedNoteId = `credit-note-${notaId}-emit-blocked`;
-  const describedBy = [rejection ? rejectionId : null, emitBlock.description ? blockedNoteId : null]
+  const describedBy = [rejection ? rejectionId : null, blockedNote ? blockedNoteId : null]
     .filter(Boolean)
     .join(" ");
   return (
@@ -168,9 +175,9 @@ function CreditNoteEmitPanel({
           <CheckCircleIcon className="w-4 h-4" aria-hidden="true" />
           {isEmitting ? "Emitiendo..." : rejection ? "Volver a emitir" : "Emitir nota"}
         </Button>
-        {emitBlock.description && (
+        {blockedNote && (
           <p id={blockedNoteId} className="text-xs text-slate-500 dark:text-slate-400 max-w-xs text-right">
-            {emitBlock.description}
+            {blockedNote}
           </p>
         )}
       </div>
@@ -201,7 +208,11 @@ function CreditNoteCfdiSection({
 }) {
   const { data: session } = useSession();
   const canStamp = canStampCreditNote(nota, session?.user);
-  const stampBlockReason = canStamp ? getCreditNoteStampBlockReason(invoice) : null;
+  // Una nota anterior a nucleo-erp#1549 que no cuadra no se timbra (`timbrar/`
+  // responde 400): se dice por qué y cómo salir, antes que el estado de la factura.
+  const stampBlockReason = canStamp
+    ? (getCreditNoteBreakdownBlockReason(nota) ?? getCreditNoteStampBlockReason(invoice))
+    : null;
   const pending = !nota.cfdi_uuid && isCreditNoteStampPending(nota);
   const canReconcile = canReconcileCreditNoteCfdi(nota, session?.user);
   const stampNoteId = `credit-note-${nota.id}-stamp-note`;
@@ -482,8 +493,8 @@ export function CreditNoteDetailBody({ nota }: { nota: NotaCredito }) {
                   `nota.total`, no esta suma. Se dice explícitamente para que
                   nadie lea la tabla como el origen del crédito. */}
               <p className="mt-2 text-xs text-slate-400 dark:text-slate-500">
-                El desglose es informativo. El importe acreditado a la factura es el
-                total de la nota.
+                Los conceptos describen qué se acredita. El importe acreditado a la
+                factura es el total de la nota.
               </p>
             </>
           )}

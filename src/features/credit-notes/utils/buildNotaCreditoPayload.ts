@@ -1,20 +1,27 @@
-import type { NotaCreditoFormValues } from "../schemas/credit-note.schema";
+import { centsToMoney, moneyToCents } from "@/src/utils/moneyCents";
+import {
+  notaCreditoTotalCents,
+  type NotaCreditoFormValues,
+} from "../schemas/credit-note.schema";
 import type {
   CreateNotaCreditoDetallePayload,
   CreateNotaCreditoPayload,
 } from "../interfaces/credit-note.interface";
 
+/** Decimal capturado → "123.40", en centavos (sin pasar por flotantes). */
+const toApiMoney = (value: string): string => centsToMoney(moneyToCents(value) ?? 0);
+
 /**
  * Convierte los valores del formulario al cuerpo exacto de
- * `POST /finanzas/notas-credito/`.
+ * `POST /finanzas/notas-credito/`. Recibe valores YA VALIDADOS por
+ * `NotaCreditoFormSchema`.
  *
  * Traducciones del formulario → contrato del API:
- *  - `total` viaja TAL CUAL LO CAPTURÓ EL USUARIO (normalizado a 2 decimales).
- *    NO se deriva de las líneas. Es la diferencia estructural con
- *    `buildPagoPayload`, donde `total_pagado` era la suma de los renglones: aquí
- *    el backend aplica `nota.total` a la cuenta por cobrar sin mirar el detalle,
- *    así que derivarlo cambiaría el importe acreditado por uno que el usuario no
- *    escribió.
+ *  - `subtotal` e `impuestos` viajan como los capturó el usuario (a 2
+ *    decimales), y `total` es EXACTAMENTE su suma en centavos
+ *    (`notaCreditoTotalCents`): el backend rechaza una nota cuyo desglose no
+ *    suma el total (nucleo-erp#1549). NO se deriva de las líneas: el backend
+ *    aplica `nota.total` a la cuenta por cobrar sin mirar el detalle.
  *  - `cliente` NO lo captura el usuario: lo siembra el selector desde la factura
  *    elegida. El backend valida que coincida con `factura.cliente`.
  *  - `estatus` viaja explícito (`Borrador` o `Emitida`) según el botón usado, en
@@ -58,10 +65,10 @@ export function buildNotaCreditoPayload(
     cliente: values.cliente,
     folio: optional(values.folio, true),
     motivo: optional(values.motivo),
-    subtotal: Number(values.subtotal).toFixed(2),
-    impuestos: Number(values.impuestos).toFixed(2),
-    // Capturado, no derivado. Ver la nota de arriba.
-    total: Number(values.total).toFixed(2),
+    subtotal: toApiMoney(values.subtotal),
+    impuestos: toApiMoney(values.impuestos),
+    // La suma, nunca capturado. Ver la nota de arriba.
+    total: centsToMoney(notaCreditoTotalCents(values) ?? 0),
     estatus: values.estatus,
     observaciones: optional(values.observaciones),
     nota_credito_detalles,

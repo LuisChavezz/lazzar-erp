@@ -50,18 +50,17 @@ const STUBS = {
   // El asistente de alta (fuera de alcance): un botón que crea la factura en el
   // servidor simulado, invalida el prefijo como \`useCreateSupplierInvoice\` y
   // avisa a la lista.
-  "@/src/features/supplier-invoices/components/SupplierInvoiceForm": `
+  "@/src/features/supplier-invoices/components/SupplierInvoiceCreateWizard": `
     var React = require("react");
     var Query = require("@tanstack/react-query");
-    exports.__esModule = true;
-    exports.default = function (props) {
+    exports.SupplierInvoiceCreateWizard = function (props) {
       var client = Query.useQueryClient();
       return React.createElement("button", {
         type: "button",
         onClick: function () {
           var created = window.__create();
           client.invalidateQueries({ queryKey: ["facturas-proveedor"] });
-          props.onSuccess(created);
+          props.onCreated(created);
         }
       }, "Crear factura de prueba");
     };

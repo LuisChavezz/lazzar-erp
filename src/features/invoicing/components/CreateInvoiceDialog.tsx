@@ -17,15 +17,15 @@
  * No se cierra (X, Cerrar, Esc) mientras el alta viaja: el candado del envío
  * (`submitLockRef`, tomado de forma síncrona al pulsar "Crear factura") o la
  * mutación en vuelo (`queryClient.isMutating`, también síncrono) lo impiden.
- * Cerrar a medias escondería el folio de la factura creada.
+ * Cerrar a medias escondería el folio de la factura creada. El marco (diálogo,
+ * barra de pasos, candado y bloqueo del cierre) es `StepWizardDialog`.
  */
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import type { RefObject } from "react";
-import { useQueryClient } from "@tanstack/react-query";
-import { MainDialog } from "@/src/components/MainDialog";
+import { Dialog } from "@radix-ui/themes";
+import { StepWizardDialog } from "@/src/components/StepWizardDialog";
 import { DialogHeader } from "@/src/components/DialogHeader";
-import { StepProgressBar } from "@/src/components/StepProgressBar";
 import { Button } from "@/src/components/Button";
 import {
   INVOICE_WIZARD_STEPS,
@@ -45,21 +45,8 @@ interface CreateInvoiceDialogProps {
 }
 
 export function CreateInvoiceDialog({ open, onOpenChange }: CreateInvoiceDialogProps) {
-  const queryClient = useQueryClient();
-  // Candado del envío (ver `useInvoiceOnboardingStep2`): se lee en el handler,
-  // no en render, así que vale desde el mismo clic.
-  const submitLockRef = useRef(false);
-
-  const handleOpenChange = (next: boolean) => {
-    const creating =
-      submitLockRef.current ||
-      queryClient.isMutating({ mutationKey: createInvoiceFromOnboardingMutationKey }) > 0;
-    if (!next && creating) return;
-    onOpenChange(next);
-  };
-
   return (
-    <MainDialog
+    <StepWizardDialog
       title={
         <DialogHeader
           title="Nueva factura"
@@ -68,17 +55,32 @@ export function CreateInvoiceDialog({ open, onOpenChange }: CreateInvoiceDialogP
         />
       }
       open={open}
-      onOpenChange={handleOpenChange}
+      onOpenChange={onOpenChange}
       maxWidth="760px"
-      showCloseButton={true}
+      steps={INVOICE_WIZARD_STEPS}
+      labels={INVOICE_WIZARD_STEP_LABELS}
+      submitMutationKey={createInvoiceFromOnboardingMutationKey}
+      // Solo para lectores de pantalla: sin descripción, Radix avisa en la consola.
+      intro={
+        <Dialog.Description className="sr-only">
+          Elige el pedido y captura las piezas por talla que vas a facturar.
+        </Dialog.Description>
+      }
     >
-      <CreateInvoiceWizard submitLockRef={submitLockRef} />
-    </MainDialog>
+      {(wizard) => <CreateInvoiceWizard {...wizard} />}
+    </StepWizardDialog>
   );
 }
 
-function CreateInvoiceWizard({ submitLockRef }: { submitLockRef: RefObject<boolean> }) {
-  const [currentStep, setCurrentStep] = useState<InvoiceWizardStep>(INVOICE_WIZARD_STEPS[0]);
+function CreateInvoiceWizard({
+  currentStep,
+  goToStep,
+  submitLockRef,
+}: {
+  currentStep: InvoiceWizardStep;
+  goToStep: (step: InvoiceWizardStep) => void;
+  submitLockRef: RefObject<boolean>;
+}) {
   // El pedido elegido COMPLETO (del listado), no solo su id: al regresar al
   // Paso 1 el selector lo fija arriba aunque la búsqueda ya no lo traiga.
   const [selectedOrder, setSelectedOrder] = useState<PedidoListItem | null>(null);
@@ -88,13 +90,7 @@ function CreateInvoiceWizard({ submitLockRef }: { submitLockRef: RefObject<boole
   const monedaId = selectedOrder?.moneda ?? 0;
 
   return (
-    <div className="flex flex-col gap-4">
-      <StepProgressBar
-        steps={INVOICE_WIZARD_STEPS}
-        currentStep={currentStep}
-        labels={INVOICE_WIZARD_STEP_LABELS}
-      />
-
+    <>
       {currentStep === "step-1" && (
         <>
           {/* Selección de pedido sin <form>: Enter en la búsqueda no tiene
@@ -109,7 +105,7 @@ function CreateInvoiceWizard({ submitLockRef }: { submitLockRef: RefObject<boole
             <Button
               variant="primary"
               disabled={pedidoId <= 0}
-              onClick={() => setCurrentStep("step-2")}
+              onClick={() => goToStep("step-2")}
             >
               Continuar
             </Button>
@@ -124,10 +120,10 @@ function CreateInvoiceWizard({ submitLockRef }: { submitLockRef: RefObject<boole
         <InvoiceOnboardingStep2
           pedidoId={pedidoId}
           monedaId={monedaId}
-          onBack={() => setCurrentStep("step-1")}
+          onBack={() => goToStep("step-1")}
           submitLockRef={submitLockRef}
         />
       )}
-    </div>
+    </>
   );
 }

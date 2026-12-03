@@ -1,14 +1,14 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import type { FormEvent, RefObject } from "react";
 import { useForm } from "@tanstack/react-form";
 import type { FormFieldError } from "@/src/utils/getFieldError";
-import type { CuentaPorCobrar } from "@/src/features/accounts-receivable/interfaces/accounts-receivable.interface";
 import type { InvoiceDetail } from "@/src/features/invoicing/interfaces/invoice.interface";
 import {
   NotaCreditoFormSchema,
-  createEmptyNotaCreditoForm,
+  createNotaCreditoForm,
+  type NotaCreditoFacturaSeed,
   type NotaCreditoFormValues,
   type NotaCreditoLineFormValues,
 } from "../schemas/credit-note.schema";
@@ -62,11 +62,18 @@ const lineFromInvoiceDetail = (
  * asíncrona de TanStack Form, y se suelta cuando el alta termina, también si la
  * validación falla. Con él se ignoran el segundo clic o Enter, el reinicio del
  * formulario y el cierre del diálogo (Cerrar, X, Esc) a media petición.
+ *
+ * `cuenta` es la cuenta por cobrar elegida en el Paso 1 del asistente: siembra
+ * la factura, el cliente, la moneda y el saldo. El formulario se monta al entrar
+ * al Paso 2 y se desmonta al regresar, así que lo capturado se descarta al
+ * cambiar de factura (como en el alta de factura).
  */
 export function useCreditNoteForm({
+  cuenta,
   onSuccess,
   submitLockRef,
 }: {
+  cuenta: NotaCreditoFacturaSeed;
   onSuccess?: () => void;
   submitLockRef: RefObject<boolean>;
 }) {
@@ -202,10 +209,8 @@ export function useCreditNoteForm({
     useCreateNotaCredito(handleServerError);
 
   // ── Formulario ───────────────────────────────────────────────────────────
-  const defaultValues = useMemo<NotaCreditoFormValues>(
-    () => createEmptyNotaCreditoForm(),
-    [],
-  );
+  // Solo al montar: la factura no cambia dentro del Paso 2 (se cambia en el 1).
+  const [defaultValues] = useState<NotaCreditoFormValues>(() => createNotaCreditoForm(cuenta));
 
   const form = useForm({
     defaultValues,
@@ -238,7 +243,7 @@ export function useCreditNoteForm({
         // inicial y todos los `reset`, y bastaría una escritura en sitio del
         // arreglo para que la siguiente alta arrancara con las líneas de la nota
         // anterior.
-        form.reset(createEmptyNotaCreditoForm());
+        form.reset(createNotaCreditoForm(cuenta));
         setLineKeys([]);
         setErrors({});
         setServerBanner(null);
@@ -255,40 +260,6 @@ export function useCreditNoteForm({
   });
 
   const isPending = isSubmitting || isCreating;
-
-  // ── Factura ──────────────────────────────────────────────────────────────
-  /**
-   * Fija la factura a acreditar a partir de la CUENTA POR COBRAR elegida.
-   *
-   * El selector trabaja sobre CxC y no sobre facturas porque el renglón de CxC
-   * trae de una sola consulta todo lo que la nota necesita: el id y el folio de
-   * la factura, el cliente (que el backend exige que coincida con el de la
-   * factura), la moneda para formatear y el `saldo`, que es el techo de `total`.
-   *
-   * Cambiar de factura VACÍA las líneas: los `factura_detalle` de la factura
-   * anterior no pertenecen a la nueva, y el backend rechaza el alta completa si
-   * alguno no corresponde.
-   */
-  const handleFacturaChange = (cuenta: CuentaPorCobrar) => {
-    // Re-confirmar la MISMA factura no cambia nada: el selector único siembra su
-    // selección tentativa con la actual, así que "Confirmar selección" está
-    // habilitado desde que se abre y un clic de más borraría las líneas
-    // capturadas —con sus importes escritos a mano— sin que nadie lo pidiera.
-    if (cuenta.factura_id === form.state.values.factura) return;
-    form.setFieldValue("factura", cuenta.factura_id);
-    form.setFieldValue("cliente", cuenta.cliente);
-    form.setFieldValue("factura_folio", cuenta.factura_folio ?? "");
-    form.setFieldValue("moneda_codigo", cuenta.moneda_codigo);
-    form.setFieldValue("cxc_saldo", cuenta.saldo);
-    form.setFieldValue("nota_credito_detalles", []);
-    setLineKeys([]);
-    resetLineErrors();
-    clearError("factura");
-    clearError("cliente");
-    // El techo depende del saldo de la CxC recién elegida, así que un error de
-    // "supera el saldo" de la factura anterior ya no aplica.
-    clearError("total");
-  };
 
   // ── Líneas ───────────────────────────────────────────────────────────────
   /** Agrega de golpe los conceptos de factura que el selector devolvió. */
@@ -348,7 +319,7 @@ export function useCreditNoteForm({
 
   const handleReset = () => {
     if (submitLockRef.current) return;
-    form.reset(createEmptyNotaCreditoForm());
+    form.reset(createNotaCreditoForm(cuenta));
     setLineKeys([]);
     setErrors({});
     setServerBanner(null);
@@ -363,7 +334,6 @@ export function useCreditNoteForm({
     dismissBanner: () => setServerBanner(null),
     getError,
     clearError,
-    handleFacturaChange,
     addLines,
     removeLine,
     submitAs,

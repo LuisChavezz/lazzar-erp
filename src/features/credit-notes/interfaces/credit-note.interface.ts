@@ -100,9 +100,13 @@ export interface NotaCredito extends DocumentCancellationFields {
    */
   folio: string | null;
   motivo: string | null;
-  /** Decimal en string. Informativo: el backend no lo usa para nada. */
+  /**
+   * Decimal en string. Desde nucleo-erp#1549, `subtotal + impuestos` debe dar
+   * `total` (±0.01) al crear, al editar importes o estatus y al timbrar; las
+   * notas anteriores pueden no cuadrar (`creditNoteBreakdown`).
+   */
   subtotal: string;
-  /** Decimal en string. Informativo: el backend no lo usa para nada. */
+  /** Decimal en string. Ver `subtotal`. */
   impuestos: string;
   /**
    * Decimal en string. **Es el único importe con efecto contable**: al emitir,

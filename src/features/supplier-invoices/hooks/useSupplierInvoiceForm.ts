@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
-import type { FormEvent } from "react";
+import { useRef, useState } from "react";
+import type { FormEvent, RefObject } from "react";
 import { useForm } from "@tanstack/react-form";
 import toast from "react-hot-toast";
 import type { FormFieldError } from "@/src/utils/getFieldError";
@@ -11,18 +11,18 @@ import type {
   PurchaseOrder,
   PurchaseOrderReceipt,
 } from "@/src/features/purchase-orders/interfaces/purchase-order.interface";
+import { runWithSubmitLock } from "@/src/utils/actionLocks";
 import {
   SupplierInvoiceFormSchema,
   TOAST_ID_BLOQUEO_REGISTRO_ALTA,
   calcularTotales,
   centavosAMoneda,
-  createEmptySupplierInvoiceForm,
   motivoBloqueoRegistro,
   type SupplierInvoiceFormValues,
 } from "../schemas/supplier-invoice.schema";
 import type { FacturaProveedor } from "../interfaces/supplier-invoice.interface";
 import { buildSupplierInvoicePayload } from "../utils/buildSupplierInvoicePayload";
-import { ocFolioLabel } from "../utils/supplierInvoiceLabels";
+import { supplierInvoiceFormFromDocumento } from "../utils/supplierInvoiceDocument";
 import type { ParsedSupplierInvoiceError } from "../utils/parseSupplierInvoiceError";
 import {
   lineFromReceptionOption,
@@ -39,9 +39,28 @@ const LINE_ERROR_PREFIX = "factura_proveedor_detalles";
  */
 const LINE_FIELD_PATH_RE = new RegExp(`^${LINE_ERROR_PREFIX}\\.(\\d+)\\.(.+)$`);
 
+/**
+ * Paso 2 ("Partidas") del alta: `oc` y `recepcion` llegan elegidas del Paso 1 y
+ * siembran proveedor, moneda, sucursal y tasa (`supplierInvoiceFormFromDocumento`).
+ * El formulario se monta al entrar al Paso 2 y se desmonta al regresar, así que
+ * lo capturado se descarta al cambiar de documento.
+ *
+ * `submitLockRef` es el candado del envío, del asistente: se toma de forma
+ * SÍNCRONA al enviar (`runWithSubmitLock`), antes de la validación, y se suelta
+ * al terminar. Con él se ignoran el segundo clic o Enter, el reinicio y el
+ * cierre del diálogo a media petición.
+ */
 export function useSupplierInvoiceForm({
+  oc,
+  recepcion,
   onSuccess,
-}: { onSuccess?: (factura: FacturaProveedor) => void } = {}) {
+  submitLockRef,
+}: {
+  oc: PurchaseOrder;
+  recepcion: PurchaseOrderReceipt;
+  onSuccess?: (factura: FacturaProveedor) => void;
+  submitLockRef: RefObject<boolean>;
+}) {
   // ── Estado de UI ─────────────────────────────────────────────────────────
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [serverBanner, setServerBanner] = useState<string | null>(null);
@@ -116,11 +135,11 @@ export function useSupplierInvoiceForm({
     useCreateSupplierInvoice(handleServerError);
 
   // ── Formulario ───────────────────────────────────────────────────────────
-  // Memoizado porque `useForm` recibe `defaultValues` en cada `update` (mismo
-  // motivo que en `usePolizaForm`).
-  const defaultValues = useMemo<SupplierInvoiceFormValues>(
-    () => createEmptySupplierInvoiceForm(),
-    [],
+  // Estable porque `useForm` recibe `defaultValues` en cada `update` (mismo
+  // motivo que en `usePolizaForm`); solo al montar: el documento se cambia en el
+  // Paso 1.
+  const [defaultValues] = useState<SupplierInvoiceFormValues>(() =>
+    supplierInvoiceFormFromDocumento(oc, recepcion),
   );
 
   const form = useForm({
@@ -179,7 +198,7 @@ export function useSupplierInvoiceForm({
       try {
         const factura = await createMutation(buildSupplierInvoicePayload(parsed.data));
         // Valores frescos en cada limpieza (ver `usePolizaForm`).
-        form.reset(createEmptySupplierInvoiceForm());
+        form.reset(supplierInvoiceFormFromDocumento(oc, recepcion));
         setLineKeys([]);
         setErrors({});
         setServerBanner(null);
@@ -197,68 +216,6 @@ export function useSupplierInvoiceForm({
   });
 
   const isPending = isSubmitting || isCreating;
-
-  // ── Orden de compra y recepción ──────────────────────────────────────────
-  /**
-   * Fija la OC y DERIVA de ella proveedor, moneda y sucursal.
-   *
-   * No se capturan: la factura es del proveedor de la orden, en su moneda, y la
-   * CxP que nazca al registrar llevará ese proveedor. Dejarlos editables permitiría
-   * facturar una OC a nombre de otro proveedor, algo que el backend no valida.
-   *
-   * La tasa de IVA se siembra con el `porcentaje_iva` de la OC SOLO si llega Y es
-   * mayor a cero. Si no llega es porque el backend elimina los financieros para
-   * roles sin visibilidad. Si llega en `0.00` no se puede distinguir una compra
-   * exenta de una OC que nunca capturó la tasa (`porcentaje_iva` tiene
-   * `default=0.00` en el modelo, y en datos reales las OC lo traen así): sembrar
-   * ese cero facturaría sin impuesto sin que nadie lo decidiera. En ambos casos
-   * queda vacía y el usuario captura la tasa —incluido un 0 explícito—.
-   *
-   * Cambiar de OC VACÍA la recepción y los renglones: pertenecen a la anterior y
-   * el backend rechazaría el alta completa.
-   */
-  const handleOcChange = (oc: PurchaseOrder) => {
-    // Re-confirmar la MISMA orden no cambia nada: el selector único siembra su
-    // selección tentativa con la actual, así que "Confirmar selección" está
-    // habilitado desde que se abre y un clic de más borraría la recepción, las
-    // partidas capturadas y la tasa sin que nadie lo hubiera pedido.
-    if (oc.id === form.state.values.oc) return;
-    form.setFieldValue("oc", oc.id);
-    // Misma etiqueta que el listado, el detalle y el selector de CxP.
-    form.setFieldValue("oc_folio", ocFolioLabel({ oc: oc.id, oc_folio: oc.folio }));
-    // `proveedor` es `SET_NULL` en la OC aunque el tipo lo declare `number`.
-    form.setFieldValue("proveedor", oc.proveedor || 0);
-    form.setFieldValue("proveedor_nombre", oc.proveedor_nombre ?? "");
-    form.setFieldValue("moneda", oc.moneda || 0);
-    form.setFieldValue("moneda_codigo", oc.moneda_codigo ?? "");
-    form.setFieldValue("sucursal", oc.sucursal || 0);
-    form.setFieldValue("sucursal_nombre", oc.sucursal_nombre ?? "");
-    const tasaOc = oc.porcentaje_iva !== undefined ? Number(oc.porcentaje_iva) : NaN;
-    const siembraTasa = Number.isFinite(tasaOc) && tasaOc > 0;
-    form.setFieldValue("tasa_iva", siembraTasa ? tasaOc.toFixed(2) : "");
-    form.setFieldValue("recepcion", 0);
-    form.setFieldValue("recepcion_folio", "");
-    form.setFieldValue("factura_proveedor_detalles", []);
-    setLineKeys([]);
-    resetLineErrors();
-    ["oc", "recepcion", "proveedor", "moneda", "sucursal", "factura_proveedor_detalles"].forEach(
-      clearError,
-    );
-    if (siembraTasa) clearError("tasa_iva");
-  };
-
-  /** Fija la recepción. Cambiarla VACÍA los renglones (son de la anterior). */
-  const handleRecepcionChange = (recepcion: PurchaseOrderReceipt) => {
-    // Misma guarda que `handleOcChange`: re-confirmar la recepción ya elegida no
-    // es un cambio y no debe borrar las partidas capturadas.
-    if (recepcion.id === form.state.values.recepcion) return;
-    form.setFieldValue("recepcion", recepcion.id);
-    form.setFieldValue("recepcion_folio", recepcion.folio);
-    form.setFieldValue("factura_proveedor_detalles", []);
-    setLineKeys([]);
-    resetLineErrors();
-    clearError("recepcion");
-  };
 
   // ── Renglones ────────────────────────────────────────────────────────────
   /** Agrega de golpe las partidas que devolvió el selector. */
@@ -287,8 +244,11 @@ export function useSupplierInvoiceForm({
    * valor nuevo. Mismo mecanismo que `submitAs` en pólizas.
    */
   const submitAs = (objetivo: SupplierInvoiceFormValues["estatus_objetivo"]) => {
+    // Con un envío en curso no se toca ni la intención: la etiqueta de pendiente
+    // sigue en el botón que se pulsó.
+    if (submitLockRef.current) return;
     form.setFieldValue("estatus_objetivo", objetivo);
-    void form.handleSubmit();
+    void runWithSubmitLock(submitLockRef, () => form.handleSubmit());
   };
 
   /**
@@ -302,8 +262,9 @@ export function useSupplierInvoiceForm({
   };
 
   const handleReset = () => {
+    if (submitLockRef.current) return;
     toast.dismiss(TOAST_ID_BLOQUEO_REGISTRO_ALTA);
-    form.reset(createEmptySupplierInvoiceForm());
+    form.reset(supplierInvoiceFormFromDocumento(oc, recepcion));
     setLineKeys([]);
     setErrors({});
     setServerBanner(null);
@@ -319,8 +280,6 @@ export function useSupplierInvoiceForm({
     dismissBanner: () => setServerBanner(null),
     getError,
     clearError,
-    handleOcChange,
-    handleRecepcionChange,
     addLines,
     removeLine,
     submitAs,
