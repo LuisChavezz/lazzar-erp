@@ -16,13 +16,14 @@ import {
 } from "../utils/creditNoteCxcEligibility";
 import { useCreditNoteInvoice } from "../hooks/useCreditNoteInvoice";
 import { getCreditNoteInvoiceGate, getCreditNoteInvoiceState } from "../utils/creditNoteInvoiceGate";
-import { canContinueFromInvoiceStep } from "../utils/creditNoteWizard";
+import { canContinueFromInvoiceStep, resolveSelectedCuenta } from "../utils/creditNoteWizard";
 
 interface CreditNoteInvoiceStepProps {
-  /** La cuenta por cobrar elegida (objeto completo), o `null`. */
+  /** La cuenta por cobrar elegida, o `null`. Se vuelve a leer de la lista vigente. */
   selected: CuentaPorCobrar | null;
   onSelect: (cuenta: CuentaPorCobrar | null) => void;
-  onContinue: () => void;
+  /** Avanza con la fila VIGENTE de la elegida (`resolveSelectedCuenta`). */
+  onContinue: (cuenta: CuentaPorCobrar) => void;
 }
 
 /**
@@ -39,7 +40,9 @@ interface CreditNoteInvoiceStepProps {
  * `saldo_pendiente: true` deja las CxC con saldo y no canceladas. Se vuelve a
  * pedir al abrir (`refetchOnMount: "always"`): la factura pudo cancelarse en otra
  * sesión. Si ese refresco FALLA se muestra el error en vez de la copia en caché
- * (`readFailedAfterMount`): no se elige con datos viejos.
+ * (`readFailedAfterMount`) y no se avanza: no se elige con datos viejos. La
+ * elegida se resuelve contra la lista vigente (`resolveSelectedCuenta`): si ya
+ * no aparece, no se avanza; si cambió, el Paso 2 recibe la fila nueva.
  *
  * Al elegir, la factura se lee FRESCA (`useCreditNoteInvoice`) y su estado
  * decide si se puede continuar (`canContinueFromInvoiceStep`). El Paso 2 la
@@ -59,14 +62,20 @@ export function CreditNoteInvoiceStep({ selected, onSelect, onContinue }: Credit
   const isError =
     isInitialError || readFailedAfterMount({ isFetchedAfterMount, errorUpdatedAt, dataUpdatedAt });
 
+  // La fila VIGENTE de la elegida: decide si se avanza y es la que llega al Paso 2.
+  const current = isLoading || isError ? null : resolveSelectedCuenta(cuentas, selected?.factura_id);
+  // Ya no aparece en la lista cargada (sin saldo, cancelada): se dice, y no se avanza.
+  const selectedGone = selected !== null && !isLoading && !isError && current === null;
+
   const { refetch: refetchInvoice, ...invoiceRead } = useCreditNoteInvoice(
     selected ? selected.factura_id : null,
   );
   const invoiceState = getCreditNoteInvoiceState(invoiceRead);
   const gate = getCreditNoteInvoiceGate(invoiceState, selected?.factura_folio ?? null);
-  const selectionBlockReason = selected ? getCreditNoteCxcSelectionBlockReason(selected) : null;
+  const selectionBlockReason = current ? getCreditNoteCxcSelectionBlockReason(current) : null;
   const canContinue = canContinueFromInvoiceStep({
-    hasCuenta: selected !== null,
+    cuenta: current,
+    listError: isError,
     selectionBlockReason,
     draftBlockReason: gate.draftBlockReason,
   });
@@ -109,6 +118,12 @@ export function CreditNoteInvoiceStep({ selected, onSelect, onContinue }: Credit
         />
       )}
 
+      {selectedGone && (
+        <p role="alert" className="text-sm font-medium text-rose-600 dark:text-rose-400">
+          {`La factura ${selected.factura_folio || `#${selected.factura_id}`} ya no aparece entre las facturas con saldo por cobrar: elige otra.`}
+        </p>
+      )}
+
       {/* Estado de la factura elegida, leída fresca. */}
       {selected && invoiceRead.isInitialError && (
         <SectionErrorNotice
@@ -131,11 +146,17 @@ export function CreditNoteInvoiceStep({ selected, onSelect, onContinue }: Credit
 
       <div className="flex items-center justify-between gap-3 pt-2">
         <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-          {selected
-            ? `Factura elegida: ${selected.factura_folio || `#${selected.factura_id}`}`
+          {current
+            ? `Factura elegida: ${current.factura_folio || `#${current.factura_id}`}`
             : "Elige la factura a la que se aplicará la nota de crédito."}
         </p>
-        <Button variant="primary" disabled={!canContinue} onClick={onContinue}>
+        <Button
+          variant="primary"
+          disabled={!canContinue}
+          onClick={() => {
+            if (current && canContinue) onContinue(current);
+          }}
+        >
           Continuar
         </Button>
       </div>

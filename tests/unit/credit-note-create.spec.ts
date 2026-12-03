@@ -21,7 +21,10 @@ import {
   getCreditNoteBreakdownBlockReason,
   isCreditNoteBreakdownBalanced,
 } from "@/src/features/credit-notes/utils/creditNoteBreakdown";
-import { canContinueFromInvoiceStep } from "@/src/features/credit-notes/utils/creditNoteWizard";
+import {
+  canContinueFromInvoiceStep,
+  resolveSelectedCuenta,
+} from "@/src/features/credit-notes/utils/creditNoteWizard";
 
 /**
  * EC-1012: alta de nota de crédito con subtotal e impuestos capturados y el
@@ -241,11 +244,24 @@ test.describe("notas anteriores que no cuadran", () => {
 });
 
 test.describe("asistente: Paso 1 → Paso 2", () => {
-  test("avanza con una factura elegible que admite el borrador", () => {
-    const base = { hasCuenta: true, selectionBlockReason: null, draftBlockReason: null };
+  const fila = { factura_id: 102, saldo: "1000.00" };
+  const base = { cuenta: fila, listError: false, selectionBlockReason: null, draftBlockReason: null };
+
+  test("avanza con la fila vigente, elegible y que admite el borrador", () => {
     expect(canContinueFromInvoiceStep(base)).toBe(true);
-    expect(canContinueFromInvoiceStep({ ...base, hasCuenta: false })).toBe(false);
     expect(canContinueFromInvoiceStep({ ...base, selectionBlockReason: "CFDI cancelado" })).toBe(false);
     expect(canContinueFromInvoiceStep({ ...base, draftBlockReason: "Factura eliminada" })).toBe(false);
+  });
+
+  test("no avanza si la lista falló o la elegida ya no está en ella", () => {
+    expect(canContinueFromInvoiceStep({ ...base, listError: true })).toBe(false);
+    expect(canContinueFromInvoiceStep({ ...base, cuenta: null })).toBe(false);
+  });
+
+  test("la elegida se resuelve contra la lista vigente por factura", () => {
+    const vigente = { factura_id: 102, saldo: "900.00" };
+    expect(resolveSelectedCuenta([{ factura_id: 7, saldo: "1.00" }, vigente], 102)).toBe(vigente);
+    expect(resolveSelectedCuenta([{ factura_id: 7, saldo: "1.00" }], 102)).toBeNull();
+    expect(resolveSelectedCuenta([vigente], null)).toBeNull();
   });
 });

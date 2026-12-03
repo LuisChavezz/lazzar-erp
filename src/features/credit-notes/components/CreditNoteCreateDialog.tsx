@@ -80,7 +80,8 @@ export function CreditNoteCreateWizard({
   submitLockRef: RefObject<boolean>;
   onCreated: () => void;
 }) {
-  // La cuenta elegida COMPLETA: al regresar al Paso 1 queda fija arriba.
+  // La cuenta elegida: al regresar al Paso 1 sigue marcada. Al continuar se
+  // reemplaza por su fila VIGENTE de la lista, que es la que usa el Paso 2.
   const [cuenta, setCuenta] = useState<CuentaPorCobrar | null>(null);
 
   if (currentStep === "step-2" && cuenta) {
@@ -97,7 +98,10 @@ export function CreditNoteCreateWizard({
     <CreditNoteInvoiceStep
       selected={cuenta}
       onSelect={setCuenta}
-      onContinue={() => goToStep("step-2")}
+      onContinue={(vigente) => {
+        setCuenta(vigente);
+        goToStep("step-2");
+      }}
     />
   );
 }
