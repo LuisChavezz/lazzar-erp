@@ -443,14 +443,24 @@ export default function SupplierInvoiceForm({
                               </form.Field>
                             </div>
 
-                            {/* Importes DERIVADOS del renglón: no son editables. */}
+                            {/* Importes DERIVADOS del renglón: no son editables. El
+                                subtotal es el BRUTO, el mismo que se guarda y que
+                                muestra el detalle (total = subtotal − descuento + impuesto). */}
                             <div className="flex flex-wrap justify-end gap-x-6 gap-y-1 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                               <span>
                                 Subtotal{" "}
                                 <strong className="text-slate-700 dark:text-slate-200">
-                                  {importes ? money(importes.subtotalCents) : "—"}
+                                  {importes ? money(importes.brutoCents) : "—"}
                                 </strong>
                               </span>
+                              {importes && importes.descuentoCents > 0 && (
+                                <span>
+                                  Descuento{" "}
+                                  <strong className="text-slate-700 dark:text-slate-200">
+                                    − {money(importes.descuentoCents)}
+                                  </strong>
+                                </span>
+                              )}
                               <span>
                                 Impuesto{" "}
                                 <strong className="text-slate-700 dark:text-slate-200">
