@@ -33,9 +33,9 @@ const MONEY_MESSAGE = "Importe inválido (usa hasta 2 decimales)";
 /**
  * Línea del pago: una CxP y el importe que se le aplica.
  *
- * `cxp`, `saldo`, `moneda_codigo` y `factura_folio` los siembra el selector y no
- * se editan; viven en los valores del formulario solo para pintar el renglón y
- * validar el techo.
+ * `cxp`, `saldo`, `moneda_id`, `moneda_codigo` y `factura_folio` los siembra el
+ * Paso 1 del asistente y no se editan; viven en los valores del formulario solo
+ * para pintar el renglón y validar el techo y la moneda.
  */
 export const PagoLineFormSchema = z
   .object({
@@ -43,7 +43,15 @@ export const PagoLineFormSchema = z
     cxp: z.number().int().positive(),
     /** Saldo de la CxP al momento de elegirla — el TECHO del importe. */
     saldo: z.string(),
-    /** Código ISO de la moneda de la factura, para formatear y para el candado. */
+    /**
+     * Id de la moneda de la factura: el candado de moneda y la comparación con
+     * la cuenta bancaria van por ID, como en el backend (nucleo-erp#1549).
+     * `Moneda.codigo_iso` no es único (hay monedas globales y privadas con el
+     * mismo código), así que comparar códigos daría por iguales dos monedas
+     * que el backend distingue.
+     */
+    moneda_id: z.number().nullable(),
+    /** Código ISO de la moneda de la factura, solo para mostrar y formatear. */
     moneda_codigo: z.string().nullable(),
     /** Folio de la factura (o `CxP #id` de respaldo), solo para mostrar. */
     factura_folio: z.string(),
@@ -70,27 +78,29 @@ export const PagoLineFormSchema = z
   });
 
 /**
- * Moneda a la que quedó fijado el pago, derivada de sus líneas.
+ * Moneda (id) a la que quedó fijado el pago, derivada de sus líneas.
  *
- * Devuelve `undefined` cuando NO hay líneas (sin candado: se acepta cualquier
- * divisa) y `string | null` cuando ya hay al menos una (candado fijado). La
- * distinción importa: `moneda_codigo` es nullable —viene de
- * `factura_proveedor.moneda.codigo_iso`—, así que `null` es un valor de candado
- * legítimo ("solo CxP sin moneda resuelta"), NO la ausencia de candado. Antes
- * ambos casos colapsaban en `null` y una primera CxP sin moneda desactivaba el
- * candado por completo.
+ * Devuelve `undefined` cuando NO hay líneas (sin candado) y `number | null`
+ * cuando ya hay al menos una. `null` es una factura sin moneda resuelta: no se
+ * puede pagar desde ninguna cuenta (toda cuenta tiene moneda), así que el Paso 1
+ * no la deja elegir.
  *
- * Definición ÚNICA del candado: la usan el indicador de la vista, el filtro del
- * selector y el `superRefine` de abajo.
+ * Definición ÚNICA del candado: la usan el Paso 1, el filtro de cuentas del
+ * Paso 2 y el `superRefine` de abajo.
  */
-export const monedaDelPago = (
-  lines: PagoLineFormValues[],
-): string | null | undefined => (lines.length === 0 ? undefined : lines[0].moneda_codigo);
+export const monedaIdDelPago = (
+  lines: Pick<PagoLineFormValues, "moneda_id">[],
+): number | null | undefined => (lines.length === 0 ? undefined : lines[0].moneda_id);
 
 export const PagoFormSchema = z
   .object({
     proveedor: z.number().int().positive("El proveedor es requerido"),
     cuenta_bancaria: z.number().int().positive("La cuenta bancaria es requerida"),
+    /**
+     * Moneda (id) de la cuenta elegida. No viaja al API: la fija el formulario
+     * al elegir la cuenta, para validar que sea la de las facturas.
+     */
+    cuenta_moneda: z.number().nullable(),
     // `<input type="date">` entrega "" o "YYYY-MM-DD". Vacío es válido: el backend
     // aplica su default `timezone.localdate` cuando la llave se OMITE (ver
     // `buildPagoPayload` — nunca se manda `null`, el campo no es nullable).
@@ -106,10 +116,9 @@ export const PagoFormSchema = z
       .min(1, "Agrega al menos una cuenta por pagar"),
   })
   .superRefine((data, ctx) => {
-    // Reglas que MIRAN EL ARREGLO COMPLETO. El filtrado del selector
-    // (`alreadySelectedIds` / `monedaCodigo`) es una comodidad de la interfaz, no
-    // una validación: `addLines` puede sembrar líneas sin pasar por él, así que
-    // los dos invariantes se afirman aquí.
+    // Reglas que MIRAN EL ARREGLO COMPLETO. Lo que el Paso 1 deja elegir (sin
+    // repetidas, una sola moneda) es una comodidad de la interfaz, no una
+    // validación: los invariantes se afirman aquí.
 
     // 1. Una CxP no puede aplicarse dos veces en el mismo pago: serían dos
     //    importes contra un mismo saldo, y el backend valida cada renglón por
@@ -129,12 +138,11 @@ export const PagoFormSchema = z
 
     // 2. Un pago sale de UNA cuenta bancaria, con una sola moneda, y aquí no se
     //    convierten divisas: mezclarlas haría de `total_pagado` una suma sin
-    //    significado. `null` cuenta como su propio valor de moneda (ver
-    //    `monedaDelPago`), no como comodín.
-    const moneda = monedaDelPago(data.pago_detalles);
+    //    significado. Se compara por id (ver `moneda_id`).
+    const moneda = monedaIdDelPago(data.pago_detalles);
     if (
       moneda !== undefined &&
-      data.pago_detalles.some((line) => line.moneda_codigo !== moneda)
+      data.pago_detalles.some((line) => line.moneda_id !== moneda)
     ) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
@@ -142,19 +150,44 @@ export const PagoFormSchema = z
         path: ["pago_detalles"],
       });
     }
+
+    // 3. La cuenta bancaria debe estar en la moneda de las facturas: el backend
+    //    lo exige al aplicar (`400 cuenta_bancaria`, nucleo-erp#1549). El Paso 2
+    //    solo ofrece cuentas de esa moneda; esto cubre cualquier otra vía.
+    if (
+      moneda !== undefined &&
+      data.cuenta_bancaria > 0 &&
+      (moneda === null || data.cuenta_moneda !== moneda)
+    ) {
+      const codigo = data.pago_detalles[0]?.moneda_codigo;
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: codigo
+          ? `La cuenta bancaria no está en ${codigo}, la moneda de las facturas: elige una cuenta en ${codigo}`
+          : "La cuenta bancaria no está en la moneda de las facturas",
+        path: ["cuenta_bancaria"],
+      });
+    }
   });
 
 export type PagoLineFormValues = z.infer<typeof PagoLineFormSchema>;
 export type PagoFormValues = z.infer<typeof PagoFormSchema>;
 
-/** Valores iniciales del formulario — sin líneas: las siembra el selector de CxP. */
-export const createEmptyPagoForm = (): PagoFormValues => ({
-  proveedor: 0,
+/**
+ * Valores con que arranca el Paso 2: el proveedor y las líneas que eligió el
+ * Paso 1; la cabecera en blanco.
+ */
+export const createPagoForm = (
+  proveedor: number,
+  pago_detalles: PagoLineFormValues[],
+): PagoFormValues => ({
+  proveedor,
   cuenta_bancaria: 0,
+  cuenta_moneda: null,
   fecha_pago: "",
   metodo_pago: "Transferencia",
   referencia: "",
   referencia_operacion: "",
   observaciones: "",
-  pago_detalles: [],
+  pago_detalles,
 });

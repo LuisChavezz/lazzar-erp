@@ -1,83 +1,78 @@
 "use client";
 
-import { useState, type RefObject } from "react";
+import type { RefObject } from "react";
 import { useStore } from "@tanstack/react-form";
 import { FormInput } from "@/src/components/FormInput";
 import { FormSelect } from "@/src/components/FormSelect";
 import { FormTextarea } from "@/src/components/FormTextarea";
-import { FormCancelButton, FormSubmitButton } from "@/src/components/FormButtons";
-import { Button } from "@/src/components/Button";
+import {
+  FormCancelButton,
+  FormSecondaryButton,
+  FormSubmitButton,
+} from "@/src/components/FormButtons";
 import { Loader } from "@/src/components/Loader";
 import { LostResponseNotice } from "@/src/components/LostResponseNotice";
-import {
-  InfoIcon,
-  PlusIcon,
-  RejectIcon,
-  DeleteIcon,
-} from "@/src/components/Icons";
+import { InfoIcon, RejectIcon, DeleteIcon } from "@/src/components/Icons";
 import { formatMoneyValueOrDash } from "@/src/utils/formatCurrency";
 import { sanitizeDecimalInput } from "@/src/utils/decimal";
 import { METODO_PAGO_OPTIONS } from "../constants/paymentStatus";
-import { monedaDelPago } from "../schemas/payment.schema";
 import { centavosAMoneda, sumImportesEnCentavos } from "@/src/utils/sumImportesEnCentavos";
-import { usePaymentForm } from "../hooks/usePaymentForm";
-import { CxpSelectorDialog } from "./CxpSelectorDialog";
+import { usePaymentForm, type PagoSeed } from "../hooks/usePaymentForm";
 import { FormSection } from "@/src/components/FormSection";
-import { COMPACT_FIELD_CLS } from "@/src/constants/formStyles";
+import { COMPACT_FIELD_CLS, READ_ONLY_INPUT_CLS } from "@/src/constants/formStyles";
 
 interface PaymentFormProps {
+  /** El proveedor y las CxP vigentes que eligió el Paso 1. */
+  seed: PagoSeed;
+  /** Regresa al Paso 1, descartando lo capturado aquí. */
+  onBack: () => void;
   onSuccess: () => void;
-  /** Candado del envío, del diálogo (ver `usePaymentForm`). */
+  /** Candado del envío, del asistente (ver `usePaymentForm`). */
   submitLockRef: RefObject<boolean>;
 }
 
-export default function PaymentForm({ onSuccess, submitLockRef }: PaymentFormProps) {
+/**
+ * Paso 2 ("Pago") del alta de un pago: la cuenta bancaria (solo activas en la
+ * moneda de las facturas), los datos del pago y el importe de cada línea.
+ */
+export default function PaymentForm({ seed, onBack, onSuccess, submitLockRef }: PaymentFormProps) {
   const {
     form,
     isPending,
     isLoadingFormData,
     isErrorFormData,
-    missingItems,
-    supplierOptions,
+    hasActiveBankAccounts,
     bankAccountOptions,
+    monedaCodigo,
     lineKeys,
     serverBanner,
     dismissBanner,
     lostResponse,
     getError,
     clearError,
-    addLines,
     removeLine,
-    handleProveedorChange,
+    handleCuentaChange,
     handleFormSubmit,
     handleReset,
-  } = usePaymentForm({ onSuccess, submitLockRef });
-
-  const [isPickerOpen, setIsPickerOpen] = useState(false);
+  } = usePaymentForm({ seed, onSuccess, submitLockRef });
 
   // ── Suscripciones reactivas ──────────────────────────────────────────────
-  const proveedor = useStore(form.store, (state) => state.values.proveedor);
+  const cuentaBancaria = useStore(form.store, (state) => state.values.cuenta_bancaria);
   const lines = useStore(form.store, (state) => state.values.pago_detalles);
+  // Sin cuenta activa en la moneda de las facturas no se puede registrar.
+  const noMatchingAccount = bankAccountOptions.length === 0;
 
   // El total es DERIVADO de las líneas — no un campo que el usuario capture —,
   // usando la misma suma en centavos que `buildPagoPayload`, así que lo que se
   // muestra aquí y lo que viaja como `total_pagado` no pueden discrepar.
   const totalCents = sumImportesEnCentavos(lines);
-  // Candado de moneda: `undefined` = sin líneas (sin candado); `string | null` =
-  // moneda ya fijada. `null` es un valor de candado legítimo, NO "sin candado" —
-  // ver `monedaDelPago`, que es la definición única que comparten esta vista, el
-  // filtro del selector y el `superRefine` del schema.
-  const monedaCodigo = monedaDelPago(lines);
-  // Con `null`/`undefined` (sin líneas, o una CxP sin código) el total va sin
-  // símbolo y con 2 decimales, en vez de fingir MXN.
-  const selectedCxpIds = lines.map((line) => line.cxp);
 
   if (isLoadingFormData) {
     return (
       <Loader
         className="py-12"
         title="Cargando datos"
-        message="Cargando proveedores y cuentas bancarias..."
+        message="Cargando cuentas bancarias..."
       />
     );
   }
@@ -88,36 +83,11 @@ export default function PaymentForm({ onSuccess, submitLockRef }: PaymentFormPro
     return (
       <div className="rounded-xl border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20 p-6 text-center">
         <p className="text-sm font-semibold text-red-600 dark:text-red-400">
-          No se pudieron cargar los catálogos
+          No se pudieron cargar las cuentas bancarias
         </p>
         <p className="text-xs text-red-500 dark:text-red-300 mt-1">
           Revisa tu conexión e intenta abrir el diálogo de nuevo.
         </p>
-      </div>
-    );
-  }
-
-  if (missingItems.length > 0) {
-    return (
-      <div className="bg-white dark:bg-zinc-900 rounded-3xl border border-slate-200 dark:border-white/5 p-8">
-        <div className="flex items-start gap-4">
-          <div className="w-12 h-12 rounded-2xl bg-amber-50 dark:bg-amber-500/10 flex items-center justify-center text-amber-600 dark:text-amber-400">
-            <InfoIcon className="w-6 h-6" />
-          </div>
-          <div>
-            <h3 className="font-semibold text-slate-900 dark:text-white">
-              Faltan configuraciones
-            </h3>
-            <p className="text-sm text-slate-500 mt-1">
-              Para registrar un pago primero se necesita:
-            </p>
-            <ul className="mt-2 space-y-1 text-sm text-slate-600 dark:text-slate-300 list-disc list-inside">
-              {missingItems.map((item) => (
-                <li key={item}>{item}</li>
-              ))}
-            </ul>
-          </div>
-        </div>
       </div>
     );
   }
@@ -146,63 +116,59 @@ export default function PaymentForm({ onSuccess, submitLockRef }: PaymentFormPro
           {/* ── Cabecera ────────────────────────────────────────────────── */}
           <FormSection
             title="Datos del pago"
-            description="Proveedor, cuenta de origen y referencia bancaria"
+            description="Cuenta de origen, fecha y referencia bancaria"
           >
             <div className="grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-3">
-              <form.Field name="proveedor">
-                {(field) => (
-                  <FormSelect
-                    label="Proveedor"
-                    name={field.name}
-                    value={String(field.state.value)}
-                    onChange={(event) => handleProveedorChange(Number(event.target.value))}
-                    error={getError("proveedor")}
-                    className={COMPACT_FIELD_CLS}
-                  >
-                    <option value="0" disabled>
-                      Seleccionar...
-                    </option>
-                    {supplierOptions.map((option) => (
-                      <option
-                        key={option.value}
-                        value={option.value}
-                        className="bg-white dark:bg-zinc-900 text-slate-900 dark:text-white"
-                      >
-                        {option.label}
-                      </option>
-                    ))}
-                  </FormSelect>
-                )}
-              </form.Field>
+              <FormInput
+                label="Proveedor"
+                name="proveedor"
+                readOnly
+                tabIndex={-1}
+                aria-readonly="true"
+                value={seed.proveedor.nombre}
+                error={getError("proveedor")}
+                className={`${COMPACT_FIELD_CLS} ${READ_ONLY_INPUT_CLS}`}
+              />
 
-              <form.Field name="cuenta_bancaria">
-                {(field) => (
-                  <FormSelect
-                    label="Cuenta bancaria de origen"
-                    name={field.name}
-                    value={String(field.state.value)}
-                    onChange={(event) => {
-                      field.handleChange(Number(event.target.value));
-                      clearError("cuenta_bancaria");
-                    }}
-                    error={getError("cuenta_bancaria")}
-                    className={COMPACT_FIELD_CLS}
-                  >
-                    <option value="0" disabled>
-                      Seleccionar...
+              <div>
+                <FormSelect
+                  label="Cuenta bancaria de origen"
+                  name="cuenta_bancaria"
+                  value={String(cuentaBancaria)}
+                  onChange={(event) => handleCuentaChange(Number(event.target.value))}
+                  error={getError("cuenta_bancaria")}
+                  className={COMPACT_FIELD_CLS}
+                  disabled={noMatchingAccount}
+                  aria-describedby={noMatchingAccount ? "pago-sin-cuenta-note" : undefined}
+                >
+                  <option value="0" disabled>
+                    {noMatchingAccount ? "Sin cuentas disponibles" : "Seleccionar..."}
+                  </option>
+                  {bankAccountOptions.map((option) => (
+                    <option
+                      key={option.value}
+                      value={option.value}
+                      className="bg-white dark:bg-zinc-900 text-slate-900 dark:text-white"
+                    >
+                      {option.label}
                     </option>
-                    {bankAccountOptions.map((option) => (
-                      <option
-                        key={option.value}
-                        value={option.value}
-                        className="bg-white dark:bg-zinc-900 text-slate-900 dark:text-white"
-                      >
-                        {option.label}
-                      </option>
-                    ))}
-                  </FormSelect>
+                  ))}
+                </FormSelect>
+                {noMatchingAccount ? (
+                  <p
+                    id="pago-sin-cuenta-note"
+                    className="mt-1.5 text-xs font-medium text-amber-700 dark:text-amber-400"
+                  >
+                    {hasActiveBankAccounts
+                      ? `No hay cuentas bancarias activas en ${monedaCodigo ?? "la moneda de las facturas"}. Da de alta una o regresa y elige facturas en otra moneda.`
+                      : "No hay cuentas bancarias activas. Da de alta una para registrar pagos."}
+                  </p>
+                ) : (
+                  <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+                    Solo cuentas activas en {monedaCodigo}, la moneda de las facturas.
+                  </p>
                 )}
-              </form.Field>
+              </div>
 
               <form.Field name="fecha_pago">
                 {(field) => (
@@ -319,26 +285,8 @@ export default function PaymentForm({ onSuccess, submitLockRef }: PaymentFormPro
           {/* ── Líneas: CxP aplicadas ───────────────────────────────────── */}
           <FormSection
             title="Cuentas por pagar aplicadas"
-            description={
-              proveedor > 0
-                ? "Las facturas que cubre este pago y cuánto se aplica a cada una"
-                : "Selecciona primero un proveedor"
-            }
+            description="Las facturas que cubre este pago y cuánto se aplica a cada una. Para agregar otras, regresa al paso anterior."
           >
-            <div className="flex justify-end">
-              <Button
-                type="button"
-                variant="secondary"
-                rounded="full"
-                disabled={proveedor <= 0}
-                onClick={() => setIsPickerOpen(true)}
-              >
-                <span className="inline-flex items-center gap-1.5">
-                  <PlusIcon className="w-3.5 h-3.5" />
-                  Agregar cuentas
-                </span>
-              </Button>
-            </div>
 
             <div>
               {/* Error a nivel del arreglo (p. ej. "Agrega al menos una cuenta"). */}
@@ -352,7 +300,7 @@ export default function PaymentForm({ onSuccess, submitLockRef }: PaymentFormPro
                 {(arrayField) =>
                   arrayField.state.value.length === 0 ? (
                     <p className="text-sm text-slate-400 dark:text-slate-500 italic text-center py-8">
-                      Sin cuentas por pagar seleccionadas.
+                      Sin cuentas por pagar: regresa al paso anterior para elegirlas.
                     </p>
                   ) : (
                     <div className="space-y-4">
@@ -468,7 +416,7 @@ export default function PaymentForm({ onSuccess, submitLockRef }: PaymentFormPro
                   Total del pago
                 </span>
                 <span className="text-2xl font-bold tabular-nums text-slate-800 dark:text-white">
-                  {formatMoneyValueOrDash(centavosAMoneda(totalCents), monedaCodigo ?? null)}
+                  {formatMoneyValueOrDash(centavosAMoneda(totalCents), monedaCodigo)}
                 </span>
               </div>
               {getError("total_pagado") && (
@@ -487,12 +435,20 @@ export default function PaymentForm({ onSuccess, submitLockRef }: PaymentFormPro
               onRetry={lostResponse.retry}
             />
           )}
-          <div className="flex items-center justify-end gap-3">
+          <div className="flex flex-wrap items-center justify-end gap-3">
+            <FormSecondaryButton label="Regresar" onClick={onBack} disabled={isPending} />
             <FormCancelButton onClick={handleReset} disabled={isPending} />
             <FormSubmitButton
               isPending={isPending}
-              disabled={lostResponse.isBlocked}
-              aria-describedby={lostResponse.isBlocked ? "pago-sin-respuesta-note" : undefined}
+              disabled={lostResponse.isBlocked || noMatchingAccount}
+              aria-describedby={
+                [
+                  lostResponse.isBlocked && "pago-sin-respuesta-note",
+                  noMatchingAccount && "pago-sin-cuenta-note",
+                ]
+                  .filter(Boolean)
+                  .join(" ") || undefined
+              }
               loadingLabel="Registrando..."
             >
               Registrar pago
@@ -501,16 +457,6 @@ export default function PaymentForm({ onSuccess, submitLockRef }: PaymentFormPro
         </fieldset>
       </form>
 
-      {/* Selector apilado ENCIMA del formulario, que permanece montado detrás
-          para no perder el estado de las demás líneas. */}
-      <CxpSelectorDialog
-        open={isPickerOpen}
-        onOpenChange={setIsPickerOpen}
-        proveedorId={proveedor > 0 ? proveedor : null}
-        alreadySelectedIds={selectedCxpIds}
-        monedaCodigo={monedaCodigo}
-        onConfirm={addLines}
-      />
     </>
   );
 }

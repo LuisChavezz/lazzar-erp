@@ -11,8 +11,8 @@ export const cuentasPorPagarQuery = (proveedorId: number | null) => ({
 });
 
 /**
- * Cuentas por pagar APLICABLES de un proveedor — las que el selector del pago
- * ofrece como líneas.
+ * Cuentas por pagar APLICABLES de un proveedor — las que el Paso 1 del alta de
+ * pagos ofrece como líneas.
  *
  * `proveedorId` acepta `null` como centinela de "sin proveedor elegido" y la
  * consulta queda deshabilitada en ese caso: sin proveedor el listado completo de
@@ -29,12 +29,30 @@ export const cuentasPorPagarQuery = (proveedorId: number | null) => ({
  * que "Pendiente O Parcial" no cabe en una sola llamada — pedirlo por servidor
  * exigiría dos consultas y unirlas.
  */
-export const useCuentasPorPagar = (proveedorId: number | null) => {
-  const { data, isLoading, isError, error, refetch, isFetching } = useQuery<
-    CuentaPorPagar[]
-  >({
+export const useCuentasPorPagar = (
+  proveedorId: number | null,
+  /**
+   * `refetchOnMount: "always"`: relee al montar aunque la caché tenga menos de
+   * 15 min. El Paso 1 del alta de pagos lo pide: el importe de cada línea se
+   * siembra con el saldo, y un saldo viejo sembraría un importe que el backend
+   * rechaza. Sin la opción, el comportamiento de siempre.
+   */
+  { refetchOnMount }: { refetchOnMount?: "always" } = {},
+) => {
+  const {
+    data,
+    isLoading,
+    isError,
+    error,
+    refetch,
+    isFetching,
+    isFetchedAfterMount,
+    errorUpdatedAt,
+    dataUpdatedAt,
+  } = useQuery<CuentaPorPagar[]>({
     ...cuentasPorPagarQuery(proveedorId),
     enabled: proveedorId !== null && proveedorId > 0,
+    ...(refetchOnMount ? { refetchOnMount } : {}),
     // Se descartan los estatus terminales que el servidor no puede excluir en
     // una sola llamada. `select` corre sobre la respuesta cacheada, así que el
     // recorte no se recalcula en cada render.
@@ -49,5 +67,8 @@ export const useCuentasPorPagar = (proveedorId: number | null) => {
     error,
     refetch,
     isFetching,
+    isFetchedAfterMount,
+    errorUpdatedAt,
+    dataUpdatedAt,
   };
 };

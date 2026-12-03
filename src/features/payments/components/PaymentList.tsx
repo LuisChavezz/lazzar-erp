@@ -7,12 +7,7 @@ import toast from "react-hot-toast";
 import { DataTable, type DataTableHandle } from "@/src/components/DataTable";
 import { DocumentListFilters } from "@/src/components/DocumentListFilters";
 import { ListExportButtons } from "@/src/components/ListExportButtons";
-import { Button } from "@/src/components/Button";
-import { MainDialog } from "@/src/components/MainDialog";
-import { DialogHeader } from "@/src/components/DialogHeader";
-import { ReceiptIcon } from "@/src/components/Icons";
 import { withHeaderFilters } from "@/src/components/withHeaderFilters";
-import { DIALOG_WIDTH_SECTIONED_FORM } from "@/src/constants/dialogWidths";
 import { FINANCE_CANCEL_PERMISSION } from "@/src/constants/financePermissions";
 import { useDialogRecord } from "@/src/hooks/useDialogRecord";
 import { useListExport } from "@/src/hooks/useListExport";
@@ -36,7 +31,7 @@ import { PAYMENT_EXPORT_COLUMNS } from "../utils/pagoExport";
 import { getPagoLabel, getProveedorLabel } from "../utils/pagoLabels";
 import { getColumns, PAYMENT_HEADER_FILTERS } from "./PaymentColumns";
 import { PaymentDetailDialog } from "./PaymentDetailDialog";
-import PaymentForm from "./PaymentForm";
+import { PaymentCreateDialog } from "./PaymentCreateDialog";
 
 const ROWS_LOADING = "Espera a que termine de cargar el filtro.";
 const OPTIONS_ERROR = "No se pudieron cargar las opciones. Usa «Actualizar datos».";
@@ -97,10 +92,6 @@ export default function PaymentList() {
   const busyIds = usePendingPaymentIds();
 
   const [isFormOpen, setIsFormOpen] = useState(false);
-  // Candado del envío del alta (ver `usePaymentForm`): se toma al enviar y se lee
-  // en el `onOpenChange` del diálogo, así que no se cierra (X, Cerrar, Esc) a
-  // media petición: se podría reabrir y registrar el mismo pago dos veces.
-  const formSubmitLockRef = useRef(false);
   // Estado de AMBOS diálogos en la vista, no en la celda de acciones: una celda
   // se desmonta al ordenar, filtrar o paginar, y cancelar cambia el `estatus`,
   // que es justo uno de los filtros.
@@ -250,40 +241,7 @@ export default function PaymentList() {
                 />
                 {/* Sin permiso de escritura no hay alta: el botón se oculta. */}
                 {canWrite && (
-                  <MainDialog
-                    title={
-                      <DialogHeader
-                        title="Registrar Pago"
-                        subtitle="Aplicación contra cuentas por pagar"
-                        statusColor="emerald"
-                        icon={ReceiptIcon}
-                      />
-                    }
-                    open={isFormOpen}
-                    onOpenChange={(open) => {
-                      if (!open && formSubmitLockRef.current) return;
-                      setIsFormOpen(open);
-                    }}
-                    maxWidth={DIALOG_WIDTH_SECTIONED_FORM}
-                    trigger={
-                      <Button
-                        variant="primary"
-                        rounded="full"
-                        className="hover:scale-105 active:scale-95"
-                      >
-                        + Nuevo pago
-                      </Button>
-                    }
-                  >
-                    {/* Se monta solo mientras el diálogo está abierto: así los catálogos
-                        del formulario se piden bajo demanda y cada alta arranca limpia. */}
-                    {isFormOpen && (
-                      <PaymentForm
-                        onSuccess={() => setIsFormOpen(false)}
-                        submitLockRef={formSubmitLockRef}
-                      />
-                    )}
-                  </MainDialog>
+                  <PaymentCreateDialog open={isFormOpen} onOpenChange={setIsFormOpen} />
                 )}
               </div>
             }
