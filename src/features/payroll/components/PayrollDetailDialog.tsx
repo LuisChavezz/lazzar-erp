@@ -49,7 +49,7 @@ const TH = "px-3 py-2 font-semibold";
 export function PayrollDetailDialog({ payroll, open, onOpenChange }: PayrollDetailDialogProps) {
   // `/usuarios/` es lento: se pide aquí, no en el listado (mismo criterio que
   // productividad). Falla o id ausente → "Usuario #N".
-  const { data: users, isError: isUsersError } = useUsers();
+  const { data: users, isInitialError: isUsersError } = useUsers();
   const usersById = users ? new Map(users.map((user) => [user.id, user])) : null;
   const creadoPorNombre = resolveUserName(payroll.creado_por, usersById, isUsersError);
 

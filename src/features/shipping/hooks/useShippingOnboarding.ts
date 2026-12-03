@@ -44,7 +44,11 @@ export const isPackingUnavailableError = (error: unknown): boolean => {
  * El id se normaliza a `null` cuando no es un entero positivo: un `?packing`
  * inválido es un 400 del backend.
  */
-export const useShippingOnboarding = (packingId?: number | null) => {
+export const useShippingOnboarding = (
+  packingId?: number | null,
+  /** `silent`: sin toast de refetch fallido (p. ej. durante la recarga tras datos viejos). */
+  { silent = false }: { silent?: boolean } = {},
+) => {
   const normalizedPackingId =
     typeof packingId === "number" && Number.isInteger(packingId) && packingId > 0
       ? packingId
@@ -73,6 +77,7 @@ export const useShippingOnboarding = (packingId?: number | null) => {
     {
       toastId: "shipping-onboarding-packing-refetch-error",
       isDefinitiveError: isPackingUnavailableError,
+      silent,
     },
   );
 
@@ -84,6 +89,8 @@ export const useShippingOnboarding = (packingId?: number | null) => {
 
   return {
     data: query.data,
+    /** Última respuesta exitosa: la recarga tras datos viejos la compara. */
+    dataUpdatedAt: query.dataUpdatedAt,
     isLoading: query.isLoading,
     isInitialError: query.isInitialError,
     isUnavailable: query.isDefinitiveError,

@@ -62,7 +62,7 @@ export function useRegisterPendingInvoiceForm({
   const {
     data: currencies = [],
     isLoading: isLoadingCurrencies,
-    isError: isErrorCurrencies,
+    isInitialError: isErrorCurrencies,
   } = useCurrencies();
   // Los pedidos ya no son un catálogo: se buscan en el servidor por cliente y
   // moneda (`CxcPedidoPicker`), así que no bloquean el formulario.
@@ -70,9 +70,8 @@ export function useRegisterPendingInvoiceForm({
   // Si cualquier catálogo falla, el formulario no puede armarse con selects
   // válidos: se expone para que el diálogo muestre un estado de error en vez de
   // renderizar el formulario con dropdowns vacíos (que se confundirían con
-  // catálogos legítimamente vacíos). Clientes ya llega filtrado (`useCustomers`
-  // expone `isInitialError`); monedas sigue con su `isError` crudo, así que un
-  // refetch fallido todavía cambia el formulario por el error. Pendiente en #239.
+  // catálogos legítimamente vacíos). Los dos exponen `isInitialError`: un
+  // refetch fallido con datos cargados conserva el formulario y avisa por toast.
   const isErrorCatalogs = isErrorCustomers || isErrorCurrencies;
 
   // ─── Opciones derivadas ──────────────────────────────────────────────────

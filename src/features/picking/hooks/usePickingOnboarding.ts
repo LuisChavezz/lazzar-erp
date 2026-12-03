@@ -185,7 +185,14 @@ const isDefinitiveRejection = (error: unknown) => pickingOnboardingRejection(err
  */
 export const usePickingOnboardingDetail = (
   { pedido, almacenOrigen, almacenDestino, programacionDestino }: PickingOnboardingDetailParams,
-  { enabled = true }: { enabled?: boolean } = {},
+  {
+    enabled = true,
+    silent = false,
+  }: {
+    enabled?: boolean;
+    /** Sin toast de refetch fallido (p. ej. durante la recarga tras datos viejos). */
+    silent?: boolean;
+  } = {},
 ) => {
   const normalizedPedido = pedido > 0 ? pedido : null;
   const normalizedOrigen = almacenOrigen && almacenOrigen > 0 ? almacenOrigen : null;
@@ -229,7 +236,7 @@ export const usePickingOnboardingDetail = (
         : "picking-onboarding-detail-refetch-error",
       // La sugerencia es una ayuda: si su relectura falla se queda la anterior
       // sin avisar.
-      silent: isSuggestion,
+      silent: isSuggestion || silent,
       isDefinitiveError: isDefinitiveRejection,
     },
   );
@@ -244,6 +251,8 @@ export const usePickingOnboardingDetail = (
 
   return {
     data: query.data,
+    /** Última respuesta exitosa: la recarga tras datos viejos la compara. */
+    dataUpdatedAt: query.dataUpdatedAt,
     isLoading: query.isLoading,
     isInitialError: query.isInitialError,
     error: query.error,

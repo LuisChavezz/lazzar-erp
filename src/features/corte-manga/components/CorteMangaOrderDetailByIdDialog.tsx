@@ -27,20 +27,20 @@ interface CorteMangaOrderDetailByIdDialogProps {
  * `CorteMangaOrderDetailContent`): al mantener el mismo shell montado, la
  * transición carga→dato NO remonta el modal (sin parpadeo de cierre/apertura ni
  * reset de foco). Mismo chrome que `CorteMangaOrderDetailDialog` (SliceIcon,
- * `maxWidth="880px"`). Distingue el error de red del 404 con `extractErrorMessage`,
- * en vez de caer al "no encontrada" del diálogo interno.
+ * `maxWidth="880px"`). Distingue el error de red del 404 (`isNotFound`), en vez
+ * de caer al "no encontrada" del diálogo interno.
  */
 export function CorteMangaOrderDetailByIdDialog({
   orderId,
   open,
   onOpenChange,
 }: CorteMangaOrderDetailByIdDialogProps) {
-  const { data: order, isLoading, isError, error } =
+  const { data: order, isLoading, isNotFound, isInitialError, error } =
     useCorteMangaOrderDetail(orderId);
 
   const subtitle = isLoading
     ? "Cargando…"
-    : isError || !order
+    : isNotFound || isInitialError || !order
       ? "Error al cargar"
       : order.folio_ocm;
 
@@ -66,9 +66,16 @@ export function CorteMangaOrderDetailByIdDialog({
     >
       {isLoading ? (
         <Loader title="Cargando detalle de la orden..." className="py-16" />
-      ) : isError || !order ? (
-        // Error de red o consulta resuelta sin registro (404 fuera de tenant / id
-        // inexistente): el backend fusiona ambos en un 404, un solo estado basta.
+      ) : isNotFound ? (
+        // El 404 es DEFINITIVO: el backend lo responde para un id inexistente y
+        // para uno ajeno (su `get_queryset()` acotado por tenant no los distingue).
+        <ErrorState
+          title="Orden de corte de manga no disponible"
+          message="La orden no existe o no tienes acceso a ella."
+        />
+      ) : isInitialError || !order ? (
+        // Solo si la orden NUNCA cargó: un refetch fallido la conserva y avisa
+        // por toast.
         <ErrorState
           title="No se pudo cargar la orden de corte de manga"
           message={extractErrorMessage(

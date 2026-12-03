@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { plural } from "@/src/utils/plural";
+import { useStaleDataReload } from "@/src/hooks/useStaleDataReload";
 import { usePickingOnboardingDetail } from "./usePickingOnboarding";
 import { useCreatePicking } from "./useCreatePicking";
 import type { ParsedPickingError } from "../utils/parsePickingError";
@@ -183,13 +184,27 @@ export function usePickingStep2Form({ header, onSuccess }: UsePickingStep2FormPa
   // ya no trae el catálogo de almacenes, EC-987). `loadRejection`: el backend
   // rechazó el pedido o un almacén (400 con su clave, p. ej. "Almacén no
   // encontrado o sin acceso.") o falta `C-WMS-PICKING` (403); trae su mensaje.
-  const { data, isLoading, isInitialError, error, rejection: loadRejection, refetch, isFetching } =
-    usePickingOnboardingDetail({
+  // Primero el estado de la recarga tras datos viejos: mientras viaja o si
+  // falló, la consulta calla su toast (el aviso ámbar ya lo dice).
+  const staleReloadState = useStaleDataReload();
+  const {
+    data,
+    dataUpdatedAt,
+    isLoading,
+    isInitialError,
+    error,
+    rejection: loadRejection,
+    refetch,
+    isFetching,
+  } = usePickingOnboardingDetail(
+    {
       pedido: header.pedido,
       almacenOrigen: header.almacen_origen,
       almacenDestino: header.almacen_destino,
       programacionDestino: header.programacion_destino,
-    });
+    },
+    { silent: staleReloadState.silenceDataToast },
+  );
 
   const rows = useMemo(() => data?.picking_detalle ?? [], [data]);
   const pendingRowsCount = useMemo(
@@ -252,7 +267,9 @@ export function usePickingStep2Form({ header, onSuccess }: UsePickingStep2FormPa
   const [quantities, setQuantities] = useState<Record<string, string>>({});
   const [observaciones, setObservaciones] = useState<Record<string, string>>({});
   const [serverBanner, setServerBanner] = useState<string | null>(null);
-  const [staleNotice, setStaleNotice] = useState<string | null>(null);
+  // Recarga tras un rechazo por datos viejos: bloquea el registro hasta leer
+  // los datos nuevos y no dice que se actualizaron si la lectura falló.
+  const staleReload = staleReloadState.track(refetch, dataUpdatedAt);
   const submitInFlight = useRef(false);
 
   const setQuantity = (tallaId: number, value: string) => {
@@ -360,13 +377,10 @@ export function usePickingStep2Form({ header, onSuccess }: UsePickingStep2FormPa
       // datos y se avisa de forma informativa; el toast neutro lo emite la
       // mutación.
       setServerBanner(null);
-      setStaleNotice(
-        "Las cantidades disponibles cambiaron (otro surtido o movimiento de inventario las modificó). Se actualizaron los datos: revisa y vuelve a registrar.",
-      );
-      void refetch();
+      void staleReload.reload();
       return;
     }
-    setStaleNotice(null);
+    staleReload.clear();
     const raw = parsed.formError ?? parsed.messages[0] ?? "Error al registrar el surtido.";
     setServerBanner(friendlyReservaMessage(raw, rows));
   };
@@ -408,6 +422,7 @@ export function usePickingStep2Form({ header, onSuccess }: UsePickingStep2FormPa
   };
 
   const handleSubmit = async () => {
+    if (staleReload.isBlocking) return;
     setServerBanner(null);
 
     const lines = buildLines();
@@ -469,8 +484,10 @@ export function usePickingStep2Form({ header, onSuccess }: UsePickingStep2FormPa
     selectedCount,
     serverBanner,
     dismissBanner: () => setServerBanner(null),
-    staleNotice,
-    dismissStaleNotice: () => setStaleNotice(null),
+    reloadState: staleReload.reloadState,
+    isReloadBlocking: staleReload.isBlocking,
+    reloadData: staleReload.reload,
+    dismissReloadNotice: staleReload.clear,
     isPending,
     handleSubmit,
   };

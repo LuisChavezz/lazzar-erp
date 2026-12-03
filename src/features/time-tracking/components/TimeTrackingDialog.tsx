@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import toast from "react-hot-toast";
 import { useRouteAccess } from "@/src/hooks/useRouteAccess";
 import { permissionGate } from "@/src/utils/permissionGate";
+import { isInitialLoadError } from "@/src/utils/isInitialLoadError";
 import { MainDialog } from "@/src/components/MainDialog";
 import { ConfirmDialog } from "@/src/components/ConfirmDialog";
 import { EmptyLines, InfoField, InfoGrid } from "@/src/components/DetailDialogPrimitives";
@@ -98,8 +99,11 @@ export function TimeTrackingDialog({ attendance, permissions, onClose }: TimeTra
   const {
     data: orders,
     hasLoaded: catalogLoaded,
-    isError: isOrdersError,
+    isError: isOrdersCatalogError,
   } = useProductionOrders({ enabled: canListOrders });
+  // Solo si el catálogo NUNCA cargó: un refetch fallido conserva las opciones
+  // (el hook avisa por toast) y no debe decir que no se pudo cargar.
+  const isOrdersError = isInitialLoadError(isOrdersCatalogError, catalogLoaded);
   // Sin permiso no hay catálogo que esperar: las OP guardadas se rotulan
   // `OP #<id>` en vez de quedar en "…".
   const ordersLoaded = ordersUnavailableReason !== null || catalogLoaded;

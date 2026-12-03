@@ -158,7 +158,10 @@ export function ProductionOrderDetailDialog({
   open,
   onOpenChange,
 }: ProductionOrderDetailDialogProps) {
-  const { data, isLoading, isError, error } = useProductionOrderOnboarding(opId);
+  const { data, isLoading, isNotFound, isInitialError, error } = useProductionOrderOnboarding(opId);
+  // Solo la carga inicial fallida o el 404 cambian el diálogo por el error: un
+  // refetch fallido conserva la orden y avisa por toast.
+  const isError = isNotFound || isInitialError;
   const pedidoRefs = opPedidoRefs(data?.pedidos, data?.pedido);
 
   return (
@@ -198,7 +201,9 @@ export function ProductionOrderDetailDialog({
             Error al cargar el detalle de la orden
           </p>
           <p className="text-xs text-red-500 dark:text-red-300 mt-1">
-            {(error as Error)?.message ?? "Intenta nuevamente más tarde."}
+            {isNotFound
+              ? "La orden no existe, se dio de baja o no tienes acceso a ella."
+              : ((error as Error)?.message ?? "Intenta nuevamente más tarde.")}
           </p>
         </div>
       )}

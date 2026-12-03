@@ -28,6 +28,11 @@ export const cuentasPorPagarQuery = (proveedorId: number | null) => ({
  * hace en CLIENTE: el `get_queryset` compara `estatus` contra UN solo valor, así
  * que "Pendiente O Parcial" no cabe en una sola llamada — pedirlo por servidor
  * exigiría dos consultas y unirlas.
+ *
+ * Expone el `isError` crudo A PROPÓSITO (no pasa por `useGuardedQuery`, #239):
+ * su único consumidor, el Paso 1 del alta de pagos (`PaymentCxpStep`), trata
+ * como error CUALQUIER lectura fallida después de montar, porque sembraría el
+ * importe con un saldo viejo que el backend rechaza.
  */
 export const useCuentasPorPagar = (
   proveedorId: number | null,

@@ -26,7 +26,11 @@ import { dropRejectedPicking } from "./usePickingSelector";
  * empacar, así que se expone en `isUnavailable` y se quita enseguida del
  * selector en caché, que todavía lo ofrece (`dropRejectedPicking`).
  */
-export const usePackingOnboarding = (pickingId?: number | null) => {
+export const usePackingOnboarding = (
+  pickingId?: number | null,
+  /** `silent`: sin toast de refetch fallido (p. ej. durante la recarga tras datos viejos). */
+  { silent = false }: { silent?: boolean } = {},
+) => {
   const normalizedPickingId = pickingId && pickingId > 0 ? pickingId : null;
 
   const queryClient = useQueryClient();
@@ -54,6 +58,7 @@ export const usePackingOnboarding = (pickingId?: number | null) => {
     {
       toastId: "packing-onboarding-picking-refetch-error",
       isDefinitiveError: isPickingUnavailableError,
+      silent,
     },
   );
 

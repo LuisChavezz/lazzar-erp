@@ -18,7 +18,7 @@ import { SerieFolio } from "../interfaces/serie-folio.interface";
 export default function SerieFolioList() {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [selectedSerieFolio, setSelectedSerieFolio] = useState<SerieFolio | null>(null);
-  const { data: seriesFolios, isLoading, isError, error } = useSerieFolios();
+  const { data: seriesFolios, isLoading, isInitialError, error } = useSerieFolios();
   const { data: session } = useSession();
   const companyId = useSessionCompanyId();
   const { branches } = useCompanyBranches(companyId);
@@ -72,7 +72,7 @@ export default function SerieFolioList() {
       data={rows}
       searchPlaceholder="Buscar serie, documento o sucursal..."
       isLoading={isLoading}
-      isError={isError}
+      isError={isInitialError}
       errorTitle="Error al cargar series y folios"
       errorMessage={extractErrorMessage(error, "No se pudo cargar la información.")}
       loadingAriaLabel="Cargando series y folios"

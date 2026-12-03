@@ -54,7 +54,7 @@ function ReceptionLinesSelectorContent({
   // Si la consulta de facturas falla NO se ofrece nada: sin ella el tope sería
   // "todo lo recibido", y eso es justamente la doble facturación que se quiere
   // evitar. Mejor un error visible que un tope falso.
-  const isError = oc.isError || facturas.isError;
+  const isError = oc.isInitialError || oc.isUnavailable || facturas.isError;
 
   // La recepción se busca entre las FACTURABLES, con la misma regla que el
   // selector de recepciones: si pasó a borrador o se canceló después de elegirla,

@@ -143,7 +143,7 @@ export function BankAccountSummaryDialog({
   onOpenChange,
 }: BankAccountSummaryDialogProps) {
   // La consulta va por id y solo corre mientras el diálogo está montado.
-  const { summary, isLoading, isError, error } = useBankAccountSummary(account.id);
+  const { summary, isLoading, isInitialError, isNotFound, error } = useBankAccountSummary(account.id);
   // Cancelar un movimiento manual pide escritura de Finanzas y
   // `CANCELAR-FIN-BANCOS` (nucleo-erp#1356, EC-950).
   const { data: session, status: sessionStatus } = useSession();
@@ -205,7 +205,14 @@ export function BankAccountSummaryDialog({
           </div>
         )}
 
-        {isError ? (
+        {/* Solo la carga inicial fallida o el 404 cambian el resumen por el
+            error: un refetch fallido lo conserva y avisa por toast. */}
+        {isNotFound ? (
+          <ErrorState
+            title="Resumen no disponible"
+            message="La cuenta ya no existe o no pertenece a tu empresa."
+          />
+        ) : isInitialError ? (
           <ErrorState
             title="Error al cargar el resumen"
             message={extractErrorMessage(error, "No se pudo cargar la información.")}

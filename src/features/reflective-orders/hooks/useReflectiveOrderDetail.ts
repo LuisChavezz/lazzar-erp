@@ -1,4 +1,6 @@
-import { useQuery } from "@tanstack/react-query";
+import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
+import { isNotFoundError } from "@/src/utils/drfWriteErrors";
+import { retryUnlessClientError } from "@/src/utils/retryUnlessClientError";
 import { getReflectiveOrderDetail } from "../services/actions";
 import type { ReflectiveOrderDetail } from "../interfaces/reflective-order.interface";
 
@@ -23,11 +25,29 @@ export const reflectiveOrderDetailQueryKey = (id: number | null) =>
  * recibía la fila del listado ya resuelta por la vista, apoyado en que `list` y
  * `retrieve` compartían `OrdenReflejanteSerializer`. Dejaron de compartirlo, así
  * que la fila ya no contiene el detalle (ver `getReflectiveOrderDetail`).
+ *
+ * Mismo contrato que `useEmbroideryOrderDetail`: no expone el `isError` crudo
+ * (ver `useGuardedQuery`). La edición, la cancelación y el alta o cancelación
+ * de recepciones invalidan esta llave con la página o el diálogo abiertos, y
+ * un refetch fallido conserva la orden y avisa por toast. Un `404` es
+ * definitivo (`isNotFound`): el backend lo responde para un id inexistente y
+ * para uno ajeno.
  */
 export const useReflectiveOrderDetail = (id: number | null) => {
-  return useQuery<ReflectiveOrderDetail>({
-    queryKey: reflectiveOrderDetailQueryKey(id),
-    queryFn: () => getReflectiveOrderDetail(id as number),
-    enabled: id !== null && id > 0,
-  });
+  const { data, isLoading, isInitialError, isDefinitiveError, error } =
+    useGuardedQuery<ReflectiveOrderDetail>(
+      {
+        queryKey: reflectiveOrderDetailQueryKey(id),
+        queryFn: () => getReflectiveOrderDetail(id as number),
+        enabled: id !== null && id > 0,
+        retry: retryUnlessClientError,
+      },
+      {
+        toastId: "reflective-order-detail-refetch-error",
+        errorMessage: "No se pudo actualizar la orden de reflejante. Mostrando datos anteriores.",
+        isDefinitiveError: isNotFoundError,
+      },
+    );
+
+  return { data, isLoading, isNotFound: isDefinitiveError, isInitialError, error };
 };

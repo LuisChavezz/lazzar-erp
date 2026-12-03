@@ -1,11 +1,13 @@
 /**
- * Recarga de los pendientes después de que el backend rechazó un envío por
- * datos viejos. En `"updating"` y `"failed"` no se puede registrar.
+ * Recarga de los datos de un formulario después de que el backend rechazó un
+ * envío por datos viejos (surtido, empaque, envío, factura). En `"updating"` y
+ * `"failed"` no se puede registrar: lo capturado se compararía contra cifras
+ * que el backend ya dijo que no valen.
  */
-export type PackingReloadState = "idle" | "updating" | "updated" | "failed";
+export type StaleDataReloadState = "idle" | "updating" | "updated" | "failed";
 
 /** Recarga en curso o terminada; `null` si no hay ninguna que mostrar. */
-export interface PackingReload {
+export interface StaleDataReload {
   /** Cuándo se pidió: solo sirve una lectura posterior. */
   since: number;
   /** La recarga pedida falló. */
@@ -17,13 +19,13 @@ export interface PackingReload {
  * formulario: al volver la conexión, TanStack Query relee por su cuenta.
  */
 export const resolveReloadState = (
-  reload: PackingReload | null,
+  reload: StaleDataReload | null,
   dataUpdatedAt: number,
-): PackingReloadState => {
+): StaleDataReloadState => {
   if (reload === null) return "idle";
   if (dataUpdatedAt >= reload.since) return "updated";
   return reload.failed ? "failed" : "updating";
 };
 
-export const isReloadBlocking = (state: PackingReloadState) =>
+export const isReloadBlocking = (state: StaleDataReloadState) =>
   state === "updating" || state === "failed";

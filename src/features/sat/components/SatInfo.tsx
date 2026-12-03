@@ -8,7 +8,7 @@ import { Tabs } from "@radix-ui/themes";
 import { FiscalAddressDetails } from "./FiscalAddressDetails";
 
 export const SatInfo = () => {
-  const { data, isLoading, isError, error } = useSatInfo();
+  const { data, isLoading, isInitialError, error } = useSatInfo();
 
   return (
     <div className="space-y-6">
@@ -38,7 +38,7 @@ export const SatInfo = () => {
               data={data?.regimenes_fiscales ?? []}
               searchPlaceholder="Buscar régimen..."
               isLoading={isLoading}
-              isError={isError}
+              isError={isInitialError}
               errorTitle="Error al cargar información"
               errorMessage={extractErrorMessage(error, "No se pudo cargar la información.")}
               loadingAriaLabel="Cargando catálogos del SAT"

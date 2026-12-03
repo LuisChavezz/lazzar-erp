@@ -11,7 +11,7 @@ import {
 } from "../schemas/packing.schema";
 import type { CreatePackingCaja, CreatePackingPayload } from "../interfaces/packing.interface";
 import { packingLineEtiqueta } from "../utils/packingLineLabel";
-import { isReloadBlocking, resolveReloadState, type PackingReload } from "../utils/packingReload";
+import { useStaleDataReload } from "@/src/hooks/useStaleDataReload";
 import {
   boxesOnlyWith,
   boxesStatus,
@@ -67,8 +67,11 @@ function buildPackingPayload(
 
 export function usePackingStep2Form({ pickingId, onSuccess }: UsePackingStep2FormParams) {
   // ─── Onboarding del picking elegido (pendiente por línea, caché mínima) ────
+  // Primero el estado de la recarga tras datos viejos: mientras viaja o si
+  // falló, la consulta calla su toast (el aviso ámbar ya lo dice).
+  const staleReloadState = useStaleDataReload();
   const { data, dataUpdatedAt, isLoading, isInitialError, isUnavailable, refetch } =
-    usePackingOnboarding(pickingId);
+    usePackingOnboarding(pickingId, { silent: staleReloadState.silenceDataToast });
 
   const rows = useMemo(() => data?.packing_detalle ?? [], [data]);
   const pendingRowsCount = useMemo(
@@ -95,8 +98,8 @@ export function usePackingStep2Form({ pickingId, onSuccess }: UsePackingStep2For
   // ─── Cajas del embarque: qué lleva cada una y cuánto pesa ──────────────────
   const [boxes, setBoxesState] = useState<PackingBox[]>(() => [newPackingBox()]);
   const [serverBanner, setServerBanner] = useState<string | null>(null);
-  const [reload, setReload] = useState<PackingReload | null>(null);
-  const reloadState = resolveReloadState(reload, dataUpdatedAt);
+  const staleReload = staleReloadState.track(refetch, dataUpdatedAt);
+  const { reloadState } = staleReload;
   // Solo lo marcan los cambios del usuario: el autollenado usa `setBoxesState`.
   const [wasEdited, setWasEdited] = useState(false);
   const submitInFlight = useRef(false);
@@ -153,15 +156,8 @@ export function usePackingStep2Form({ pickingId, onSuccess }: UsePackingStep2For
 
   // ─── Recarga de pendientes ──────────────────────────────────────────────────
   // El backend ya dijo que los datos son viejos: no se puede volver a registrar
-  // hasta leer los nuevos. Las cajas capturadas no se tocan.
-  const reloadPending = async () => {
-    const since = Date.now();
-    setReload({ since, failed: false });
-    const result = await refetch();
-    // Si salió bien, `resolveReloadState` lo sabe por `dataUpdatedAt`.
-    if (result.isSuccess && result.dataUpdatedAt >= since) return;
-    setReload((current) => (current?.since === since ? { since, failed: true } : current));
-  };
+  // hasta leer los nuevos (`useStaleDataReload`). Las cajas capturadas no se tocan.
+  const reloadPending = staleReload.reload;
 
   // ─── Reparto del error del backend ──────────────────────────────────────────
   const handleServerError = (parsed: ParsedPackingError) => {
@@ -172,7 +168,7 @@ export function usePackingStep2Form({ pickingId, onSuccess }: UsePackingStep2For
       void reloadPending();
       return;
     }
-    setReload(null);
+    staleReload.clear();
     setServerBanner(parsed.formError ?? parsed.messages[0] ?? "Error al registrar el embarque.");
   };
 
@@ -180,7 +176,7 @@ export function usePackingStep2Form({ pickingId, onSuccess }: UsePackingStep2For
 
   // ─── Construcción de líneas + envío ─────────────────────────────────────────
   const handleSubmit = async () => {
-    if (isReloadBlocking(reloadState)) return;
+    if (staleReload.isBlocking) return;
     setServerBanner(null);
 
     // El encabezado se valida en el ENVÍO (no vive en TanStack Form como el
@@ -255,7 +251,7 @@ export function usePackingStep2Form({ pickingId, onSuccess }: UsePackingStep2For
     dismissBanner: () => setServerBanner(null),
     reloadState,
     reloadPending,
-    dismissReloadNotice: () => setReload(null),
+    dismissReloadNotice: staleReload.clear,
     isPending,
     // Sin nada que se pueda registrar, tampoco hay captura que proteger.
     isDirty: wasEdited && !isUnavailable && pendingRowsCount > 0,

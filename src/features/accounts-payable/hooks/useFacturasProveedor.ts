@@ -24,6 +24,11 @@ import type {
  * Devuelve TODAS las facturas del proveedor que coincidan con `params`: no
  * excluye las que ya tienen una CxP (el endpoint no ofrece ese filtro). Cruzarlas
  * contra el listado de CxP es cosa del selector.
+ *
+ * Expone el `isError` crudo A PROPÓSITO (no pasa por `useGuardedQuery`, #239):
+ * su único consumidor, el Paso 1 del alta de CxP (`AccountPayableInvoiceStep`),
+ * trata como error CUALQUIER lectura fallida después de montar, porque elegir
+ * con la copia en caché podría ofrecer una factura que ya tiene CxP.
  */
 export const useFacturasProveedor = (
   params: FacturaProveedorQueryParams,

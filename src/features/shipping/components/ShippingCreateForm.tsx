@@ -2,6 +2,8 @@
 
 import { FormSubmitButton } from "@/src/components/FormButtons";
 import { Loader } from "@/src/components/Loader";
+import { StaleDataReloadNotice } from "@/src/components/StaleDataReloadNotice";
+import type { StaleDataReloadState } from "@/src/utils/staleDataReload";
 import { ExclamationTriangleIcon, InfoIcon, RefreshIcon } from "@/src/components/Icons";
 import { shippingOnboardingErrorMessage } from "../hooks/useShippingOnboarding";
 import { useShippingForm } from "../hooks/useShippingForm";
@@ -24,6 +26,20 @@ const TIPOS_ENVIO: { value: ShipmentTipoEnvio; label: string; hint: string }[] =
   { value: "PAQUETERIA", label: "Paquetería", hint: "Con guía de rastreo" },
   { value: "LOCAL", label: "Entrega local", hint: "La lleva un chofer de la empresa" },
 ];
+
+/**
+ * Aviso tras un rechazo por datos viejos (otra captura envió alguna línea).
+ * "Se actualizaron los datos" solo cuando de verdad llegó una lectura nueva;
+ * mientras tanto no se puede registrar.
+ */
+const RELOAD_COPY: Record<Exclude<StaleDataReloadState, "idle">, string> = {
+  updating:
+    "Alguna de las líneas marcadas ya había sido enviada por otro registro. Actualizando los datos…",
+  updated:
+    "Alguna de las líneas marcadas ya había sido enviada por otro registro. Se actualizaron los datos: revisa la selección y vuelve a registrar.",
+  failed:
+    "Alguna de las líneas marcadas ya había sido enviada por otro registro y no se pudieron actualizar los datos. Tu captura sigue aquí.",
+};
 
 /**
  * Captura de despacho en UN SOLO PASO: embarque → qué sale → cómo sale.
@@ -54,8 +70,10 @@ export function ShippingCreateForm({ onSuccess }: ShippingCreateFormProps) {
     isFetching,
     serverBanner,
     dismissBanner,
-    staleNotice,
-    dismissStaleNotice,
+    reloadState,
+    isReloadBlocking,
+    reloadData,
+    dismissReloadNotice,
     guia,
     setGuia,
     tipoEnvio,
@@ -136,11 +154,12 @@ export function ShippingCreateForm({ onSuccess }: ShippingCreateFormProps) {
             </span>
           </div>
 
-          {staleNotice && (
-            <Notice tone="amber" role="status" onDismiss={dismissStaleNotice}>
-              {staleNotice}
-            </Notice>
-          )}
+          <StaleDataReloadNotice
+            state={reloadState}
+            copy={RELOAD_COPY}
+            onRetry={() => void reloadData()}
+            onDismiss={dismissReloadNotice}
+          />
           {serverBanner && (
             <Notice tone="rose" role="alert" onDismiss={dismissBanner}>
               {serverBanner}
@@ -420,7 +439,11 @@ export function ShippingCreateForm({ onSuccess }: ShippingCreateFormProps) {
                 )}
               </p>
               {/* `disabled` incluye `isPending`: ver `FormSubmitButton`. */}
-              <FormSubmitButton isPending={isPending} loadingLabel="Registrando..." disabled={isPending || !listo}>
+              <FormSubmitButton
+                isPending={isPending}
+                loadingLabel="Registrando..."
+                disabled={isPending || isReloadBlocking || !listo}
+              >
                 Registrar envío
               </FormSubmitButton>
             </div>

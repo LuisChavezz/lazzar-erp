@@ -17,7 +17,8 @@ import {
   usePackingStep2Form,
   type PackingZeroPendingCause,
 } from "../hooks/usePackingStep2Form";
-import { isReloadBlocking, type PackingReloadState } from "../utils/packingReload";
+import { StaleDataReloadNotice } from "@/src/components/StaleDataReloadNotice";
+import { isReloadBlocking, type StaleDataReloadState } from "@/src/utils/staleDataReload";
 import { PACKING_CAPTURE_CLEAN, type PackingCaptureState } from "../constants/packingCapture";
 import type { PackingStep1Values } from "../schemas/packing.schema";
 
@@ -54,7 +55,7 @@ const ZERO_PENDING_COPY: Record<PackingZeroPendingCause, { title: string; subtit
 };
 
 /** Aviso de la recarga tras un envío rechazado por datos viejos. */
-const RELOAD_COPY: Record<Exclude<PackingReloadState, "idle">, string> = {
+const RELOAD_COPY: Record<Exclude<StaleDataReloadState, "idle">, string> = {
   updating: "Las cantidades por empacar cambiaron. Actualizando pendientes…",
   updated: "Las cantidades por empacar cambiaron. Ya están actualizadas: revisa las cajas y vuelve a registrar.",
   failed: "Las cantidades por empacar cambiaron y no se pudieron actualizar. Tu captura sigue aquí.",
@@ -213,36 +214,12 @@ export function PackingWizardStep2({
       </div>
 
       {/* ── Aviso de dato desactualizado (no fatal) ─────────────────────── */}
-      {reloadState !== "idle" && (
-        <div
-          role="status"
-          className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 dark:border-amber-800/60 dark:bg-amber-900/20 px-4 py-3"
-        >
-          <InfoIcon className="w-5 h-5 shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" />
-          <p className="min-w-0 flex-1 text-sm text-amber-800 dark:text-amber-200">
-            {RELOAD_COPY[reloadState]}
-          </p>
-          {reloadState === "failed" && (
-            <button
-              type="button"
-              onClick={() => void reloadPending()}
-              className="shrink-0 rounded-lg px-2 py-1 text-sm font-semibold text-amber-800 dark:text-amber-200 underline hover:bg-amber-100 dark:hover:bg-amber-500/10 cursor-pointer"
-            >
-              Reintentar
-            </button>
-          )}
-          {reloadState === "updated" && (
-            <button
-              type="button"
-              onClick={dismissReloadNotice}
-              aria-label="Descartar aviso"
-              className="shrink-0 p-1 rounded-lg text-amber-500 hover:bg-amber-100 dark:hover:bg-amber-500/10 transition-colors cursor-pointer"
-            >
-              ×
-            </button>
-          )}
-        </div>
-      )}
+      <StaleDataReloadNotice
+        state={reloadState}
+        copy={RELOAD_COPY}
+        onRetry={() => void reloadPending()}
+        onDismiss={dismissReloadNotice}
+      />
 
       {/* ── Banner de error ─────────────────────────────────────────────── */}
       {serverBanner && (

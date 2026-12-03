@@ -76,7 +76,7 @@ export function InvoiceDetailPageContent({ invoiceId, query }: InvoiceDetailPage
     </Link>
   );
 
-  const notFound = !isValidId || isNotFoundError(desglose.error) || isNotFoundError(retrieve.error);
+  const notFound = !isValidId || desglose.isDefinitiveError || isNotFoundError(retrieve.error);
   if (notFound) {
     return (
       <div className="w-full space-y-6">
@@ -100,8 +100,10 @@ export function InvoiceDetailPageContent({ invoiceId, query }: InvoiceDetailPage
 
   // Solo un fallo del DESGLOSE tumba la página: es la fuente de todo lo que se
   // pinta. Un fallo del retrieve degrada únicamente lo que depende de él (ver
-  // abajo).
-  if (desglose.isError || !desglose.data) {
+  // abajo). Solo si nunca cargó o si falló la lectura fresca de esta entrada
+  // (aunque haya copia en caché); después, un refetch fallido conserva el
+  // desglose y avisa por toast.
+  if (desglose.isInitialError || desglose.isOpeningReadError || !desglose.data) {
     return (
       <div className="w-full space-y-6">
         <div>{BackLink}</div>

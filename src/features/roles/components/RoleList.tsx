@@ -6,7 +6,7 @@ import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
 import { roleColumns } from "./RoleColumns";
 
 export default function RoleList() {
-  const { data: roles, isLoading, isError, error } = useRoles();
+  const { data: roles, isLoading, isInitialError, error } = useRoles();
 
   return (
     <DataTable
@@ -14,7 +14,7 @@ export default function RoleList() {
       data={roles ?? []}
       searchPlaceholder="Buscar rol..."
       isLoading={isLoading}
-      isError={isError}
+      isError={isInitialError}
       errorTitle="Error al cargar roles"
       errorMessage={extractErrorMessage(error, "No se pudo cargar la información.")}
       loadingAriaLabel="Cargando roles"

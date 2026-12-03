@@ -4,9 +4,9 @@
  * ubicación, validarlas y previsualizar imágenes.
  */
 import { memo, useCallback, useEffect, useState } from "react";
+import toast from "react-hot-toast";
 import { useSession } from "next-auth/react";
 import Image from "next/image";
-import toast from "react-hot-toast";
 import { FormInput } from "@/src/components/FormInput";
 import { FormSelect } from "@/src/components/FormSelect";
 import { ChevronDownIcon, ChevronUpIcon, DeleteIcon, EyeIcon } from "@/src/components/Icons";
@@ -123,15 +123,21 @@ export const StepEmbroidery = memo(function StepEmbroidery({
   const email = session?.user?.email;
   const {
     data: galleryData,
-    isPending: isFetchingGallery,
-    isError: isGalleryError,
+    hasLoaded: hasLoadedGallery,
+    isInitialError: isGalleryError,
     refetch: refetchGallery,
   } = useFetchEmbroideryImages(email);
-
-  // Toast de error centralizado; sólo se muestra una vez aunque haya múltiples specs
+  // Sin respuesta todavía y sin fallo inicial (antes, el `isPending` de TanStack).
+  const isFetchingGallery = !hasLoadedGallery && !isGalleryError;
+  // Fallo de la carga INICIAL: un toast aquí, porque el aviso en línea de cada
+  // selector vive en su pestaña de galería (oculta en otro modo, y sin montar
+  // en specs bloqueadas). El fallo de un refetch con la galería cargada lo avisa
+  // el hook: `isInitialError` nunca es `true` con datos, así que no se duplican.
   useEffect(() => {
     if (isGalleryError) {
-      toast.error("No se pudieron cargar las imágenes del servidor.");
+      toast.error("No se pudieron cargar las imágenes del servidor.", {
+        id: "embroidery-images-initial-error",
+      });
     }
   }, [isGalleryError]);
 

@@ -14,7 +14,7 @@ import { hasPermission } from "@/src/utils/permissions";
 import CurrencyForm from "./CurrencyForm";
 
 export default function CurrencyList() {
-  const { data: currencies, isLoading, isError, error } = useCurrencies();
+  const { data: currencies, isLoading, isInitialError, error } = useCurrencies();
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const { data: session } = useSession();
 
@@ -51,7 +51,7 @@ export default function CurrencyList() {
         data={currencies ?? []}
         searchPlaceholder="Buscar moneda..."
         isLoading={isLoading}
-        isError={isError}
+        isError={isInitialError}
         errorTitle="Error al cargar monedas"
         errorMessage={extractErrorMessage(error, "No se pudo cargar la información.")}
         loadingAriaLabel="Cargando monedas"

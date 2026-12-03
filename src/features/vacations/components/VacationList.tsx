@@ -89,7 +89,7 @@ export default function VacationList() {
   const { employees } = useEmployees();
   // Solo para resolver la trazabilidad. No bloquea la tabla: mientras carga
   // dice "…" y si falla cae a "Usuario #N" (ver `resolveUserName`).
-  const { data: users, isError: isUsersError } = useUsers();
+  const { data: users, isInitialError: isUsersError } = useUsers();
   const { mutate: deleteVacation } = useDeleteVacation();
   const { mutate: approveVacation, isPending: isApproving } = useApproveVacation();
   const { data: session } = useSession();

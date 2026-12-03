@@ -52,7 +52,7 @@ function InvoiceLinesSelectorContent({
   onConfirm: (detalles: InvoiceDetail[]) => void;
   onCancel: () => void;
 }) {
-  const { data: factura, isLoading, isError } = useInvoiceDetail(facturaId);
+  const { data: factura, isLoading, isInitialError } = useInvoiceDetail(facturaId);
 
 
   const disponibles = (factura?.factura_detalles ?? []).filter(
@@ -66,7 +66,7 @@ function InvoiceLinesSelectorContent({
       statusColor="violet"
       items={disponibles}
       isLoading={isLoading}
-      isError={isError}
+      isError={isInitialError}
       loadingTitle="Cargando conceptos"
       loadingMessage="Obteniendo los conceptos de la factura..."
       errorMessage="Error al cargar los conceptos de la factura."

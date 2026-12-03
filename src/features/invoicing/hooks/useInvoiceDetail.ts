@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
 import { getInvoiceDetail } from "../services/actions";
 import type { Invoice } from "../interfaces/invoice.interface";
 
@@ -12,11 +12,22 @@ import type { Invoice } from "../interfaces/invoice.interface";
  * incluye, así que los consumidores que solo tienen el id usan este hook en
  * vez de una
  * fila del listado.
+ *
+ * No expone el `isError` crudo (ver `useGuardedQuery`): la llave la comparte el
+ * retrieve fresco (`useInvoiceRetrieveFresh`) y la invalidan las mutaciones de
+ * facturas y notas de crédito; un refetch fallido conserva lo cargado y avisa
+ * por toast.
  */
 export const useInvoiceDetail = (id: number | null) => {
-  return useQuery<Invoice>({
-    queryKey: ["invoice-detail", id],
-    queryFn: () => getInvoiceDetail(id as number),
-    enabled: id !== null && id > 0,
-  });
+  const { data, hasLoaded, isLoading, isFetching, isInitialError, error, refetch } =
+    useGuardedQuery<Invoice>(
+      {
+        queryKey: ["invoice-detail", id],
+        queryFn: () => getInvoiceDetail(id as number),
+        enabled: id !== null && id > 0,
+      },
+      { toastId: "invoice-detail-refetch-error" },
+    );
+
+  return { data, hasLoaded, isLoading, isFetching, isInitialError, error, refetch };
 };

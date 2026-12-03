@@ -54,7 +54,7 @@ const EmployeeNameCell = ({
   employee: EmployeeRow;
   permissions: EmployeeColumnPermissions;
 }) => {
-  const { onView, onEdit, onDeactivate, onReactivate, busyIds } = useEmployeeRowActionsContext();
+  const { onEdit, onDeactivate, onReactivate, busyIds } = useEmployeeRowActionsContext();
   const isBusy = busyIds.includes(employee.id);
 
   // El DELETE del backend es una baja lógica: pone `activo` en false, no borra
@@ -81,7 +81,9 @@ const EmployeeNameCell = ({
   return (
     <FolioActionMenu
       name={getEmployeeFullName(employee)}
-      detail={{ href: `/hr/employees/${employee.id}`, onSelect: () => onView(employee) }}
+      // La página pinta al instante con la fila del listado en caché
+      // (`placeholderData` de `useEmployee`), sin sembrar la caché del detalle.
+      detail={{ href: `/hr/employees/${employee.id}` }}
       items={items}
       active={employee.activo}
     />

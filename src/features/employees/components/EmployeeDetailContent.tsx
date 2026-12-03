@@ -57,7 +57,7 @@ const BackLink = () => (
 );
 
 export const EmployeeDetailContent = ({ employeeId }: EmployeeDetailContentProps) => {
-  const { data: employee, isLoading, isError, error } = useEmployee(employeeId);
+  const { data: employee, isLoading, isNotFound, isInitialError, error } = useEmployee(employeeId);
   const [isEditOpen, setIsEditOpen] = useState(false);
 
   // Mismos catálogos que el listado para resolver los FK (IDs crudos).
@@ -74,7 +74,25 @@ export const EmployeeDetailContent = ({ employeeId }: EmployeeDetailContentProps
     return <Loader title="Cargando empleado" message="Obteniendo detalle del empleado..." />;
   }
 
-  if (isError || !employee) {
+  // Un 404 gana aunque haya datos en caché: el empleado ya no existe o no es
+  // de la empresa, y mostrar su ficha sería mentir.
+  if (isNotFound) {
+    return (
+      <div className="w-full space-y-6">
+        <BackLink />
+        <ErrorState
+          title="Empleado no disponible"
+          message="El empleado no existe o no pertenece a tu empresa."
+        />
+      </div>
+    );
+  }
+
+  // Error de pantalla completa SOLO si nunca hubo respuesta: un refetch fallido
+  // con el empleado cargado conserva la ficha (y `useGuardedQuery` avisa por
+  // toast). Sin datos y sin error (id inválido: la consulta no sale) también
+  // cae aquí.
+  if (isInitialError || !employee) {
     return (
       <div className="w-full space-y-6">
         <BackLink />

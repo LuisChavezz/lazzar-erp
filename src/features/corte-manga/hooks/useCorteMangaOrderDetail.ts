@@ -1,4 +1,6 @@
-import { useQuery } from "@tanstack/react-query";
+import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
+import { isNotFoundError } from "@/src/utils/drfWriteErrors";
+import { retryUnlessClientError } from "@/src/utils/retryUnlessClientError";
 import { getCorteMangaOrderDetail } from "../services/actions";
 import type { CorteMangaOrder } from "../interfaces/corte-manga-order.interface";
 
@@ -30,11 +32,28 @@ export const corteMangaOrderDetailQueryKey = (id: number | null) =>
  * envoltorio por id del diálogo (`CorteMangaOrderDetailByIdDialog`, que usa la
  * hoja "Documentos" del detalle de pedido). La vista de listado
  * NO lo usa: arma su diálogo con la fila en caché.
+ *
+ * Mismo contrato que `useEmbroideryOrderDetail`: no expone el `isError` crudo
+ * (ver `useGuardedQuery`). La propia página lo invalida al editar, cancelar o
+ * registrar avances, y un refetch fallido conserva la orden y avisa por toast.
+ * Un `404` es definitivo (`isNotFound`): el backend lo responde para un id
+ * inexistente y para uno ajeno.
  */
 export const useCorteMangaOrderDetail = (id: number | null) => {
-  return useQuery<CorteMangaOrder>({
-    queryKey: corteMangaOrderDetailQueryKey(id),
-    queryFn: () => getCorteMangaOrderDetail(id as number),
-    enabled: id !== null && id > 0,
-  });
+  const { data, isLoading, isInitialError, isDefinitiveError, error } =
+    useGuardedQuery<CorteMangaOrder>(
+      {
+        queryKey: corteMangaOrderDetailQueryKey(id),
+        queryFn: () => getCorteMangaOrderDetail(id as number),
+        enabled: id !== null && id > 0,
+        retry: retryUnlessClientError,
+      },
+      {
+        toastId: "corte-manga-order-detail-refetch-error",
+        errorMessage: "No se pudo actualizar la orden de corte de manga. Mostrando datos anteriores.",
+        isDefinitiveError: isNotFoundError,
+      },
+    );
+
+  return { data, isLoading, isNotFound: isDefinitiveError, isInitialError, error };
 };

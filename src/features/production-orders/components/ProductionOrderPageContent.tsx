@@ -307,7 +307,8 @@ export function ProductionOrderPageContent({
   // manga que aceptan `number | null`. Un `numericId` inválido (`NaN` o `<= 0`)
   // ya deja la consulta apagada por su propio `enabled`; el guard de abajo solo
   // decide qué SE PINTA en ese caso, no si se dispara la petición.
-  const { data, isLoading, isError, error } = useProductionOrderOnboarding(numericId);
+  const { data, isLoading, isNotFound, isInitialError, error } =
+    useProductionOrderOnboarding(numericId);
   // El diálogo de ruta crítica se MONTA solo al abrirlo (pintar esta página no
   // la pide). Se guarda la FOTO (id, folio y estatus) de la apertura, igual que
   // el listado: un refetch de la OP con el diálogo abierto no debe cambiarle el
@@ -346,19 +347,19 @@ export function ProductionOrderPageContent({
   };
 
   // Consumo por material, resuelto por el backend (`consumos_resumen`, EC-880):
-  // lo comparten la sección y el selector del diálogo. Un refetch fallido de v5
-  // conserva `data`, así que sigue disponible aunque la página muestre su estado
-  // de error.
+  // lo comparten la sección y el selector del diálogo. Un refetch fallido
+  // conserva `data` (y la página), así que sigue disponible.
   const consumptionProducts = data?.consumos_resumen ?? [];
   // El diálogo solo ofrece lo que el backend acepta recalcular (planeado ≠ 0).
   const recalculableProducts = recalculableConsumptionProducts(consumptionProducts);
 
   // El diálogo de recálculo va FUERA de las ramas de carga/error/éxito, en la
   // misma posición en todas (segundo hijo del fragmento de `withPageDialogs`):
-  // el recálculo invalida el detalle, y si ese refetch falla
-  // (`useProductionOrderOnboarding` expone el `isError` crudo) la página pasa a
-  // su estado de error. Montado dentro de la rama de éxito, eso lo desmontaba y
-  // se perdía la vista de resultado de una operación que ya movió inventario.
+  // el recálculo invalida el detalle, y si ese refetch responde 404 (la OP se dio
+  // de baja) la página pasa a su estado de "no disponible". Montado dentro de la
+  // rama de éxito, eso lo desmontaba y se perdía la vista de resultado de una
+  // operación que ya movió inventario. Un refetch fallido por otra causa ya no
+  // cambia la página (`useGuardedQuery`).
   const withPageDialogs = (body: ReactNode) => (
     <>
       {body}
@@ -375,7 +376,7 @@ export function ProductionOrderPageContent({
         // El diálogo de ruta crítica solo se monta en la rama de éxito: con el
         // detalle sin cargar o en error, "Abrir ruta crítica" no se ofrece en
         // vez de no hacer nada.
-        onOpenCriticalPath={data && !isError ? openCriticalPath : undefined}
+        onOpenCriticalPath={data ? openCriticalPath : undefined}
       />
     </>
   );
@@ -420,14 +421,29 @@ export function ProductionOrderPageContent({
     );
   }
 
-  if (isError || !data) {
+  // Definitivo (404): gana aunque haya datos en caché. El endpoint que alimenta
+  // esta página (`onboarding?op_id=`) acota por empresa y, para quien no es
+  // admin de empresa ni superusuario, por sus sucursales permitidas
+  // (`ordenes_produccion_visibles`). Una OP dada de baja (`activo=false`)
+  // también responde 404.
+  if (isNotFound) {
     return withPageDialogs(
       <div className="w-full space-y-6">
         <div>{BackLink}</div>
-        {/* El endpoint que alimenta esta página (`onboarding?op_id=`) acota
-            por empresa y, para quien no es admin de empresa ni superusuario,
-            por sus sucursales permitidas (`ordenes_produccion_visibles`). Una
-            OP dada de baja (`activo=false`) también responde 404. */}
+        <ErrorState
+          title="Orden de producción no disponible"
+          message="La orden no existe, se dio de baja o no tienes acceso a ella."
+        />
+      </div>,
+    );
+  }
+
+  // Error de pantalla completa SOLO si nunca hubo respuesta: un refetch
+  // fallido conserva la orden y avisa por toast.
+  if (isInitialError || !data) {
+    return withPageDialogs(
+      <div className="w-full space-y-6">
+        <div>{BackLink}</div>
         <ErrorState
           title="No se pudo cargar la orden de producción"
           message={extractErrorMessage(

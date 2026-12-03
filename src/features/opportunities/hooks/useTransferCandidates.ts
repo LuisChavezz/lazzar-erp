@@ -16,8 +16,8 @@ import { isTransferCandidate } from "../utils/transferCandidates";
  *   caché no cuenta; misma regla que `useGuardedQuery`).
  * - `refetch` reintenta solo el catálogo que falló.
  *
- * `useUsers` y `useRoles` aún no pasan por `useGuardedQuery` (#239): aquí solo
- * se combinan, sin tocarlos.
+ * Los dos pasan por `useGuardedQuery`: aquí solo se combinan sus
+ * `isInitialError`.
  */
 export const useTransferCandidates = () => {
   const usersQuery = useUsers();
@@ -25,7 +25,7 @@ export const useTransferCandidates = () => {
   const users = usersQuery.data;
   const roles = rolesQuery.data;
 
-  const isInitialError = (usersQuery.isError && !users) || (rolesQuery.isError && !roles);
+  const isInitialError = usersQuery.isInitialError || rolesQuery.isInitialError;
   const isLoading = !isInitialError && (!users || !roles);
 
   const rolesById = new Map((roles ?? []).map((role) => [role.id, role]));
@@ -33,8 +33,8 @@ export const useTransferCandidates = () => {
     users && roles ? users.filter((user) => isTransferCandidate(user, rolesById)) : [];
 
   const refetch = () => {
-    if (usersQuery.isError) void usersQuery.refetch();
-    if (rolesQuery.isError) void rolesQuery.refetch();
+    if (usersQuery.isInitialError) void usersQuery.refetch();
+    if (rolesQuery.isInitialError) void rolesQuery.refetch();
   };
 
   return {

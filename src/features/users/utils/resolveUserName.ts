@@ -9,7 +9,8 @@ import type { User } from "../interfaces/user.interface";
  * 2. Con el catálogo cargado —aunque un refetch posterior haya fallado, porque
  *    `data` se conserva— → `nombre_completo` (el `get_full_name()` del
  *    backend), luego el email, y si el id no está en el catálogo, "Usuario #N".
- * 3. Sin datos y con la consulta en error → "Usuario #N".
+ * 3. Sin datos y con la carga inicial fallida → "Usuario #N". `usersFailed` es
+ *    el `isInitialError` de `useUsers`: nunca es `true` con datos cargados.
  * 4. Sin datos y todavía cargando → "…". `/usuarios/` es lento (calcula
  *    permisos por usuario) y mostrar "Usuario #N" mientras tanto parecería una
  *    referencia rota, no una carga en curso.

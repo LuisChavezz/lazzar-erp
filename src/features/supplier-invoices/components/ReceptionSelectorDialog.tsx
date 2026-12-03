@@ -34,7 +34,9 @@ function ReceptionSelectorContent({
   // Retrieve de la OC: trae en UNA consulta `detalles[]` y `recepciones[]` (con
   // sus partidas). La llave `["purchase-orders", id]` es la misma que usa el
   // selector de partidas, así que el siguiente paso no vuelve a pedirla.
-  const { purchaseOrder, isLoading, isError } = usePurchaseOrder(ocId > 0 ? ocId : null);
+  const { purchaseOrder, isLoading, isInitialError, isUnavailable } = usePurchaseOrder(
+    ocId > 0 ? ocId : null,
+  );
   const exclusion = purchaseOrder
     ? recepcionesFacturables(purchaseOrder)
     : { facturables: [], excluidasPorOrigen: 0, excluidasPorEstatus: 0 };
@@ -51,7 +53,8 @@ function ReceptionSelectorContent({
       statusColor="indigo"
       items={recepciones}
       isLoading={isLoading}
-      isError={isError}
+      // Solo si la OC nunca cargó o ya no existe: un refetch fallido conserva la lista.
+      isError={isInitialError || isUnavailable}
       loadingTitle="Cargando recepciones"
       loadingMessage="Obteniendo las recepciones de la orden de compra..."
       errorMessage="Error al cargar las recepciones de la orden de compra."

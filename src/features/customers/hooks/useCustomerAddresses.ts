@@ -1,5 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
+import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
 import { getCustomerAddresses } from "../services/actions";
 import { CustomerAddress } from "../interfaces/customer-address.interface";
 
@@ -11,7 +11,8 @@ interface UseCustomerAddressesOptions {
 interface UseCustomerAddressesResult {
   addresses: CustomerAddress[];
   isLoading: boolean;
-  isError: boolean;
+  /** Solo si NUNCA cargó: un refetch fallido conserva las direcciones y avisa por toast. */
+  isInitialError: boolean;
 }
 
 /**
@@ -27,15 +28,18 @@ export const useCustomerAddresses = ({
   enabled = true,
 }: UseCustomerAddressesOptions): UseCustomerAddressesResult => {
   const hasValidCustomerId = Number.isInteger(customerId) && customerId > 0;
-  const { data, isLoading, isError } = useQuery({
-    queryKey: ["customer-addresses", customerId],
-    // Arrow a propósito: con la función pelada React Query le inyectaría su
-    // `QueryFunctionContext` como `clienteId`.
-    queryFn: () => getCustomerAddresses(customerId),
-    enabled: enabled && hasValidCustomerId,
-  });
+  const { data, isLoading, isInitialError } = useGuardedQuery(
+    {
+      queryKey: ["customer-addresses", customerId],
+      // Arrow a propósito: con la función pelada React Query le inyectaría su
+      // `QueryFunctionContext` como `clienteId`.
+      queryFn: () => getCustomerAddresses(customerId),
+      enabled: enabled && hasValidCustomerId,
+    },
+    { toastId: "customer-addresses-refetch-error" },
+  );
 
   const addresses = useMemo(() => data ?? [], [data]);
 
-  return { addresses, isLoading, isError };
+  return { addresses, isLoading, isInitialError };
 };

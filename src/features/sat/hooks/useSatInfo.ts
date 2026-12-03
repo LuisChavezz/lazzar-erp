@@ -1,5 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
 import { LIST_QUERY_GC_TIME } from "@/src/constants/queryCache";
+import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
 import { getSatInfo } from "../services/actions";
 import { SatCatalogsResponse } from "../interfaces/sat-info.interface";
 
@@ -12,12 +12,23 @@ interface UseSatInfoOptions {
   enabled?: boolean;
 }
 
+/**
+ * Catálogos del SAT. No expone el `isError` crudo (ver `useGuardedQuery`): un
+ * refetch fallido conserva lo cargado y avisa por toast. `data` sigue crudo
+ * (`undefined` hasta la primera respuesta).
+ */
 export const useSatInfo = ({ enabled = true }: UseSatInfoOptions = {}) => {
-  return useQuery<SatCatalogsResponse>({
-    queryKey: ["sat-info"],
-    queryFn: getSatInfo,
-    staleTime: 1000 * 60 * 60 * 24, // 24 hours
-    gcTime: LIST_QUERY_GC_TIME,
-    enabled,
-  });
+  const { data, hasLoaded, isLoading, isFetching, isInitialError, error, refetch } =
+    useGuardedQuery<SatCatalogsResponse>(
+      {
+        queryKey: ["sat-info"],
+        queryFn: getSatInfo,
+        staleTime: 1000 * 60 * 60 * 24, // 24 hours
+        gcTime: LIST_QUERY_GC_TIME,
+        enabled,
+      },
+      { toastId: "sat-info-refetch-error" },
+    );
+
+  return { data, hasLoaded, isLoading, isFetching, isInitialError, error, refetch };
 };

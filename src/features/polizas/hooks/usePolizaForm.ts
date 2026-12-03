@@ -7,6 +7,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useSession } from "next-auth/react";
 import toast from "react-hot-toast";
 import { runWithSubmitLock } from "@/src/utils/actionLocks";
+import { isInitialLoadError } from "@/src/utils/isInitialLoadError";
 import { isActionOutcomeUnknown } from "@/src/utils/actionOutcome";
 import type { FormFieldError } from "@/src/utils/getFieldError";
 import { scrollToFirstValidationError } from "@/src/utils/scrollToFirstValidationError";
@@ -142,6 +143,7 @@ export function usePolizaForm({
   // lo impide.
   const {
     cuentasContables,
+    hasLoaded: hasLoadedCuentas,
     isLoading: isLoadingCuentas,
     isError: isErrorCuentas,
   } = useChartOfAccounts({ acepta_movimientos: true, activo: true });
@@ -153,6 +155,7 @@ export function usePolizaForm({
   // FK a `CentroCosto`): una sola entrada de caché sirve a los dos.
   const {
     centrosCosto,
+    hasLoaded: hasLoadedCentros,
     isLoading: isLoadingCentros,
     isError: isErrorCentros,
   } = useCostCenters({ activo: true });
@@ -161,10 +164,14 @@ export function usePolizaForm({
   // Si CUALQUIER catálogo falla no se puede armar el formulario con selectores
   // válidos: una lista vacía por error de red se confundiría con un catálogo
   // legítimamente vacío y mandaría al usuario a "crear" datos que sí existen.
-  // Cuentas y centros de costo siguen con su `isError` crudo: un refetch
-  // fallido de esos dos todavía cambia el formulario por el error. Pendiente en
-  // #239. La sucursal no entra: su falta la explica `WorkspaceBranchNotice`.
-  const isErrorFormData = isErrorCuentas || isErrorCentros;
+  // Cada catálogo se juzga por su propia carga INICIAL (`isInitialLoadError`):
+  // un refetch fallido con datos cargados conserva el formulario y lo avisa el
+  // toast del hook. No se usan las variantes `*List` (EC-1011): son el catálogo
+  // completo sin filtros, y aquí el filtro va al servidor. La sucursal no
+  // entra: su falta la explica `WorkspaceBranchNotice`.
+  const isErrorFormData =
+    isInitialLoadError(isErrorCuentas, hasLoadedCuentas) ||
+    isInitialLoadError(isErrorCentros, hasLoadedCentros);
 
   /**
    * Prerrequisitos de captura. Sin cuentas contables que acepten movimientos no
