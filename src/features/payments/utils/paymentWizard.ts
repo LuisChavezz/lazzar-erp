@@ -23,9 +23,11 @@ export const getPaymentCxpBlockReason = (
     return "La factura no tiene moneda: no se puede pagar desde una cuenta bancaria.";
   }
   if (lock !== undefined && cuenta.moneda_id !== lock) {
+    // Sin el código del candado no se nombra la moneda de la fila: "Está en USD
+    // que el pago" no dice nada.
+    if (!lockCodigo) return "Está en otra moneda que el pago: regístrala en otro pago.";
     const own = cuenta.moneda_codigo ? `Está en ${cuenta.moneda_codigo}` : "Está en otra moneda";
-    const fixed = lockCodigo ? ` y el pago ya quedó en ${lockCodigo}` : " que el pago";
-    return `${own}${fixed}: regístrala en otro pago.`;
+    return `${own} y el pago ya quedó en ${lockCodigo}: regístrala en otro pago.`;
   }
   return null;
 };

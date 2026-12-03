@@ -4,8 +4,10 @@ import { getCxcSelectionBlockReason } from "./cxcCobroEligibility";
 /**
  * Motivo por el que una CxC no se puede elegir en el Paso 1 del alta de cobro,
  * o `null`. Primero el del CFDI de su factura (cancelado o en cancelación,
- * EC-928, como hoy); luego la moneda: la primera CxC elegida fija la del cobro
- * por ID (nucleo-erp#1549), y un cobro no mezcla divisas.
+ * EC-928, como hoy); luego la moneda: una CxC sin moneda (`moneda_id: null`,
+ * la de una factura de otra empresa) no coincide con ninguna cuenta, y la
+ * primera CxC elegida fija la del cobro por ID (nucleo-erp#1549): un cobro no
+ * mezcla divisas.
  */
 export const getCobroStepCxcBlockReason = (
   cuenta: CuentaPorCobrar,
@@ -13,10 +15,13 @@ export const getCobroStepCxcBlockReason = (
 ): string | null => {
   const cfdi = getCxcSelectionBlockReason(cuenta);
   if (cfdi) return cfdi;
+  if (cuenta.moneda_id === null) {
+    return "La factura no tiene moneda: no se puede cobrar en una cuenta bancaria.";
+  }
   if (lock && cuenta.moneda_id !== lock.moneda_id) {
+    if (!lock.moneda_codigo) return "Está en otra moneda que el cobro: regístrala en otro cobro.";
     const own = cuenta.moneda_codigo ? `Está en ${cuenta.moneda_codigo}` : "Está en otra moneda";
-    const fixed = lock.moneda_codigo ? ` y el cobro ya quedó en ${lock.moneda_codigo}` : " que el cobro";
-    return `${own}${fixed}: regístrala en otro cobro.`;
+    return `${own} y el cobro ya quedó en ${lock.moneda_codigo}: regístrala en otro cobro.`;
   }
   return null;
 };

@@ -118,5 +118,13 @@ test.describe("moneda por id", () => {
       "Está en USD y el cobro ya quedó en MXN: regístrala en otro cobro.",
     );
     expect(getCobroStepCxcBlockReason(cxc(300, 2, "USD"), null)).toBeNull();
+    // Sin moneda (factura de otra empresa): nunca se elige, ni como primera.
+    expect(getCobroStepCxcBlockReason({ ...cxc(400, 1, ""), moneda_id: null }, null)).toContain(
+      "no tiene moneda",
+    );
+    // Candado sin código: no se nombra la moneda de la fila.
+    expect(getCobroStepCxcBlockReason(cxc(300, 2, "USD"), { moneda_id: 1, moneda_codigo: "" })).toBe(
+      "Está en otra moneda que el cobro: regístrala en otro cobro.",
+    );
   });
 });

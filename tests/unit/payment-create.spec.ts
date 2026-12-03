@@ -108,6 +108,9 @@ test.describe("moneda por id", () => {
     expect(getPaymentCxpBlockReason({ moneda_id: 7, moneda_codigo: "MXN" }, lock, "MXN")).toContain(
       "regístrala en otro pago",
     );
+    expect(getPaymentCxpBlockReason({ moneda_id: 2, moneda_codigo: "USD" }, lock, null)).toBe(
+      "Está en otra moneda que el pago: regístrala en otro pago.",
+    );
     expect(getPaymentCxpBlockReason({ moneda_id: null, moneda_codigo: null }, undefined, null)).toContain(
       "no tiene moneda",
     );
