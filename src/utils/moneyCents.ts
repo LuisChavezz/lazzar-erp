@@ -33,3 +33,21 @@ export const centsToMoney = (cents: number): string => {
   const fraction = String(absolute % 100).padStart(2, "0");
   return `${cents < 0 && absolute !== 0 ? "-" : ""}${whole}.${fraction}`;
 };
+
+/**
+ * Suma de decimales de la API o capturados, en centavos enteros
+ * ("0.10" + "0.20" = 30, nunca 30.000000000000004). `null` si alguno no es un
+ * decimal de hasta 2 posiciones: una suma con un sumando inválido no es un
+ * total, y quien la pinta decide qué mostrar.
+ */
+export const sumMoneyCents = (
+  values: readonly (string | null | undefined)[],
+): number | null => {
+  let total = 0;
+  for (const value of values) {
+    const cents = moneyToCents(value);
+    if (cents === null) return null;
+    total += cents;
+  }
+  return Number.isSafeInteger(total) ? total : null;
+};
