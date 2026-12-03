@@ -68,9 +68,15 @@ export function InvoiceOnboardingStep2({
     return <Loader title="Cargando piezas" message="Obteniendo lo pendiente por facturar..." />;
   }
 
-  // Solo si las piezas NUNCA cargaron (o el pedido ya no existe): un refetch
-  // fallido conserva la captura y avisa por toast.
-  if (onboarding.isNotFound || onboarding.isInitialError || !data) {
+  // Si las piezas nunca cargaron, si falló la lectura fresca de esta apertura
+  // (aunque haya copia en caché) o si el pedido ya no existe. Después, un
+  // refetch fallido conserva la captura y avisa por toast.
+  if (
+    onboarding.isNotFound ||
+    onboarding.isInitialError ||
+    onboarding.isOpeningReadError ||
+    !data
+  ) {
     return (
       <div className="space-y-4">
         <ErrorState
