@@ -23,13 +23,15 @@ export const googleMessageQueryKey = (messageId: string) =>
  * por lo que abrir un mensaje ya sobrevolado es instantáneo.
  *
  * No expone el `isError` crudo (ver `useGuardedQuery`): un refetch fallido
- * conserva el cuerpo ya pintado y avisa por toast. `isPending` es "sin respuesta
- * todavía y sin fallo inicial"; `isInitialError`, que nunca cargó.
+ * conserva el cuerpo ya pintado y avisa por toast. `isPending` es la primera
+ * lectura en curso (`isLoading`), no "sin datos": una respuesta 200 sin `email`
+ * deja `detail` en `undefined` y no debe quedarse en el esqueleto de carga.
+ * `isInitialError`, que nunca cargó.
  *
  * @param messageId - ID del mensaje de Gmail. La query se deshabilita si es undefined.
  */
 export const useGoogleMessage = (messageId: string | undefined) => {
-  const { data, hasLoaded, isFetching, isInitialError } = useGuardedQuery(
+  const { data, isLoading, isFetching, isInitialError } = useGuardedQuery(
     {
       queryKey: googleMessageQueryKey(messageId ?? ""),
       queryFn: () => googleGetEmailMessageById(messageId!),
@@ -43,7 +45,7 @@ export const useGoogleMessage = (messageId: string | undefined) => {
 
   return {
     detail: data as GoogleEmailMessageDetail | undefined,
-    isPending: !hasLoaded && !isInitialError,
+    isPending: isLoading,
     isFetching,
     isInitialError,
   };
