@@ -22,7 +22,9 @@ export const isActionOutcomeUnknown = (error: unknown): boolean => {
 };
 
 /**
- * Lo mismo para un alta con `Idempotency-Key` (EC-1030): además, CUALQUIER 5xx
+ * SOLO para las altas de Pagos y Cobros, las únicas que viajan con
+ * `Idempotency-Key` (EC-1030); toda otra acción sigue con
+ * `isActionOutcomeUnknown`. Lo mismo que esa, pero además CUALQUIER 5xx
  * deja el resultado como desconocido. Reenviar con la misma clave y el mismo
  * cuerpo nunca duplica el documento, así que tratar un 500 como "sin respuesta"
  * solo cuesta un reintento y evita afirmar que no se guardó nada.
