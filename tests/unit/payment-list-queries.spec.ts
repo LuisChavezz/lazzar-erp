@@ -39,7 +39,7 @@ const STUBS = {
     exports.getPagos = function (params) { return window.__request(params || {}); };
     exports.getPago = function (id) { return window.__detail(id); };
     exports.cancelarPago = function (id, motivo) { return window.__cancel(id, motivo); };
-    exports.createPago = function () { return window.__create(); };
+    exports.createPago = function (submission) { return window.__create(submission); };
     exports.getMovimientosByPago = function () { return window.__movimientos(); };
     exports.getCuentasPorPagar = function () { return window.__cxps(); };
   `,
@@ -94,6 +94,12 @@ const STUBS = {
  * SALIÓ, como un servidor lento. `afterCancel` es el modo que toman todas las
  * lecturas en cuanto el servidor cancela. `__hidden[clave]` son los ids que esa
  * lista no trae. `cancelar/` y el alta responden sin moneda ni folios.
+ *
+ * El alta es idempotente como la de nucleo-erp (EC-1031): guarda cada envío
+ * (`__submissions`: la `Idempotency-Key` y el cuerpo TAL CUAL llegó) y, con una
+ * clave ya usada, responde el pago que creó en su estado actual sin crear otro.
+ * `__createPlan` son las respuestas de los siguientes envíos antes del modo:
+ * `"lost"` (sin respuesta y sin crear nada) o `{ status, data }`.
  */
 const HARNESS = `
   var React = window.__modules[0];
@@ -223,13 +229,29 @@ const HARNESS = `
     });
   };
   window.__creates = 0;
-  window.__create = function () {
+  window.__submissions = [];
+  window.__createPlan = [];
+  var createdByKey = {};
+  window.__create = function (submission) {
     window.__creates += 1;
+    window.__submissions.push(submission);
+    var plan = window.__createPlan.shift();
+    if (plan) {
+      return Promise.reject(
+        plan === "lost" ? new AxiosError("Network Error", "ERR_NETWORK") : httpError(plan.status, plan.data)
+      );
+    }
     return respond("create", function () {
+      var done = createdByKey[submission.key];
+      if (done) return withoutReadFields(rows.find(function (row) { return row.id === done; }));
       var created = pago(9, 8, "BETO");
       rows = [created].concat(rows);
+      createdByKey[submission.key] = created.id;
       return withoutReadFields(created);
     }, { proveedor: ["No es válido."] });
+  };
+  window.__countRows = function (id) {
+    return rows.filter(function (row) { return row.id === id; }).length;
   };
   window.__setValues = function (id, values) {
     rows = rows.map(function (row) { return row.id === id ? Object.assign({}, row, values) : row; });
@@ -257,6 +279,9 @@ interface HarnessWindow {
   __details: number[];
   __cancels: [number, string][];
   __creates: number;
+  __submissions: { key: string; body: string }[];
+  __createPlan: unknown[];
+  __countRows: (id: number) => number;
   __cxpReads: number;
   __movimientosEstatus: string;
   __exports: { name: string; text: string }[];
@@ -988,86 +1013,204 @@ test.describe("registrar un pago", () => {
     await expect(createDialog(page)).toHaveCount(0);
   });
 
-  test("si se corta sin respuesta, avisa y relee pagos y CxP antes de dejar reintentar", async ({ page }) => {
+  // EC-1030: un alta sin respuesta queda PENDIENTE en la lista, con su clave y su
+  // cuerpo exacto; "Reintentar envío" los reenvía y solo una respuesta
+  // definitiva libera el módulo.
+  const retryButton = (page: Page) => createDialog(page).getByRole("button", { name: "Reintentar envío" });
+  const notice = (page: Page) =>
+    createDialog(page).getByRole("alert").filter({ hasText: "el pago pudo haberse registrado" });
+  const submissions = (page: Page) =>
+    page.evaluate(() => (window as unknown as HarnessWindow).__submissions);
+  const planCreate = (page: Page, plan: unknown[]) =>
+    page.evaluate((next) => {
+      (window as unknown as HarnessWindow).__createPlan = next;
+    }, plan);
+  /** Cuántas filas del pago creado hay en el servidor (nunca más de una). */
+  const createdRows = (page: Page) =>
+    page.evaluate(() => (window as unknown as HarnessWindow).__countRows(9));
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+  /** Deja un alta sin respuesta con el diálogo abierto en el Paso 2. */
+  const loseResponse = async (page: Page) => {
     await open(page);
     await expect(menu(page, 1)).toBeVisible();
     await fillForm(page);
-    const before = (await state(page)).cxpReads;
-    await setMode(page, { create: "cut", all: "hold" });
+    await setMode(page, { create: "cut" });
     await submitButton(page).click();
-    await expect(createDialog(page)).toContainText("el pago pudo haberse registrado");
-    await expect(createDialog(page)).not.toContainText("No se registró ningún pago");
-    await expect.poll(() => countRequests(page, ALL)).toBe(2);
-    // La relectura sigue en curso: ni reintentar ni cerrar.
-    await expect(submitButton(page)).toBeDisabled();
-    await closeDialog(page);
-    await expect(createDialog(page)).toBeVisible();
-
-    await release(page, "all");
-    await expect(submitButton(page)).toBeEnabled();
-    expect((await state(page)).cxpReads).toBeGreaterThan(before);
+    await expect(notice(page)).toBeVisible();
+    await setMode(page, {});
+  };
+  const reopen = async (page: Page) => {
     await closeDialog(page);
     await expect(createDialog(page)).toHaveCount(0);
-    await expect(menu(page, 9)).toBeVisible();
-    expect((await state(page)).creates).toBe(1);
+    await page.getByRole("button", { name: "+ Nuevo pago" }).click();
+    await expect(createDialog(page)).toBeVisible();
+  };
+
+  test("sin respuesta: cerrar y reabrir conserva el aviso desde el Paso 1 y no deja capturar otro", async ({ page }) => {
+    await loseResponse(page);
+    // La relectura de antes ya no existe: el aviso lo resuelve el reenvío.
+    await expect(createDialog(page).getByRole("button", { name: "Volver a consultar" })).toHaveCount(0);
+    await expect(createDialog(page)).not.toContainText("No se registró ningún pago");
+    await expect(submitButton(page)).toBeDisabled();
+    await expect(createDialog(page).getByRole("button", { name: "Regresar" })).toBeDisabled();
+    await createDialog(page)
+      .locator("form")
+      .evaluate((form: HTMLFormElement) => form.requestSubmit());
+
+    // Cerrar sigue permitido (decisión de EC-1013), pero ya no borra el bloqueo.
+    await reopen(page);
+    await expect(notice(page)).toBeVisible();
+    await expect(retryButton(page)).toBeEnabled();
+    await createDialog(page).locator("select").nth(0).selectOption("8");
+    await createDialog(page).getByRole("button", { name: /F-9/ }).click();
+    await expect(createDialog(page).getByRole("button", { name: "Continuar" })).toBeDisabled();
+    expect(await submissions(page)).toHaveLength(1);
   });
 
-  const recheck = (page: Page) =>
-    createDialog(page).getByRole("button", { name: "Volver a consultar" });
+  test("«Reintentar envío» manda la misma clave y el mismo cuerpo; un 201 cierra como el alta normal", async ({ page }) => {
+    await loseResponse(page);
+    await reopen(page);
+    await retryButton(page).click();
+    await expect(page.getByText("Pago registrado correctamente")).toBeVisible();
+    await expect(dialogs(page)).toHaveCount(0);
+    await expect(row(page, 9)).toContainText("F-9");
 
-  for (const failing of ["all", "cxp"]) {
-    test(`si falla la relectura (${failing}), no se puede reintentar hasta «Volver a consultar»`, async ({ page }) => {
-      await open(page);
-      await expect(menu(page, 1)).toBeVisible();
-      await fillForm(page);
-      await setMode(page, { create: "cut", [failing]: "fail" });
-      await submitButton(page).click();
-      await expect(recheck(page)).toBeVisible();
-      await expect(createDialog(page)).toContainText("el pago pudo haberse registrado");
-      await expect(submitButton(page)).toBeDisabled();
-      // Tampoco se sale al Paso 1: volver a entrar permitiría reenviarlo.
-      await expect(createDialog(page).getByRole("button", { name: "Regresar" })).toBeDisabled();
-      // Ni por otra vía que no sea el botón.
-      await createDialog(page)
-        .locator("form")
-        .evaluate((form: HTMLFormElement) => form.requestSubmit());
-      await expect(recheck(page)).toBeVisible();
+    const [first, second] = await submissions(page);
+    expect(first.key).toMatch(UUID);
+    expect(typeof first.body).toBe("string");
+    expect(JSON.parse(first.body)).toMatchObject({ proveedor: 8, estatus: "Aplicado" });
+    expect(second).toEqual(first);
+    expect(await createdRows(page)).toBe(1);
 
-      // Sigue fallando: sigue bloqueado.
-      const before = (await state(page)).cxpReads;
-      await recheck(page).click();
-      await expect.poll(async () => (await state(page)).cxpReads).toBeGreaterThan(before);
-      await expect(recheck(page)).toBeEnabled();
-      await expect(submitButton(page)).toBeDisabled();
+    // Resuelto: el siguiente alta arranca libre.
+    await page.getByRole("button", { name: "+ Nuevo pago" }).click();
+    await expect(notice(page)).toHaveCount(0);
+  });
 
-      await setMode(page, {});
-      await recheck(page).click();
-      await expect(recheck(page)).toHaveCount(0);
+  test("un 201 del pago ya cancelado lo dice y libera", async ({ page }) => {
+    await loseResponse(page);
+    await setValues(page, 9, { estatus: "Cancelado" });
+    await retryButton(page).click();
+    await expect(page.getByText("El pago se registró, pero después fue cancelado.")).toBeVisible();
+    await expect(dialogs(page)).toHaveCount(0);
+    await page.getByRole("button", { name: "+ Nuevo pago" }).click();
+    await expect(notice(page)).toHaveCount(0);
+  });
+
+  const RESOLVED: { name: string; reply: { status: number; data: unknown }; shown: string; hidden?: string }[] = [
+    {
+      name: "409 del pago eliminado",
+      reply: { status: 409, data: { detail: "El pago registrado con este envío ya fue eliminado." } },
+      shown: "El pago registrado con este envío ya fue eliminado.",
+    },
+    {
+      name: "404 sin acceso",
+      reply: { status: 404, data: { detail: "No Pago matches the given query." } },
+      shown: "El pago se registró, pero ya no tienes acceso a él.",
+      hidden: "No Pago matches",
+    },
+    {
+      name: "400 de la clave",
+      reply: {
+        status: 400,
+        data: { idempotency_key: ["Este pago ya se registró con otros datos. Revisa el listado antes de registrar otro."] },
+      },
+      shown: "Este pago ya se registró con otros datos. Revisa el listado antes de registrar otro.",
+    },
+  ];
+  for (const { name, reply, shown, hidden } of RESOLVED) {
+    test(`reintento con ${name}: lo dice y libera el módulo`, async ({ page }) => {
+      await loseResponse(page);
+      await planCreate(page, [reply]);
+      await retryButton(page).click();
+      await expect(page.getByText(shown)).toBeVisible();
+      if (hidden) await expect(page.getByText(hidden)).toHaveCount(0);
+      await expect(notice(page)).toHaveCount(0);
       await expect(submitButton(page)).toBeEnabled();
-      expect((await state(page)).creates).toBe(1);
+      await expect(createDialog(page)).toBeVisible();
     });
   }
 
-  test("sin conexión tampoco se puede reintentar; al volver, «Volver a consultar» lo permite", async ({ page, context }) => {
+  const STILL_PENDING: { name: string; reply: unknown; shown: string }[] = [
+    {
+      name: "un 409 de otra operación en curso",
+      reply: { status: 409, data: ["Otra operación está modificando estos registros en este momento. Intente de nuevo."] },
+      shown: "Otra operación está modificando estos registros en este momento. Intente de nuevo.",
+    },
+    { name: "otro corte", reply: "lost", shown: "Sigue sin llegar la respuesta del servidor." },
+    { name: "un 500", reply: { status: 500, data: {} }, shown: "Sigue sin llegar la respuesta del servidor." },
+  ];
+  for (const { name, reply, shown } of STILL_PENDING) {
+    test(`reintento con ${name}: sigue pendiente y bloqueado`, async ({ page }) => {
+      await loseResponse(page);
+      await planCreate(page, [reply]);
+      await retryButton(page).click();
+      await expect(notice(page)).toContainText(shown);
+      await expect(retryButton(page)).toBeEnabled();
+      await expect(submitButton(page)).toBeDisabled();
+      await reopen(page);
+      await expect(notice(page)).toBeVisible();
+
+      // Y el siguiente reintento, con la misma clave, lo resuelve.
+      await retryButton(page).click();
+      await expect(page.getByText("Pago registrado correctamente")).toBeVisible();
+      const sent = await submissions(page);
+      expect(sent).toHaveLength(3);
+      expect(new Set(sent.map((item) => item.key)).size).toBe(1);
+      expect(new Set(sent.map((item) => item.body)).size).toBe(1);
+      expect(await createdRows(page)).toBe(1);
+    });
+  }
+
+  test("un error normal libera la clave: el siguiente envío lleva una nueva", async ({ page }) => {
+    await open(page);
+    await fillForm(page);
+    await planCreate(page, [{ status: 400, data: { proveedor: ["No es válido."] } }]);
+    await submitButton(page).click();
+    await expect(createDialog(page)).toContainText("No se registró ningún pago");
+    await expect(notice(page)).toHaveCount(0);
+    await submitButton(page).click();
+    await expect(page.getByText("Pago registrado correctamente")).toBeVisible();
+    const [first, second] = await submissions(page);
+    expect(first.key).toMatch(UUID);
+    expect(second.key).toMatch(UUID);
+    expect(second.key).not.toBe(first.key);
+  });
+
+  test("un 500 del primer envío también queda pendiente", async ({ page }) => {
+    await open(page);
+    await fillForm(page);
+    await planCreate(page, [{ status: 500, data: {} }]);
+    await submitButton(page).click();
+    await expect(notice(page)).toBeVisible();
+    await expect(submitButton(page)).toBeDisabled();
+  });
+
+  test("el bloqueo no impide cerrar el formulario", async ({ page }) => {
+    await loseResponse(page);
+    await closeDialog(page);
+    await expect(createDialog(page)).toHaveCount(0);
+  });
+
+  test("sin conexión queda pendiente; al volver, «Reintentar envío» lo resuelve", async ({ page, context }) => {
     await open(page);
     await expect(menu(page, 1)).toBeVisible();
     await fillForm(page);
-    await setMode(page, { create: "hold", all: "cut", cxp: "cut" });
+    await setMode(page, { create: "hold" });
     await submitButton(page).click();
     await expect.poll(async () => (await state(page)).creates).toBe(1);
     // La conexión se cae con la petición en curso (sin ella, ni siquiera saldría).
     await context.setOffline(true);
     await release(page, "create", 504);
-    await expect(recheck(page)).toBeVisible();
+    await expect(notice(page)).toBeVisible();
     await expect(submitButton(page)).toBeDisabled();
 
-    await setMode(page, {});
     await context.setOffline(false);
-    // Que la conexión vuelva no basta: lo decide la consulta.
+    // Que la conexión vuelva no basta: lo decide el reenvío.
     await expect(submitButton(page)).toBeDisabled();
-    await recheck(page).click();
-    await expect(submitButton(page)).toBeEnabled();
-    expect((await state(page)).creates).toBe(1);
+    await retryButton(page).click();
+    await expect(page.getByText("Pago registrado correctamente")).toBeVisible();
+    expect(await createdRows(page)).toBe(1);
   });
 
   test("un rechazo del backend sigue diciendo que no se registró nada y no relee", async ({ page }) => {

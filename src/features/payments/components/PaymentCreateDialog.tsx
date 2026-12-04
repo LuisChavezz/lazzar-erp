@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { RefObject } from "react";
 import { Dialog } from "@radix-ui/themes";
 import { StepWizardDialog } from "@/src/components/StepWizardDialog";
-import { useLostResponseCheck } from "@/src/hooks/useLostResponseCheck";
+import { PendingCreateNotice } from "@/src/components/PendingCreateNotice";
 import { DialogHeader } from "@/src/components/DialogHeader";
 import { Button } from "@/src/components/Button";
 import { ReceiptIcon } from "@/src/components/Icons";
@@ -14,14 +14,19 @@ import {
   PAYMENT_WIZARD_STEP_LABELS,
   type PaymentWizardStep,
 } from "../constants/paymentWizard";
-import { createPagoMutationKey } from "../hooks/useCreatePago";
+import { createPagoMutationKey, type PagoPendingCreate } from "../hooks/useCreatePago";
 import { PaymentCxpStep, type PaymentCxpSelection } from "./PaymentCxpStep";
 import PaymentForm from "./PaymentForm";
 
 interface PaymentCreateDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** El alta pendiente de `PaymentList` (`usePagoPendingCreate`). */
+  pendingCreate: PagoPendingCreate;
 }
+
+/** Aviso del alta pendiente; lo nombran los botones que bloquea. */
+const PENDING_NOTE_ID = "pago-sin-respuesta-note";
 
 /**
  * Alta de pago a proveedor como asistente de dos pasos, en el formato del alta
@@ -32,11 +37,13 @@ interface PaymentCreateDialogProps {
  *     pago y el importe de cada línea.
  *
  * Regresar al Paso 1 desmonta el 2 y descarta lo capturado; las CxP elegidas se
- * conservan. Mientras el alta viaja el diálogo no se cierra (candado del envío y
- * mutación en vuelo), y sin respuesta del servidor no se reenvía hasta releer
- * (`useLostResponseCheck`, en el Paso 2).
+ * conservan. Mientras el alta (o su reenvío) viaja el diálogo no se cierra
+ * (candado del envío y mutación en vuelo). Sin respuesta del servidor, el envío
+ * queda pendiente EN LA LISTA (`usePagoPendingCreate`, EC-1030): cerrar y volver
+ * a abrir no lo borra, el aviso sale desde el Paso 1 y no se captura otro pago
+ * hasta que "Reintentar envío" obtenga una respuesta definitiva.
  */
-export function PaymentCreateDialog({ open, onOpenChange }: PaymentCreateDialogProps) {
+export function PaymentCreateDialog({ open, onOpenChange, pendingCreate }: PaymentCreateDialogProps) {
   return (
     <StepWizardDialog
       title={
@@ -65,7 +72,13 @@ export function PaymentCreateDialog({ open, onOpenChange }: PaymentCreateDialogP
         </Dialog.Description>
       }
     >
-      {(wizard) => <PaymentCreateWizard {...wizard} onCreated={() => onOpenChange(false)} />}
+      {(wizard) => (
+        <PaymentCreateWizard
+          {...wizard}
+          pendingCreate={pendingCreate}
+          onCreated={() => onOpenChange(false)}
+        />
+      )}
     </StepWizardDialog>
   );
 }
@@ -74,11 +87,13 @@ export function PaymentCreateWizard({
   currentStep,
   goToStep,
   submitLockRef,
+  pendingCreate,
   onCreated,
 }: {
   currentStep: PaymentWizardStep;
   goToStep: (step: PaymentWizardStep) => void;
   submitLockRef: RefObject<boolean>;
+  pendingCreate: PagoPendingCreate;
   onCreated: () => void;
 }) {
   // Lo elegido en el Paso 1: se conserva al regresar. Al continuar, las CxP se
@@ -87,11 +102,6 @@ export function PaymentCreateWizard({
     proveedor: null,
     cuentas: [],
   });
-  // Sin respuesta del alta, el bloqueo vive aquí y no en el Paso 2: regresar y
-  // volver a entrar no lo borra. Cerrar el diálogo sí (desmonta el asistente),
-  // como antes de los pasos.
-  const lostResponse = useLostResponseCheck();
-
   if (currentStep === "step-2" && selection.proveedor && selection.cuentas.length > 0) {
     return (
       <PaymentForm
@@ -99,18 +109,34 @@ export function PaymentCreateWizard({
         onBack={() => goToStep("step-1")}
         onSuccess={onCreated}
         submitLockRef={submitLockRef}
-        lostResponse={lostResponse}
+        pendingCreate={pendingCreate}
       />
     );
   }
+  // Con un alta sin respuesta no se avanza: el aviso y "Reintentar envío" salen
+  // ya en el Paso 1 (al reabrir el diálogo, el asistente arranca aquí).
+  const blocked = pendingCreate.isBlocked;
   return (
-    <PaymentCxpStep
-      selection={selection}
-      onChange={setSelection}
-      onContinue={(cuentas) => {
-        setSelection((prev) => ({ ...prev, cuentas }));
-        goToStep("step-2");
-      }}
-    />
+    <div className="flex flex-col gap-4">
+      {blocked && (
+        <PendingCreateNotice
+          id={PENDING_NOTE_ID}
+          documento="pago"
+          isRetrying={pendingCreate.isRetrying}
+          lastAttempt={pendingCreate.lastAttempt}
+          onRetry={() => void pendingCreate.retry()}
+        />
+      )}
+      <PaymentCxpStep
+        selection={selection}
+        onChange={setSelection}
+        onContinue={(cuentas) => {
+          if (pendingCreate.isBlocked) return;
+          setSelection((prev) => ({ ...prev, cuentas }));
+          goToStep("step-2");
+        }}
+        blockedBy={blocked ? PENDING_NOTE_ID : undefined}
+      />
+    </div>
   );
 }
