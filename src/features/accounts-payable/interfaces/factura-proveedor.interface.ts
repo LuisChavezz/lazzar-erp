@@ -9,6 +9,8 @@
  */
 export type {
   FacturaProveedor,
+  FacturaProveedorBase,
+  FacturaProveedorLigera,
   FacturaProveedorDetalle,
   FacturaProveedorEstatus,
   FacturaProveedorQueryParams,

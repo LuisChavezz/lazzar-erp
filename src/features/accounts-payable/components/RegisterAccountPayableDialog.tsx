@@ -24,7 +24,7 @@ import {
 } from "../constants/accountPayableWizard";
 import { useAccountPayableForm } from "../hooks/useAccountPayableForm";
 import { createCuentaPorPagarMutationKey } from "../hooks/useCreateCuentaPorPagar";
-import type { FacturaProveedor } from "../interfaces/factura-proveedor.interface";
+import type { FacturaProveedorBase } from "../interfaces/factura-proveedor.interface";
 import {
   AccountPayableInvoiceStep,
   type AccountPayableInvoiceSelection,
@@ -44,7 +44,7 @@ function AccountPayableDataStep({
   onSuccess,
   submitLockRef,
 }: {
-  factura: FacturaProveedor;
+  factura: FacturaProveedorBase;
   onBack: () => void;
   onSuccess: () => void;
   submitLockRef: RefObject<boolean>;

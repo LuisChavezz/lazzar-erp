@@ -41,6 +41,9 @@ const cuenta = (overrides: Partial<CuentaPorCobrarList> = {}): CuentaPorCobrarRo
       factura_folio: "F-00094",
       moneda_id: 1,
       moneda_codigo: "MXN",
+      sucursal_id: 3,
+      sucursal_nombre: "Matriz",
+      sucursal_codigo: "MTZ",
       fecha_emision: "2026-10-01",
       fecha_vencimiento: "2026-11-15",
       total: "116.00",
@@ -81,6 +84,9 @@ const sparse = cuenta({
   factura_cfdi_pendiente: null as unknown as boolean,
   vendedor: null,
   vendedor_nombre: null,
+  sucursal_id: null,
+  sucursal_nombre: null,
+  sucursal_codigo: null,
 });
 
 test.describe("filtros en la URL", () => {
@@ -150,7 +156,21 @@ test.describe("columnas", () => {
       "saldo",
       "vendedor_nombre",
     ]);
-    expect(ids(true).sort()).toEqual(["estatus", "cfdi", "factura_folio", "moneda_codigo"].sort());
+    expect(ids(true).sort()).toEqual(
+      ["estatus", "cfdi", "factura_folio", "moneda_codigo", "sucursal_nombre"].sort(),
+    );
+  });
+
+  test("la sucursal filtra desde su encabezado por id, con «Sin sucursal» (EC-1033)", () => {
+    // `sucursal` es la copia de `sucursal_id` que leen la columna y el filtro.
+    expect(rows.map((r) => r.sucursal)).toEqual([null, 3, 3]);
+    const opciones = options("sucursal_nombre");
+    expect(opciones.map((option) => option.label)).toEqual(["Todos", "Sin sucursal", "Matriz"]);
+    const value = (label: string) => opciones.find((option) => option.label === label)?.value ?? "";
+    expect(matching("sucursal_nombre", value("Matriz")).map((r) => r.id)).toEqual([22, 23]);
+    expect(matching("sucursal_nombre", value("Sin sucursal")).map((r) => r.id)).toEqual([21]);
+    expect(cellText("sucursal_nombre", cuenta())).toBe("Matriz");
+    expect(cellText("sucursal_nombre", sparse)).toBe("");
   });
 
   test("solo Cliente y los importes llevan relleno compacto, con su ancho; las visibles suman 1217px", () => {
@@ -279,6 +299,7 @@ test.describe("exportación", () => {
       "CxC",
       "CFDI",
       "Cliente",
+      "Sucursal",
       "Vencimiento",
       "Situación",
       "Subtotal",
@@ -296,6 +317,7 @@ test.describe("exportación", () => {
       CxC: "CXC-00022",
       CFDI: "Timbrada",
       Cliente: "ACME",
+      Sucursal: "Matriz",
       Vencimiento: "15 nov 2026",
       Situación: "5 días vencida",
       Subtotal: "100",
@@ -320,6 +342,7 @@ test.describe("exportación", () => {
       Factura: "Factura #102",
       CFDI: "",
       Cliente: "Cliente #5",
+      Sucursal: "",
       Vencimiento: "",
       Situación: "",
       Subtotal: "",

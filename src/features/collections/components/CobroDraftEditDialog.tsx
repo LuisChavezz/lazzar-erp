@@ -19,6 +19,7 @@ import {
   cobroBankAccountLabel,
   cobroToFormValues,
 } from "../utils/cobroDraft";
+import { cobroDraftSucursalLock } from "../utils/cobroWizard";
 import { CreateCobroForm } from "./CreateCobroForm";
 
 interface CobroDraftEditDialogProps {
@@ -168,6 +169,7 @@ function DraftForm({
     values: cobroToFormValues(cobro, buildCxcIndex(cuentas)),
     clienteNombre: cobro.cliente_nombre,
     cuentaBancariaLabel: cobroBankAccountLabel(cobro),
+    sucursal: cobroDraftSucursalLock(cobro),
   }));
   return <CreateCobroForm draft={seed} onSuccess={onDone} onCancel={onDone} submitLockRef={submitLockRef} />;
 }

@@ -16,7 +16,7 @@ import {
   type ParsedCuentaPorPagarError,
 } from "../utils/parseCuentaPorPagarError";
 import { useCreateCuentaPorPagar } from "./useCreateCuentaPorPagar";
-import type { FacturaProveedor } from "../interfaces/factura-proveedor.interface";
+import type { FacturaProveedorBase } from "../interfaces/factura-proveedor.interface";
 
 /**
  * Aviso del backend para el banner del formulario. `canRetry` distingue un 409
@@ -47,7 +47,7 @@ export function useAccountPayableForm({
   onSuccess,
   submitLockRef,
 }: {
-  factura: FacturaProveedor;
+  factura: FacturaProveedorBase;
   onSuccess?: () => void;
   submitLockRef: RefObject<boolean>;
 }) {

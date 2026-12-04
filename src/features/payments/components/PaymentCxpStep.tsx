@@ -12,6 +12,7 @@ import { deriveDocumentSelection } from "@/src/utils/documentSelection";
 import { useSuppliers } from "@/src/features/suppliers/hooks/useSuppliers";
 import type { CuentaPorPagar } from "@/src/features/accounts-payable/interfaces/accounts-payable.interface";
 import { useCuentasPorPagar } from "../hooks/useCuentasPorPagar";
+import { sucursalLockFrom } from "@/src/features/branches/utils/sucursalLock";
 import { getPaymentCxpBlockReason, paymentCurrencyLock } from "../utils/paymentWizard";
 
 /** Lo que el Paso 1 decidió: el proveedor y las CxP elegidas (copias vistas). */
@@ -38,8 +39,8 @@ const cxpLabel = (cuenta: Pick<CuentaPorPagar, "id" | "factura_proveedor_folio">
 /**
  * Paso 1 ("Cuentas") del alta de pago: el proveedor y las cuentas por pagar que
  * el pago cubre. Cambiar de proveedor descarta las elegidas. La primera CxP
- * elegida fija la moneda del pago (por id): las de otra moneda se ven
- * deshabilitadas con su motivo.
+ * elegida fija la moneda del pago (por id) y su sucursal (EC-874): las de otra
+ * moneda o de otra sucursal se ven deshabilitadas con su motivo.
  */
 export function PaymentCxpStep({ selection, onChange, onContinue, blockedBy }: PaymentCxpStepProps) {
   const { suppliers, isLoading, isInitialError } = useSuppliers();
@@ -169,7 +170,9 @@ function SupplierPayables({
   // El candado sale de lo ELEGIDO (la primera), no de la lista.
   const lock = paymentCurrencyLock(selected);
   const lockCodigo = selected[0]?.moneda_codigo ?? null;
-  const blockReason = (cuenta: CuentaPorPagar) => getPaymentCxpBlockReason(cuenta, lock, lockCodigo);
+  const sucursalLock = sucursalLockFrom(selected[0]);
+  const blockReason = (cuenta: CuentaPorPagar) =>
+    getPaymentCxpBlockReason(cuenta, lock, lockCodigo, sucursalLock);
   const canContinue =
     !blockedBy &&
     selection.isReady &&
@@ -232,8 +235,8 @@ function SupplierPayables({
             : selection.current.length > 0
             ? `${selection.current.length} ${selection.current.length === 1 ? "factura elegida" : "facturas elegidas"}${
                 lockCodigo ? ` · ${lockCodigo}` : ""
-              }`
-            : "Elige las facturas que cubre el pago; todas en la misma moneda."}
+              }${sucursalLock?.nombre ? ` · ${sucursalLock.nombre}` : ""}`
+            : "Elige las facturas que cubre el pago; todas en la misma moneda y sucursal."}
         </p>
         <Button
           variant="primary"
@@ -262,6 +265,7 @@ function CxpOption({ cuenta }: { cuenta: CuentaPorPagar }) {
               "YYYY-MM-DD"; sin esto un navegador al oeste de Greenwich la
               pinta un día antes. Convención de finanzas (CxC/CxP/pólizas). */}
           {cuenta.estatus} · Vence {formatShortDate(cuenta.fecha_vencimiento, { timeZone: "UTC" })}
+          {cuenta.sucursal_nombre ? ` · ${cuenta.sucursal_nombre}` : ""}
         </p>
       </div>
       <div className="shrink-0 text-right">

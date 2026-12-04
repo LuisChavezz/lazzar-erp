@@ -79,6 +79,7 @@ export const mapCuentaToRow = (
 ): CuentaPorCobrarRow => ({
   ...cuenta,
   folio_cxc: formatFolioCxc(cuenta.id),
+  sucursal: cuenta.sucursal_id,
   dias_vencido: diasVencido(cuenta.fecha_vencimiento, today),
   // Mismo criterio (`isCuentaVencida`) que alimenta KPIs, antigüedad y alerta,
   // de modo que la fila y los agregados nunca se contradicen.

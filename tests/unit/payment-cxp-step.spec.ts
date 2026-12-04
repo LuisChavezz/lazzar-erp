@@ -137,6 +137,34 @@ test.describe("Paso 1 del pago", () => {
     await expect(page.getByTestId("paso-2")).toHaveText("QA-2=500.00, TEST-1=221.01");
   });
 
+  test("la primera CxP fija la sucursal; las de otra no se eligen (EC-1033)", async ({ page }) => {
+    await mount(page);
+    await page.evaluate(() => {
+      const w = window as unknown as {
+        __setCxp: (v: object) => void;
+        __row: (...args: unknown[]) => object;
+      };
+      const conSucursal = (base: object, id: number, nombre: string) =>
+        Object.assign(base, { sucursal_id: id, sucursal_nombre: nombre, sucursal_codigo: null });
+      w.__setCxp({
+        cuentasPorPagar: [
+          conSucursal(w.__row(4, "QA-2", "500.00", 1, "MXN"), 61, "Matriz"),
+          conSucursal(w.__row(13, "TEST-1", "221.01", 1, "MXN"), 61, "Matriz"),
+          conSucursal(w.__row(21, "NORTE-1", "10.00", 1, "MXN"), 62, "Norte"),
+        ],
+      });
+    });
+    await row(page, "QA-2").click();
+    await expect(row(page, "NORTE-1")).toContainText(
+      "Es de la sucursal Norte y el pago ya quedó en Matriz: regístrala en otro pago.",
+    );
+    await row(page, "NORTE-1").click({ force: true });
+    await row(page, "TEST-1").click();
+    await expect(page.getByText("2 facturas elegidas · MXN · Matriz")).toBeVisible();
+    await continuar(page).click();
+    await expect(page.getByTestId("paso-2")).toHaveText("QA-2=500.00, TEST-1=221.01");
+  });
+
   test("si una elegida ya no aparece, no avanza hasta quitarla", async ({ page }) => {
     await mount(page);
     await row(page, "QA-2").click();

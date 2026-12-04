@@ -19,6 +19,7 @@ import { useAccountingCustomers } from "@/src/features/accounting-customers/hook
 import type { AccountingCustomer } from "@/src/features/accounting-customers/interfaces/accounting-customer.interface";
 import { useBankAccounts } from "@/src/features/bank-accounts/hooks/useBankAccounts";
 import type { CuentaPorCobrar } from "@/src/features/accounts-receivable/interfaces/accounts-receivable.interface";
+import type { SucursalLock } from "@/src/features/branches/utils/sucursalLock";
 import {
   CobroDraftFormSchema,
   CobroFormSchema,
@@ -29,6 +30,7 @@ import {
 import type { CobroEstatus } from "../interfaces/collection.interface";
 import { useCobrableCxcs } from "./useCobrableCxcs";
 import { getCxcApplyBlockReason, summarizeApplyBlockReasons } from "../utils/cxcCobroEligibility";
+import { cobroLinesSucursalLock } from "../utils/cobroWizard";
 import { buildCobroPayload } from "../services/actions";
 import { rereadCobroAfterLostResponse } from "./cobroQueryCache";
 import {
@@ -64,6 +66,12 @@ export interface CobroDraftSeed {
    * el catálogo de cuentas no se puede leer (EC-734).
    */
   cuentaBancariaLabel: string;
+  /**
+   * Sucursal GUARDADA del borrador (`cobro.sucursal`, con su nombre), o `null`.
+   * Solo es el respaldo del candado de sucursal mientras no llegan las CxC de
+   * sus líneas (`cobroLinesSucursalLock`).
+   */
+  sucursal: SucursalLock | null;
 }
 
 /**
@@ -498,6 +506,13 @@ export function useCreateCobroForm({
   };
   const lines = useStore(form.store, (state) => state.values.cobro_detalles);
   const applyBlockReason = summarizeApplyBlockReasons(lines.map(lineApplyBlockReason));
+  // Candado de sucursal del selector de CxC del borrador (EC-874): el de sus
+  // líneas actuales, no el que tenía al abrirse.
+  const selectorSucursalLock = cobroLinesSucursalLock(
+    lines.map((line) => line.cxc),
+    freshCxcs,
+    draft?.sucursal ?? null,
+  );
 
   // El error que dejó el bloqueo de aplicar en una línea se quita en cuanto la
   // línea vuelve a admitir el cobro (p. ej. se confirmó el timbrado y la consulta
@@ -628,6 +643,7 @@ export function useCreateCobroForm({
     bankAccounts: selectableBankAccounts,
     bankAccountOptions,
     selectorMoneda,
+    selectorSucursalLock,
     saldoFor,
     lineApplyBlockReason,
     applyBlockReason,

@@ -236,9 +236,11 @@ export interface FacturaProveedorQueryParams {
 }
 
 /**
- * Parámetros del listado LIGERO de la pantalla (EC-1010): siempre `ligero`, y
- * los filtros de la barra con los nombres del backend. `responsable` aplica la
- * misma regla que el campo (EC-1021): las de maquila nunca coinciden.
+ * Parámetros del listado LIGERO: siempre `ligero`, y los filtros con los
+ * nombres del backend. La pantalla (EC-1010) manda los de la barra;
+ * `responsable` aplica la misma regla que el campo (EC-1021): las de maquila
+ * nunca coinciden. El alta manual de CxP manda `estatus` y `sin_cxp`
+ * (`facturasSinCxpParams`).
  */
 export interface FacturaProveedorLigeraQueryParams {
   ligero: true;
@@ -247,6 +249,13 @@ export interface FacturaProveedorLigeraQueryParams {
   proveedor?: number;
   responsable?: number;
   salida_maquila?: number;
+  /** Un solo valor. */
+  estatus?: FacturaProveedorEstatus;
+  /**
+   * `true`: solo las facturas sin NINGUNA CxP, de cualquier estatus (también
+   * Cancelada); `false`: solo las que tienen una (nucleo-erp#1634).
+   */
+  sin_cxp?: boolean;
 }
 
 /**

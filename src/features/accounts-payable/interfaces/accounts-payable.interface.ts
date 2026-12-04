@@ -45,6 +45,14 @@ export interface CuentaPorPagar {
   moneda_id: number | null;
   /** Calculado (`source="factura_proveedor.moneda.codigo_iso"`), solo lectura. */
   moneda_codigo: string | null;
+  /**
+   * Sucursal de la factura de proveedor (nucleo-erp#1634): un pago es de UNA
+   * sola (EC-874). Los tres son `null` solo si la factura es de otra empresa
+   * (#1518, igual que `moneda_id`). También vienen en las escrituras.
+   */
+  sucursal_id: number | null;
+  sucursal_nombre: string | null;
+  sucursal_codigo: string | null;
   /** Fecha "YYYY-MM-DD". `auto_now_add` en el modelo, así que nunca es nula. */
   fecha_emision: string;
   /** Fecha "YYYY-MM-DD", o `null` si la cuenta no tiene vencimiento. */
@@ -158,6 +166,11 @@ export interface CuentaPorPagarQueryParams {
  * calculados contra "hoy" (el día del backend, `useBackendToday`).
  */
 export interface CuentaPorPagarRow extends CuentaPorPagar {
+  /**
+   * `sucursal_id` con la llave que leen `createSucursalColumn` y
+   * `sucursalHeaderFilter` (la de pagos y cobros, EC-866).
+   */
+  sucursal: number | null;
   /** Días de atraso (`hoy − fecha_vencimiento`), 0 si aún no vence. */
   dias_vencido: number;
   /** `isCuentaPorPagarVencida`: la regla de `?vencidas=true` del backend. */

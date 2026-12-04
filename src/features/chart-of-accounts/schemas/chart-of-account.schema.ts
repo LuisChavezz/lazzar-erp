@@ -42,8 +42,12 @@ export const ChartOfAccountFormSchema = z.object({
    * string, y aceptar `number` obligaría a distinguir el vacío del cero. La
    * conversión a número la hace el hook al armar el payload.
    *
-   * El backend no impone tope ni coherencia con `cuenta_padre`; el 30 de aquí
-   * solo evita un nivel absurdo por un dedazo.
+   * El backend no impone tope, pero sí la coherencia con `cuenta_padre`
+   * (nucleo-erp#1634): con padre, el nivel de la padre más uno; con subcuentas,
+   * uno menos que el de ellas. Su `400` en `nivel` se pinta bajo este campo
+   * (`CHART_OF_ACCOUNT_FORM_FIELDS`). Aquí no se repite esa regla: este
+   * formulario no captura `cuenta_padre`. El 30 solo evita un nivel absurdo
+   * por un dedazo.
    */
   nivel: z
     .string()

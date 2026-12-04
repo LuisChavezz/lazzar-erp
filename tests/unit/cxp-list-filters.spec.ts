@@ -37,6 +37,9 @@ const raw = (overrides: Partial<CuentaPorPagar> = {}): CuentaPorPagar => ({
   factura_proveedor_folio: "TEST-FOL-190",
   moneda_id: 1,
   moneda_codigo: "MXN",
+  sucursal_id: 3,
+  sucursal_nombre: "Matriz",
+  sucursal_codigo: "MTZ",
   fecha_emision: "2026-10-14",
   fecha_vencimiento: "2026-11-15",
   total: "636.84",
@@ -70,6 +73,9 @@ const sparse = cuenta({
   impuestos: null,
   responsable: null,
   responsable_nombre: null,
+  sucursal_id: null,
+  sucursal_nombre: null,
+  sucursal_codigo: null,
 });
 
 test.describe("filtros en la URL", () => {
@@ -144,7 +150,9 @@ test.describe("columnas", () => {
       "saldo",
       "responsable_nombre",
     ]);
-    expect(ids(true).sort()).toEqual(["estatus", "factura_proveedor_folio", "moneda_codigo"].sort());
+    expect(ids(true).sort()).toEqual(
+      ["estatus", "factura_proveedor_folio", "moneda_codigo", "sucursal_nombre"].sort(),
+    );
   });
 
   test("estatus y vencimiento filtran desde su encabezado; proveedor y responsable, no", () => {
@@ -167,6 +175,26 @@ test.describe("columnas", () => {
     expect(matching("fecha_vencimiento", "vencida").map((r) => r.id)).toEqual([12]);
     expect(matching("fecha_vencimiento", "al_corriente").map((r) => r.id)).toEqual([13]);
     expect(matching("fecha_vencimiento", "cerrada").map((r) => r.id)).toEqual([11]);
+  });
+
+  test("la sucursal filtra desde su encabezado por id, con «Sin sucursal» (EC-1033)", () => {
+    const filas = [sparse, cuenta(), cuenta({ id: 13, sucursal_id: 4, sucursal_nombre: "Norte" })];
+    const sucursal = harness(
+      withHeaderFilters(
+        getColumns() as ColumnDef<CuentaPorPagarRow, unknown>[],
+        filas,
+        getAccountsPayableHeaderFilters(),
+      ),
+      filas,
+    );
+    const opciones = sucursal.options("sucursal_nombre");
+    expect(opciones.map((option) => option.label)).toEqual(["Todos", "Sin sucursal", "Matriz", "Norte"]);
+    const value = (label: string) => opciones.find((option) => option.label === label)?.value ?? "";
+    expect(sucursal.matching("sucursal_nombre", value("Norte")).map((r) => r.id)).toEqual([13]);
+    expect(sucursal.matching("sucursal_nombre", value("Sin sucursal")).map((r) => r.id)).toEqual([11]);
+    // La búsqueda lee el nombre; sin sucursal, nada inventado.
+    expect(sucursal.cellText("sucursal_nombre", cuenta())).toBe("Matriz");
+    expect(sucursal.cellText("sucursal_nombre", sparse)).toBe("");
   });
 
   test("vencida con la regla de `?vencidas=`: estricta, con saldo y sin cancelar", () => {
@@ -259,6 +287,7 @@ test.describe("exportación", () => {
       "Estatus",
       "CxP",
       "Proveedor",
+      "Sucursal",
       "Vencimiento",
       "Situación",
       "Subtotal",
@@ -275,6 +304,7 @@ test.describe("exportación", () => {
       Estatus: "Pendiente",
       CxP: "#12",
       Proveedor: "PRUEBA",
+      Sucursal: "Matriz",
       Vencimiento: "15 nov 2026",
       Situación: "5 días vencida",
       Subtotal: "600",
@@ -290,6 +320,7 @@ test.describe("exportación", () => {
     expect(exported(sparse)).toMatchObject({
       Factura: "Factura #14",
       Proveedor: "Proveedor #8",
+      Sucursal: "",
       Vencimiento: "",
       Situación: "",
       Subtotal: "",

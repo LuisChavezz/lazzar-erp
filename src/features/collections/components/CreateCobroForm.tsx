@@ -86,6 +86,7 @@ export function CreateCobroForm({
     customers,
     bankAccountOptions,
     selectorMoneda,
+    selectorSucursalLock,
     saldoFor,
     lineApplyBlockReason,
     applyBlockReason,
@@ -721,6 +722,7 @@ export function CreateCobroForm({
           clienteId={cliente}
           moneda={selectorMoneda}
           alreadySelectedIds={lines.map((line) => line.cxc)}
+          sucursalLock={selectorSucursalLock}
           onConfirm={addLines}
         />
       )}

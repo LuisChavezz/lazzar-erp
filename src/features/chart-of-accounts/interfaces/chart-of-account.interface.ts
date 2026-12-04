@@ -47,8 +47,12 @@ export interface CuentaContable {
   nombre: string;
   tipo: CuentaContableTipo;
   /**
-   * Nivel dentro de la jerarquía del catálogo. Default 1. Es un DATO libre: el
-   * backend no lo deriva de `cuenta_padre` ni valida coherencia entre ambos.
+   * Nivel dentro de la jerarquía del catálogo: la profundidad, desde 1
+   * (nucleo-erp#1634). Con `cuenta_padre`, el backend exige el de la padre más
+   * uno (si no se manda, lo deriva) y no deja cambiar el de una cuenta con
+   * subcuentas si dejan de quedar un nivel abajo: `400` en `nivel`. Sin padre,
+   * cualquiera desde 1. Solo lo revisa al crear o cuando cambian `cuenta_padre`
+   * o `nivel`.
    */
   nivel: number;
   /**
