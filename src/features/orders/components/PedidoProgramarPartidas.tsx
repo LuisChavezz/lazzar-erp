@@ -450,6 +450,9 @@ export function PedidoProgramarPartidas({ renglones, almacenSurtido }: PedidoPro
   const digitalStockLookup = useDigitalStockByVariants(renglones.map(renglonVariante), {
     enabled: digitalStockAccess.canSee,
     accessPending: digitalStockAccess.isPending,
+    // Como su propio contexto (`refetchOnMount: "always"`): las entradas se
+    // releen en cada apertura, igual que `stock_disponible`.
+    refetchOnMount: "always",
   });
   const digitalStock = showDigitalStock ? digitalStockLookup : null;
   const conEntradas = showDigitalStock && renglones.some((renglon) => renglonVariante(renglon) !== null);
