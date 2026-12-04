@@ -20,9 +20,9 @@ import type {
  * acota por empresa: quien llame debe acotarla además en el servidor (por
  * `proveedor` o `recepcion`).
  *
- * Es el fetcher ÚNICO del endpoint: lo usan este módulo y el selector de
- * facturas de `accounts-payable` (`useFacturasProveedor`). Todas las llaves de
- * caché que lo consumen cuelgan de `["facturas-proveedor", params]`.
+ * Es el fetcher del listado COMPLETO del endpoint; el ligero es
+ * `getSupplierInvoicesLigeras`. Todas las llaves de caché que los consumen
+ * cuelgan de `["facturas-proveedor", ...]`.
  */
 export const getSupplierInvoices = async (
   params?: FacturaProveedorQueryParams,
@@ -37,7 +37,8 @@ export const getSupplierInvoices = async (
 /**
  * Listado LIGERO (`GET /finanzas/facturas-proveedor/?ligero=1`, EC-1015): cada
  * factura trae `num_partidas` en lugar de sus partidas, así que se puede pedir
- * sin acotar. Es el de la pantalla (EC-1010); las partidas se leen del detalle
+ * sin acotar. Es el de la pantalla (EC-1010) y el del Paso 1 del alta manual
+ * de CxP (`useFacturasProveedor`); las partidas se leen del detalle
  * (`getSupplierInvoice`). Un filtro inválido responde `400` con su clave.
  */
 export const getSupplierInvoicesLigeras = async (

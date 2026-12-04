@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { FacturaProveedor } from "../interfaces/factura-proveedor.interface";
+import type { FacturaProveedorBase } from "../interfaces/factura-proveedor.interface";
 
 /**
  * Esquema del formulario de alta manual de una cuenta por pagar.
@@ -69,7 +69,7 @@ export type CuentaPorPagarFormValues = z.infer<typeof CuentaPorPagarFormSchema>;
  * de la cuenta.
  */
 export const valuesFromFacturaProveedor = (
-  factura: FacturaProveedor,
+  factura: FacturaProveedorBase,
 ): Omit<CuentaPorPagarFormValues, "observaciones"> => ({
   factura_proveedor: factura.id,
   proveedor: factura.proveedor,
@@ -84,7 +84,7 @@ export const valuesFromFacturaProveedor = (
  * Valores con que arranca el Paso 2 ("Datos") del alta: los que siembra la
  * factura elegida en el Paso 1 y las observaciones vacías.
  */
-export const createCuentaPorPagarForm = (factura: FacturaProveedor): CuentaPorPagarFormValues => ({
+export const createCuentaPorPagarForm = (factura: FacturaProveedorBase): CuentaPorPagarFormValues => ({
   ...valuesFromFacturaProveedor(factura),
   observaciones: "",
 });

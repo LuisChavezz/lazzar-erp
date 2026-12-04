@@ -2,9 +2,10 @@ import { expect, test, type Page } from "@playwright/test";
 import { bundleForBrowser } from "./support/browserBundle";
 
 /**
- * EC-1013: Paso 1 del alta manual de CxP con el componente REAL
- * (`AccountPayableInvoiceStep`). Solo se sustituyen los proveedores y las dos
- * consultas (facturas del proveedor y sus CxP), controladas desde la prueba.
+ * EC-1013 / EC-1033: Paso 1 del alta manual de CxP con el componente REAL
+ * (`AccountPayableInvoiceStep`). Solo se sustituyen los proveedores y la
+ * consulta de facturas sin CxP (ya cruzadas por el servidor, `sin_cxp=true`),
+ * controladas desde la prueba.
  */
 
 const store = (name: string) => `
@@ -30,8 +31,6 @@ const STUBS = {
   `,
   "@/src/features/accounts-payable/hooks/useFacturasProveedor": `${store("facturas")}
     exports.useFacturasProveedor = exports.use;`,
-  "@/src/features/accounts-payable/hooks/useCuentasPorPagar": `${store("cuentas")}
-    exports.useCuentasPorPagar = exports.use;`,
 };
 
 const HARNESS = `
@@ -48,8 +47,7 @@ const HARNESS = `
   };
   var read = { isLoading: false, isError: false, isInitialError: false, isFetching: false,
     isFetchedAfterMount: true, errorUpdatedAt: 0, dataUpdatedAt: 1, refetch: function () { return Promise.resolve(); } };
-  window.__facturas = Object.assign({ facturasProveedor: [factura(1264, "EC950"), factura(1300, "CON-CXP")] }, read);
-  window.__cuentas = Object.assign({ cuentasPorPagar: [{ id: 1, factura_proveedor: 1300 }] }, read);
+  window.__facturas = Object.assign({ facturasProveedor: [factura(1264, "EC950"), factura(1300, "OTRA")] }, read);
   window.__continued = null;
 
   function App() {
@@ -87,7 +85,7 @@ const mount = async (page: Page) => {
   await page.locator("select").selectOption("8");
 };
 
-const set = (page: Page, name: "facturas" | "cuentas", next: object) =>
+const set = (page: Page, name: "facturas", next: object) =>
   page.evaluate(
     ([key, value]) => (window as unknown as Record<string, (v: object) => void>)[`__set_${key}`](value),
     [name, next] as const,
@@ -96,20 +94,28 @@ const continuar = (page: Page) => page.getByRole("button", { name: "Continuar", 
 const continued = (page: Page) => page.evaluate(() => (window as unknown as { __continued: string | null }).__continued);
 
 test.describe("Paso 1 de la CxP faltante", () => {
-  test("solo ofrece facturas sin CxP", async ({ page }) => {
+  test("ofrece tal cual las facturas que devuelve el servidor", async ({ page }) => {
     await mount(page);
     await expect(page.getByText("EC950")).toBeVisible();
-    await expect(page.getByText("CON-CXP")).toHaveCount(0);
+    await expect(page.getByText("OTRA")).toBeVisible();
   });
 
-  test("mientras se releen las CxP al abrir no avanza; al llegar, sí", async ({ page }) => {
+  test("sin facturas, un solo mensaje", async ({ page }) => {
     await mount(page);
-    await set(page, "cuentas", { isFetchedAfterMount: false, isFetching: true });
+    await set(page, "facturas", { facturasProveedor: [], dataUpdatedAt: 9 });
+    await expect(
+      page.getByText("Este proveedor no tiene facturas registradas sin cuenta por pagar."),
+    ).toBeVisible();
+  });
+
+  test("mientras se releen las facturas al abrir no avanza; al llegar, sí", async ({ page }) => {
+    await mount(page);
+    await set(page, "facturas", { isFetchedAfterMount: false, isFetching: true });
     await page.getByText("EC950").click();
     await expect(page.getByText("Actualizando las facturas...")).toBeVisible();
     await expect(continuar(page)).toBeDisabled();
 
-    await set(page, "cuentas", { isFetchedAfterMount: true, isFetching: false });
+    await set(page, "facturas", { isFetchedAfterMount: true, isFetching: false });
     await continuar(page).click();
     expect(await continued(page)).toBe("EC950");
   });
@@ -117,10 +123,12 @@ test.describe("Paso 1 de la CxP faltante", () => {
   test("si la elegida ya tiene CxP tras la relectura, no avanza y lo dice", async ({ page }) => {
     await mount(page);
     await page.getByText("EC950").click();
-    await set(page, "cuentas", {
-      cuentasPorPagar: [
-        { id: 1, factura_proveedor: 1300 },
-        { id: 2, factura_proveedor: 1264 },
+    // El servidor ya no la devuelve: su CxP se generó en otra pantalla.
+    await set(page, "facturas", {
+      facturasProveedor: [
+        { id: 1300, folio: "OTRA", estatus: "Registrada", proveedor: 8, proveedor_nombre: "PRUEBA",
+          total: "1.00", moneda_codigo: "MXN", fecha_emision: "2026-11-26", fecha_vencimiento: null,
+          oc: null, oc_folio: null, recepcion_folio: "" },
       ],
       dataUpdatedAt: 9,
     });

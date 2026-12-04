@@ -12,24 +12,29 @@ import { deriveDocumentSelection, readFailedAfterMount } from "@/src/utils/docum
 import { useSuppliers } from "@/src/features/suppliers/hooks/useSuppliers";
 import { ocFolioLabel } from "@/src/features/supplier-invoices/utils/supplierInvoiceLabels";
 import { useFacturasProveedor } from "../hooks/useFacturasProveedor";
-import { useCuentasPorPagar } from "../hooks/useCuentasPorPagar";
-import { facturasSinCuentaPorPagar } from "../utils/accountPayableWizard";
-import type { FacturaProveedor } from "../interfaces/factura-proveedor.interface";
+import type { FacturaProveedorBase } from "../interfaces/factura-proveedor.interface";
 
 /** Lo que el Paso 1 decidió: el proveedor y la factura elegida (copia vista). */
 export interface AccountPayableInvoiceSelection {
   proveedor: number;
-  factura: FacturaProveedor | null;
+  factura: FacturaProveedorBase | null;
 }
 
 interface AccountPayableInvoiceStepProps {
   selection: AccountPayableInvoiceSelection;
   onChange: (selection: AccountPayableInvoiceSelection) => void;
   /** Avanza con la fila VIGENTE de la factura elegida. */
-  onContinue: (factura: FacturaProveedor) => void;
+  onContinue: (factura: FacturaProveedorBase) => void;
 }
 
-const facturaLabel = (factura: Pick<FacturaProveedor, "id" | "folio">) =>
+/**
+ * Lista vacía: el servidor ya excluye las que tienen CxP, así que no se
+ * distingue "no tiene registradas" de "todas tienen cuenta por pagar".
+ */
+export const FACTURAS_SIN_CXP_EMPTY_MESSAGE =
+  "Este proveedor no tiene facturas registradas sin cuenta por pagar.";
+
+const facturaLabel = (factura: Pick<FacturaProveedorBase, "id" | "folio">) =>
   factura.folio || `Factura #${factura.id}`;
 
 /**
@@ -130,10 +135,10 @@ export function AccountPayableInvoiceStep({
 }
 
 /**
- * Facturas del proveedor sin CxP. Las dos lecturas (facturas `Registrada` del
- * proveedor y sus CxP) se repiten al abrir el paso: una CxP generada en otra
- * pantalla saca a su factura de la lista. Si cualquiera de las dos relecturas
- * falla, se muestra el error en vez de la copia en caché.
+ * Facturas `Registrada` del proveedor sin CxP, ya cruzadas por el servidor
+ * (`sin_cxp=true`, ver `useFacturasProveedor`). La lectura se repite al abrir
+ * el paso: una CxP generada en otra pantalla saca a su factura de la lista. Si
+ * esa relectura falla, se muestra el error en vez de la copia en caché.
  */
 function SupplierInvoices({
   proveedor,
@@ -142,28 +147,19 @@ function SupplierInvoices({
   onContinue,
 }: {
   proveedor: number;
-  selected: FacturaProveedor | null;
-  onSelect: (factura: FacturaProveedor | null) => void;
-  onContinue: (factura: FacturaProveedor) => void;
+  selected: FacturaProveedorBase | null;
+  onSelect: (factura: FacturaProveedorBase | null) => void;
+  onContinue: (factura: FacturaProveedorBase) => void;
 }) {
-  const facturas = useFacturasProveedor(
-    { proveedor, estatus: "Registrada" },
-    { refetchOnMount: "always" },
-  );
-  const cuentas = useCuentasPorPagar({ proveedor }, { refetchOnMount: "always" });
+  const facturas = useFacturasProveedor(proveedor, { refetchOnMount: "always" });
 
-  const isLoading = facturas.isLoading || cuentas.isLoading;
-  const isError =
-    facturas.isError ||
-    readFailedAfterMount(facturas) ||
-    cuentas.isInitialError ||
-    readFailedAfterMount(cuentas);
-  const disponibles = facturasSinCuentaPorPagar(facturas.facturasProveedor, cuentas.cuentasPorPagar);
-  const registradas = facturas.facturasProveedor.filter((factura) => factura.estatus === "Registrada");
+  const isLoading = facturas.isLoading;
+  const isError = facturas.isError || readFailedAfterMount(facturas);
+  const disponibles = facturas.facturasProveedor;
 
-  // Hasta que terminan las relecturas al abrir no se avanza: la copia en caché
+  // Hasta que termina la relectura al abrir no se avanza: la copia en caché
   // puede ofrecer una factura que ya tiene CxP.
-  const isRefreshing = !facturas.isFetchedAfterMount || !cuentas.isFetchedAfterMount;
+  const isRefreshing = !facturas.isFetchedAfterMount;
   const selection = deriveDocumentSelection({
     items: disponibles,
     selected: selected ? [selected] : [],
@@ -177,16 +173,13 @@ function SupplierInvoices({
 
   return (
     <>
-      <DocumentSelectionList<FacturaProveedor, number>
+      <DocumentSelectionList<FacturaProveedorBase, number>
         mode="single"
         items={disponibles}
         isLoading={isLoading}
         isError={isError}
-        isRetrying={facturas.isFetching || cuentas.isFetching}
-        onRetry={() => {
-          void facturas.refetch();
-          void cuentas.refetch();
-        }}
+        isRetrying={facturas.isFetching}
+        onRetry={() => void facturas.refetch()}
         loadingTitle="Cargando facturas"
         loadingMessage="Obteniendo las facturas registradas del proveedor..."
         errorTitle="No se pudieron cargar las facturas del proveedor"
@@ -201,11 +194,7 @@ function SupplierInvoices({
           ocFolioLabel(factura).toLowerCase().includes(term) ||
           (factura.recepcion_folio ?? "").toLowerCase().includes(term)
         }
-        emptyMessage={
-          registradas.length > 0
-            ? "Todas las facturas registradas de este proveedor ya tienen cuenta por pagar."
-            : "Este proveedor no tiene facturas registradas."
-        }
+        emptyMessage={FACTURAS_SIN_CXP_EMPTY_MESSAGE}
         noResultsMessage="No se encontraron facturas"
         renderContent={(factura) => <FacturaOption factura={factura} />}
         goneMessage={
@@ -237,7 +226,7 @@ function SupplierInvoices({
   );
 }
 
-function FacturaOption({ factura }: { factura: FacturaProveedor }) {
+function FacturaOption({ factura }: { factura: FacturaProveedorBase }) {
   return (
     <div className="flex items-start justify-between gap-3">
       <div className="min-w-0">
