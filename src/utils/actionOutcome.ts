@@ -20,3 +20,13 @@ export const isActionOutcomeUnknown = (error: unknown): boolean => {
   if (!error.response) return true;
   return GATEWAY_STATUSES.has(error.response.status);
 };
+
+/**
+ * Lo mismo para un alta con `Idempotency-Key` (EC-1030): además, CUALQUIER 5xx
+ * deja el resultado como desconocido. Reenviar con la misma clave y el mismo
+ * cuerpo nunca duplica el documento, así que tratar un 500 como "sin respuesta"
+ * solo cuesta un reintento y evita afirmar que no se guardó nada.
+ */
+export const isCreateOutcomeUnknown = (error: unknown): boolean =>
+  isActionOutcomeUnknown(error) ||
+  (isAxiosError(error) && (error.response?.status ?? 0) >= 500);
