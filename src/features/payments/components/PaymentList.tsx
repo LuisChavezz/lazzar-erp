@@ -95,8 +95,9 @@ export default function PaymentList() {
   const [isFormOpen, setIsFormOpen] = useState(false);
   // El alta que se quedó sin respuesta vive aquí y no en el diálogo, que Radix
   // desmonta al cerrar: cerrar y volver a abrir no la borra (EC-1030). Un `201`
-  // de "Reintentar envío" cierra el diálogo, como el alta normal.
-  const pendingCreate = usePagoPendingCreate({ onCreated: () => setIsFormOpen(false) });
+  // de "Reintentar envío" (o cualquier respuesta que diga que el pago quedó
+  // registrado) cierra el diálogo, como el alta normal.
+  const pendingCreate = usePagoPendingCreate({ onDone: () => setIsFormOpen(false) });
   // Estado de AMBOS diálogos en la vista, no en la celda de acciones: una celda
   // se desmonta al ordenar, filtrar o paginar, y cancelar cambia el `estatus`,
   // que es justo uno de los filtros.

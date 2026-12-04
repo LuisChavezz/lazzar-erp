@@ -102,8 +102,9 @@ export function CollectionList() {
   const [isFormOpen, setIsFormOpen] = useState(false);
   // El alta que se quedó sin respuesta vive aquí y no en el diálogo, que Radix
   // desmonta al cerrar: cerrar y volver a abrir no la borra (EC-1030). Un `201`
-  // de "Reintentar envío" cierra el diálogo, como el alta normal.
-  const pendingCreate = useCobroPendingCreate({ onCreated: () => setIsFormOpen(false) });
+  // de "Reintentar envío" (o cualquier respuesta que diga que el cobro quedó
+  // registrado) cierra el diálogo, como el alta normal.
+  const pendingCreate = useCobroPendingCreate({ onDone: () => setIsFormOpen(false) });
 
   // Estado de los diálogos en la VISTA, no en la celda: una celda se desmonta al
   // ordenar, filtrar o paginar, y el estatus del cobro (uno de los filtros)

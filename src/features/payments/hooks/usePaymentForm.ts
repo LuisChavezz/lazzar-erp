@@ -15,8 +15,8 @@ import {
 } from "../schemas/payment.schema";
 import { buildPagoPayload } from "../utils/buildPagoPayload";
 import {
+  parsePagoError,
   useCreatePago,
-  usePagoPendingCreate,
   type PagoPendingCreate,
   type ParsedPagoError,
 } from "./useCreatePago";
@@ -63,7 +63,7 @@ export function usePaymentForm({
   seed,
   onSuccess,
   submitLockRef,
-  pendingCreate: listPendingCreate,
+  pendingCreate,
 }: {
   seed: PagoSeed;
   onSuccess?: () => void;
@@ -71,9 +71,9 @@ export function usePaymentForm({
   /**
    * El alta pendiente de la LISTA (`usePagoPendingCreate`, EC-1030): vive fuera
    * del diálogo, así que ni regresar al Paso 1 ni cerrar y volver a abrir la
-   * borran. Sin ella, una propia.
+   * borran. Obligatoria: una propia del paso se borraría al cerrar.
    */
-  pendingCreate?: PagoPendingCreate;
+  pendingCreate: PagoPendingCreate;
 }) {
   // ── Catálogo de cuentas bancarias ────────────────────────────────────────
   const {
@@ -119,11 +119,6 @@ export function usePaymentForm({
     bannerPrefix: "No se registró ningún pago.",
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
-
-  // Sin respuesta, el envío queda pendiente y no se captura otro hasta
-  // "Reintentar envío" (misma clave, mismo cuerpo).
-  const ownPendingCreate = usePagoPendingCreate();
-  const pendingCreate = listPendingCreate ?? ownPendingCreate;
 
   // Sin confirmar el resultado, el banner no puede decir que no se registró
   // nada: lo explica el aviso del envío pendiente (`PendingCreateNotice`).
@@ -235,6 +230,14 @@ export function usePaymentForm({
     serverBanner,
     dismissBanner: () => setServerBanner(null),
     pendingCreate,
+    /**
+     * "Reintentar envío" desde este paso: un error definitivo del reenvío (un
+     * `400` de saldo) se reparte en los campos y las líneas, como en el alta.
+     */
+    retryPendingCreate: () =>
+      void pendingCreate.retry({
+        onFailed: (error, lines) => applyServerError(parsePagoError(error, lines)),
+      }),
     getError,
     clearError,
     removeLine,

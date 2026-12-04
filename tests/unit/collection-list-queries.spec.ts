@@ -90,7 +90,8 @@ const STUBS = {
  * (`__submissions`: la `Idempotency-Key` y el cuerpo TAL CUAL llegó) y, con una
  * clave ya usada, responde el cobro que creó en su estado actual sin crear otro.
  * `__createPlan` son las respuestas de los siguientes envíos antes del modo:
- * `"lost"` (sin respuesta y sin crear nada) o `{ status, data }`.
+ * `"lost"` (sin respuesta y sin crear nada), `"error"` (un error que no es de
+ * HTTP) o `{ status, data }`.
  */
 const HARNESS = `
   var React = window.__modules[0];
@@ -270,7 +271,9 @@ const HARNESS = `
         if (plan) {
           window.__writes.push(["create", null, body]);
           return Promise.reject(
-            plan === "lost" ? new AxiosError("Network Error", "ERR_NETWORK") : httpError(plan.status, plan.data)
+            plan === "lost" ? new AxiosError("Network Error", "ERR_NETWORK")
+            : plan === "error" ? new Error("fallo del cliente")
+            : httpError(plan.status, plan.data)
           );
         }
         return write("create", null, body, function () {
@@ -1332,10 +1335,11 @@ test.describe("registrar un cobro", () => {
       await retryButton(page).click();
       await expect(page.getByText(shown)).toBeVisible();
       if (hidden) await expect(page.getByText(hidden)).toHaveCount(0);
+      // Se registró: el alta se cierra como tras un 201, sin nada listo para reenviar.
+      await expect(dialogs(page)).toHaveCount(0);
+      await page.getByRole("button", { name: "+ Nuevo cobro" }).click();
       await expect(notice(page)).toHaveCount(0);
-      await expect(submitButton(page)).toBeEnabled();
-      await expect(draftButton(page)).toBeEnabled();
-      await expect(createDialog(page)).toBeVisible();
+      await expect(createDialog(page).getByRole("button", { name: "Reintentar envío" })).toHaveCount(0);
     });
   }
 
@@ -1347,6 +1351,9 @@ test.describe("registrar un cobro", () => {
     },
     { name: "otro corte", reply: "lost", shown: "Sigue sin llegar la respuesta del servidor." },
     { name: "un 500", reply: { status: 500, data: {} }, shown: "Sigue sin llegar la respuesta del servidor." },
+    { name: "un error que no es de HTTP", reply: "error", shown: "No se pudo confirmar el envío." },
+    { name: "un 401", reply: { status: 401, data: { detail: "No autenticado." } }, shown: "No se pudo confirmar el envío." },
+    { name: "un 403", reply: { status: 403, data: { detail: "Sin permiso." } }, shown: "No se pudo confirmar el envío." },
   ];
   for (const { name, reply, shown } of STILL_PENDING) {
     test(`reintento con ${name}: sigue pendiente y bloqueado`, async ({ page }) => {
@@ -1369,6 +1376,81 @@ test.describe("registrar un cobro", () => {
       expect(await createdRows(page)).toBe(1);
     });
   }
+
+  test("reintento con otro 409: es definitivo, lo muestra y deja corregir", async ({ page }) => {
+    await loseResponse(page);
+    await planCreate(page, [{ status: 409, data: { detail: "El periodo contable está cerrado." } }]);
+    await retryButton(page).click();
+    await expect(createDialog(page)).toContainText("El periodo contable está cerrado.");
+    await expect(notice(page)).toHaveCount(0);
+    await expect(submitButton(page)).toBeEnabled();
+  });
+
+  test("dos 5xx seguidos al reintentar: el aviso sugiere revisar el listado o recargar", async ({ page }) => {
+    const hint = "El servidor sigue respondiendo con error.";
+    await loseResponse(page);
+    await planCreate(page, [{ status: 500, data: {} }, { status: 502, data: {} }]);
+    await retryButton(page).click();
+    await expect(notice(page)).toContainText("Sigue sin llegar la respuesta del servidor.");
+    await expect(notice(page)).not.toContainText(hint);
+    await retryButton(page).click();
+    await expect(notice(page)).toContainText(hint);
+    // Sigue pendiente: el aviso no descarta el envío.
+    await expect(submitButton(page)).toBeDisabled();
+    await reopen(page);
+    await expect(notice(page)).toContainText(hint);
+  });
+
+  test("perder la respuesta relee la lista y los saldos, y cada respuesta del reintento también", async ({ page }) => {
+    await open(page);
+    await expect(menu(page, 1)).toBeVisible();
+    await fillForm(page);
+    const listBefore = await countRequests(page, ALL);
+    const readsBefore = (await state(page)).cxcReads;
+    await setMode(page, { create: "cut" });
+    await submitButton(page).click();
+    await expect(notice(page)).toBeVisible();
+    await setMode(page, {});
+    await expect.poll(() => countRequests(page, ALL)).toBeGreaterThan(listBefore);
+    await expect.poll(async () => (await state(page)).cxcReads).toBeGreaterThan(readsBefore);
+    // Sin reintentar, la fila del cobro que sí se registró ya está en la lista.
+    await expect(menu(page, 9)).toHaveCount(1);
+
+    const listAfterLost = await countRequests(page, ALL);
+    await planCreate(page, ["lost"]);
+    await retryButton(page).click();
+    await expect(notice(page)).toContainText("Sigue sin llegar");
+    await expect.poll(() => countRequests(page, ALL)).toBeGreaterThan(listAfterLost);
+  });
+
+  test("un 400 de saldo al reintentar se reparte en la línea, relee los saldos y libera", async ({ page }) => {
+    await loseResponse(page);
+    const readsBefore = (await state(page)).cxcReads;
+    await planCreate(page, [
+      { status: 400, data: { cobro_detalles: ["Importe 500.00 excede saldo 400.00 de la CxC 900."] } },
+    ]);
+    await retryButton(page).click();
+    // El id de la CxC se reescribe con el folio de su factura, en la línea.
+    await expect(createDialog(page)).toContainText("Importe 500.00 excede saldo 400.00 de la factura F-9.");
+    await expect(notice(page)).toHaveCount(0);
+    await expect(submitButton(page)).toBeEnabled();
+    await expect.poll(async () => (await state(page)).cxcReads).toBeGreaterThan(readsBefore);
+  });
+
+  test("mientras el reintento viaja, ni Cerrar ni Escape cierran el diálogo", async ({ page }) => {
+    await loseResponse(page);
+    await reopen(page);
+    await setMode(page, { create: "hold" });
+    await retryButton(page).click();
+    await expect.poll(async () => (await submissions(page)).length).toBe(2);
+    await page.keyboard.press("Escape");
+    await expect(createDialog(page)).toBeVisible();
+    await closeDialog(page);
+    await expect(createDialog(page)).toBeVisible();
+    await release(page, "create");
+    await expect(page.getByText("Cobro COB-9 registrado")).toBeVisible();
+    await expect(dialogs(page)).toHaveCount(0);
+  });
 
   test("un error normal libera la clave: el siguiente envío lleva una nueva", async ({ page }) => {
     await open(page);

@@ -32,7 +32,7 @@ import { getCxcApplyBlockReason, summarizeApplyBlockReasons } from "../utils/cxc
 import { buildCobroPayload } from "../services/actions";
 import { rereadCobroAfterLostResponse } from "./cobroQueryCache";
 import {
-  useCobroPendingCreate,
+  parseCreateCobroError,
   useSaveCobro,
   type CobroPendingCreate,
   type ParsedCobroError,
@@ -128,7 +128,7 @@ export function useCreateCobroForm({
   draft,
   create,
   submitLockRef,
-  pendingCreate: listPendingCreate,
+  pendingCreate,
 }: {
   onSuccess?: () => void;
   draft?: CobroDraftSeed;
@@ -323,12 +323,14 @@ export function useCreateCobroForm({
   const queryClient = useQueryClient();
   // (Solo la edición: un PATCH repetido no duplica nada.)
   const lostResponse = useLostResponseCheck();
-  // El alta, en cambio, queda PENDIENTE y no se captura otra hasta "Reintentar
-  // envío" (misma clave, mismo cuerpo; EC-1030).
-  const ownPendingCreate = useCobroPendingCreate();
-  const pendingCreate = listPendingCreate ?? ownPendingCreate;
+  // El alta, en cambio, queda PENDIENTE en la lista (`pendingCreate`) y no se
+  // captura otra hasta "Reintentar envío" (misma clave, mismo cuerpo; EC-1030).
+  // Es obligatoria en el alta: una propia del paso se borraría al cerrar.
+  if (!isEdit && !pendingCreate) {
+    throw new Error("El alta de cobro necesita el envío pendiente de la lista (useCobroPendingCreate).");
+  }
   /** No se puede enviar: alta pendiente o edición sin respuesta sin releer. */
-  const isLostBlocked = isEdit ? lostResponse.isBlocked : pendingCreate.isBlocked;
+  const isLostBlocked = isEdit ? lostResponse.isBlocked : (pendingCreate?.isBlocked ?? false);
 
   // Sin confirmar el resultado, el banner no puede decir que no se guardó nada.
   // En el alta lo explica el aviso del envío pendiente (`PendingCreateNotice`).
@@ -405,13 +407,13 @@ export function useCreateCobroForm({
       const lines = parsed.data.cobro_detalles;
       // Alta: la clave y el cuerpo se fijan AQUÍ, una sola vez, y un reintento
       // manda exactamente los mismos bytes. Con un alta pendiente no hay otra.
-      const submission = isEdit ? undefined : pendingCreate.begin(payload, lines);
+      const submission = isEdit ? undefined : pendingCreate?.begin(payload, lines);
       if (submission === null) return;
       setSubmittingEstatus(meta.estatus);
 
       try {
         await saveCobroMutation({ payload, lines, submission });
-        if (!isEdit) pendingCreate.clear();
+        if (!isEdit) pendingCreate?.clear();
         // eslint-disable-next-line @typescript-eslint/no-use-before-define -- resetAll usa form (declarado abajo); binding no primitivo, ver CLAUDE.md (EC-701)
         if (!isEdit) resetAll();
         onSuccess?.();
@@ -422,8 +424,8 @@ export function useCreateCobroForm({
         // consumió la clave y el siguiente envío lleva una nueva. En la edición,
         // sin respuesta el envío sigue ocupado hasta que termina la relectura.
         if (!isEdit) {
-          if (isCreateOutcomeUnknown(error)) pendingCreate.markLost();
-          else pendingCreate.clear();
+          if (isCreateOutcomeUnknown(error)) pendingCreate?.markLost();
+          else pendingCreate?.clear();
         } else if (isActionOutcomeUnknown(error)) {
           const account = bankAccounts.find((item) => item.id === parsed.data.cuenta_bancaria);
           await lostResponse.check(() =>
@@ -635,6 +637,14 @@ export function useCreateCobroForm({
     lostResponse,
     pendingCreate,
     isLostBlocked,
+    /**
+     * "Reintentar envío" desde este paso: un error definitivo del reenvío (un
+     * `400` de saldo) se reparte en los campos y las líneas, como en el alta.
+     */
+    retryPendingCreate: () =>
+      void pendingCreate?.retry({
+        onFailed: (error, lines) => applyServerError(parseCreateCobroError(error, lines)),
+      }),
     getError,
     clearError,
     addLines,

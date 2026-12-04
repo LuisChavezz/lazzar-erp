@@ -171,20 +171,21 @@ export const useCreatePago = (
 /**
  * El alta de pago PENDIENTE (EC-1030, `usePendingCreate`): vive en `PaymentList`
  * y llega al asistente, así que cerrar y volver a abrir el diálogo no la borra.
- * "Reintentar envío" reenvía el mismo cuerpo con la misma clave; un `201` hace lo
- * mismo que el alta normal y además llama `onCreated` (cerrar el diálogo).
+ * "Reintentar envío" reenvía el mismo cuerpo con la misma clave. Al perderse una
+ * respuesta y tras cada respuesta del reenvío se relee todo lo que mueve un pago;
+ * si el pago quedó registrado, `onDone` cierra el diálogo.
  */
-export const usePagoPendingCreate = ({ onCreated }: { onCreated?: () => void } = {}) => {
+export const usePagoPendingCreate = ({ onDone }: { onDone?: () => void } = {}) => {
   const queryClient = useQueryClient();
   return usePendingCreate<Pago, readonly SentPagoLine[]>({
     mutationKey: createPagoMutationKey,
     documento: "pago",
     send: createPago,
-    onCreated: (pago) => {
-      announcePagoCreated(queryClient, pago);
-      onCreated?.();
-    },
-    describeError: (error, lines) => pagoErrorText(parsePagoError(error, lines)),
+    refresh: () => void refreshPagoEffects(queryClient),
+    onCreated: (pago) => announcePagoCreated(queryClient, pago),
+    // Como el `onError` del alta: el toast con el error ya repartido.
+    onFailed: (error, lines) => toast.error(pagoErrorText(parsePagoError(error, lines))),
+    onDone,
   });
 };
 

@@ -31,7 +31,7 @@ interface PaymentFormProps {
   /** Candado del envío, del asistente (ver `usePaymentForm`). */
   submitLockRef: RefObject<boolean>;
   /** Alta pendiente, de la lista (sobrevive a "Regresar" y a cerrar el diálogo). */
-  pendingCreate?: PagoPendingCreate;
+  pendingCreate: PagoPendingCreate;
 }
 
 /**
@@ -57,6 +57,7 @@ export default function PaymentForm({
     serverBanner,
     dismissBanner,
     pendingCreate,
+    retryPendingCreate,
     getError,
     clearError,
     removeLine,
@@ -443,7 +444,8 @@ export default function PaymentForm({
               documento="pago"
               isRetrying={pendingCreate.isRetrying}
               lastAttempt={pendingCreate.lastAttempt}
-              onRetry={() => void pendingCreate.retry()}
+              hint={pendingCreate.hint}
+              onRetry={retryPendingCreate}
             />
           )}
           <div className="flex flex-wrap items-center justify-end gap-3">

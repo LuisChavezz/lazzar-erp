@@ -124,6 +124,7 @@ export function PaymentCreateWizard({
           documento="pago"
           isRetrying={pendingCreate.isRetrying}
           lastAttempt={pendingCreate.lastAttempt}
+          hint={pendingCreate.hint}
           onRetry={() => void pendingCreate.retry()}
         />
       )}

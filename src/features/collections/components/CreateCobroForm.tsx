@@ -95,6 +95,7 @@ export function CreateCobroForm({
     lostResponse,
     pendingCreate,
     isLostBlocked,
+    retryPendingCreate,
     getError,
     clearError,
     addLines,
@@ -601,7 +602,7 @@ export function CreateCobroForm({
           {/* Alta: envío pendiente con "Reintentar envío" (EC-1030). Edición: el
               PATCH no duplica, basta con releer. */}
           {isLostBlocked &&
-            (isEdit ? (
+            (isEdit || !pendingCreate ? (
               <LostResponseNotice
                 id="cobro-sin-respuesta-note"
                 subject="los cobros y las cuentas por cobrar"
@@ -614,7 +615,8 @@ export function CreateCobroForm({
                 documento="cobro"
                 isRetrying={pendingCreate.isRetrying}
                 lastAttempt={pendingCreate.lastAttempt}
-                onRetry={() => void pendingCreate.retry()}
+                hint={pendingCreate.hint}
+                onRetry={retryPendingCreate}
               />
             ))}
           <div className="flex flex-wrap items-center justify-end gap-3 pt-1">

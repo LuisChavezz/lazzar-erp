@@ -131,6 +131,7 @@ export function CobroCreateWizard({
           documento="cobro"
           isRetrying={pendingCreate.isRetrying}
           lastAttempt={pendingCreate.lastAttempt}
+          hint={pendingCreate.hint}
           onRetry={() => void pendingCreate.retry()}
         />
       )}

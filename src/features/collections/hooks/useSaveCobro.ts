@@ -8,7 +8,6 @@ import { cobroLabel } from "../utils/collection.utils";
 import { isActionOutcomeUnknown, isCreateOutcomeUnknown } from "@/src/utils/actionOutcome";
 import { usePendingCreate, type CreateSubmission, type PendingCreate } from "@/src/hooks/usePendingCreate";
 import { pendingCreateCancelledMessage } from "@/src/utils/pendingCreateOutcome";
-import { newIdempotencyKey } from "@/src/utils/idempotencyKey";
 import { COBRO_DRAFT_INACTIVE_ACCOUNT_MESSAGE, COBRO_DRAFT_INACTIVE_CLIENT_MESSAGE } from "../utils/cobroDraft";
 import {
   COBRO_APPLY_FIELDS,
@@ -185,7 +184,7 @@ const cobroErrorText = (parsed: ParsedCobroError, isUpdate: boolean) =>
     ? parsed.messages.join("\n")
     : parsed.formError ?? `Error al ${isUpdate ? "guardar" : "registrar"} el cobro`;
 
-const parseCreateCobroError = (error: unknown, lines: readonly SentCobroLine[]) =>
+export const parseCreateCobroError = (error: unknown, lines: readonly SentCobroLine[]) =>
   parseCobroError(
     error,
     lines.map((line) => line.cxc),
@@ -210,6 +209,32 @@ const announceCobroCreated = (queryClient: QueryClient, cobro: Cobro) => {
 
 /** Llave del guardado: la del borrador que se edita o, en un alta, sin id. */
 export const saveCobroMutationKey = (cobroId: number | null) => ["save-cobro", cobroId] as const;
+
+/**
+ * Lo que sigue a un error definitivo del guardado: si es de líneas o de saldo,
+ * puede deberse a saldos que cambiaron por debajo (otro cobro sobre la misma
+ * CxC), así que se vuelven a pedir las CxC para que las líneas muestren y
+ * validen contra el saldo vigente; y el toast. Lo comparten el `onError` del
+ * guardado y el de un reenvío (`useCobroPendingCreate`).
+ */
+const reportCobroSaveError = (
+  queryClient: QueryClient,
+  error: unknown,
+  parsed: ParsedCobroError,
+  isUpdate: boolean,
+) => {
+  const touchesLines =
+    Object.keys(parsed.lineErrors).length > 0 ||
+    parsed.messages.some((message) => /saldo/i.test(message)) ||
+    (error instanceof AxiosError &&
+      typeof error.response?.data === "object" &&
+      error.response?.data !== null &&
+      "cobro_detalles" in error.response.data);
+  if (touchesLines) {
+    queryClient.invalidateQueries({ queryKey: ["accounts-receivable"] });
+  }
+  toast.error(cobroErrorText(parsed, isUpdate));
+};
 
 /**
  * Mutación de alta de cobro (sin `cobroId`, `POST`) y de edición de un borrador
@@ -246,8 +271,9 @@ export const useSaveCobro = (
     mutationKey: saveCobroMutationKey(cobroId ?? null),
     mutationFn: ({ payload, submission }: SaveCobroVariables) => {
       if (cobroId !== undefined) return updateCobro(cobroId, payload);
-      // Un alta siempre lleva su envío; sin él, uno de un solo intento.
-      return createCobro(submission ?? { key: newIdempotencyKey(), body: JSON.stringify(payload) });
+      // Un alta siempre lleva su envío (`useCobroPendingCreate.begin`).
+      if (!submission) throw new Error("El alta de un cobro necesita su envío (clave y cuerpo).");
+      return createCobro(submission);
     },
     onSuccess: async (cobro) => {
       if (cobroId === undefined) {
@@ -277,20 +303,7 @@ export const useSaveCobro = (
         return;
       }
       if (cobroId !== undefined) void refreshCobro(queryClient, cobroId);
-      // Un error de líneas o de saldo puede deberse a saldos que cambiaron por
-      // debajo (otro cobro sobre la misma CxC): se vuelven a pedir las CxC para
-      // que las líneas muestren y validen contra el saldo vigente.
-      const touchesLines =
-        Object.keys(parsed.lineErrors).length > 0 ||
-        parsed.messages.some((message) => /saldo/i.test(message)) ||
-        (error instanceof AxiosError &&
-          typeof error.response?.data === "object" &&
-          error.response?.data !== null &&
-          "cobro_detalles" in error.response.data);
-      if (touchesLines) {
-        queryClient.invalidateQueries({ queryKey: ["accounts-receivable"] });
-      }
-      toast.error(cobroErrorText(parsed, isUpdate));
+      reportCobroSaveError(queryClient, error, parsed, isUpdate);
     },
   });
 };
@@ -299,20 +312,22 @@ export const useSaveCobro = (
  * El alta de cobro PENDIENTE (EC-1030, `usePendingCreate`): vive en
  * `CollectionList` y llega al asistente, así que cerrar y volver a abrir el
  * diálogo no la borra. "Reintentar envío" reenvía el mismo cuerpo con la misma
- * clave; un `201` hace lo mismo que el alta normal y además llama `onCreated`
- * (cerrar el diálogo).
+ * clave. Al perderse una respuesta y tras cada respuesta del reenvío se relee
+ * todo lo que mueve un cobro; si el cobro quedó registrado, `onDone` cierra el
+ * diálogo.
  */
-export const useCobroPendingCreate = ({ onCreated }: { onCreated?: () => void } = {}) => {
+export const useCobroPendingCreate = ({ onDone }: { onDone?: () => void } = {}) => {
   const queryClient = useQueryClient();
   return usePendingCreate<Cobro, readonly SentCobroLine[]>({
     mutationKey: saveCobroMutationKey(null),
     documento: "cobro",
     send: createCobro,
-    onCreated: (cobro) => {
-      announceCobroCreated(queryClient, cobro);
-      onCreated?.();
-    },
-    describeError: (error, lines) => cobroErrorText(parseCreateCobroError(error, lines), false),
+    refresh: () => void refreshCobroEffects(queryClient),
+    onCreated: (cobro) => announceCobroCreated(queryClient, cobro),
+    // Como el `onError` del alta: las CxC si el error es de saldo, y el toast.
+    onFailed: (error, lines) =>
+      reportCobroSaveError(queryClient, error, parseCreateCobroError(error, lines), false),
+    onDone,
   });
 };
 
