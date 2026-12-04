@@ -15,7 +15,10 @@ import {
 } from "../../orders/constants/pedidoStatus";
 import { QuoteProductEmbroideryView } from "./QuoteProductEmbroideryView";
 import { QuoteProductReflectiveView } from "./QuoteProductReflectiveView";
-import { DigitalStockLineValue } from "../../digital-stock/components/DigitalStockLineValue";
+import {
+  DigitalStockLineValue,
+  DigitalStockLookupNotice,
+} from "../../digital-stock/components/DigitalStockLineValue";
 import { DigitalStockQuantity } from "../../digital-stock/components/DigitalStockQuantity";
 import { useDigitalStockAccess } from "../../digital-stock/hooks/useDigitalStockAccess";
 import { useDigitalStockByVariants } from "../../digital-stock/hooks/useDigitalStockByVariants";
@@ -98,6 +101,7 @@ export const QuoteDetailsProducts = ({
 
   return (
     <div className="space-y-2">
+      {withDigitalStock && <DigitalStockLookupNotice lookup={digitalStock} />}
       {details.length > 1 && (
         <div className="flex items-center justify-between gap-3 px-1 pb-1">
           <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">

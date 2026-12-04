@@ -50,13 +50,15 @@ test("lista vacía: ninguna petición", async () => {
   const { calls, fetchPage } = fakeBackend(new Set([1]));
   const result = await fetchDigitalStockByVariants([], fetchPage);
   expect(calls).toHaveLength(0);
-  expect(result.size).toBe(0);
+  expect(result.byVariant.size).toBe(0);
+  expect(result.failedIds.size).toBe(0);
 });
 
 test("más de 200: una petición por bloque, siempre con page_size=200, y mapa por variante_id", async () => {
   const ids = Array.from({ length: 450 }, (_, i) => i + 1);
   const { calls, fetchPage } = fakeBackend(new Set(ids.filter((id) => id !== 7)));
-  const result = await fetchDigitalStockByVariants(ids, fetchPage);
+  const { byVariant: result, failedIds } = await fetchDigitalStockByVariants(ids, fetchPage);
+  expect(failedIds.size).toBe(0);
   expect(calls).toHaveLength(3);
   for (const call of calls) {
     expect(call.page_size).toBe(200);
@@ -70,4 +72,30 @@ test("más de 200: una petición por bloque, siempre con page_size=200, y mapa p
   expect(result.get(1)?.disponible_digital).toBe(-1);
   // Un id omitido por el backend (otra empresa) no aparece.
   expect(result.has(7)).toBe(false);
+});
+
+test("un bloque falla: los demás siguen mapeados y sus ids quedan como fallidos", async () => {
+  const ids = Array.from({ length: 450 }, (_, i) => i + 1);
+  const { fetchPage } = fakeBackend(new Set(ids));
+  let call = 0;
+  const flaky = async (params: Record<string, string | number>) => {
+    call += 1;
+    if (call === 2) throw new Error("500");
+    return fetchPage(params);
+  };
+  const { byVariant, failedIds } = await fetchDigitalStockByVariants(ids, flaky);
+  expect(byVariant.size).toBe(250);
+  expect(byVariant.has(1)).toBe(true);
+  expect(byVariant.has(450)).toBe(true);
+  expect(failedIds.size).toBe(200);
+  expect(failedIds.has(201) && failedIds.has(400)).toBe(true);
+  expect(failedIds.has(200) || failedIds.has(401)).toBe(false);
+});
+
+test("fallan todos los bloques: la consulta se rechaza", async () => {
+  const ids = Array.from({ length: 250 }, (_, i) => i + 1);
+  const failing = async () => {
+    throw new Error("500");
+  };
+  await expect(fetchDigitalStockByVariants(ids, failing)).rejects.toThrow("500");
 });

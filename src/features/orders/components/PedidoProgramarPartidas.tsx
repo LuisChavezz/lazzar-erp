@@ -13,7 +13,10 @@ import {
 } from "@/src/components/Icons";
 import { formatQuantityValue } from "@/src/utils/formatCurrency";
 import { formatShortCalendarDate } from "@/src/utils/formatDate";
-import { DigitalStockLineValue } from "../../digital-stock/components/DigitalStockLineValue";
+import {
+  DigitalStockLineValue,
+  DigitalStockLookupNotice,
+} from "../../digital-stock/components/DigitalStockLineValue";
 import { DigitalStockQuantity } from "../../digital-stock/components/DigitalStockQuantity";
 import { useDigitalStockAccess } from "../../digital-stock/hooks/useDigitalStockAccess";
 import { useDigitalStockByVariants } from "../../digital-stock/hooks/useDigitalStockByVariants";
@@ -582,6 +585,12 @@ export function PedidoProgramarPartidas({ renglones, almacenSurtido }: PedidoPro
             .join(" y ")}
           .
         </p>
+      )}
+
+      {digitalStock && (
+        <div className="mb-3">
+          <DigitalStockLookupNotice lookup={digitalStock} />
+        </div>
       )}
 
       {partidas.length === 0 ? (
