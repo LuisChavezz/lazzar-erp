@@ -8,6 +8,7 @@ import { FolioActionMenu } from "@/src/components/FolioActionMenu";
 import { ViewIcon } from "@/src/components/Icons";
 import { StatusBadge } from "@/src/components/StatusBadge";
 import type { HeaderFilterSpec } from "@/src/components/withHeaderFilters";
+import { createSucursalColumn, sucursalHeaderFilter } from "@/src/features/branches/components/sucursalColumn";
 import { optionsFromConfig } from "@/src/utils/columnFilterOptions";
 import { formatMoneyValueOrDash, parseAmountOrNull } from "@/src/utils/formatCurrency";
 import { formatShortCalendarDate } from "@/src/utils/formatDate";
@@ -226,6 +227,11 @@ export const getAccountsReceivableColumns = () =>
         </span>
       ),
     }),
+    // La de su factura (nucleo-erp#1634), tras el cliente como en Cobros
+    // (EC-866). «—» solo si la factura es de otra empresa. Oculta de inicio,
+    // como en Pólizas: las visibles ya suman los 1217px del contenedor a 1440px
+    // (`CXC_AMOUNT_SIZES`). Se muestra desde el selector de columnas, con su filtro.
+    { ...createSucursalColumn<CuentaPorCobrarRow>({ size: 120 }), meta: { hiddenByDefault: true } },
     // Vencimiento + situación ("N días vencida" / "Al corriente"). Ordena por la
     // fecha; su filtro de encabezado es «Vencida / Al corriente / Cerrada».
     columnHelper.accessor((row) => row.fecha_vencimiento ?? "", {
@@ -295,6 +301,9 @@ export const getAccountsReceivableColumns = () =>
  *   `esta_vencida` (`isCuentaVencida`), la regla de los KPIs, la alerta y la
  *   antigüedad; «Cerrada» son las Pagadas y Canceladas, sin renglón de situación.
  *
+ * - La sucursal (nucleo-erp#1634): `sucursalHeaderFilter`, por id, como en
+ *   Cobros (EC-866); «Sin sucursal» son las de factura de otra empresa.
+ *
  * Filtran en memoria lo que devolvió el servidor. Cliente y vendedor NO van
  * aquí: son del servidor y viven solo en la barra (`DocumentListFilters`).
  * Filtrar NO toca los KPIs, la alerta ni la antigüedad: salen de la lista
@@ -315,4 +324,5 @@ export const getAccountsReceivableHeaderFilters = (): Partial<
     get: (r) => getVencimientoEstado(r),
     options: VENCIMIENTO_ESTADO_OPTIONS,
   },
+  sucursal_nombre: sucursalHeaderFilter<CuentaPorCobrarRow>(),
 });

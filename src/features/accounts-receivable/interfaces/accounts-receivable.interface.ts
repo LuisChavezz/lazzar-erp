@@ -43,6 +43,14 @@ export interface CuentaPorCobrar {
    */
   moneda_id: number | null;
   moneda_codigo: string;
+  /**
+   * Sucursal de la factura (nucleo-erp#1634): un cobro es de UNA sola (EC-874).
+   * Los tres son `null` solo si la factura es de otra empresa
+   * (`CAMPOS_FACTURA_AJENA`, igual que `moneda_id`).
+   */
+  sucursal_id: number | null;
+  sucursal_nombre: string | null;
+  sucursal_codigo: string | null;
   /** Fecha ISO `YYYY-MM-DD`. */
   fecha_emision: string;
   /** Fecha ISO `YYYY-MM-DD`, o `null` si la cuenta no tiene vencimiento. */
@@ -143,6 +151,11 @@ export interface CuentaPorCobrarQueryParams {
 export interface CuentaPorCobrarRow extends CuentaPorCobrarList {
   /** Folio de presentación derivado del `id` real (p. ej. `CXC-00022`). */
   folio_cxc: string;
+  /**
+   * `sucursal_id` con la llave que leen `createSucursalColumn` y
+   * `sucursalHeaderFilter` (la de pagos y cobros, EC-866).
+   */
+  sucursal: number | null;
   /** Días de atraso (`hoy − fecha_vencimiento`), 0 si aún no vence. */
   dias_vencido: number;
   /**

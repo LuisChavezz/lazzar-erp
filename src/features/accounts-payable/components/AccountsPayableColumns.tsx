@@ -9,6 +9,7 @@ import { FINANCE_WRITE_PERMISSION_REASON } from "@/src/constants/financePermissi
 import { financeWriteBlock } from "@/src/utils/financeWrite";
 import { StatusBadge } from "@/src/components/StatusBadge";
 import type { HeaderFilterSpec } from "@/src/components/withHeaderFilters";
+import { createSucursalColumn, sucursalHeaderFilter } from "@/src/features/branches/components/sucursalColumn";
 import { BanIcon, DeleteIcon, ExternalLinkIcon, ViewIcon } from "@/src/components/Icons";
 import { optionsFromConfig } from "@/src/utils/columnFilterOptions";
 import { formatShortCalendarDate } from "@/src/utils/formatDate";
@@ -186,6 +187,12 @@ export const getColumns = () =>
         </span>
       ),
     }),
+    // La de su factura de proveedor (nucleo-erp#1634), tras el proveedor como en
+    // Pagos (EC-866). «—» solo si la factura es de otra empresa. Oculta de
+    // inicio, como en Pólizas: visible, las columnas pasarían de 1170 a 1290px y
+    // no cabrían en el contenedor a 1440px (1217px, ver CxC). Se muestra desde
+    // el selector de columnas, con su filtro.
+    { ...createSucursalColumn<CuentaPorPagarRow>({ size: 120 }), meta: { hiddenByDefault: true } },
     // Vencimiento + situación ("N días vencida" / "Al corriente"). Ordena por la
     // fecha; su filtro de encabezado es «Vencida / Al corriente / Cerrada».
     columnHelper.accessor((row) => row.fecha_vencimiento ?? "", {
@@ -255,6 +262,9 @@ export const getColumns = () =>
  *   necesita otra petición (ver `ACCOUNTS_PAYABLE_TABLE`).
  * - El vencimiento filtra «Vencida / Al corriente / Cerrada» con la misma regla
  *   que pinta la celda (`getCxpVencimientoEstado`).
+ * - La sucursal (nucleo-erp#1634): `sucursalHeaderFilter`, por id, como en
+ *   Pagos (EC-866). Tampoco va al servidor (`?sucursal=` existe) por lo mismo
+ *   que el estatus; «Sin sucursal» son las de factura de otra empresa.
  */
 export const getAccountsPayableHeaderFilters = (): Partial<
   Record<string, HeaderFilterSpec<CuentaPorPagarRow>>
@@ -271,4 +281,5 @@ export const getAccountsPayableHeaderFilters = (): Partial<
     get: (r) => getCxpVencimientoEstado(r),
     options: CXP_VENCIMIENTO_ESTADO_OPTIONS,
   },
+  sucursal_nombre: sucursalHeaderFilter<CuentaPorPagarRow>(),
 });

@@ -73,6 +73,7 @@ export const mapCuentaPorPagarToRow = (
   today: string,
 ): CuentaPorPagarRow => ({
   ...cuenta,
+  sucursal: cuenta.sucursal_id,
   dias_vencido: diasVencido(cuenta.fecha_vencimiento, today),
   esta_vencida: isCuentaPorPagarVencida(cuenta, today),
 });

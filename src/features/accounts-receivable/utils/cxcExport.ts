@@ -15,6 +15,7 @@ export const CXC_EXPORT_COLUMNS: ListExportColumn<CuentaPorCobrarRow>[] = [
   { header: "CxC", weight: 1, text: (r) => r.folio_cxc },
   { header: "CFDI", weight: 1, text: getCxcCfdiStateLabel },
   { header: "Cliente", weight: 2, text: getClienteLabel },
+  { header: "Sucursal", weight: 1, text: (r) => r.sucursal_nombre ?? "" },
   { header: "Vencimiento", weight: 0.9, text: (r) => exportDate(r.fecha_vencimiento) },
   { header: "Situación", weight: 1, text: getVencimientoSituacion },
   { header: "Subtotal", weight: 1, text: (r) => exportAmount(r.subtotal) },
