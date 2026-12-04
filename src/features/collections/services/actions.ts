@@ -1,5 +1,6 @@
 import type { SatCancelMotive } from "@/src/constants/satCancelMotives";
 import { v1_api } from "@/src/api/v1.api";
+import type { CreateSubmission } from "@/src/hooks/usePendingCreate";
 import { SLOW_REQUEST_TIMEOUT_MS } from "@/src/constants/httpTimeouts";
 import { centavosAMoneda, sumImportesEnCentavos } from "@/src/utils/sumImportesEnCentavos";
 import { normalizeCapturedDecimal } from "@/src/utils/decimal";
@@ -127,10 +128,17 @@ export const getCobrosResumen = async (): Promise<CobrosResumen> => {
 
 /**
  * Alta de un cobro con sus líneas anidadas. El error se deja propagar tal cual
- * para que `useCreateCobro` lo normalice y lo reparta entre cabecera y líneas.
+ * para que `useSaveCobro` lo normalice y lo reparta entre cabecera y líneas.
+ *
+ * Viaja con `Idempotency-Key` y el cuerpo YA SERIALIZADO (`CreateCobroPayload`
+ * en JSON, ver `usePendingCreate`): axios manda un string JSON tal cual, así que
+ * un reenvío lleva exactamente los mismos bytes y no registra otro cobro
+ * (nucleo-erp EC-1031). La misma clave con otro cuerpo responde `400`.
  */
-export const createCobro = async (payload: CreateCobroPayload): Promise<Cobro> => {
-  const { data } = await v1_api.post<Cobro>("/finanzas/cobros/", payload);
+export const createCobro = async ({ key, body }: CreateSubmission): Promise<Cobro> => {
+  const { data } = await v1_api.post<Cobro>("/finanzas/cobros/", body, {
+    headers: { "Idempotency-Key": key },
+  });
   return data;
 };
 

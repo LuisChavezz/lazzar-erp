@@ -123,12 +123,14 @@ test("el alta distingue un corte sin respuesta de un rechazo", () => {
     new AxiosError("Network Error", "ERR_NETWORK"),
     new AxiosError("timeout", "ETIMEDOUT"),
     withStatus(504, "<html>Gateway Timeout</html>"),
+    // EC-1030: con `Idempotency-Key`, un 500 también se reintenta sin duplicar.
+    withStatus(500, "error"),
   ]) {
     const parsed = parsePagoError(error);
     expect(parsed.unconfirmed).toBe(true);
     expect(parsed.formError).toContain("el pago pudo haberse registrado");
   }
-  for (const error of [withStatus(400, { proveedor: ["No es válido."] }), withStatus(500, "error")]) {
+  for (const error of [withStatus(400, { proveedor: ["No es válido."] }), withStatus(409, ["Ocupado."])]) {
     expect(parsePagoError(error).unconfirmed).toBeUndefined();
   }
 });

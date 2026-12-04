@@ -25,6 +25,11 @@ interface PaymentCxpStepProps {
   onChange: (selection: PaymentCxpSelection) => void;
   /** Avanza con las filas VIGENTES de las CxP elegidas, en el orden de elección. */
   onContinue: (cuentas: CuentaPorPagar[]) => void;
+  /**
+   * Id del aviso que impide avanzar (un alta sin respuesta, EC-1030): con él,
+   * "Continuar" queda deshabilitado y lo nombra en `aria-describedby`.
+   */
+  blockedBy?: string;
 }
 
 const cxpLabel = (cuenta: Pick<CuentaPorPagar, "id" | "factura_proveedor_folio">) =>
@@ -36,7 +41,7 @@ const cxpLabel = (cuenta: Pick<CuentaPorPagar, "id" | "factura_proveedor_folio">
  * elegida fija la moneda del pago (por id): las de otra moneda se ven
  * deshabilitadas con su motivo.
  */
-export function PaymentCxpStep({ selection, onChange, onContinue }: PaymentCxpStepProps) {
+export function PaymentCxpStep({ selection, onChange, onContinue, blockedBy }: PaymentCxpStepProps) {
   const { suppliers, isLoading, isInitialError } = useSuppliers();
 
   if (isLoading) {
@@ -113,6 +118,7 @@ export function PaymentCxpStep({ selection, onChange, onContinue }: PaymentCxpSt
           selected={selection.cuentas}
           onSelect={(cuentas) => onChange({ ...selection, cuentas })}
           onContinue={onContinue}
+          blockedBy={blockedBy}
         />
       ) : (
         <div className="flex items-center justify-between gap-3 pt-2">
@@ -138,11 +144,13 @@ function SupplierPayables({
   selected,
   onSelect,
   onContinue,
+  blockedBy,
 }: {
   proveedorId: number;
   selected: CuentaPorPagar[];
   onSelect: (cuentas: CuentaPorPagar[]) => void;
   onContinue: (cuentas: CuentaPorPagar[]) => void;
+  blockedBy?: string;
 }) {
   const { cuentasPorPagar, isLoading, isError, isFetching, isFetchedAfterMount, refetch } =
     useCuentasPorPagar(proveedorId, { refetchOnMount: "always" });
@@ -163,6 +171,7 @@ function SupplierPayables({
   const lockCodigo = selected[0]?.moneda_codigo ?? null;
   const blockReason = (cuenta: CuentaPorPagar) => getPaymentCxpBlockReason(cuenta, lock, lockCodigo);
   const canContinue =
+    !blockedBy &&
     selection.isReady &&
     selection.current.length > 0 &&
     selection.gone.length === 0 &&
@@ -229,6 +238,7 @@ function SupplierPayables({
         <Button
           variant="primary"
           disabled={!canContinue}
+          aria-describedby={blockedBy}
           onClick={() => {
             if (canContinue) onContinue(selection.current);
           }}

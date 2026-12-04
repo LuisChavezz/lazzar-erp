@@ -3,7 +3,8 @@ import type {
   CuentaPorPagar,
   CuentaPorPagarQueryParams,
 } from "@/src/features/accounts-payable/interfaces/accounts-payable.interface";
-import type { CreatePagoPayload, Pago } from "../interfaces/payment.interface";
+import type { CreateSubmission } from "@/src/hooks/usePendingCreate";
+import type { Pago } from "../interfaces/payment.interface";
 import type { MovimientoBancario } from "../interfaces/movimiento-bancario.interface";
 
 /**
@@ -50,9 +51,16 @@ export const getPagos = async (params: PagoListParams = {}): Promise<Pago[]> => 
  * cada renglón de `pago_detalles` (es de solo lectura en el serializer). El
  * error se deja propagar tal cual para que el hook lo normalice y lo reparta
  * entre cabecera y líneas.
+ *
+ * Viaja con `Idempotency-Key` y el cuerpo YA SERIALIZADO (`CreatePagoPayload`
+ * en JSON, ver `usePendingCreate`): axios manda un string JSON tal cual, así que
+ * un reenvío lleva exactamente los mismos bytes y no registra otro pago
+ * (nucleo-erp EC-1031). La misma clave con otro cuerpo responde `400`.
  */
-export const createPago = async (payload: CreatePagoPayload): Promise<Pago> => {
-  const { data } = await v1_api.post<Pago>("/finanzas/pagos/", payload);
+export const createPago = async ({ key, body }: CreateSubmission): Promise<Pago> => {
+  const { data } = await v1_api.post<Pago>("/finanzas/pagos/", body, {
+    headers: { "Idempotency-Key": key },
+  });
   return data;
 };
 

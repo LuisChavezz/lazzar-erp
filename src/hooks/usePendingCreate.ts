@@ -1,0 +1,169 @@
+import { useRef, useState } from "react";
+import { useMutation, type MutationKey } from "@tanstack/react-query";
+import toast from "react-hot-toast";
+import { newIdempotencyKey } from "@/src/utils/idempotencyKey";
+import {
+  PENDING_RETRY_SERVER_ERROR_HINT,
+  classifyPendingRetryError,
+  type PendingCreateDocument,
+} from "@/src/utils/pendingCreateOutcome";
+
+/** Un envío de alta: su `Idempotency-Key` y el cuerpo EXACTO que viajó. */
+export interface CreateSubmission {
+  key: string;
+  /** El JSON serializado una sola vez: cada reenvío manda estos mismos bytes. */
+  body: string;
+}
+
+interface PendingSubmission<M> extends CreateSubmission {
+  /** Lo que el módulo necesita para nombrar los errores del reenvío (sus líneas). */
+  meta: M;
+}
+
+/** 5xx seguidos al reintentar a partir de los cuales el aviso sugiere revisar o recargar. */
+const SERVER_ERROR_HINT_AFTER = 2;
+
+export interface PendingCreateConfig<T, M> {
+  /**
+   * La llave de la mutación del alta. El reenvío la comparte: con él en vuelo
+   * el asistente no se cierra (`StepWizardDialog`).
+   */
+  mutationKey: MutationKey;
+  documento: PendingCreateDocument;
+  /** `POST` con el cuerpo ya serializado y la clave en `Idempotency-Key`. */
+  send: (submission: CreateSubmission) => Promise<T>;
+  /**
+   * Relee todo lo que el alta pudo mover (listas, saldos, bancos, pólizas): al
+   * perderse una respuesta y tras cada respuesta del reenvío, porque el
+   * documento pudo haberse registrado.
+   */
+  refresh: () => void;
+  /**
+   * Lo mismo que hace el alta normal al responder `201` (releer y avisar). El
+   * documento puede venir en su estado ACTUAL (aplicado, cancelado…).
+   */
+  onCreated: (document: T) => void;
+  /**
+   * Un error definitivo cualquiera del reenvío, como lo trata el `onError` del
+   * alta normal (toast e invalidaciones). Nada se guardó.
+   */
+  onFailed: (error: unknown, meta: M) => void;
+  /**
+   * El reenvío terminó con el documento registrado (`201`, eliminado después,
+   * sin acceso, o la clave ya usada): el alta se cierra, como tras un `201`, para
+   * que nada quede listo para reenviar los mismos datos con otra clave.
+   */
+  onDone?: () => void;
+}
+
+/** Opciones de un "Reintentar envío" disparado con el formulario montado. */
+export interface PendingRetryOptions<M> {
+  /** Reparte un error definitivo en los campos y las líneas del formulario. */
+  onFailed?: (error: unknown, meta: M) => void;
+}
+
+/**
+ * Envío de alta PENDIENTE de un módulo (EC-1030): la clave, el cuerpo exacto y
+ * si la respuesta se perdió. Vive en la LISTA, fuera del diálogo, que Radix
+ * desmonta al cerrar: cerrar y volver a abrir no lo borra (mismo criterio que
+ * `usePolizaCreateRecovery`). No sobrevive a recargar ni a salir de la página.
+ *
+ * - `begin(payload, meta)`: el primer envío. Genera la clave y serializa el
+ *   cuerpo una vez. Con un envío pendiente devuelve `null`: no se captura otro.
+ * - `markLost()`: el envío se quedó sin respuesta. Queda pendiente y el módulo
+ *   bloqueado (`isBlocked`) hasta una respuesta definitiva; se relee todo.
+ * - `clear()`: hubo respuesta definitiva (`201` o un error normal, que no
+ *   consume la clave): el siguiente envío lleva una clave nueva.
+ * - `retry()`: "Reintentar envío". Reenvía el MISMO cuerpo con la MISMA clave.
+ *   Ver `classifyPendingRetryError` para lo que hace con cada respuesta.
+ */
+export function usePendingCreate<T, M>({
+  mutationKey,
+  documento,
+  send,
+  refresh,
+  onCreated,
+  onFailed,
+  onDone,
+}: PendingCreateConfig<T, M>) {
+  // El envío en curso o perdido; el ref se lee en los handlers (síncrono).
+  const submissionRef = useRef<PendingSubmission<M> | null>(null);
+  const [lost, setLost] = useState(false);
+  // Lo que respondió el último reenvío que no resolvió nada.
+  const [lastAttempt, setLastAttempt] = useState<string | null>(null);
+  // Reenvíos seguidos que respondieron 5xx.
+  const [serverErrorStreak, setServerErrorStreak] = useState(0);
+  // Un segundo clic mientras se reenvía no hace nada (se lee antes del render).
+  const retryingRef = useRef(false);
+
+  const reset = () => {
+    submissionRef.current = null;
+    setLost(false);
+    setLastAttempt(null);
+    setServerErrorStreak(0);
+  };
+
+  const { mutateAsync, isPending: isRetrying } = useMutation({
+    mutationKey,
+    mutationFn: (submission: CreateSubmission) => send(submission),
+  });
+
+  const retry = async (options: PendingRetryOptions<M> = {}): Promise<"created" | "resolved" | "failed" | "pending"> => {
+    const submission = submissionRef.current;
+    if (!submission || retryingRef.current) return "pending";
+    retryingRef.current = true;
+    let document: T;
+    try {
+      document = await mutateAsync({ key: submission.key, body: submission.body });
+    } catch (error) {
+      retryingRef.current = false;
+      const outcome = classifyPendingRetryError(error, documento);
+      refresh();
+      if (outcome.kind === "pending") {
+        setLastAttempt(outcome.message);
+        setServerErrorStreak((streak) => (outcome.serverError ? streak + 1 : 0));
+        toast.error(outcome.message);
+        return "pending";
+      }
+      reset();
+      if (outcome.kind === "resolved") {
+        toast.error(outcome.message);
+        onDone?.();
+        return "resolved";
+      }
+      onFailed(error, submission.meta);
+      options.onFailed?.(error, submission.meta);
+      return "failed";
+    }
+    retryingRef.current = false;
+    reset();
+    onCreated(document);
+    onDone?.();
+    return "created";
+  };
+
+  return {
+    /** Respuesta perdida: no se puede capturar otro documento hasta resolverla. */
+    isBlocked: lost,
+    isRetrying,
+    /** Lo que respondió el último "Reintentar envío" sin resolver nada. */
+    lastAttempt,
+    /** Tras varios 5xx seguidos, qué revisar (no descarta el envío pendiente). */
+    hint: serverErrorStreak >= SERVER_ERROR_HINT_AFTER ? PENDING_RETRY_SERVER_ERROR_HINT : null,
+    begin: (payload: unknown, meta: M): CreateSubmission | null => {
+      if (submissionRef.current) return null;
+      const submission = { key: newIdempotencyKey(), body: JSON.stringify(payload), meta };
+      submissionRef.current = submission;
+      return { key: submission.key, body: submission.body };
+    },
+    markLost: () => {
+      if (!submissionRef.current) return;
+      setLost(true);
+      refresh();
+    },
+    clear: reset,
+    retry,
+  };
+}
+
+export type PendingCreate<T = unknown, M = unknown> = ReturnType<typeof usePendingCreate<T, M>>;

@@ -18,6 +18,7 @@ import { withHeaderFilters } from "@/src/components/withHeaderFilters";
 import { getCollectionColumns, getCollectionHeaderFilters } from "./CollectionColumns";
 import { CollectionDetailDialog } from "./CollectionDetailDialog";
 import { CobroCreateDialog } from "./CobroCreateDialog";
+import { useCobroPendingCreate } from "../hooks/useSaveCobro";
 import { CobroRepStampDialog } from "./CobroRepStampDialog";
 import { CobroRepCancelDialog } from "./CobroRepCancelDialog";
 import { FINANCE_WRITE_PERMISSION } from "@/src/constants/financePermissions";
@@ -99,6 +100,11 @@ export function CollectionList() {
   const { data: session } = useSession();
   const canCreate = hasPermission(FINANCE_WRITE_PERMISSION, session?.user);
   const [isFormOpen, setIsFormOpen] = useState(false);
+  // El alta que se quedó sin respuesta vive aquí y no en el diálogo, que Radix
+  // desmonta al cerrar: cerrar y volver a abrir no la borra (EC-1030). Un `201`
+  // de "Reintentar envío" (o cualquier respuesta que diga que el cobro quedó
+  // registrado) cierra el diálogo, como el alta normal.
+  const pendingCreate = useCobroPendingCreate({ onDone: () => setIsFormOpen(false) });
 
   // Estado de los diálogos en la VISTA, no en la celda: una celda se desmonta al
   // ordenar, filtrar o paginar, y el estatus del cobro (uno de los filtros)
@@ -283,7 +289,11 @@ export function CollectionList() {
                   onPdf={() => void exportPdf()}
                 />
                 {canCreate && (
-                  <CobroCreateDialog open={isFormOpen} onOpenChange={setIsFormOpen} />
+                  <CobroCreateDialog
+                    open={isFormOpen}
+                    onOpenChange={setIsFormOpen}
+                    pendingCreate={pendingCreate}
+                  />
                 )}
               </div>
             }

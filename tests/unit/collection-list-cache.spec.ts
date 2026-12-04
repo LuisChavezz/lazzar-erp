@@ -273,7 +273,11 @@ test("guardar distingue un corte sin respuesta de un rechazo, en el alta y al ed
       formError: COBRO_UPDATE_UNCONFIRMED_MESSAGE,
     });
   }
-  for (const error of [withStatus(400, { cliente: ["No es válido."] }), withStatus(500, "error")]) {
+  for (const error of [withStatus(400, { cliente: ["No es válido."] }), withStatus(409, ["Ocupado."])]) {
     expect(parseCobroError(error, []).unconfirmed).toBeUndefined();
   }
+  // EC-1030: el alta lleva `Idempotency-Key`, así que un 500 se trata como sin
+  // respuesta (reintentarlo no duplica); la edición conserva la regla de antes.
+  expect(parseCobroError(withStatus(500, "error"), []).unconfirmed).toBe(true);
+  expect(parseCobroError(withStatus(500, "error"), [], { isUpdate: true }).unconfirmed).toBeUndefined();
 });

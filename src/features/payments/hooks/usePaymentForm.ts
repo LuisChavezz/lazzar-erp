@@ -3,11 +3,9 @@
 import { useRef, useState } from "react";
 import type { FormEvent, RefObject } from "react";
 import { useForm } from "@tanstack/react-form";
-import { useQueryClient } from "@tanstack/react-query";
 import { useLineItemsFormErrors } from "@/src/hooks/useLineItemsFormErrors";
-import { useLostResponseCheck, type LostResponseCheck } from "@/src/hooks/useLostResponseCheck";
 import { runWithSubmitLock } from "@/src/utils/actionLocks";
-import { isActionOutcomeUnknown } from "@/src/utils/actionOutcome";
+import { isCreateOutcomeUnknown } from "@/src/utils/actionOutcome";
 import { useBankAccounts } from "@/src/features/bank-accounts/hooks/useBankAccounts";
 import {
   PagoFormSchema,
@@ -16,8 +14,12 @@ import {
   type PagoLineFormValues,
 } from "../schemas/payment.schema";
 import { buildPagoPayload } from "../utils/buildPagoPayload";
-import { rereadPagoAfterLostResponse } from "./refreshPagoLists";
-import { useCreatePago, type ParsedPagoError } from "./useCreatePago";
+import {
+  parsePagoError,
+  useCreatePago,
+  type PagoPendingCreate,
+  type ParsedPagoError,
+} from "./useCreatePago";
 import type { CuentaPorPagar } from "@/src/features/accounts-payable/interfaces/accounts-payable.interface";
 
 /** Siembra una línea a partir de una CxP elegida en el Paso 1. */
@@ -61,16 +63,17 @@ export function usePaymentForm({
   seed,
   onSuccess,
   submitLockRef,
-  lostResponse: wizardLostResponse,
+  pendingCreate,
 }: {
   seed: PagoSeed;
   onSuccess?: () => void;
   submitLockRef: RefObject<boolean>;
   /**
-   * El bloqueo de respuesta perdida del ASISTENTE: vive fuera del Paso 2, así
-   * que regresar al Paso 1 y volver no lo borra. Sin él, uno propio.
+   * El alta pendiente de la LISTA (`usePagoPendingCreate`, EC-1030): vive fuera
+   * del diálogo, así que ni regresar al Paso 1 ni cerrar y volver a abrir la
+   * borran. Obligatoria: una propia del paso se borraría al cerrar.
    */
-  lostResponse?: LostResponseCheck;
+  pendingCreate: PagoPendingCreate;
 }) {
   // ── Catálogo de cuentas bancarias ────────────────────────────────────────
   const {
@@ -117,14 +120,10 @@ export function usePaymentForm({
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Sin respuesta, no se puede volver a enviar hasta releer pagos y CxP.
-  const queryClient = useQueryClient();
-  const ownLostResponse = useLostResponseCheck();
-  const lostResponse = wizardLostResponse ?? ownLostResponse;
-
-  // Sin confirmar el resultado, el banner no puede decir que no se registró nada.
+  // Sin confirmar el resultado, el banner no puede decir que no se registró
+  // nada: lo explica el aviso del envío pendiente (`PendingCreateNotice`).
   const handleServerError = (parsed: ParsedPagoError) => {
-    if (parsed.unconfirmed) setServerBanner(parsed.formError ?? null);
+    if (parsed.unconfirmed) setServerBanner(null);
     else applyServerError(parsed);
   };
   const { mutateAsync: createPagoMutation, isPending: isCreating } =
@@ -152,13 +151,16 @@ export function usePaymentForm({
       clearErrors();
 
       // El reenvío concurrente lo impide el candado del envío (`submitLockRef`).
+      // La clave y el cuerpo se fijan AQUÍ, una sola vez: un reintento manda
+      // exactamente los mismos bytes. Con un envío pendiente no hay otro.
+      const lines = parsed.data.pago_detalles;
+      const submission = pendingCreate.begin(buildPagoPayload(parsed.data), lines);
+      if (!submission) return;
       setIsSubmitting(true);
 
       try {
-        await createPagoMutation({
-          payload: buildPagoPayload(parsed.data),
-          lines: parsed.data.pago_detalles,
-        });
+        await createPagoMutation({ submission, lines });
+        pendingCreate.clear();
         clearErrors();
         setServerBanner(null);
         onSuccess?.();
@@ -167,12 +169,10 @@ export function usePaymentForm({
         // campo/línea) y el toast salió desde la mutación. Se captura aquí a
         // propósito: sin este `catch`, el rechazo de `mutateAsync` escaparía por
         // el `void form.handleSubmit()` como unhandled rejection. Sin respuesta,
-        // el envío sigue ocupado hasta que termina la relectura.
-        if (isActionOutcomeUnknown(error)) {
-          await lostResponse.check(() =>
-            rereadPagoAfterLostResponse(queryClient, parsed.data.proveedor),
-          );
-        }
+        // el envío queda pendiente; cualquier otro error no consumió la clave y
+        // el siguiente envío lleva una nueva.
+        if (isCreateOutcomeUnknown(error)) pendingCreate.markLost();
+        else pendingCreate.clear();
       } finally {
         setIsSubmitting(false);
       }
@@ -204,7 +204,7 @@ export function usePaymentForm({
     event.preventDefault();
     event.stopPropagation();
     // El botón ya está deshabilitado; cubre un envío por otra vía.
-    if (lostResponse.isBlocked) return;
+    if (pendingCreate.isBlocked) return;
     void runWithSubmitLock(submitLockRef, () => form.handleSubmit());
   };
 
@@ -229,7 +229,15 @@ export function usePaymentForm({
     lineKeys,
     serverBanner,
     dismissBanner: () => setServerBanner(null),
-    lostResponse,
+    pendingCreate,
+    /**
+     * "Reintentar envío" desde este paso: un error definitivo del reenvío (un
+     * `400` de saldo) se reparte en los campos y las líneas, como en el alta.
+     */
+    retryPendingCreate: () =>
+      void pendingCreate.retry({
+        onFailed: (error, lines) => applyServerError(parsePagoError(error, lines)),
+      }),
     getError,
     clearError,
     removeLine,

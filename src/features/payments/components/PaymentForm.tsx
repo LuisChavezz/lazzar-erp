@@ -1,7 +1,6 @@
 "use client";
 
 import type { RefObject } from "react";
-import type { LostResponseCheck } from "@/src/hooks/useLostResponseCheck";
 import { useStore } from "@tanstack/react-form";
 import { FormInput } from "@/src/components/FormInput";
 import { FormSelect } from "@/src/components/FormSelect";
@@ -12,13 +11,14 @@ import {
   FormSubmitButton,
 } from "@/src/components/FormButtons";
 import { Loader } from "@/src/components/Loader";
-import { LostResponseNotice } from "@/src/components/LostResponseNotice";
+import { PendingCreateNotice } from "@/src/components/PendingCreateNotice";
 import { InfoIcon, RejectIcon, DeleteIcon } from "@/src/components/Icons";
 import { formatMoneyValueOrDash } from "@/src/utils/formatCurrency";
 import { sanitizeDecimalInput } from "@/src/utils/decimal";
 import { METODO_PAGO_OPTIONS } from "../constants/paymentStatus";
 import { centavosAMoneda, sumImportesEnCentavos } from "@/src/utils/sumImportesEnCentavos";
 import { usePaymentForm, type PagoSeed } from "../hooks/usePaymentForm";
+import type { PagoPendingCreate } from "../hooks/useCreatePago";
 import { FormSection } from "@/src/components/FormSection";
 import { COMPACT_FIELD_CLS, READ_ONLY_INPUT_CLS } from "@/src/constants/formStyles";
 
@@ -30,8 +30,8 @@ interface PaymentFormProps {
   onSuccess: () => void;
   /** Candado del envío, del asistente (ver `usePaymentForm`). */
   submitLockRef: RefObject<boolean>;
-  /** Bloqueo de respuesta perdida, del asistente (sobrevive a "Regresar"). */
-  lostResponse?: LostResponseCheck;
+  /** Alta pendiente, de la lista (sobrevive a "Regresar" y a cerrar el diálogo). */
+  pendingCreate: PagoPendingCreate;
 }
 
 /**
@@ -43,7 +43,7 @@ export default function PaymentForm({
   onBack,
   onSuccess,
   submitLockRef,
-  lostResponse: wizardLostResponse,
+  pendingCreate: listPendingCreate,
 }: PaymentFormProps) {
   const {
     form,
@@ -56,14 +56,16 @@ export default function PaymentForm({
     lineKeys,
     serverBanner,
     dismissBanner,
-    lostResponse,
+    pendingCreate,
+    retryPendingCreate,
     getError,
     clearError,
     removeLine,
     handleCuentaChange,
     handleFormSubmit,
     handleReset,
-  } = usePaymentForm({ seed, onSuccess, submitLockRef, lostResponse: wizardLostResponse });
+  } = usePaymentForm({ seed, onSuccess, submitLockRef, pendingCreate: listPendingCreate });
+  const isBlocked = pendingCreate.isBlocked;
 
   // ── Suscripciones reactivas ──────────────────────────────────────────────
   const cuentaBancaria = useStore(form.store, (state) => state.values.cuenta_bancaria);
@@ -436,12 +438,14 @@ export default function PaymentForm({
             </div>
           </FormSection>
 
-          {lostResponse.isBlocked && (
-            <LostResponseNotice
+          {isBlocked && (
+            <PendingCreateNotice
               id="pago-sin-respuesta-note"
-              subject="los pagos y las cuentas por pagar"
-              isChecking={lostResponse.isChecking}
-              onRetry={lostResponse.retry}
+              documento="pago"
+              isRetrying={pendingCreate.isRetrying}
+              lastAttempt={pendingCreate.lastAttempt}
+              hint={pendingCreate.hint}
+              onRetry={retryPendingCreate}
             />
           )}
           <div className="flex flex-wrap items-center justify-end gap-3">
@@ -451,19 +455,19 @@ export default function PaymentForm({
             <FormSecondaryButton
               label="Regresar"
               onClick={() => {
-                if (submitLockRef.current || lostResponse.isBlocked) return;
+                if (submitLockRef.current || isBlocked) return;
                 onBack();
               }}
-              disabled={isPending || lostResponse.isBlocked}
-              aria-describedby={lostResponse.isBlocked ? "pago-sin-respuesta-note" : undefined}
+              disabled={isPending || isBlocked}
+              aria-describedby={isBlocked ? "pago-sin-respuesta-note" : undefined}
             />
             <FormCancelButton onClick={handleReset} disabled={isPending} />
             <FormSubmitButton
               isPending={isPending}
-              disabled={lostResponse.isBlocked || noMatchingAccount}
+              disabled={isBlocked || noMatchingAccount}
               aria-describedby={
                 [
-                  lostResponse.isBlocked && "pago-sin-respuesta-note",
+                  isBlocked && "pago-sin-respuesta-note",
                   noMatchingAccount && "pago-sin-cuenta-note",
                 ]
                   .filter(Boolean)

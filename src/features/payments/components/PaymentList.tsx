@@ -32,6 +32,7 @@ import { getPagoLabel, getProveedorLabel } from "../utils/pagoLabels";
 import { getColumns, PAYMENT_HEADER_FILTERS } from "./PaymentColumns";
 import { PaymentDetailDialog } from "./PaymentDetailDialog";
 import { PaymentCreateDialog } from "./PaymentCreateDialog";
+import { usePagoPendingCreate } from "../hooks/useCreatePago";
 
 const ROWS_LOADING = "Espera a que termine de cargar el filtro.";
 const OPTIONS_ERROR = "No se pudieron cargar las opciones. Usa «Actualizar datos».";
@@ -92,6 +93,11 @@ export default function PaymentList() {
   const busyIds = usePendingPaymentIds();
 
   const [isFormOpen, setIsFormOpen] = useState(false);
+  // El alta que se quedó sin respuesta vive aquí y no en el diálogo, que Radix
+  // desmonta al cerrar: cerrar y volver a abrir no la borra (EC-1030). Un `201`
+  // de "Reintentar envío" (o cualquier respuesta que diga que el pago quedó
+  // registrado) cierra el diálogo, como el alta normal.
+  const pendingCreate = usePagoPendingCreate({ onDone: () => setIsFormOpen(false) });
   // Estado de AMBOS diálogos en la vista, no en la celda de acciones: una celda
   // se desmonta al ordenar, filtrar o paginar, y cancelar cambia el `estatus`,
   // que es justo uno de los filtros.
@@ -241,7 +247,11 @@ export default function PaymentList() {
                 />
                 {/* Sin permiso de escritura no hay alta: el botón se oculta. */}
                 {canWrite && (
-                  <PaymentCreateDialog open={isFormOpen} onOpenChange={setIsFormOpen} />
+                  <PaymentCreateDialog
+                    open={isFormOpen}
+                    onOpenChange={setIsFormOpen}
+                    pendingCreate={pendingCreate}
+                  />
                 )}
               </div>
             }

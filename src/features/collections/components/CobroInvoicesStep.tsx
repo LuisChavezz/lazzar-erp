@@ -41,6 +41,11 @@ interface CobroInvoicesStepProps {
    * con `[]` ("Continuar sin facturas") el Paso 2 solo guarda un borrador.
    */
   onContinue: (cuentas: CuentaPorCobrar[]) => void;
+  /**
+   * Id del aviso que impide avanzar (un alta sin respuesta, EC-1030): con él,
+   * "Continuar" y "Continuar sin facturas" quedan deshabilitados y lo nombran.
+   */
+  blockedBy?: string;
 }
 
 const cxcLabel = (cuenta: Pick<CuentaPorCobrar, "id" | "factura_folio">) =>
@@ -55,7 +60,7 @@ const cxcLabel = (cuenta: Pick<CuentaPorCobrar, "id" | "factura_folio">) =>
  * borrador vacío: el backend exige la cuenta bancaria aun sin líneas, y la
  * cuenta se elige allá.
  */
-export function CobroInvoicesStep({ selection, onChange, onContinue }: CobroInvoicesStepProps) {
+export function CobroInvoicesStep({ selection, onChange, onContinue, blockedBy }: CobroInvoicesStepProps) {
   // El catálogo de clientes es de otra sección (EC-734): sin permiso no se pide.
   const { data: session, status: sessionStatus } = useSession();
   const customersRead = getFinanceReadState(
@@ -144,6 +149,7 @@ export function CobroInvoicesStep({ selection, onChange, onContinue }: CobroInvo
           selected={selection.cuentas}
           onSelect={(cuentas) => onChange({ ...selection, cuentas })}
           onContinue={onContinue}
+          blockedBy={blockedBy}
         />
       ) : (
         <div className="flex items-center justify-between gap-3 pt-2">
@@ -211,11 +217,13 @@ function CustomerReceivables({
   selected,
   onSelect,
   onContinue,
+  blockedBy,
 }: {
   clienteId: number;
   selected: CuentaPorCobrar[];
   onSelect: (cuentas: CuentaPorCobrar[]) => void;
   onContinue: (cuentas: CuentaPorCobrar[]) => void;
+  blockedBy?: string;
 }) {
   const {
     cuentas,
@@ -250,6 +258,7 @@ function CustomerReceivables({
   const lock = selected[0] ?? null;
   const blockReason = (cuenta: CuentaPorCobrar) => getCobroStepCxcBlockReason(cuenta, lock);
   const canContinue =
+    !blockedBy &&
     selection.isReady &&
     selection.current.length > 0 &&
     selection.gone.length === 0 &&
@@ -326,11 +335,13 @@ function CustomerReceivables({
           <FormSecondaryButton
             label="Continuar sin facturas"
             onClick={() => onContinue([])}
-            disabled={selected.length > 0 || !selection.isReady}
+            disabled={blockedBy !== undefined || selected.length > 0 || !selection.isReady}
+            aria-describedby={blockedBy}
           />
           <Button
             variant="primary"
             disabled={!canContinue}
+            aria-describedby={blockedBy}
             onClick={() => {
               if (canContinue) onContinue(selection.current);
             }}

@@ -1,10 +1,12 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
-import { isActionOutcomeUnknown } from "@/src/utils/actionOutcome";
+import { isCreateOutcomeUnknown } from "@/src/utils/actionOutcome";
+import { usePendingCreate, type CreateSubmission, type PendingCreate } from "@/src/hooks/usePendingCreate";
+import { pendingCreateCancelledMessage } from "@/src/utils/pendingCreateOutcome";
 import { parseLineItemsDrfError, type ParsedLineItemsError } from "@/src/utils/parseLineItemsDrfError";
 import { firstDocumentIdInMessage, rewriteParsedDocumentIds } from "@/src/utils/documentIdMessages";
 import { createPago } from "../services/actions";
-import type { CreatePagoPayload } from "../interfaces/payment.interface";
+import type { Pago } from "../interfaces/payment.interface";
 import { refreshPagoEffects } from "./refreshPagoLists";
 
 /** Campos de cabecera que el backend puede señalar en un `400`. */
@@ -28,7 +30,7 @@ export type PagoHeaderErrorField =
  */
 export interface ParsedPagoError extends ParsedLineItemsError<PagoHeaderErrorField> {
   /**
-   * El backend no respondió (`isActionOutcomeUnknown`): el pago pudo haberse
+   * El backend no respondió (`isCreateOutcomeUnknown`): el pago pudo haberse
    * registrado. NO se puede afirmar que no se guardó nada.
    */
   unconfirmed?: boolean;
@@ -36,7 +38,7 @@ export interface ParsedPagoError extends ParsedLineItemsError<PagoHeaderErrorFie
 
 /** Aviso de un alta sin respuesta: repetirla podría registrar el pago dos veces. */
 export const PAGO_CREATE_UNCONFIRMED_MESSAGE =
-  "No se recibió respuesta del servidor: el pago pudo haberse registrado. Cierra este formulario y revisa la lista de pagos y el saldo de las cuentas por pagar antes de volver a intentarlo.";
+  "No se recibió respuesta del servidor: el pago pudo haberse registrado. Usa «Reintentar envío»: no lo registra dos veces.";
 
 const HEADER_FIELDS: PagoHeaderErrorField[] = [
   "proveedor",
@@ -55,6 +57,8 @@ const FORM_LEVEL_KEYS = [
   "non_field_errors",
   // EC-874: las facturas de las líneas son de varias sucursales.
   "sucursal",
+  // EC-1031: la `Idempotency-Key` no es válida o ya se usó con otros datos.
+  "idempotency_key",
 ] as const;
 
 /** Una línea ENVIADA: su CxP y el folio de su factura, para nombrarla. */
@@ -78,7 +82,7 @@ export interface SentPagoLine {
  * igual pero sin asignar ni reescribir por id.
  */
 export function parsePagoError(error: unknown, lines: readonly SentPagoLine[] = []): ParsedPagoError {
-  if (isActionOutcomeUnknown(error)) {
+  if (isCreateOutcomeUnknown(error)) {
     return {
       unconfirmed: true,
       formError: PAGO_CREATE_UNCONFIRMED_MESSAGE,
@@ -107,11 +111,29 @@ export function parsePagoError(error: unknown, lines: readonly SentPagoLine[] = 
   );
 }
 
-/** Lo que recibe la mutación: el cuerpo y las líneas para nombrar sus errores. */
+/**
+ * Lo que recibe la mutación: el envío (clave y cuerpo ya serializado, de
+ * `usePendingCreate`) y las líneas para nombrar sus errores.
+ */
 export interface CreatePagoVariables {
-  payload: CreatePagoPayload;
+  submission: CreateSubmission;
   lines: readonly SentPagoLine[];
 }
+
+/** Texto del error de un alta, como lo muestra el toast. */
+const pagoErrorText = (parsed: ParsedPagoError) =>
+  parsed.messages.length > 0 ? parsed.messages.join("\n") : parsed.formError ?? "Error al registrar el pago";
+
+/**
+ * Lo que sigue a un `201`, del alta o de su reenvío: releer todo lo que mueve un
+ * pago y avisar. El reenvío trae el pago en su estado ACTUAL: si ya se canceló,
+ * lo dice en vez de darlo por registrado.
+ */
+const announcePagoCreated = (queryClient: QueryClient, pago: Pago) => {
+  void refreshPagoEffects(queryClient);
+  if (pago.estatus === "Cancelado") toast(pendingCreateCancelledMessage("pago"), { icon: "ℹ️" });
+  else toast.success("Pago registrado correctamente");
+};
 
 /** Llave del alta: con ella en vuelo el asistente no se cierra (`StepWizardDialog`). */
 export const createPagoMutationKey = ["create-pago"] as const;
@@ -125,9 +147,9 @@ export const createPagoMutationKey = ["create-pago"] as const;
  * todos sus filtros, las CxP, la cuenta bancaria y las pólizas. La respuesta del
  * alta no se escribe en la lista: no trae la moneda ni los folios de factura.
  *
- * Si la petición se corta sin respuesta, el pago pudo registrarse: solo avisa.
- * La relectura la espera el formulario, que no deja reintentar hasta que salga
- * bien (`rereadPagoAfterLostResponse`, `useLostResponseCheck`).
+ * Si la petición se corta sin respuesta (o responde un 5xx), el pago pudo
+ * registrarse: solo avisa. El envío queda pendiente en `usePagoPendingCreate`
+ * hasta "Reintentar envío".
  */
 export const useCreatePago = (
   onServerError?: (parsed: ParsedPagoError) => void,
@@ -136,20 +158,35 @@ export const useCreatePago = (
 
   return useMutation({
     mutationKey: createPagoMutationKey,
-    mutationFn: ({ payload }: CreatePagoVariables) => createPago(payload),
-    onSuccess: () => {
-      void refreshPagoEffects(queryClient);
-      toast.success("Pago registrado correctamente");
-    },
+    mutationFn: ({ submission }: CreatePagoVariables) => createPago(submission),
+    onSuccess: (pago) => announcePagoCreated(queryClient, pago),
     onError: (error, { lines }) => {
       const parsed = parsePagoError(error, lines);
       onServerError?.(parsed);
-
-      const toastMessage =
-        parsed.messages.length > 0
-          ? parsed.messages.join("\n")
-          : parsed.formError ?? "Error al registrar el pago";
-      toast.error(toastMessage);
+      toast.error(pagoErrorText(parsed));
     },
   });
 };
+
+/**
+ * El alta de pago PENDIENTE (EC-1030, `usePendingCreate`): vive en `PaymentList`
+ * y llega al asistente, así que cerrar y volver a abrir el diálogo no la borra.
+ * "Reintentar envío" reenvía el mismo cuerpo con la misma clave. Al perderse una
+ * respuesta y tras cada respuesta del reenvío se relee todo lo que mueve un pago;
+ * si el pago quedó registrado, `onDone` cierra el diálogo.
+ */
+export const usePagoPendingCreate = ({ onDone }: { onDone?: () => void } = {}) => {
+  const queryClient = useQueryClient();
+  return usePendingCreate<Pago, readonly SentPagoLine[]>({
+    mutationKey: createPagoMutationKey,
+    documento: "pago",
+    send: createPago,
+    refresh: () => void refreshPagoEffects(queryClient),
+    onCreated: (pago) => announcePagoCreated(queryClient, pago),
+    // Como el `onError` del alta: el toast con el error ya repartido.
+    onFailed: (error, lines) => toast.error(pagoErrorText(parsePagoError(error, lines))),
+    onDone,
+  });
+};
+
+export type PagoPendingCreate = PendingCreate<Pago, readonly SentPagoLine[]>;
