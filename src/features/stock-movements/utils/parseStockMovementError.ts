@@ -34,9 +34,6 @@ const ROOT_FIELDS: Partial<Record<string, StockMovementFormField>> = {
   tipo_movimiento: "tipo_movimiento",
 };
 
-/** "Item #1: SKU de muestra no encontrado." → "SKU de muestra no encontrado." */
-const withoutItemPrefix = (message: string): string => message.replace(/^Item #\d+:\s*/i, "");
-
 /**
  * Normaliza el 400 de `POST /inventarios/operaciones/{entrada|salida|ajuste}`.
  *
@@ -46,15 +43,15 @@ const withoutItemPrefix = (message: string): string => message.replace(/^Item #\
  *   manda siempre un solo renglón, así que cada subcampo va a su campo:
  *   `ubicacion` a la ubicación (en entrada, salida y ajuste), `producto` y
  *   `producto_variante` a la variante, `sku_muestra` y `variante_produccion` a la
- *   muestra, y un `non_field_errors` a ambos campos del producto.
+ *   muestra, y un `non_field_errors` a ambos campos del producto. Desde
+ *   nucleo-erp#1628 el mensaje llega sin el prefijo "Item #N:".
  * - Error de la lista entera (`["items debe ser una lista no vacía."]`) o un
- *   string suelto de antes (`"Item #1: ..."`): a los campos del producto, como
- *   siempre.
+ *   string suelto de antes: a los campos del producto, como siempre.
  * - Llaves de la raíz (`almacen`, `ubicacion`, `cantidad`…): a su campo.
  * - `pedido` no es un campo del formulario: solo va al toast (el formulario lo
  *   lee aparte con `parseStockMovementPedidoError`).
  *
- * Todo mensaje va también al toast. Se quita el prefijo "Item #N:".
+ * Todo mensaje va también al toast.
  */
 export function parseStockMovementError(data: unknown): ParsedStockMovementError {
   const fieldErrors: StockMovementFieldErrors = {};
@@ -70,14 +67,12 @@ export function parseStockMovementError(data: unknown): ParsedStockMovementError
   Object.entries(data as Record<string, unknown>).forEach(([key, value]) => {
     if (key === "items" || key === "detalle") {
       const { lines, listMessages } = readDrfLineErrors(value);
-      listMessages.forEach((raw) => {
-        const message = withoutItemPrefix(raw);
+      listMessages.forEach((message) => {
         mark(PRODUCT_FIELDS, message);
         messages.push(message);
       });
       lines.forEach(({ error }) => {
-        lineFieldMessages(error).forEach(({ field, message: raw }) => {
-          const message = withoutItemPrefix(raw);
+        lineFieldMessages(error).forEach(({ field, message }) => {
           // Sin campo (`non_field_errors` o un string de la línea): del producto.
           const fields = field === undefined ? PRODUCT_FIELDS : ITEM_FIELDS[field];
           if (fields) mark(fields, message);

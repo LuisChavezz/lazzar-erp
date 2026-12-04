@@ -120,7 +120,7 @@ export function StockMovementDetailDialog({
     movementId,
     fuente,
   );
-  // Solo la carga inicial fallida o el 400/404 cambian el diálogo por el error:
+  // Solo la carga inicial fallida o el 404 cambian el diálogo por el error:
   // un refetch fallido conserva el detalle y avisa por toast.
   const isError = isInitialError || isDefinitiveError;
   // El detalle formal solo trae el id del almacén: el nombre sale del catálogo.
@@ -171,7 +171,7 @@ export function StockMovementDetailDialog({
             Error al cargar el detalle del movimiento
           </p>
           <p className="text-xs text-red-500 dark:text-red-300 mt-1">
-            {/* 400/404: el id no existe en el kardex (p. ej. el que manda una OC
+            {/* 404: el id no existe en el kardex (p. ej. el que manda una OC
                 en `documentos`, que no es el id del evento). No es reintentable. */}
             {isDefinitiveError
               ? "Este movimiento no se encontró. Puedes buscarlo en Inventario → Movimientos."

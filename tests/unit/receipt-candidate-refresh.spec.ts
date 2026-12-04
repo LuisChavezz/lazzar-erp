@@ -136,7 +136,7 @@ test("#N se resuelve contra el detalle ENVIADO (sin los renglones en 0)", () => 
   const error = new AxiosError("Bad Request", "ERR_BAD_REQUEST", undefined, undefined, {
     status: 400,
     statusText: "Bad Request",
-    data: { detalle: ["El renglón #2 (orden_produccion_detalle 122) excede la cantidad pendiente por recibir."] },
+    data: { detalle: { "1": { cantidad_recibida: ["Excede la cantidad pendiente por recibir."] } } },
     headers: {},
     config: { headers: new AxiosHeaders() },
   });

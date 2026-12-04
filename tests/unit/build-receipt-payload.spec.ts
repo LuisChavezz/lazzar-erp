@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { AxiosError, AxiosHeaders } from "axios";
 import { buildReceiptPayload } from "@/src/features/receipts/utils/buildReceiptPayload";
-import { isSalidaMaquilaRejection } from "@/src/features/receipts/utils/receiptErrors";
+import { isReceiptSourceRejection } from "@/src/features/receipts/utils/receiptErrors";
 import { receiptFlowSubtitle } from "@/src/features/receipts/utils/receiptCandidates";
 import type {
   ReceiptOnboardingProductionOrder,
@@ -161,11 +161,38 @@ const axios400 = (data: unknown, status = 400) =>
     config: { headers: new AxiosHeaders() },
   });
 
-test("solo un 400 con la llave salida_maquila rechaza la SM", () => {
-  expect(isSalidaMaquilaRejection(axios400({ salida_maquila: "La SM SM-00008 está cancelada." }))).toBe(true);
-  expect(isSalidaMaquilaRejection(axios400({ almacen: "El almacén no pertenece a la sucursal de la SM." }))).toBe(false);
-  expect(isSalidaMaquilaRejection(axios400({ salida_maquila: "x" }, 500))).toBe(false);
-  expect(isSalidaMaquilaRejection(new Error("red"))).toBe(false);
+test("un 400 con la llave del origen en la raíz rechaza la OC, OP o SM (EC-912, EC-1032)", () => {
+  for (const body of [
+    { salida_maquila: ["La SM SM-00008 está cancelada."] },
+    { orden_compra: ["Orden de compra no encontrada."] },
+    { orden_produccion: ["No tienes acceso a esta orden de producción."] },
+    { estatus: ["La orden de compra no está disponible para recepción."] },
+    { proveedor: ["La orden de compra no tiene proveedor asignado."] },
+  ]) {
+    expect(isReceiptSourceRejection(axios400(body))).toBe(true);
+  }
+});
+
+test("los 400 que se corrigen en el paso 2 no rechazan el origen", () => {
+  for (const body of [
+    { detalle: ["La recepción debe tener al menos un renglón con cantidad recibida."] },
+    // Aún en `detalle` (sin llave propia): no se distingue sin leer el texto.
+    { detalle: ["La orden de compra no tiene productos para recibir."] },
+    { detalle: { "0": { cantidad_recibida: ["Excede la cantidad pendiente por recibir."] } } },
+    { recepcion: ["Debes enviar exactamente uno de orden_compra u orden_produccion."] },
+    // Formato del campo: anidado en `recepcion`, no en la raíz.
+    { recepcion: { orden_compra: ["Introduzca un número entero válido."] } },
+    { almacen: ["El almacén no pertenece a la sucursal de la SM."] },
+    { ubicacion: ["La ubicación es requerida para este almacén."] },
+    { transportista: ["Transportista no encontrado."] },
+    { serie_codigo: ["serie_codigo debe ser RC, RT o RZ."] },
+    { encuadre_rfid: ["El encuadre ya está ligado a otra recepción."] },
+    ["Error suelto."],
+  ]) {
+    expect(isReceiptSourceRejection(axios400(body))).toBe(false);
+  }
+  expect(isReceiptSourceRejection(axios400({ salida_maquila: "x" }, 500))).toBe(false);
+  expect(isReceiptSourceRejection(new Error("red"))).toBe(false);
 });
 
 test("subtítulo del diálogo según el flujo", () => {

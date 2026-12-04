@@ -331,7 +331,9 @@ export function ReceiptOrderSelectorView({
                     angosta, el tipo baja de renglón en vez de imponer su
                     ancho completo a la fila (y ensanchar el diálogo). */}
                 <p className="flex flex-wrap min-w-0 gap-x-1 text-xs text-slate-500 dark:text-slate-400">
-                  <span className="truncate max-w-full">{order.proveedor_nombre}</span>
+                  <span className={`truncate max-w-full ${order.proveedor_nombre ? "" : "italic text-slate-400"}`}>
+                    {order.proveedor_nombre || "Sin proveedor"}
+                  </span>
                   <span className="whitespace-nowrap">· {tipoCompraLabel(order.tipo_compra)}</span>
                 </p>
               </>

@@ -109,17 +109,22 @@ test.describe("recepciones: receiptLineErrors", () => {
     });
   });
 
-  test("strings sueltos de `_error_detalle`: solo los ubica el texto, nunca la posición", () => {
+  test("strings sueltos de `_error_detalle`: nunca van a un renglón, ni por texto ni por posición", () => {
     // Forma real: `_error_detalle({"detalle": "..."})` → `{"detalle": ["..."]}`.
     expect(
-      receiptLineErrors(http400({ detalle: ["La orden de compra no tiene productos para recibir."] }), ids),
+      receiptLineErrors(
+        http400({ detalle: ["La recepción debe tener al menos un renglón con cantidad recibida."] }),
+        ids,
+      ),
     ).toEqual({ porRenglon: {}, completo: false });
+    // Desde nucleo-erp#1628 ningún suelto del alta nombra un renglón; si uno lo
+    // hiciera, tampoco se ubica por su texto.
     expect(
       receiptLineErrors(
         http400({ detalle: ["El renglón #3 (orden_compra_detalle 42) debe tener cantidad_recibida > 0."] }),
         ids,
       ),
-    ).toEqual({ porRenglon: { 42: "Debe tener cantidad_recibida > 0." }, completo: true });
+    ).toEqual({ porRenglon: {}, completo: false });
     // En la posición 1, pero sin "#N": no es del renglón 41.
     expect(receiptLineErrors(http400({ detalle: [{}, "Mensaje sin renglón."] }), ids)).toEqual({
       porRenglon: {},
@@ -129,10 +134,10 @@ test.describe("recepciones: receiptLineErrors", () => {
       porRenglon: {},
       completo: false,
     });
-    // En la posición 1, pero el texto nombra el #1: va al 40.
+    // En la posición 1 y el texto nombra el #1: ni el 41 ni el 40.
     expect(
       receiptLineErrors(http400({ detalle: [{}, ["El renglón #1 excede lo pendiente."]] }), ids),
-    ).toEqual({ porRenglon: { 40: "Excede lo pendiente." }, completo: true });
+    ).toEqual({ porRenglon: {}, completo: false });
   });
 
   test("ubicacion, lote y serie sin índice van al toast, nunca al renglón 1", () => {

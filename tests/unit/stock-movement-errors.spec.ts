@@ -19,29 +19,29 @@ test.describe("forma por índice de nucleo-erp#1601", () => {
     ).toEqual({ ubicacion_origen_id: "Ubicación inválida para el almacén." });
   });
 
-  test("producto y producto_variante van a la variante, sin 'Item #N:'", () => {
+  test("producto y producto_variante van a la variante", () => {
     expect(
-      parseStockMovementError({ items: { "0": { producto_variante: ["Item #1: producto_variante no encontrado."] } } }),
+      parseStockMovementError({ items: { "0": { producto_variante: ["producto_variante no encontrado."] } } }),
     ).toEqual({
       fieldErrors: { producto_variante_id: "producto_variante no encontrado." },
       messages: ["producto_variante no encontrado."],
     });
     expect(
-      parseStockMovementError({ items: { "0": { producto: ["Item #1: producto no encontrado."] } } }).fieldErrors,
+      parseStockMovementError({ items: { "0": { producto: ["producto no encontrado."] } } }).fieldErrors,
     ).toEqual({ producto_variante_id: "producto no encontrado." });
   });
 
   test("sku_muestra y variante_produccion van al SKU de muestra", () => {
     for (const campo of ["sku_muestra", "variante_produccion"]) {
       expect(
-        parseStockMovementError({ items: { "0": { [campo]: ["Item #1: SKU de muestra no encontrado."] } } }).fieldErrors,
+        parseStockMovementError({ items: { "0": { [campo]: ["SKU de muestra no encontrado."] } } }).fieldErrors,
       ).toEqual({ sku_muestra: "SKU de muestra no encontrado." });
     }
   });
 
   test("non_field_errors va a los dos campos del producto", () => {
     const message = "producto y producto_variante no coinciden.";
-    expect(parseStockMovementError({ items: { "0": { non_field_errors: [`Item #1: ${message}`] } } })).toEqual({
+    expect(parseStockMovementError({ items: { "0": { non_field_errors: [message] } } })).toEqual({
       fieldErrors: { producto_variante_id: message, sku_muestra: message },
       messages: [message],
     });
@@ -61,8 +61,8 @@ test.describe("forma por índice de nucleo-erp#1601", () => {
 });
 
 test.describe("formas de antes", () => {
-  test("string suelto en items: sin 'Item #N:', a los campos del producto", () => {
-    expect(parseStockMovementError({ items: "Item #1: SKU de muestra no encontrado." })).toEqual({
+  test("string suelto en items: a los campos del producto", () => {
+    expect(parseStockMovementError({ items: "SKU de muestra no encontrado." })).toEqual({
       fieldErrors: {
         producto_variante_id: "SKU de muestra no encontrado.",
         sku_muestra: "SKU de muestra no encontrado.",

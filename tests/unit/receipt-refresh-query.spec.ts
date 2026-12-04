@@ -28,7 +28,8 @@ const STUBS = {
 
 /**
  * Backend simulado. `window.__orders` son las OC recibibles; `?q=` filtra por
- * folio. `window.__create` responde el 400 por renglón.
+ * folio. `window.__create` responde el 400 de `window.__createError` (por
+ * omisión, uno por renglón).
  */
 const HARNESS = `
   var React = window.__modules[0];
@@ -72,10 +73,11 @@ const HARNESS = `
       }
     });
   };
+  window.__createError = { detalle: { "0": { cantidad_recibida: ["Excede la cantidad pendiente por recibir."] } } };
   window.__create = function () {
     var error = new Error("400");
     error.isAxiosError = true;
-    error.response = { status: 400, data: { detalle: ["El renglón #1 excede lo pendiente por recibir."] } };
+    error.response = { status: 400, data: window.__createError };
     return Promise.reject(error);
   };
   var client = new Query.QueryClient({
@@ -89,6 +91,7 @@ interface HarnessWindow {
   __requests: { q: string; tipoCompra: string | null }[];
   __orders: unknown[];
   __oc: (id: number, pendiente: number) => unknown;
+  __createError: unknown;
 }
 
 const ORIGIN = "http://harness.test";
@@ -126,9 +129,14 @@ const requests = (page: Page) =>
  */
 const submitFromStaleSearch = async (
   page: Page,
-  { tipo, after }: { tipo?: string; after: [number, number][] },
+  { tipo, after, createError }: { tipo?: string; after: [number, number][]; createError?: unknown },
 ) => {
   await open(page);
+  if (createError) {
+    await page.evaluate((data) => {
+      (window as unknown as HarnessWindow).__createError = data;
+    }, createError);
+  }
   if (tipo) await page.getByRole("button", { name: tipo, exact: true }).click();
   const search = page.getByPlaceholder("Buscar por folio, referencia o proveedor...");
   await search.fill("OC-1");
@@ -171,3 +179,45 @@ for (const tipo of [undefined, "Materia prima"]) {
     });
   });
 }
+
+test.describe("origen rechazado por llave (EC-1032)", () => {
+  test("400 en estatus: vuelve al paso 1, relee el onboarding y muestra el mensaje", async ({ page }) => {
+    const message = "La orden de compra no está disponible para recepción.";
+    const before = await submitFromStaleSearch(page, { after: [[9, 10]], createError: { estatus: [message] } });
+    await expect(page.getByText(message)).toBeVisible();
+    await expect(page.getByPlaceholder("Buscar por folio, referencia o proveedor...")).toBeVisible();
+    await expect(page.getByText(/Orden: OC-1-115/)).toHaveCount(0);
+    // El paso 1 conserva la búsqueda "OC-1-9", ya en caché (15 min): solo se
+    // relee porque el rechazo invalidó el onboarding.
+    await expect.poll(async () => (await requests(page)).slice(before)).toContain("OC-1-9|");
+  });
+
+  test("400 suelto en detalle: se queda en el paso 2 sin releer el onboarding", async ({ page }) => {
+    const message = "La recepción debe tener al menos un renglón con cantidad recibida.";
+    const before = await submitFromStaleSearch(page, { after: [[9, 10]], createError: { detalle: [message] } });
+    await expect(page.getByText(message)).toBeVisible();
+    // La mutación ya terminó (el botón deja de decir "Registrando..."); un
+    // refresco que llegara tarde se vería en esta ventana.
+    await expect(page.getByRole("button", { name: "Registrar Recepción" })).toBeEnabled();
+    for (let i = 0; i < 10; i++) {
+      expect((await requests(page)).slice(before)).toEqual([]);
+      await expect(page.getByText(/Orden: OC-1-115/)).toBeVisible();
+      await page.waitForTimeout(100);
+    }
+  });
+});
+
+test("OC sin proveedor: «Sin proveedor» en el paso 1 y el subtítulo sin guion (nucleo-erp#1643)", async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => {
+    const w = window as unknown as HarnessWindow;
+    const order = w.__oc(115, 10) as Record<string, unknown>;
+    w.__orders = [{ ...order, proveedor_id: null, proveedor_nombre: null }];
+  });
+  await page.getByPlaceholder("Buscar por folio, referencia o proveedor...").fill("OC-1-115");
+  await expect(page.getByText("Sin proveedor", { exact: true })).toBeVisible();
+  await page.getByText("OC-1-115", { exact: true }).click();
+  await page.getByRole("button", { name: /Siguiente: Registrar Recepción/ }).click();
+  await expect(page.getByText("Orden: OC-1-115", { exact: true })).toBeVisible();
+  await expect(page.getByText(/null/)).toHaveCount(0);
+});

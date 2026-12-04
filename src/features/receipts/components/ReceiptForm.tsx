@@ -36,8 +36,8 @@ import { ReceiptReconciliationOffer } from "./ReceiptReconciliationOffer";
 
 interface ReceiptFormProps {
   onSuccess: () => void;
-  /** 400 en `salida_maquila`: la SM dejó de ser recibible (EC-912). */
-  onSalidaMaquilaRejected?: () => void;
+  /** La OC, OP o SM elegida dejó de ser recibible (`isReceiptSourceRejection`). */
+  onSourceRejected?: () => void;
   /** Candidato rearmado tras un 400 por renglón; `null` si ya no se puede recibir (EC-919). */
   onCandidateRefreshed?: (candidate: ReceiptOrderCandidate | null) => void;
   candidate: ReceiptOrderCandidate;
@@ -54,8 +54,10 @@ const salidaMaquilaSubtitle = (sm: ReceiptOnboardingSalidaMaquila): string =>
 /** Subtítulo de "Datos de Recepción": la orden, o la SM que se recibe. */
 const receiptFormSubtitle = (candidate: ReceiptOrderCandidate): string => {
   switch (candidate.type) {
-    case "compra":
-      return `Orden: ${candidate.order.folio ?? "Sin folio"} — ${candidate.order.proveedor_nombre}`;
+    case "compra": {
+      const orden = `Orden: ${candidate.order.folio ?? "Sin folio"}`;
+      return candidate.order.proveedor_nombre ? `${orden} — ${candidate.order.proveedor_nombre}` : orden;
+    }
     case "produccion":
       return candidate.salidaMaquila
         ? salidaMaquilaSubtitle(candidate.salidaMaquila)
@@ -67,7 +69,7 @@ const receiptFormSubtitle = (candidate: ReceiptOrderCandidate): string => {
 
 export default function ReceiptForm({
   onSuccess,
-  onSalidaMaquilaRejected,
+  onSourceRejected,
   onCandidateRefreshed,
   candidate,
   onboardingParams,
@@ -96,7 +98,7 @@ export default function ReceiptForm({
     onSuccess,
     candidate,
     onboardingParams,
-    onSalidaMaquilaRejected,
+    onSourceRejected,
     onCandidateRefreshed,
     entryReconciliation,
   });

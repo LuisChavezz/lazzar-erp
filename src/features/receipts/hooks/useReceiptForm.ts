@@ -32,7 +32,7 @@ import {
   receiptSeriesOfrecidas,
 } from "../utils/receiptSeries";
 import {
-  isSalidaMaquilaRejection,
+  isReceiptSourceRejection,
   receiptLineErrors,
   receiptPayloadLineIds,
 } from "../utils/receiptErrors";
@@ -66,10 +66,11 @@ interface UseReceiptFormParams {
    */
   onboardingParams: ReceiptOnboardingParams;
   /**
-   * El backend rechazó la SM (400 en `salida_maquila`: ya recibida, cancelada…).
-   * El paso 1 vuelve a mostrar la lista ya refrescada (EC-912).
+   * El backend rechazó la OC, OP o SM elegida (`isReceiptSourceRejection`: ya
+   * recibida, cancelada, no disponible…). El paso 1 vuelve a mostrar la lista
+   * ya refrescada (EC-912, EC-1032).
    */
-  onSalidaMaquilaRejected?: () => void;
+  onSourceRejected?: () => void;
   /**
    * Tras un 400 por renglón se relee el onboarding y el candidato se rearma con
    * esos datos (EC-919): topes y resumen dejan de ser los de la foto vieja.
@@ -136,7 +137,7 @@ export function useReceiptForm({
   onSuccess,
   candidate,
   onboardingParams,
-  onSalidaMaquilaRejected,
+  onSourceRejected,
   onCandidateRefreshed,
   entryReconciliation = null,
 }: UseReceiptFormParams) {
@@ -339,8 +340,8 @@ export function useReceiptForm({
           onSuccess();
         },
         onError: (error) => {
-          if (isSalidaMaquilaRejection(error)) {
-            onSalidaMaquilaRejected?.();
+          if (isReceiptSourceRejection(error)) {
+            onSourceRejected?.();
             return;
           }
           // El encuadre ya no se puede ligar (EC-985): el formulario queda

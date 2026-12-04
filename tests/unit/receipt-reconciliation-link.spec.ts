@@ -89,7 +89,7 @@ test.describe("rechazo del encuadre al registrar", () => {
     );
   });
   test("otro error: null", () => {
-    expect(reconciliationLinkRejection(error400({ detalle: ["El renglón #1 excede…"] }))).toBeNull();
+    expect(reconciliationLinkRejection(error400({ detalle: { "0": { cantidad_recibida: ["Excede la cantidad pendiente por recibir."] } } }))).toBeNull();
     expect(reconciliationLinkRejection(new Error("x"))).toBeNull();
   });
 });
