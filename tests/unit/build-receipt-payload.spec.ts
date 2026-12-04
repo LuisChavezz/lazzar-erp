@@ -167,6 +167,7 @@ test("un 400 con la llave del origen en la raíz rechaza la OC, OP o SM (EC-912,
     { orden_compra: ["Orden de compra no encontrada."] },
     { orden_produccion: ["No tienes acceso a esta orden de producción."] },
     { estatus: ["La orden de compra no está disponible para recepción."] },
+    { proveedor: ["La orden de compra no tiene proveedor asignado."] },
   ]) {
     expect(isReceiptSourceRejection(axios400(body))).toBe(true);
   }

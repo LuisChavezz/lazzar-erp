@@ -196,7 +196,13 @@ test.describe("origen rechazado por llave (EC-1032)", () => {
     const message = "La recepción debe tener al menos un renglón con cantidad recibida.";
     const before = await submitFromStaleSearch(page, { after: [[9, 10]], createError: { detalle: [message] } });
     await expect(page.getByText(message)).toBeVisible();
-    await expect(page.getByText(/Orden: OC-1-115/)).toBeVisible();
-    expect((await requests(page)).slice(before)).toEqual([]);
+    // La mutación ya terminó (el botón deja de decir "Registrando..."); un
+    // refresco que llegara tarde se vería en esta ventana.
+    await expect(page.getByRole("button", { name: "Registrar Recepción" })).toBeEnabled();
+    for (let i = 0; i < 10; i++) {
+      expect((await requests(page)).slice(before)).toEqual([]);
+      await expect(page.getByText(/Orden: OC-1-115/)).toBeVisible();
+      await page.waitForTimeout(100);
+    }
   });
 });

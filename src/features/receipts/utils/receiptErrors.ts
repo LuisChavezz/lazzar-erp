@@ -8,11 +8,19 @@ import type { ReceiptCreatePayload } from "../interfaces/receipt-onboarding.inte
  * - `salida_maquila`: SM ya recibida, cancelada, inexistente o de otra OP
  *   (nucleo-erp #1217, EC-912);
  * - `orden_compra` / `orden_produccion`: no encontrada o sin acceso;
- * - `estatus`: la OC/OP ya no está disponible para recepción (EC-1032).
+ * - `estatus`: la OC/OP ya no está disponible para recepción (EC-1032);
+ * - `proveedor`: la OC no tiene proveedor asignado. No es una foto vieja (la
+ *   lista la sigue ofreciendo), pero nada en el paso 2 lo corrige.
  * En este endpoint ninguna lleva un error que se corrija en el paso 2. Los de
  * formato de esos campos llegan anidados en `recepcion`, que no cuenta.
  */
-const SOURCE_REJECTION_KEYS = ["salida_maquila", "orden_compra", "orden_produccion", "estatus"] as const;
+const SOURCE_REJECTION_KEYS = [
+  "salida_maquila",
+  "orden_compra",
+  "orden_produccion",
+  "estatus",
+  "proveedor",
+] as const;
 
 /**
  * ¿El backend rechazó el documento de origen (OC, OP o SM) de la recepción?

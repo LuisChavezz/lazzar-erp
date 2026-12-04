@@ -68,10 +68,10 @@ export const useCreateReceipt = () => {
       }
       toast.success("Recepción registrada correctamente");
     },
-    // El 400 de `salida_maquila` llega como string plano (no lista):
-    // `firstNestedDrfMessage` lo toma igual. Los errores que nombran un renglón
-    // se pintan en él (`useReceiptForm`); solo si queda alguno sin ubicar hay
-    // toast (EC-919).
+    // El rechazo del origen (`isReceiptSourceRejection`) llega como lista bajo
+    // su llave de la raíz y va al toast con `firstNestedDrfMessage`. Los
+    // errores por índice de renglón se pintan en él (`useReceiptForm`); solo si
+    // queda alguno sin ubicar hay toast (EC-919).
     onError: (error, payload) => {
       // El rechazo del encuadre se muestra en su bloque del formulario (EC-985).
       if (reconciliationLinkRejection(error)) return;
