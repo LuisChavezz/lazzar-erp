@@ -16,6 +16,13 @@ export interface StockDigitalTotales {
   comprometido: number;
   en_produccion: number;
   en_compra: number;
+  /**
+   * Existencia en almacenes activos de producto terminado distintos de ALM-00 y
+   * de cuarentena (nucleo-erp #1516). Informativa: no entra en `existencia_real`
+   * ni en los disponibles. Se tipa para seguir el contrato; la UI no la muestra
+   * (EC-978).
+   */
+  en_transito_interno: number;
   disponible_hoy: number;
   /** Negativa = faltante. */
   disponible_digital: number;
@@ -104,6 +111,8 @@ export interface StockDigitalEntradaCompra {
 /** Detalle de un SKU: la misma fila y de dónde sale cada cifra. */
 export interface StockDigitalDetalle extends StockDigitalFila {
   existencias: StockDigitalExistencia[];
+  /** Desglose por almacén de `en_transito_interno` (misma forma). La UI no lo muestra. */
+  transito_interno: StockDigitalExistencia[];
   compromisos: StockDigitalCompromiso[];
   entradas_produccion: StockDigitalEntradaProduccion[];
   entradas_compra: StockDigitalEntradaCompra[];

@@ -145,6 +145,12 @@ export interface QuoteById {
       } | null;
       cotizacion_detalle: number;
       talla: number;
+      /**
+       * Variante de catálogo (SKU) de la talla; `null` en muestras, en tallas
+       * sin color o de un producto sin variantes, y en borradores incompletos.
+       * Llega por el `fields="__all__"` del serializer de tallas.
+       */
+      variante: number | null;
     }[];
     precio_unitario: string;
     costo_unitario: string | null;
