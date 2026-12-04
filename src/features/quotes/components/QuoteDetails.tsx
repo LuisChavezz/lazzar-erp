@@ -98,6 +98,11 @@ interface QuoteDetailsViewProps {
    * visible para quien mira (404).
    */
   comentarios: ReturnType<typeof useQuoteComentarios> | null;
+  /**
+   * Disponibilidad de stock digital por talla (EC-978). Solo la pantalla de
+   * cotizaciones la pide; el pedido 360° no (fuera de alcance).
+   */
+  showDigitalStock?: boolean;
 }
 
 /**
@@ -106,7 +111,11 @@ interface QuoteDetailsViewProps {
  * ver `quoteAmountVisibility`. Con una respuesta completa se ve igual que
  * siempre.
  */
-export const QuoteDetailsView = ({ quote, comentarios }: QuoteDetailsViewProps) => {
+export const QuoteDetailsView = ({
+  quote,
+  comentarios,
+  showDigitalStock = false,
+}: QuoteDetailsViewProps) => {
   // La cotización solo trae la PK de la moneda; el código y el nombre salen
   // del catálogo (misma consulta que el formulario).
   const { data: currencies } = useCurrencies();
@@ -320,7 +329,11 @@ export const QuoteDetailsView = ({ quote, comentarios }: QuoteDetailsViewProps) 
       {/* ── Productos ────────────────────────────────────────────────────── */}
       <DetailGroup title="Detalle de productos">
         <div className="p-4">
-          <QuoteDetailsProducts details={quote.detalles} formatAmount={formatAmount} />
+          <QuoteDetailsProducts
+            details={quote.detalles}
+            formatAmount={formatAmount}
+            showDigitalStock={showDigitalStock}
+          />
         </div>
       </DetailGroup>
     </div>
@@ -339,5 +352,5 @@ export const QuoteDetails = ({ quoteId, source }: QuoteDetailsProps) => {
   // Sin datos tras cargar: fallo inicial o 404 definitivo (`useQuote`).
   if (!quote) return <QuoteDetailsLoadError />;
 
-  return <QuoteDetailsView quote={quote} comentarios={comentariosQuery} />;
+  return <QuoteDetailsView quote={quote} comentarios={comentariosQuery} showDigitalStock />;
 };

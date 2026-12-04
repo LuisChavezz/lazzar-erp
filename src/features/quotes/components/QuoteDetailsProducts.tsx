@@ -15,6 +15,13 @@ import {
 } from "../../orders/constants/pedidoStatus";
 import { QuoteProductEmbroideryView } from "./QuoteProductEmbroideryView";
 import { QuoteProductReflectiveView } from "./QuoteProductReflectiveView";
+import {
+  DigitalStockLineValue,
+  DigitalStockLookupNotice,
+} from "@/src/features/digital-stock/components/DigitalStockLineValue";
+import { DigitalStockQuantity } from "@/src/features/digital-stock/components/DigitalStockQuantity";
+import { useDigitalStockAccess } from "@/src/features/digital-stock/hooks/useDigitalStockAccess";
+import { useDigitalStockByVariants } from "@/src/features/digital-stock/hooks/useDigitalStockByVariants";
 
 type ActiveDetailView = "embroidery" | "reflective";
 interface ActiveView {
@@ -26,13 +33,44 @@ interface QuoteDetailsProductsProps {
   details: QuoteDetailView["detalles"];
   /** Formato de importes en la moneda de la cotización (lo resuelve `QuoteDetails`). */
   formatAmount: (value?: string | number | null) => string;
+  /**
+   * Columnas "Disponible hoy" y "Disponible digital" por talla (EC-978). Solo
+   * con permiso de stock digital; si no, ni columnas ni petición.
+   */
+  showDigitalStock?: boolean;
 }
+
+/** Variante de una talla; las de MUESTRA no tienen SKU de catálogo. */
+const tallaVariante = (
+  detalle: QuoteDetailView["detalles"][number],
+  talla: QuoteDetailView["detalles"][number]["tallas"][number],
+): number | null => (detalle.producto == null ? null : talla.variante ?? null);
+
+const STOCK_TH = "px-3 py-2 text-right font-semibold whitespace-nowrap";
+const STOCK_TD = "px-3 py-2 text-right whitespace-nowrap";
 
 const plural = (n: number, singular: string, pluralForm: string) =>
   `${n.toLocaleString("es-MX")} ${n === 1 ? singular : pluralForm}`;
 
-export const QuoteDetailsProducts = ({ details, formatAmount }: QuoteDetailsProductsProps) => {
+export const QuoteDetailsProducts = ({
+  details,
+  formatAmount,
+  showDigitalStock = false,
+}: QuoteDetailsProductsProps) => {
   const [activeView, setActiveView] = useState<ActiveView | null>(null);
+  // Stock digital de todas las tallas en una sola consulta (bloques de 200).
+  // Con la sesión aún cargando, las columnas ya ocupan su lugar con marcadores
+  // (sin pedir nada); resuelto sin permiso, desaparecen.
+  const digitalStockAccess = useDigitalStockAccess();
+  const withDigitalStock =
+    showDigitalStock && (digitalStockAccess.canSee || digitalStockAccess.isPending);
+  const digitalStock = useDigitalStockByVariants(
+    details.flatMap((detalle) => detalle.tallas.map((talla) => tallaVariante(detalle, talla))),
+    {
+      enabled: showDigitalStock && digitalStockAccess.canSee,
+      accessPending: showDigitalStock && digitalStockAccess.isPending,
+    },
+  );
   // Sin precios (enmascarados por el backend) no hay subtotal que mostrar: se
   // omiten el subtotal de cada línea y las columnas de precio y subtotal.
   const showPrices = hasQuoteLinePrices(details);
@@ -69,6 +107,7 @@ export const QuoteDetailsProducts = ({ details, formatAmount }: QuoteDetailsProd
 
   return (
     <div className="space-y-2">
+      {withDigitalStock && <DigitalStockLookupNotice lookup={digitalStock} />}
       {details.length > 1 && (
         <div className="flex items-center justify-between gap-3 px-1 pb-1">
           <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
@@ -257,6 +296,22 @@ export const QuoteDetailsProducts = ({ details, formatAmount }: QuoteDetailsProd
                         <th className="px-3 py-2 text-left font-semibold">Bordado</th>
                         <th className="px-3 py-2 text-left font-semibold">Reflejante</th>
                         <th className="px-3 py-2 text-left font-semibold">Corte Manga</th>
+                        {withDigitalStock && (
+                          <>
+                            <th
+                              className={STOCK_TH}
+                              title="Stock digital de toda la empresa: existencia ALM-00 menos lo comprometido por pedidos."
+                            >
+                              Disponible hoy
+                            </th>
+                            <th
+                              className={STOCK_TH}
+                              title="Stock digital de toda la empresa: existencia ALM-00 + en producción + en compra − comprometido. En rojo: faltante."
+                            >
+                              Disponible digital
+                            </th>
+                          </>
+                        )}
                       </tr>
                     </thead>
                     <tbody>
@@ -318,6 +373,26 @@ export const QuoteDetailsProducts = ({ details, formatAmount }: QuoteDetailsProd
                               {talla.lleva_corte_manga ? "Sí" : "No"}
                             </span>
                           </td>
+                          {withDigitalStock && (
+                            <>
+                              <td className={STOCK_TD}>
+                                <DigitalStockLineValue
+                                  lookup={digitalStock}
+                                  varianteId={tallaVariante(detalle, talla)}
+                                  render={(fila) => <DigitalStockQuantity value={fila.disponible_hoy} />}
+                                />
+                              </td>
+                              <td className={STOCK_TD}>
+                                <DigitalStockLineValue
+                                  lookup={digitalStock}
+                                  varianteId={tallaVariante(detalle, talla)}
+                                  render={(fila) => (
+                                    <DigitalStockQuantity value={fila.disponible_digital} shortageWhenNegative />
+                                  )}
+                                />
+                              </td>
+                            </>
+                          )}
                         </tr>
                       ))}
                     </tbody>
