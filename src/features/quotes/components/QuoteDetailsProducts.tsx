@@ -59,11 +59,17 @@ export const QuoteDetailsProducts = ({
 }: QuoteDetailsProductsProps) => {
   const [activeView, setActiveView] = useState<ActiveView | null>(null);
   // Stock digital de todas las tallas en una sola consulta (bloques de 200).
-  const canSeeDigitalStock = useDigitalStockAccess();
-  const withDigitalStock = showDigitalStock && canSeeDigitalStock;
+  // Con la sesión aún cargando, las columnas ya ocupan su lugar con marcadores
+  // (sin pedir nada); resuelto sin permiso, desaparecen.
+  const digitalStockAccess = useDigitalStockAccess();
+  const withDigitalStock =
+    showDigitalStock && (digitalStockAccess.canSee || digitalStockAccess.isPending);
   const digitalStock = useDigitalStockByVariants(
     details.flatMap((detalle) => detalle.tallas.map((talla) => tallaVariante(detalle, talla))),
-    { enabled: withDigitalStock },
+    {
+      enabled: showDigitalStock && digitalStockAccess.canSee,
+      accessPending: showDigitalStock && digitalStockAccess.isPending,
+    },
   );
   // Sin precios (enmascarados por el backend) no hay subtotal que mostrar: se
   // omiten el subtotal de cada línea y las columnas de precio y subtotal.

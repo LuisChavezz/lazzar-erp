@@ -443,12 +443,16 @@ export function PedidoProgramarPartidas({ renglones, almacenSurtido }: PedidoPro
   const partidas = groupRenglonesPorPartida(renglones);
   // Entradas de stock digital (EC-978): una consulta para todas las tallas.
   // No toca `stock_disponible` ni su reparto (EC-644).
-  const canSeeDigitalStock = useDigitalStockAccess();
+  // Con la sesión aún cargando, las columnas ya ocupan su lugar con marcadores
+  // (sin pedir nada); resuelto sin permiso, desaparecen.
+  const digitalStockAccess = useDigitalStockAccess();
+  const showDigitalStock = digitalStockAccess.canSee || digitalStockAccess.isPending;
   const digitalStockLookup = useDigitalStockByVariants(renglones.map(renglonVariante), {
-    enabled: canSeeDigitalStock,
+    enabled: digitalStockAccess.canSee,
+    accessPending: digitalStockAccess.isPending,
   });
-  const digitalStock = canSeeDigitalStock ? digitalStockLookup : null;
-  const conEntradas = canSeeDigitalStock && renglones.some((renglon) => renglonVariante(renglon) !== null);
+  const digitalStock = showDigitalStock ? digitalStockLookup : null;
+  const conEntradas = showDigitalStock && renglones.some((renglon) => renglonVariante(renglon) !== null);
   const resumen = getProgramarStockResumen(partidas);
   const excluidas = getProgramarTallasExcluidas(renglones);
   // Abiertas de inicio solo las que piden atención; las demás quedan en una línea.
