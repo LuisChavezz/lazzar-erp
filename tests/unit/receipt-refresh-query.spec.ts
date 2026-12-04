@@ -75,7 +75,10 @@ const HARNESS = `
   window.__create = function () {
     var error = new Error("400");
     error.isAxiosError = true;
-    error.response = { status: 400, data: { detalle: ["El renglón #1 excede lo pendiente por recibir."] } };
+    error.response = {
+      status: 400,
+      data: { detalle: { "0": { cantidad_recibida: ["Excede la cantidad pendiente por recibir."] } } }
+    };
     return Promise.reject(error);
   };
   var client = new Query.QueryClient({

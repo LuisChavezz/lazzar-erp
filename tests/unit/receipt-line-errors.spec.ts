@@ -52,11 +52,9 @@ test("los ids del payload van en el orden del detalle, para los tres orígenes",
   ).toEqual([5]);
 });
 
-test("ubica '#N' en el renglón N del payload y quita la referencia interna", () => {
+test("el índice N va al renglón N del payload, con el mensaje tal cual", () => {
   const error = http400({
-    detalle: [
-      "El renglón #2 (orden_produccion_detalle 41, SKU PLA-894-M-894) tiene 4 pzas en maquila (SM-T1): recíbelas con su SM.",
-    ],
+    detalle: { "1": { orden_produccion_detalle: ["Tiene 4 pzas en maquila (SM-T1): recíbelas con su SM."] } },
   });
   expect(receiptLineErrors(error, [40, 41])).toEqual({
     porRenglon: { 41: "Tiene 4 pzas en maquila (SM-T1): recíbelas con su SM." },
@@ -64,9 +62,9 @@ test("ubica '#N' en el renglón N del payload y quita la referencia interna", ()
   });
 });
 
-test("SM de OB/OR: '#N (salida_maquila_detalle X)'", () => {
+test("SM de OB/OR: el renglón por su índice", () => {
   const error = http400({
-    detalle: ["El renglón #1 (salida_maquila_detalle 9) excede lo pendiente de la SM SM-00016 (1 pzas)."],
+    detalle: { "0": { cantidad_recibida: ["Excede lo pendiente de la SM SM-00016 (1 pzas)."] } },
   });
   expect(receiptLineErrors(error, [9]).porRenglon).toEqual({
     9: "Excede lo pendiente de la SM SM-00016 (1 pzas).",
@@ -85,29 +83,25 @@ test("un mensaje sin renglón o en otra llave no es completo (va al toast)", () 
   );
   expect(
     receiptLineErrors(
-      http400({ detalle: ["El renglón #1 (orden_produccion_detalle 40) excede la cantidad pendiente por recibir."], almacen: "x" }),
+      http400({ detalle: { "0": { cantidad_recibida: ["Excede la cantidad pendiente por recibir."] } }, almacen: "x" }),
       [40],
     ),
   ).toEqual({ porRenglon: { 40: "Excede la cantidad pendiente por recibir." }, completo: false });
 });
 
-test("errores del serializer por posición y '#N' fuera de rango", () => {
+test("errores del serializer por posición e índice fuera de rango", () => {
   expect(
     receiptLineErrors(http400({ detalle: [{}, { cantidad_recibida: ["Número inválido."] }] }), [40, 41]),
   ).toEqual({ porRenglon: { 41: "Número inválido." }, completo: true });
-  expect(receiptLineErrors(http400({ detalle: ["El renglón #5 no va en la SM SM-1."] }), [40]).completo).toBe(false);
+  expect(
+    receiptLineErrors(http400({ detalle: { "4": { salida_maquila_detalle: ["No va en la SM SM-1."] } } }), [40]),
+  ).toEqual({ porRenglon: {}, completo: false });
 });
 
 test.describe("forma por índice de nucleo-erp#1601 (EC-1027)", () => {
-  test("quita '#N (… SKU …)' del mensaje del renglón", () => {
+  test("el mensaje del renglón llega sin prefijo (nucleo-erp#1628) y se pinta tal cual", () => {
     const error = http400({
-      detalle: {
-        "1": {
-          cantidad_recibida: [
-            "El renglón #2 (orden_compra_detalle 4812, SKU CH-100-G) excede la cantidad pendiente por recibir.",
-          ],
-        },
-      },
+      detalle: { "1": { cantidad_recibida: ["Excede la cantidad pendiente por recibir."] } },
     });
     expect(receiptLineErrors(error, [4811, 4812])).toEqual({
       porRenglon: { 4812: "Excede la cantidad pendiente por recibir." },
@@ -115,30 +109,19 @@ test.describe("forma por índice de nucleo-erp#1601 (EC-1027)", () => {
     });
   });
 
-  test("sin referencia entre paréntesis también, y SM de OB/OR", () => {
+  test("el subcampo del renglón no cambia el renglón: OC y SM de OB/OR", () => {
     expect(
       receiptLineErrors(
-        http400({ detalle: { "0": { orden_compra_detalle: ["El renglón #1 requiere orden_compra_detalle."] } } }),
+        http400({ detalle: { "0": { orden_compra_detalle: ["Requiere orden_compra_detalle."] } } }),
         [40],
       ).porRenglon,
     ).toEqual({ 40: "Requiere orden_compra_detalle." });
     expect(
       receiptLineErrors(
-        http400({
-          detalle: {
-            "0": { salida_maquila_detalle: ["El renglón #1 (salida_maquila_detalle 9) no va en la SM SM-00016."] },
-          },
-        }),
+        http400({ detalle: { "0": { salida_maquila_detalle: ["No va en la SM SM-00016."] } } }),
         [9],
       ).porRenglon,
     ).toEqual({ 9: "No va en la SM SM-00016." });
-  });
-
-  test("'El producto del renglón…' queda intacto", () => {
-    const message = "El producto del renglón #1 (orden_compra_detalle 40) ya fue recibido completamente.";
-    expect(
-      receiptLineErrors(http400({ detalle: { "0": { orden_compra_detalle: [message] } } }), [40]),
-    ).toEqual({ porRenglon: { 40: message }, completo: true });
   });
 
   test("ubicacion, lote y serie no se atribuyen a la fila: van al toast", () => {
