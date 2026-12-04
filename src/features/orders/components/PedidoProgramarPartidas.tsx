@@ -16,10 +16,10 @@ import { formatShortCalendarDate } from "@/src/utils/formatDate";
 import {
   DigitalStockLineValue,
   DigitalStockLookupNotice,
-} from "../../digital-stock/components/DigitalStockLineValue";
-import { DigitalStockQuantity } from "../../digital-stock/components/DigitalStockQuantity";
-import { useDigitalStockAccess } from "../../digital-stock/hooks/useDigitalStockAccess";
-import { useDigitalStockByVariants } from "../../digital-stock/hooks/useDigitalStockByVariants";
+} from "@/src/features/digital-stock/components/DigitalStockLineValue";
+import { DigitalStockQuantity } from "@/src/features/digital-stock/components/DigitalStockQuantity";
+import { useDigitalStockAccess } from "@/src/features/digital-stock/hooks/useDigitalStockAccess";
+import { useDigitalStockByVariants } from "@/src/features/digital-stock/hooks/useDigitalStockByVariants";
 import { plural } from "@/src/utils/plural";
 import { getPedidoProgramarServicioLabel } from "../constants/pedidoProgramacion";
 import type { PedidoProgramarRenglon } from "../interfaces/pedido-programacion.interface";

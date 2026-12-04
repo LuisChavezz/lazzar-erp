@@ -18,10 +18,10 @@ import { QuoteProductReflectiveView } from "./QuoteProductReflectiveView";
 import {
   DigitalStockLineValue,
   DigitalStockLookupNotice,
-} from "../../digital-stock/components/DigitalStockLineValue";
-import { DigitalStockQuantity } from "../../digital-stock/components/DigitalStockQuantity";
-import { useDigitalStockAccess } from "../../digital-stock/hooks/useDigitalStockAccess";
-import { useDigitalStockByVariants } from "../../digital-stock/hooks/useDigitalStockByVariants";
+} from "@/src/features/digital-stock/components/DigitalStockLineValue";
+import { DigitalStockQuantity } from "@/src/features/digital-stock/components/DigitalStockQuantity";
+import { useDigitalStockAccess } from "@/src/features/digital-stock/hooks/useDigitalStockAccess";
+import { useDigitalStockByVariants } from "@/src/features/digital-stock/hooks/useDigitalStockByVariants";
 
 type ActiveDetailView = "embroidery" | "reflective";
 interface ActiveView {
