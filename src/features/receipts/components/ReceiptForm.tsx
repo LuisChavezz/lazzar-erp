@@ -54,8 +54,10 @@ const salidaMaquilaSubtitle = (sm: ReceiptOnboardingSalidaMaquila): string =>
 /** Subtítulo de "Datos de Recepción": la orden, o la SM que se recibe. */
 const receiptFormSubtitle = (candidate: ReceiptOrderCandidate): string => {
   switch (candidate.type) {
-    case "compra":
-      return `Orden: ${candidate.order.folio ?? "Sin folio"} — ${candidate.order.proveedor_nombre}`;
+    case "compra": {
+      const orden = `Orden: ${candidate.order.folio ?? "Sin folio"}`;
+      return candidate.order.proveedor_nombre ? `${orden} — ${candidate.order.proveedor_nombre}` : orden;
+    }
     case "produccion":
       return candidate.salidaMaquila
         ? salidaMaquilaSubtitle(candidate.salidaMaquila)

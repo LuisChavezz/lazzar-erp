@@ -89,8 +89,10 @@ export interface ReceiptOnboardingPurchaseOrder {
   // de compra lo traen; las de producción no.
   tipo_compra: TipoCompra;
   estatus: number;
-  proveedor_id: number;
-  proveedor_nombre: string;
+  // null en una OC sin proveedor: el onboarding aún la ofrece y el alta la
+  // rechaza con 400 `proveedor` (nucleo-erp#1643).
+  proveedor_id: number | null;
+  proveedor_nombre: string | null;
   sucursal_id: number;
   /**
    * Almacén destino elegido en la OC (EC-796), o `null`. Solo sugiere: el

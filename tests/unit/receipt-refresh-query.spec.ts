@@ -206,3 +206,18 @@ test.describe("origen rechazado por llave (EC-1032)", () => {
     }
   });
 });
+
+test("OC sin proveedor: «Sin proveedor» en el paso 1 y el subtítulo sin guion (nucleo-erp#1643)", async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => {
+    const w = window as unknown as HarnessWindow;
+    const order = w.__oc(115, 10) as Record<string, unknown>;
+    w.__orders = [{ ...order, proveedor_id: null, proveedor_nombre: null }];
+  });
+  await page.getByPlaceholder("Buscar por folio, referencia o proveedor...").fill("OC-1-115");
+  await expect(page.getByText("Sin proveedor", { exact: true })).toBeVisible();
+  await page.getByText("OC-1-115", { exact: true }).click();
+  await page.getByRole("button", { name: /Siguiente: Registrar Recepción/ }).click();
+  await expect(page.getByText("Orden: OC-1-115", { exact: true })).toBeVisible();
+  await expect(page.getByText(/null/)).toHaveCount(0);
+});
