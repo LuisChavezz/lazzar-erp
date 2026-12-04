@@ -12,6 +12,11 @@ import {
   WarehouseIcon,
 } from "@/src/components/Icons";
 import { formatQuantityValue } from "@/src/utils/formatCurrency";
+import { formatShortCalendarDate } from "@/src/utils/formatDate";
+import { DigitalStockLineValue } from "../../digital-stock/components/DigitalStockLineValue";
+import { DigitalStockQuantity } from "../../digital-stock/components/DigitalStockQuantity";
+import { useDigitalStockAccess } from "../../digital-stock/hooks/useDigitalStockAccess";
+import { useDigitalStockByVariants } from "../../digital-stock/hooks/useDigitalStockByVariants";
 import { plural } from "@/src/utils/plural";
 import { getPedidoProgramarServicioLabel } from "../constants/pedidoProgramacion";
 import type { PedidoProgramarRenglon } from "../interfaces/pedido-programacion.interface";
@@ -82,6 +87,16 @@ const PARTIDA_ICONS: Record<PartidaCoverage, React.ComponentType<{ className?: s
   unmeasured: HelpIcon,
 };
 
+/** Variante de catálogo de la talla; una muestra no tiene stock digital. */
+const renglonVariante = (renglon: PedidoProgramarRenglon): number | null =>
+  renglon.es_muestra ? null : renglon.variante_id;
+
+type DigitalStockLookup = ReturnType<typeof useDigitalStockByVariants>;
+
+/** Las entradas son de toda la empresa; el disponible, de la sucursal del pedido. */
+const ENTRADAS_EMPRESA_HINT =
+  "Stock digital de toda la empresa (todas las sucursales), no solo de la sucursal del pedido.";
+
 const TH = "py-2 px-3 text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400";
 const DASH = <span className="text-slate-300 dark:text-slate-600">—</span>;
 
@@ -124,12 +139,15 @@ function PartidaCard({
   open,
   onToggle,
   almacenSurtido,
+  digitalStock,
 }: {
   partida: ProgramarPartida;
   numero: number;
   open: boolean;
   onToggle: () => void;
   almacenSurtido: string;
+  /** Entradas por talla (EC-978); `null` sin permiso de stock digital. */
+  digitalStock: DigitalStockLookup | null;
 }) {
   const styles = partida.coverage ? COVERAGE_STYLES[partida.coverage] : MUESTRA_STYLE;
   // La muestra lleva el ícono de pedidos especiales; `HelpIcon` queda para "Sin medir".
@@ -142,6 +160,10 @@ function PartidaCard({
   // Sin ninguna talla medida (muestras, sin SKU) las columnas de existencia solo
   // tendrían guiones: se ocultan.
   const conExistencia = partida.renglones.some(tieneStock);
+  // Entradas de stock digital: solo con permiso y si alguna talla tiene SKU de
+  // catálogo (en una partida de muestras serían solo guiones).
+  const conEntradas =
+    digitalStock !== null && partida.renglones.some((renglon) => renglonVariante(renglon) !== null);
   const resumenTallas = partida.renglones
     .map((renglon) => `${renglon.talla} ${formatQuantityValue(renglon.cantidad)}`)
     .join(" · ");
@@ -240,7 +262,14 @@ function PartidaCard({
 
       {open && (
       <div className="border-t border-slate-200/70 dark:border-white/10 bg-white/70 dark:bg-black/10 overflow-x-auto">
-        <table className={`w-full text-xs ${conExistencia ? "min-w-[36rem]" : "min-w-[24rem]"}`} aria-label={`Tallas de ${partidaLabel}`}>
+        <table
+          className={`w-full text-xs ${
+            conExistencia && conEntradas
+              ? "min-w-[54rem]"
+              : conExistencia || conEntradas
+                ? "min-w-[40rem]"
+                : "min-w-[24rem]"
+          }`} aria-label={`Tallas de ${partidaLabel}`}>
           <thead>
             <tr className="bg-slate-50/80 dark:bg-white/5 border-b border-slate-200/70 dark:border-white/10">
               <th className={`${TH} text-left`}>Talla</th>
@@ -252,6 +281,19 @@ function PartidaCard({
                   <th className={`${TH} text-right`}>Disponible</th>
                   <th className={`${TH} text-right`}>Diferencia</th>
                   <th className={`${TH} text-left`}>Estado</th>
+                </>
+              )}
+              {conEntradas && (
+                <>
+                  <th className={`${TH} text-right`} title={`En producción: OP abiertas, cantidad menos recibido. ${ENTRADAS_EMPRESA_HINT}`}>
+                    En producción<span aria-hidden="true">*</span>
+                  </th>
+                  <th className={`${TH} text-right`} title={`En compra: OC autorizadas o parcialmente recibidas, cantidad menos recibido. ${ENTRADAS_EMPRESA_HINT}`}>
+                    En compra<span aria-hidden="true">*</span>
+                  </th>
+                  <th className={`${TH} text-left`} title={`Fecha estimada más cercana de esas OP y OC. ${ENTRADAS_EMPRESA_HINT}`}>
+                    Próxima entrada<span aria-hidden="true">*</span>
+                  </th>
                 </>
               )}
             </tr>
@@ -334,6 +376,39 @@ function PartidaCard({
                   </td>
                   </>
                   )}
+                  {conEntradas && digitalStock && (
+                    <>
+                      <td className="py-2 px-3 text-right whitespace-nowrap">
+                        <DigitalStockLineValue
+                          lookup={digitalStock}
+                          varianteId={renglonVariante(renglon)}
+                          render={(fila) => <DigitalStockQuantity value={fila.en_produccion} />}
+                        />
+                      </td>
+                      <td className="py-2 px-3 text-right whitespace-nowrap">
+                        <DigitalStockLineValue
+                          lookup={digitalStock}
+                          varianteId={renglonVariante(renglon)}
+                          render={(fila) => <DigitalStockQuantity value={fila.en_compra} />}
+                        />
+                      </td>
+                      <td className="py-2 px-3 whitespace-nowrap">
+                        <DigitalStockLineValue
+                          lookup={digitalStock}
+                          varianteId={renglonVariante(renglon)}
+                          render={(fila) =>
+                            fila.proxima_entrada ? (
+                              <span className="text-slate-700 dark:text-slate-200">
+                                {formatShortCalendarDate(fila.proxima_entrada)}
+                              </span>
+                            ) : (
+                              <span className="text-slate-400 dark:text-slate-500">Sin fecha</span>
+                            )
+                          }
+                        />
+                      </td>
+                    </>
+                  )}
                 </tr>
               );
             })}
@@ -363,6 +438,14 @@ interface PedidoProgramarPartidasProps {
  */
 export function PedidoProgramarPartidas({ renglones, almacenSurtido }: PedidoProgramarPartidasProps) {
   const partidas = groupRenglonesPorPartida(renglones);
+  // Entradas de stock digital (EC-978): una consulta para todas las tallas.
+  // No toca `stock_disponible` ni su reparto (EC-644).
+  const canSeeDigitalStock = useDigitalStockAccess();
+  const digitalStockLookup = useDigitalStockByVariants(renglones.map(renglonVariante), {
+    enabled: canSeeDigitalStock,
+  });
+  const digitalStock = canSeeDigitalStock ? digitalStockLookup : null;
+  const conEntradas = canSeeDigitalStock && renglones.some((renglon) => renglonVariante(renglon) !== null);
   const resumen = getProgramarStockResumen(partidas);
   const excluidas = getProgramarTallasExcluidas(renglones);
   // Abiertas de inicio solo las que piden atención; las demás quedan en una línea.
@@ -404,6 +487,12 @@ export function PedidoProgramarPartidas({ renglones, almacenSurtido }: PedidoPro
         <p className="text-xs text-slate-500 dark:text-slate-400">
           Disponible por talla en <span className="font-semibold">{almacenSurtido}</span>,
           descontando lo reservado por otros pedidos.
+          {conEntradas && (
+            <>
+              {" "}* En producción, en compra y próxima entrada son de toda la empresa, no solo
+              de esta sucursal.
+            </>
+          )}
         </p>
       </div>
 
@@ -562,6 +651,7 @@ export function PedidoProgramarPartidas({ renglones, almacenSurtido }: PedidoPro
               open={isOpen(partida)}
               onToggle={() => toggle(partida)}
               almacenSurtido={almacenSurtido}
+              digitalStock={digitalStock}
             />
           ))}
           {/* Afirmación de TODO el pedido: solo si todas las partidas de
