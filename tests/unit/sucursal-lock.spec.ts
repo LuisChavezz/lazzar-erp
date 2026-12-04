@@ -6,6 +6,7 @@ import {
 import { getPaymentCxpBlockReason } from "@/src/features/payments/utils/paymentWizard";
 import {
   cobroDraftSucursalLock,
+  cobroLinesSucursalLock,
   getCobroDraftCxcBlockReason,
   getCobroStepCxcBlockReason,
 } from "@/src/features/collections/utils/cobroWizard";
@@ -106,6 +107,34 @@ test.describe("Cobros", () => {
     const lock = cobroDraftSucursalLock({ sucursal: null, sucursal_nombre: null });
     expect(lock).toBeNull();
     expect(getCobroDraftCxcBlockReason(cxc(NORTE), lock)).toBeNull();
+  });
+
+  test("borrador: el candado sale de las líneas actuales, no de la apertura", () => {
+    const guardada = cobroDraftSucursalLock({ sucursal: 61, sucursal_nombre: "Matriz" });
+    const fresh = new Map([
+      [1, MATRIZ],
+      [2, NORTE],
+    ]);
+    // Sin líneas (se quitaron todas): sin candado, aunque se guardó en Matriz.
+    expect(cobroLinesSucursalLock([], fresh, guardada)).toBeNull();
+    expect(getCobroDraftCxcBlockReason(cxc(NORTE), cobroLinesSucursalLock([], fresh, guardada))).toBeNull();
+    // Con líneas de Norte: Matriz queda deshabilitada.
+    const norte = cobroLinesSucursalLock([2], fresh, guardada);
+    expect(norte).toEqual({ id: 62, nombre: "Norte" });
+    expect(getCobroDraftCxcBlockReason(cxc(MATRIZ), norte)).toBe(
+      "Es de la sucursal Matriz y el cobro ya quedó en Norte: regístrala en otro cobro.",
+    );
+  });
+
+  test("borrador sin sucursal con una línea de Norte: la siguiente apertura queda en Norte", () => {
+    const lock = cobroLinesSucursalLock([2], new Map([[2, NORTE]]), cobroDraftSucursalLock({ sucursal: null, sucursal_nombre: null }));
+    expect(lock).toEqual({ id: 62, nombre: "Norte" });
+    expect(getCobroDraftCxcBlockReason(cxc(MATRIZ), lock)).not.toBeNull();
+  });
+
+  test("borrador: mientras no llegan las CxC de sus líneas, vale la sucursal guardada", () => {
+    const guardada = cobroDraftSucursalLock({ sucursal: 61, sucursal_nombre: "Matriz" });
+    expect(cobroLinesSucursalLock([1], new Map(), guardada)).toEqual(guardada);
   });
 
   test("borrador: el CFDI cancelado va antes que la sucursal", () => {

@@ -45,7 +45,7 @@ const HARNESS = `
       total: "1.00", moneda_codigo: "MXN", fecha_emision: "2026-11-26", fecha_vencimiento: null,
       oc: null, oc_folio: null, recepcion_folio: "" };
   };
-  var read = { isLoading: false, isError: false, isInitialError: false, isFetching: false,
+  var read = { isLoading: false, isInitialError: false, isFetching: false,
     isFetchedAfterMount: true, errorUpdatedAt: 0, dataUpdatedAt: 1, refetch: function () { return Promise.resolve(); } };
   window.__facturas = Object.assign({ facturasProveedor: [factura(1264, "EC950"), factura(1300, "OTRA")] }, read);
   window.__continued = null;

@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
 // Fetcher ÚNICO del listado ligero, en el módulo dueño de las facturas de proveedor.
 import { getSupplierInvoicesLigeras } from "@/src/features/supplier-invoices/services/actions";
 import type {
@@ -44,10 +44,12 @@ export const facturasSinCxpQuery = (proveedor: number) => {
  * facturas de proveedor la alcanza, y cambiar de proveedor consulta y cachea
  * por separado.
  *
- * Expone el `isError` crudo A PROPÓSITO (no pasa por `useGuardedQuery`, #239):
- * su único consumidor, el Paso 1 del alta de CxP (`AccountPayableInvoiceStep`),
- * trata como error CUALQUIER lectura fallida después de montar, porque elegir
- * con la copia en caché podría ofrecer una factura que ya tiene CxP.
+ * Pasa por `useGuardedQuery`: expone `isInitialError` (nunca cargó) y no el
+ * `isError` crudo. Su único consumidor, el Paso 1 del alta de CxP
+ * (`AccountPayableInvoiceStep`), además trata como error una relectura fallida
+ * después de montar (`readFailedAfterMount`, con `isFetchedAfterMount`,
+ * `errorUpdatedAt` y `dataUpdatedAt`), porque elegir con la copia en caché
+ * podría ofrecer una factura que ya tiene CxP.
  */
 export const useFacturasProveedor = (
   proveedor: number,
@@ -57,23 +59,26 @@ export const useFacturasProveedor = (
   const {
     data,
     isLoading,
-    isError,
+    isInitialError,
     error,
     refetch,
     isFetching,
     isFetchedAfterMount,
     errorUpdatedAt,
     dataUpdatedAt,
-  } = useQuery<FacturaProveedorLigera[]>({
-    ...facturasSinCxpQuery(proveedor),
-    enabled: proveedor > 0,
-    ...(refetchOnMount ? { refetchOnMount } : {}),
-  });
+  } = useGuardedQuery<FacturaProveedorLigera[]>(
+    {
+      ...facturasSinCxpQuery(proveedor),
+      enabled: proveedor > 0,
+      ...(refetchOnMount ? { refetchOnMount } : {}),
+    },
+    { toastId: "facturas-proveedor-sin-cxp-refetch-error" },
+  );
 
   return {
     facturasProveedor: data ?? [],
     isLoading,
-    isError,
+    isInitialError,
     error,
     refetch,
     isFetching,

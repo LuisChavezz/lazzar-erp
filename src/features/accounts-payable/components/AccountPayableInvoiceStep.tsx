@@ -154,7 +154,7 @@ function SupplierInvoices({
   const facturas = useFacturasProveedor(proveedor, { refetchOnMount: "always" });
 
   const isLoading = facturas.isLoading;
-  const isError = facturas.isError || readFailedAfterMount(facturas);
+  const isError = facturas.isInitialError || readFailedAfterMount(facturas);
   const disponibles = facturas.facturasProveedor;
 
   // Hasta que termina la relectura al abrir no se avanza: la copia en caché

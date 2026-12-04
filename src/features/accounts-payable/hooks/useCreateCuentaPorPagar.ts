@@ -20,7 +20,9 @@ import {
  *
  * Invalida `["cuentas-por-pagar"]` por PREFIJO: refresca el listado de CxP y, de
  * paso, los selectores de CxP que `payments` haya cacheado por proveedor, donde
- * la cuenta nueva también debe aparecer.
+ * la cuenta nueva también debe aparecer. Y `["facturas-proveedor"]`: el Paso 1
+ * del alta lee de ahí las facturas sin CxP (`sin_cxp=true`), así que la factura
+ * que ya tiene una sale de la lista.
  */
 /** Llave del alta: con ella en vuelo el asistente no se cierra (`StepWizardDialog`). */
 export const createCuentaPorPagarMutationKey = ["create-cuenta-por-pagar"] as const;
@@ -35,14 +37,17 @@ export const useCreateCuentaPorPagar = (
     mutationFn: createCuentaPorPagar,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["cuentas-por-pagar"] });
+      queryClient.invalidateQueries({ queryKey: ["facturas-proveedor"] });
       toast.success("Cuenta por pagar registrada correctamente");
     },
     onError: (error) => {
-      // También en el fallo: el selector excluye las facturas que ya tienen CxP
-      // usando este listado, y un 400 de duplicado significa justo que estaba
-      // rancio (otra pantalla generó la CxP). Sin refrescarlo, la misma factura
-      // seguiría ofreciéndose y fallando igual. No toca el formulario abierto.
+      // También en el fallo: un 400 de duplicado significa que la lista de
+      // facturas sin CxP del Paso 1 (`["facturas-proveedor"]`, `sin_cxp=true`)
+      // estaba rancia (otra pantalla generó la CxP). Sin refrescarla, la misma
+      // factura seguiría ofreciéndose y fallando igual. El listado de CxP se
+      // refresca por la misma razón. No toca el formulario abierto.
       void queryClient.invalidateQueries({ queryKey: ["cuentas-por-pagar"] });
+      void queryClient.invalidateQueries({ queryKey: ["facturas-proveedor"] });
 
       const parsed = parseCuentaPorPagarError(error);
       onServerError?.(parsed);

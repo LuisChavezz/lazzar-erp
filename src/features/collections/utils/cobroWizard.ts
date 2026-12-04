@@ -35,9 +35,9 @@ export const getCobroStepCxcBlockReason = (
 };
 
 /**
- * Candado de sucursal del selector de CxC al editar un borrador: la sucursal
- * del cobro (`cobro.sucursal`, EC-874). `null` en un borrador sin sucursal (sin
- * líneas al guardarse): no hay candado y el `400` del backend sigue de red.
+ * La sucursal GUARDADA de un borrador (`cobro.sucursal`, EC-874), o `null` si se
+ * guardó sin líneas. Solo es el respaldo de `cobroLinesSucursalLock` mientras
+ * no llegan las CxC de sus líneas.
  */
 export const cobroDraftSucursalLock = (
   cobro: Pick<Cobro, "sucursal" | "sucursal_nombre">,
@@ -54,3 +54,24 @@ export const getCobroDraftCxcBlockReason = (
   sucursalLock: SucursalLock | null,
 ): string | null =>
   getCxcSelectionBlockReason(cuenta) ?? getSucursalLockReason(cuenta, sucursalLock, "cobro");
+
+/**
+ * Candado de sucursal del selector de CxC al editar un borrador: la de las
+ * líneas que el formulario tiene AHORA, no la que el borrador tenía al abrirse
+ * (en Borrador el backend la recalcula con las líneas). Sin líneas no hay
+ * candado. Se lee de la CxC vigente de cada línea (`freshCxcs`, el `byId` de
+ * `useCobrableCxcs`); si ninguna está ahí todavía (la consulta no llegó o ya se
+ * liquidaron), vale la guardada del borrador (`cobroDraftSucursalLock`).
+ */
+export const cobroLinesSucursalLock = (
+  lineCxcIds: readonly number[],
+  freshCxcs: ReadonlyMap<number, ConSucursalId>,
+  draftSucursal: SucursalLock | null,
+): SucursalLock | null => {
+  if (lineCxcIds.length === 0) return null;
+  for (const id of lineCxcIds) {
+    const lock = sucursalLockFrom(freshCxcs.get(id));
+    if (lock) return lock;
+  }
+  return draftSucursal;
+};

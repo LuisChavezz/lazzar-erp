@@ -20,9 +20,9 @@ interface CxcSelectorDialogProps {
   /** CxC que el cobro YA tiene como línea: se excluyen para no aplicarlas dos veces. */
   alreadySelectedIds: number[];
   /**
-   * Sucursal del borrador (`cobro.sucursal`): un cobro es de una sola (EC-874),
-   * así que las CxC de otra se ven deshabilitadas con su motivo. `null` en un
-   * borrador sin sucursal (sin líneas al guardarse): no hay candado y el `400`
+   * Sucursal de las líneas que el borrador tiene ahora (`cobroLinesSucursalLock`):
+   * un cobro es de una sola (EC-874), así que las CxC de otra se ven
+   * deshabilitadas con su motivo. `null` sin líneas: no hay candado y el `400`
    * del backend sigue de red.
    */
   sucursalLock: SucursalLock | null;
@@ -115,7 +115,7 @@ function CxcSelectorContent({
  * Selector MÚLTIPLE de cuentas por cobrar, apilado encima del formulario de
  * cobro (que sigue montado detrás). Solo ofrece las CxC del cliente, en la
  * moneda de la cuenta bancaria y con estatus Pendiente o Parcial; las de otra
- * sucursal que el borrador se ven deshabilitadas con su motivo. Entrega los
+ * sucursal que las líneas del borrador se ven deshabilitadas con su motivo. Entrega los
  * objetos completos para sembrar cada línea con su saldo. Las de factura con
  * CFDI cancelado o en cancelación se ven deshabilitadas con su motivo; las de
  * timbrado pendiente se eligen con el aviso de que solo admiten borrador.
