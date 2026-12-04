@@ -3,15 +3,31 @@ import { lineFieldMessages, readDrfLineErrors } from "@/src/utils/drfLineErrors"
 import type { ReceiptCreatePayload } from "../interfaces/receipt-onboarding.interface";
 
 /**
- * ¿El backend rechazó la SM de la recepción? 400 con la llave `salida_maquila`
- * (SM ya recibida, cancelada, inexistente o de otra OP; nucleo-erp #1217). La
- * SM elegida dejó de ser recibible: el flujo vuelve al paso 1 (EC-912). Los
- * demás 400 dejan al usuario en el formulario para corregir.
+ * Llaves de la RAÍZ del 400 con las que el alta dice que el documento de origen
+ * elegido ya no se puede recibir:
+ * - `salida_maquila`: SM ya recibida, cancelada, inexistente o de otra OP
+ *   (nucleo-erp #1217, EC-912);
+ * - `orden_compra` / `orden_produccion`: no encontrada o sin acceso;
+ * - `estatus`: la OC/OP ya no está disponible para recepción (EC-1032).
+ * En este endpoint ninguna lleva un error que se corrija en el paso 2. Los de
+ * formato de esos campos llegan anidados en `recepcion`, que no cuenta.
  */
-export const isSalidaMaquilaRejection = (error: unknown): boolean => {
+const SOURCE_REJECTION_KEYS = ["salida_maquila", "orden_compra", "orden_produccion", "estatus"] as const;
+
+/**
+ * ¿El backend rechazó el documento de origen (OC, OP o SM) de la recepción?
+ * Se decide por la llave, nunca por el texto. El flujo vuelve al paso 1 con el
+ * onboarding releído y el mensaje del backend en el toast. Los demás 400
+ * (`detalle`, `almacen`, `ubicacion`…) dejan al usuario en el formulario para
+ * corregir. Los "sin productos / sin piezas pendientes" aún llegan en
+ * `detalle` y por eso no cuentan; cuando el backend los mueva a la llave de su
+ * origen quedan cubiertos sin cambiar nada aquí.
+ */
+export const isReceiptSourceRejection = (error: unknown): boolean => {
   if (!isAxiosError(error) || error.response?.status !== 400) return false;
   const data: unknown = error.response.data;
-  return !!data && typeof data === "object" && "salida_maquila" in data;
+  if (!data || typeof data !== "object" || Array.isArray(data)) return false;
+  return SOURCE_REJECTION_KEYS.some((key) => key in data);
 };
 
 /**

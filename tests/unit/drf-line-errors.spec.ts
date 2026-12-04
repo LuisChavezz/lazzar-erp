@@ -112,7 +112,10 @@ test.describe("recepciones: receiptLineErrors", () => {
   test("strings sueltos de `_error_detalle`: nunca van a un renglón, ni por texto ni por posición", () => {
     // Forma real: `_error_detalle({"detalle": "..."})` → `{"detalle": ["..."]}`.
     expect(
-      receiptLineErrors(http400({ detalle: ["La orden de compra no tiene productos para recibir."] }), ids),
+      receiptLineErrors(
+        http400({ detalle: ["La recepción debe tener al menos un renglón con cantidad recibida."] }),
+        ids,
+      ),
     ).toEqual({ porRenglon: {}, completo: false });
     // Desde nucleo-erp#1628 ningún suelto del alta nombra un renglón; si uno lo
     // hiciera, tampoco se ubica por su texto.

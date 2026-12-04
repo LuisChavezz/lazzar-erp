@@ -9,7 +9,7 @@ import { REFLECTIVE_ORDER_DETAIL_KEY } from "@/src/features/reflective-orders/ho
 import { productionOrderOnboardingKey } from "@/src/features/production-orders/hooks/useProductionOrderOnboarding";
 import { PURCHASE_ORDER_RECEIPTS_KEY } from "@/src/features/purchase-order-receipts/hooks/usePurchaseOrderReceiptsTable";
 import {
-  isSalidaMaquilaRejection,
+  isReceiptSourceRejection,
   receiptLineErrors,
   receiptPayloadLineIds,
 } from "../utils/receiptErrors";
@@ -78,10 +78,10 @@ export const useCreateReceipt = () => {
       if (!receiptLineErrors(error, receiptPayloadLineIds(payload)).completo) {
         toastDrfError(error, "Error al registrar la recepción");
       }
-      // La SM pudo recibirse o cancelarse en otra parte: el selector vuelve a
-      // pedir las pendientes para que deje de ofrecerla (el formulario regresa
-      // al paso 1, ver `useReceiptForm`).
-      if (isSalidaMaquilaRejection(error)) {
+      // La OC, OP o SM pudo recibirse o cancelarse en otra parte: el selector
+      // vuelve a pedir las pendientes para que deje de ofrecerla (el
+      // formulario regresa al paso 1, ver `useReceiptForm`).
+      if (isReceiptSourceRejection(error)) {
         queryClient.invalidateQueries({ queryKey: ["receipt-onboarding-data"] });
       }
     },

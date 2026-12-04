@@ -119,10 +119,11 @@ export function ReceiptStepManager({
     onClose?.();
   };
 
-  // La SM elegida dejó de ser recibible (400 en `salida_maquila`, EC-912):
-  // vuelve al paso 1 sin selección, con la lista ya refrescada y el toast del
-  // backend a la vista. Se queda en la pestaña de Producción.
-  const handleSalidaMaquilaRejected = () => {
+  // La OC, OP o SM elegida dejó de ser recibible (`isReceiptSourceRejection`,
+  // EC-912/EC-1032): vuelve al paso 1 sin selección, con la lista ya
+  // refrescada y el toast del backend a la vista. Se queda en la pestaña del
+  // origen.
+  const handleSourceRejected = () => {
     dropEntry();
     reset();
     setSelectedOrder(null, null);
@@ -194,7 +195,7 @@ export function ReceiptStepManager({
 
             <ReceiptForm
               onSuccess={handleFormSuccess}
-              onSalidaMaquilaRejected={handleSalidaMaquilaRejected}
+              onSourceRejected={handleSourceRejected}
               onCandidateRefreshed={handleCandidateRefreshed}
               candidate={selection.candidate}
               onboardingParams={selection.params}

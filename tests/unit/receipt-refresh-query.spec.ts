@@ -28,7 +28,8 @@ const STUBS = {
 
 /**
  * Backend simulado. `window.__orders` son las OC recibibles; `?q=` filtra por
- * folio. `window.__create` responde el 400 por renglón.
+ * folio. `window.__create` responde el 400 de `window.__createError` (por
+ * omisión, uno por renglón).
  */
 const HARNESS = `
   var React = window.__modules[0];
@@ -72,13 +73,11 @@ const HARNESS = `
       }
     });
   };
+  window.__createError = { detalle: { "0": { cantidad_recibida: ["Excede la cantidad pendiente por recibir."] } } };
   window.__create = function () {
     var error = new Error("400");
     error.isAxiosError = true;
-    error.response = {
-      status: 400,
-      data: { detalle: { "0": { cantidad_recibida: ["Excede la cantidad pendiente por recibir."] } } }
-    };
+    error.response = { status: 400, data: window.__createError };
     return Promise.reject(error);
   };
   var client = new Query.QueryClient({
@@ -92,6 +91,7 @@ interface HarnessWindow {
   __requests: { q: string; tipoCompra: string | null }[];
   __orders: unknown[];
   __oc: (id: number, pendiente: number) => unknown;
+  __createError: unknown;
 }
 
 const ORIGIN = "http://harness.test";
@@ -129,9 +129,14 @@ const requests = (page: Page) =>
  */
 const submitFromStaleSearch = async (
   page: Page,
-  { tipo, after }: { tipo?: string; after: [number, number][] },
+  { tipo, after, createError }: { tipo?: string; after: [number, number][]; createError?: unknown },
 ) => {
   await open(page);
+  if (createError) {
+    await page.evaluate((data) => {
+      (window as unknown as HarnessWindow).__createError = data;
+    }, createError);
+  }
   if (tipo) await page.getByRole("button", { name: tipo, exact: true }).click();
   const search = page.getByPlaceholder("Buscar por folio, referencia o proveedor...");
   await search.fill("OC-1");
@@ -174,3 +179,24 @@ for (const tipo of [undefined, "Materia prima"]) {
     });
   });
 }
+
+test.describe("origen rechazado por llave (EC-1032)", () => {
+  test("400 en estatus: vuelve al paso 1, relee el onboarding y muestra el mensaje", async ({ page }) => {
+    const message = "La orden de compra no está disponible para recepción.";
+    const before = await submitFromStaleSearch(page, { after: [[9, 10]], createError: { estatus: [message] } });
+    await expect(page.getByText(message)).toBeVisible();
+    await expect(page.getByPlaceholder("Buscar por folio, referencia o proveedor...")).toBeVisible();
+    await expect(page.getByText(/Orden: OC-1-115/)).toHaveCount(0);
+    // El paso 1 conserva la búsqueda "OC-1-9", ya en caché (15 min): solo se
+    // relee porque el rechazo invalidó el onboarding.
+    await expect.poll(async () => (await requests(page)).slice(before)).toContain("OC-1-9|");
+  });
+
+  test("400 suelto en detalle: se queda en el paso 2 sin releer el onboarding", async ({ page }) => {
+    const message = "La recepción debe tener al menos un renglón con cantidad recibida.";
+    const before = await submitFromStaleSearch(page, { after: [[9, 10]], createError: { detalle: [message] } });
+    await expect(page.getByText(message)).toBeVisible();
+    await expect(page.getByText(/Orden: OC-1-115/)).toBeVisible();
+    expect((await requests(page)).slice(before)).toEqual([]);
+  });
+});
