@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import type { RefObject } from "react";
-import type { LostResponseCheck } from "@/src/hooks/useLostResponseCheck";
 import { useStore } from "@tanstack/react-form";
 import { FormInput } from "@/src/components/FormInput";
 import { FormSelect } from "@/src/components/FormSelect";
@@ -11,6 +10,7 @@ import { FormCancelButton, FormSecondaryButton, FormSubmitButton } from "@/src/c
 import { Button } from "@/src/components/Button";
 import { Loader } from "@/src/components/Loader";
 import { LostResponseNotice } from "@/src/components/LostResponseNotice";
+import { PendingCreateNotice } from "@/src/components/PendingCreateNotice";
 import { DeleteIcon, InfoIcon, PlusIcon, RejectIcon } from "@/src/components/Icons";
 import { FormSection } from "@/src/components/FormSection";
 import { COMPACT_FIELD_CLS, READ_ONLY_INPUT_CLS } from "@/src/constants/formStyles";
@@ -29,6 +29,7 @@ import {
   type CobroCreateSeed,
   type CobroDraftSeed,
 } from "../hooks/useCreateCobroForm";
+import type { CobroPendingCreate } from "../hooks/useSaveCobro";
 import { COBRO_DRAFT_INACTIVE_ACCOUNT_MESSAGE, COBRO_DRAFT_INACTIVE_CLIENT_MESSAGE } from "../utils/cobroDraft";
 import { CobroAmount } from "./CobroAmount";
 import { CxcSelectorDialog } from "./CxcSelectorDialog";
@@ -48,8 +49,8 @@ interface CreateCobroFormProps {
   create?: CobroCreateSeed;
   /** Regresa al Paso 1 del asistente, descartando lo capturado aquí. */
   onBack?: () => void;
-  /** Bloqueo de respuesta perdida, del asistente (sobrevive a "Regresar"). */
-  lostResponse?: LostResponseCheck;
+  /** Alta pendiente, de la lista (sobrevive a "Regresar" y a cerrar el diálogo). */
+  pendingCreate?: CobroPendingCreate;
   onCancel?: () => void;
   /** Candado del guardado, del diálogo que monta el formulario (ver `useCreateCobroForm`). */
   submitLockRef: RefObject<boolean>;
@@ -64,7 +65,7 @@ export function CreateCobroForm({
   onBack,
   onCancel,
   submitLockRef,
-  lostResponse: wizardLostResponse,
+  pendingCreate: listPendingCreate,
 }: CreateCobroFormProps) {
   const {
     form,
@@ -92,6 +93,8 @@ export function CreateCobroForm({
     serverBanner,
     dismissBanner,
     lostResponse,
+    pendingCreate,
+    isLostBlocked,
     getError,
     clearError,
     addLines,
@@ -107,7 +110,7 @@ export function CreateCobroForm({
     draft,
     create,
     submitLockRef,
-    lostResponse: wizardLostResponse,
+    pendingCreate: listPendingCreate,
   });
 
   const [isPickerOpen, setIsPickerOpen] = useState(false);
@@ -127,7 +130,7 @@ export function CreateCobroForm({
     isCuentaInactiva ||
     customersBlockReason !== null ||
     bankAccountsBlockReason !== null ||
-    lostResponse.isBlocked;
+    isLostBlocked;
   const blockedNoteIds =
     [
       noMatchingAccount && "cobro-sin-cuenta-note",
@@ -135,7 +138,7 @@ export function CreateCobroForm({
       customersBlockReason && "cobro-cliente-permiso-note",
       isCuentaInactiva && "cobro-cuenta-inactiva-note",
       bankAccountsBlockReason && "cobro-cuenta-permiso-note",
-      lostResponse.isBlocked && "cobro-sin-respuesta-note",
+      isLostBlocked && "cobro-sin-respuesta-note",
     ]
       .filter(Boolean)
       .join(" ") || undefined;
@@ -595,14 +598,25 @@ export function CreateCobroForm({
               {applyBlockReason}
             </p>
           )}
-          {lostResponse.isBlocked && (
-            <LostResponseNotice
-              id="cobro-sin-respuesta-note"
-              subject="los cobros y las cuentas por cobrar"
-              isChecking={lostResponse.isChecking}
-              onRetry={lostResponse.retry}
-            />
-          )}
+          {/* Alta: envío pendiente con "Reintentar envío" (EC-1030). Edición: el
+              PATCH no duplica, basta con releer. */}
+          {isLostBlocked &&
+            (isEdit ? (
+              <LostResponseNotice
+                id="cobro-sin-respuesta-note"
+                subject="los cobros y las cuentas por cobrar"
+                isChecking={lostResponse.isChecking}
+                onRetry={lostResponse.retry}
+              />
+            ) : (
+              <PendingCreateNotice
+                id="cobro-sin-respuesta-note"
+                documento="cobro"
+                isRetrying={pendingCreate.isRetrying}
+                lastAttempt={pendingCreate.lastAttempt}
+                onRetry={() => void pendingCreate.retry()}
+              />
+            ))}
           <div className="flex flex-wrap items-center justify-end gap-3 pt-1">
             {/* En edición cierra sin guardar; en el alta limpia el formulario. */}
             {onBack && (
@@ -611,11 +625,11 @@ export function CreateCobroForm({
                 onClick={() => {
                   // Sin respuesta confirmada, volver a entrar al paso permitiría
                   // reenviar el mismo cobro.
-                  if (isSubmitLocked() || lostResponse.isBlocked) return;
+                  if (isSubmitLocked() || isLostBlocked) return;
                   onBack();
                 }}
-                disabled={isPending || lostResponse.isBlocked}
-                aria-describedby={lostResponse.isBlocked ? "cobro-sin-respuesta-note" : undefined}
+                disabled={isPending || isLostBlocked}
+                aria-describedby={isLostBlocked ? "cobro-sin-respuesta-note" : undefined}
               />
             )}
             <FormCancelButton

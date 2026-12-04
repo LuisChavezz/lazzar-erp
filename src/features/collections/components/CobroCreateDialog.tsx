@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { RefObject } from "react";
 import { Dialog } from "@radix-ui/themes";
 import { StepWizardDialog } from "@/src/components/StepWizardDialog";
-import { useLostResponseCheck } from "@/src/hooks/useLostResponseCheck";
+import { PendingCreateNotice } from "@/src/components/PendingCreateNotice";
 import { DialogHeader } from "@/src/components/DialogHeader";
 import { Button } from "@/src/components/Button";
 import { ReceiptIcon } from "@/src/components/Icons";
@@ -14,14 +14,19 @@ import {
   COBRO_WIZARD_STEP_LABELS,
   type CobroWizardStep,
 } from "../constants/cobroWizard";
-import { saveCobroMutationKey } from "../hooks/useSaveCobro";
+import { saveCobroMutationKey, type CobroPendingCreate } from "../hooks/useSaveCobro";
 import { CobroInvoicesStep, type CobroInvoicesSelection } from "./CobroInvoicesStep";
 import { CreateCobroForm } from "./CreateCobroForm";
 
 interface CobroCreateDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** El alta pendiente de `CollectionList` (`useCobroPendingCreate`). */
+  pendingCreate: CobroPendingCreate;
 }
+
+/** Aviso del alta pendiente; lo nombran los botones que bloquea. */
+const PENDING_NOTE_ID = "cobro-sin-respuesta-note";
 
 /**
  * Alta de cobro como asistente de dos pasos, en el formato del alta de factura
@@ -33,12 +38,15 @@ interface CobroCreateDialogProps {
  *     "Guardar como borrador" o "Registrar cobro".
  *
  * Regresar al Paso 1 desmonta el 2 y descarta lo capturado; las facturas
- * elegidas se conservan. Mientras el guardado viaja el diálogo no se cierra
- * (candado del envío y mutación en vuelo), y sin respuesta del servidor no se
- * reenvía hasta releer (`useLostResponseCheck`, en el Paso 2). La edición de un
- * borrador sigue siendo una sola pantalla (`CobroDraftEditDialog`).
+ * elegidas se conservan. Mientras el guardado (o su reenvío) viaja el diálogo no
+ * se cierra (candado del envío y mutación en vuelo). Sin respuesta del servidor,
+ * el envío queda pendiente EN LA LISTA (`useCobroPendingCreate`, EC-1030): cerrar
+ * y volver a abrir no lo borra, el aviso sale desde el Paso 1 y no se captura
+ * otro cobro (ni un borrador) hasta que "Reintentar envío" obtenga una respuesta
+ * definitiva. La edición de un borrador sigue siendo una sola pantalla
+ * (`CobroDraftEditDialog`).
  */
-export function CobroCreateDialog({ open, onOpenChange }: CobroCreateDialogProps) {
+export function CobroCreateDialog({ open, onOpenChange, pendingCreate }: CobroCreateDialogProps) {
   return (
     <StepWizardDialog
       title={
@@ -67,7 +75,13 @@ export function CobroCreateDialog({ open, onOpenChange }: CobroCreateDialogProps
         </Dialog.Description>
       }
     >
-      {(wizard) => <CobroCreateWizard {...wizard} onCreated={() => onOpenChange(false)} />}
+      {(wizard) => (
+        <CobroCreateWizard
+          {...wizard}
+          pendingCreate={pendingCreate}
+          onCreated={() => onOpenChange(false)}
+        />
+      )}
     </StepWizardDialog>
   );
 }
@@ -76,11 +90,13 @@ export function CobroCreateWizard({
   currentStep,
   goToStep,
   submitLockRef,
+  pendingCreate,
   onCreated,
 }: {
   currentStep: CobroWizardStep;
   goToStep: (step: CobroWizardStep) => void;
   submitLockRef: RefObject<boolean>;
+  pendingCreate: CobroPendingCreate;
   onCreated: () => void;
 }) {
   // Lo elegido en el Paso 1: se conserva al regresar. Al continuar, las CxC se
@@ -89,11 +105,6 @@ export function CobroCreateWizard({
     cliente: null,
     cuentas: [],
   });
-  // Sin respuesta del guardado, el bloqueo vive aquí y no en el Paso 2: regresar
-  // y volver a entrar no lo borra. Cerrar el diálogo sí (desmonta el asistente),
-  // como antes de los pasos.
-  const lostResponse = useLostResponseCheck();
-
   if (currentStep === "step-2" && selection.cliente) {
     return (
       <CreateCobroForm
@@ -105,18 +116,34 @@ export function CobroCreateWizard({
         onBack={() => goToStep("step-1")}
         onSuccess={onCreated}
         submitLockRef={submitLockRef}
-        lostResponse={lostResponse}
+        pendingCreate={pendingCreate}
       />
     );
   }
+  // Con un alta sin respuesta no se avanza: el aviso y "Reintentar envío" salen
+  // ya en el Paso 1 (al reabrir el diálogo, el asistente arranca aquí).
+  const blocked = pendingCreate.isBlocked;
   return (
-    <CobroInvoicesStep
-      selection={selection}
-      onChange={setSelection}
-      onContinue={(cuentas) => {
-        setSelection((prev) => ({ ...prev, cuentas }));
-        goToStep("step-2");
-      }}
-    />
+    <div className="flex flex-col gap-4">
+      {blocked && (
+        <PendingCreateNotice
+          id={PENDING_NOTE_ID}
+          documento="cobro"
+          isRetrying={pendingCreate.isRetrying}
+          lastAttempt={pendingCreate.lastAttempt}
+          onRetry={() => void pendingCreate.retry()}
+        />
+      )}
+      <CobroInvoicesStep
+        selection={selection}
+        onChange={setSelection}
+        onContinue={(cuentas) => {
+          if (pendingCreate.isBlocked) return;
+          setSelection((prev) => ({ ...prev, cuentas }));
+          goToStep("step-2");
+        }}
+        blockedBy={blocked ? PENDING_NOTE_ID : undefined}
+      />
+    </div>
   );
 }

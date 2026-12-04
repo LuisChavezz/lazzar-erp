@@ -36,7 +36,7 @@ const STUBS = {
   `,
   "@/src/api/v1.api": `
     var call = function (method) {
-      return function (url, data) { return window.__http(method, url, data); };
+      return function (url, data, config) { return window.__http(method, url, data, config); };
     };
     exports.v1_api = {
       get: function (url, config) { return window.__http("get", url, (config && config.params) || {}); },
@@ -85,6 +85,12 @@ const STUBS = {
  * toman todas las lecturas de cobros en cuanto el servidor aplica una escritura.
  * `__hidden[clave]` son los ids que esa lista no trae. Las escrituras responden
  * sin la factura de cada línea.
+ *
+ * El alta es idempotente como la de nucleo-erp (EC-1031): guarda cada envío
+ * (`__submissions`: la `Idempotency-Key` y el cuerpo TAL CUAL llegó) y, con una
+ * clave ya usada, responde el cobro que creó en su estado actual sin crear otro.
+ * `__createPlan` son las respuestas de los siguientes envíos antes del modo:
+ * `"lost"` (sin respuesta y sin crear nada) o `{ status, data }`.
  */
 const HARNESS = `
   var React = window.__modules[0];
@@ -145,6 +151,9 @@ const HARNESS = `
   window.__pdfs = [];
   window.__requests = [];
   window.__writes = [];
+  window.__submissions = [];
+  window.__createPlan = [];
+  var createdByKey = {};
   window.__details = [];
   window.__cxcReads = 0;
   window.__waiting = {};
@@ -240,7 +249,7 @@ const HARNESS = `
       });
     }
   };
-  window.__http = function (method, url, data) {
+  window.__http = function (method, url, data, config) {
     var parts = url.split("/").filter(Boolean).slice(1);
     var id = Number(parts[1]);
     if (parts[0] === "cobros") {
@@ -254,11 +263,23 @@ const HARNESS = `
         });
       }
       if (method === "post") {
-        return write("create", null, data, function () {
-          var created = cobro(9, data.cliente, "BETO", Object.assign(withLines(data), {
-            folio: data.estatus === "Aplicado" ? "COB-9" : null
+        var key = config && config.headers && config.headers["Idempotency-Key"];
+        window.__submissions.push({ key: key, body: data });
+        var body = typeof data === "string" ? JSON.parse(data) : data;
+        var plan = window.__createPlan.shift();
+        if (plan) {
+          window.__writes.push(["create", null, body]);
+          return Promise.reject(
+            plan === "lost" ? new AxiosError("Network Error", "ERR_NETWORK") : httpError(plan.status, plan.data)
+          );
+        }
+        return write("create", null, body, function () {
+          if (key && createdByKey[key]) return find(createdByKey[key]);
+          var created = cobro(9, body.cliente, "BETO", Object.assign(withLines(body), {
+            folio: body.estatus === "Aplicado" ? "COB-9" : null
           }));
           rows = [created].concat(rows);
+          if (key) createdByKey[key] = created.id;
           return created;
         }, { cliente: ["No es válido."] });
       }
@@ -318,6 +339,8 @@ interface HarnessWindow {
   __requests: string[];
   __details: number[];
   __writes: [string, number | null, Record<string, unknown> | undefined][];
+  __submissions: { key: string | undefined; body: unknown }[];
+  __createPlan: unknown[];
   __cxcReads: number;
   __exports: { name: string; text: string }[];
   __pdfs: { brand: string; title: string; rows: number }[];
@@ -1155,97 +1178,241 @@ test.describe("registrar un cobro", () => {
     await expect(createDialog(page)).toHaveCount(0);
   });
 
-  for (const button of ["Registrar cobro", "Guardar como borrador"]) {
-    test(`«${button}» sin respuesta: avisa y relee cobros y CxC antes de dejar reintentar`, async ({ page }) => {
-      await open(page);
-      await expect(menu(page, 1)).toBeVisible();
-      await fillForm(page);
-      const before = (await state(page)).cxcReads;
-      await setMode(page, { create: "cut", all: "hold", cxc: "hold" });
-      await createDialog(page).getByRole("button", { name: button }).click();
-      await expect(createDialog(page)).toContainText("el cobro pudo haberse registrado");
-      await expect(createDialog(page)).not.toContainText("No se registró ningún cobro");
-      await expect.poll(() => countRequests(page, ALL)).toBe(2);
-      await expect.poll(async () => (await state(page)).cxcReads).toBe(before + 1);
-
-      // Con cualquiera de las dos relecturas en curso, ni reintentar ni cerrar.
-      for (const key of ["all", "cxc"]) {
-        await expect(submitButton(page)).toBeDisabled();
-        await closeDialog(page);
-        await expect(createDialog(page)).toBeVisible();
-        await release(page, key);
-      }
-      await expect(submitButton(page)).toBeEnabled();
-      await expect(createDialog(page)).toContainText("el cobro pudo haberse registrado");
-      await closeDialog(page);
-      await expect(createDialog(page)).toHaveCount(0);
-      await expect(
-        page.getByRole("button", { name: /^Ver acciones de (COB-9|#9)$/ }),
-      ).toBeVisible();
-      expect(await writesOf(page, "create")).toHaveLength(1);
-    });
-  }
-
-  const recheck = (page: Page) => createDialog(page).getByRole("button", { name: "Volver a consultar" });
+  // EC-1030: un alta sin respuesta queda PENDIENTE en la lista, con su clave y su
+  // cuerpo exacto; "Reintentar envío" los reenvía y solo una respuesta
+  // definitiva libera el módulo.
+  const retryButton = (page: Page) => createDialog(page).getByRole("button", { name: "Reintentar envío" });
+  /** El nombre de antes: el bloqueo ahora se resuelve reintentando el envío. */
+  const recheck = retryButton;
   const draftButton = (page: Page) =>
     createDialog(page).getByRole("button", { name: "Guardar como borrador" });
-
-  for (const failing of ["all", "cxc"]) {
-    test(`si falla la relectura (${failing}), no se puede reintentar hasta «Volver a consultar»`, async ({ page }) => {
-      await open(page);
-      await expect(menu(page, 1)).toBeVisible();
-      await fillForm(page);
-      await setMode(page, { create: "cut", [failing]: "fail" });
-      await submitButton(page).click();
-      await expect(recheck(page)).toBeVisible();
-      await expect(createDialog(page)).toContainText("el cobro pudo haberse registrado");
-      await expect(submitButton(page)).toBeDisabled();
-      // Tampoco se sale al Paso 1: volver a entrar permitiría reenviarlo.
-      await expect(createDialog(page).getByRole("button", { name: "Regresar" })).toBeDisabled();
-      await expect(draftButton(page)).toBeDisabled();
-      // Ni por otra vía que no sea el botón, ni al descartar el aviso.
-      await createDialog(page).getByRole("button", { name: "Descartar aviso" }).click();
-      await createDialog(page)
-        .locator("form")
-        .evaluate((form: HTMLFormElement) => form.requestSubmit());
-      await expect(recheck(page)).toBeVisible();
-
-      // Sigue fallando: sigue bloqueado.
-      const before = (await state(page)).cxcReads;
-      await recheck(page).click();
-      await expect.poll(async () => (await state(page)).cxcReads).toBeGreaterThan(before);
-      await expect(recheck(page)).toBeEnabled();
-      await expect(submitButton(page)).toBeDisabled();
-
-      await setMode(page, {});
-      await recheck(page).click();
-      await expect(recheck(page)).toHaveCount(0);
-      await expect(submitButton(page)).toBeEnabled();
-      await expect(draftButton(page)).toBeEnabled();
-      expect(await writesOf(page, "create")).toHaveLength(1);
+  const notice = (page: Page) =>
+    createDialog(page).getByRole("alert").filter({ hasText: "el cobro pudo haberse registrado" });
+  const submissions = (page: Page) =>
+    page.evaluate(() => (window as unknown as HarnessWindow).__submissions);
+  const planCreate = (page: Page, plan: unknown[]) =>
+    page.evaluate((next) => {
+      (window as unknown as HarnessWindow).__createPlan = next;
+    }, plan);
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+  /** Cuántas filas del cobro creado hay en el servidor (nunca más de una). */
+  const createdRows = (page: Page) =>
+    page.evaluate(async () => {
+      const harness = window as unknown as HarnessWindow & {
+        __http: (method: string, url: string, data: unknown) => Promise<{ data: { id: number }[] }>;
+      };
+      const mode = harness.__mode;
+      harness.__mode = {};
+      try {
+        const { data } = await harness.__http("get", "/finanzas/cobros/", {});
+        return data.filter((item) => item.id === 9).length;
+      } finally {
+        harness.__mode = mode;
+      }
     });
-  }
-
-  test("sin conexión tampoco se puede reintentar; al volver, «Volver a consultar» lo permite", async ({ page, context }) => {
+  /** Deja un alta sin respuesta con el botón dado y el diálogo abierto. */
+  const loseResponse = async (page: Page, button = "Registrar cobro") => {
     await open(page);
     await expect(menu(page, 1)).toBeVisible();
     await fillForm(page);
-    await setMode(page, { create: "hold", all: "cut", cxc: "cut" });
+    await setMode(page, { create: "cut" });
+    await createDialog(page).getByRole("button", { name: button, exact: true }).click();
+    await expect(notice(page)).toBeVisible();
+    await setMode(page, {});
+  };
+  const reopen = async (page: Page) => {
+    await closeDialog(page);
+    await expect(createDialog(page)).toHaveCount(0);
+    await page.getByRole("button", { name: "+ Nuevo cobro" }).click();
+    await expect(createDialog(page)).toBeVisible();
+  };
+
+  for (const button of ["Registrar cobro", "Guardar como borrador"]) {
+    test(`«${button}» sin respuesta: cerrar y reabrir conserva el aviso desde el Paso 1 y no deja capturar otro`, async ({ page }) => {
+      await loseResponse(page, button);
+      // La relectura de antes ya no existe: el aviso lo resuelve el reenvío.
+      await expect(createDialog(page).getByRole("button", { name: "Volver a consultar" })).toHaveCount(0);
+      await expect(createDialog(page)).not.toContainText("No se registró ningún cobro");
+      await expect(submitButton(page)).toBeDisabled();
+      await expect(draftButton(page)).toBeDisabled();
+      await expect(createDialog(page).getByRole("button", { name: "Regresar" })).toBeDisabled();
+      await createDialog(page)
+        .locator("form")
+        .evaluate((form: HTMLFormElement) => form.requestSubmit());
+
+      await reopen(page);
+      await expect(notice(page)).toBeVisible();
+      await expect(retryButton(page)).toBeEnabled();
+      await createDialog(page).getByText("Seleccionar cliente...").click();
+      await pick(page, /BETO/);
+      await createDialog(page).getByRole("button", { name: /F-9/ }).click();
+      await expect(createDialog(page).getByRole("button", { name: "Continuar", exact: true })).toBeDisabled();
+      await expect(createDialog(page).getByRole("button", { name: "Continuar sin facturas" })).toBeDisabled();
+      expect(await submissions(page)).toHaveLength(1);
+    });
+  }
+
+  test("«Reintentar envío» manda la misma clave y el mismo cuerpo; un 201 cierra como el alta normal", async ({ page }) => {
+    await loseResponse(page);
+    await reopen(page);
+    await retryButton(page).click();
+    await expect(page.getByText("Cobro COB-9 registrado")).toBeVisible();
+    await expect(dialogs(page)).toHaveCount(0);
+    await expect(row(page, 9)).toContainText("F-9");
+
+    const [first, second] = await submissions(page);
+    expect(first.key).toMatch(UUID);
+    expect(typeof first.body).toBe("string");
+    expect(second).toEqual(first);
+    expect(await createdRows(page)).toBe(1);
+
+    // Resuelto: el siguiente alta arranca libre y con otra clave.
+    await page.getByRole("button", { name: "+ Nuevo cobro" }).click();
+    await expect(notice(page)).toHaveCount(0);
+  });
+
+  test("un borrador sin facturas también queda pendiente y se resuelve reintentando", async ({ page }) => {
+    await open(page);
+    await page.getByRole("button", { name: "+ Nuevo cobro" }).click();
+    await createDialog(page).getByText("Seleccionar cliente...").click();
+    await pick(page, /BETO/);
+    await createDialog(page).getByRole("button", { name: "Continuar sin facturas" }).click();
+    await createDialog(page).locator('select[name="cuenta_bancaria"]').selectOption("3");
+    await setMode(page, { create: "cut" });
+    await draftButton(page).click();
+    await expect(notice(page)).toBeVisible();
+    await setMode(page, {});
+    await reopen(page);
+    await createDialog(page).getByText("Seleccionar cliente...").click();
+    await pick(page, /BETO/);
+    await expect(createDialog(page).getByRole("button", { name: "Continuar sin facturas" })).toBeDisabled();
+    await retryButton(page).click();
+    await expect(page.getByText("Borrador #9 guardado")).toBeVisible();
+    const [first, second] = await submissions(page);
+    expect(second).toEqual(first);
+    expect(JSON.parse(first.body as string)).toMatchObject({ estatus: "Borrador", cobro_detalles: [] });
+    expect(await createdRows(page)).toBe(1);
+  });
+
+  test("un 201 del cobro ya cancelado lo dice y libera", async ({ page }) => {
+    await loseResponse(page);
+    await setValues(page, 9, { estatus: "Cancelado" });
+    await retryButton(page).click();
+    await expect(page.getByText("El cobro se registró, pero después fue cancelado.")).toBeVisible();
+    await expect(dialogs(page)).toHaveCount(0);
+    await page.getByRole("button", { name: "+ Nuevo cobro" }).click();
+    await expect(notice(page)).toHaveCount(0);
+  });
+
+  const RESOLVED: { name: string; reply: { status: number; data: unknown }; shown: string; hidden?: string }[] = [
+    {
+      name: "409 del cobro eliminado",
+      reply: { status: 409, data: { detail: "El cobro registrado con este envío ya fue eliminado." } },
+      shown: "El cobro registrado con este envío ya fue eliminado.",
+    },
+    {
+      name: "404 sin acceso",
+      reply: { status: 404, data: { detail: "No Cobro matches the given query." } },
+      shown: "El cobro se registró, pero ya no tienes acceso a él.",
+      hidden: "No Cobro matches",
+    },
+    {
+      name: "400 de la clave",
+      reply: {
+        status: 400,
+        data: { idempotency_key: ["Este cobro ya se registró con otros datos. Revisa el listado antes de registrar otro."] },
+      },
+      shown: "Este cobro ya se registró con otros datos. Revisa el listado antes de registrar otro.",
+    },
+  ];
+  for (const { name, reply, shown, hidden } of RESOLVED) {
+    test(`reintento con ${name}: lo dice y libera el módulo`, async ({ page }) => {
+      await loseResponse(page);
+      await planCreate(page, [reply]);
+      await retryButton(page).click();
+      await expect(page.getByText(shown)).toBeVisible();
+      if (hidden) await expect(page.getByText(hidden)).toHaveCount(0);
+      await expect(notice(page)).toHaveCount(0);
+      await expect(submitButton(page)).toBeEnabled();
+      await expect(draftButton(page)).toBeEnabled();
+      await expect(createDialog(page)).toBeVisible();
+    });
+  }
+
+  const STILL_PENDING: { name: string; reply: unknown; shown: string }[] = [
+    {
+      name: "un 409 de otra operación en curso",
+      reply: { status: 409, data: ["Otra operación está modificando estos registros en este momento. Intente de nuevo."] },
+      shown: "Otra operación está modificando estos registros en este momento. Intente de nuevo.",
+    },
+    { name: "otro corte", reply: "lost", shown: "Sigue sin llegar la respuesta del servidor." },
+    { name: "un 500", reply: { status: 500, data: {} }, shown: "Sigue sin llegar la respuesta del servidor." },
+  ];
+  for (const { name, reply, shown } of STILL_PENDING) {
+    test(`reintento con ${name}: sigue pendiente y bloqueado`, async ({ page }) => {
+      await loseResponse(page);
+      await planCreate(page, [reply]);
+      await retryButton(page).click();
+      await expect(notice(page)).toContainText(shown);
+      await expect(retryButton(page)).toBeEnabled();
+      await expect(submitButton(page)).toBeDisabled();
+      await reopen(page);
+      await expect(notice(page)).toBeVisible();
+
+      // Y el siguiente reintento, con la misma clave, lo resuelve.
+      await retryButton(page).click();
+      await expect(page.getByText("Cobro COB-9 registrado")).toBeVisible();
+      const sent = await submissions(page);
+      expect(sent).toHaveLength(3);
+      expect(new Set(sent.map((item) => item.key)).size).toBe(1);
+      expect(new Set(sent.map((item) => item.body)).size).toBe(1);
+      expect(await createdRows(page)).toBe(1);
+    });
+  }
+
+  test("un error normal libera la clave: el siguiente envío lleva una nueva", async ({ page }) => {
+    await open(page);
+    await fillForm(page);
+    await planCreate(page, [{ status: 400, data: { cliente: ["No es válido."] } }]);
     await submitButton(page).click();
-    await expect.poll(async () => (await writesOf(page, "create")).length).toBe(1);
+    await expect(createDialog(page)).toContainText("No se registró ningún cobro");
+    await expect(notice(page)).toHaveCount(0);
+    await submitButton(page).click();
+    await expect(page.getByText("Cobro COB-9 registrado")).toBeVisible();
+    const [first, second] = await submissions(page);
+    expect(first.key).toMatch(UUID);
+    expect(second.key).toMatch(UUID);
+    expect(second.key).not.toBe(first.key);
+  });
+
+  test("un 500 del primer envío también queda pendiente", async ({ page }) => {
+    await open(page);
+    await fillForm(page);
+    await planCreate(page, [{ status: 500, data: {} }]);
+    await submitButton(page).click();
+    await expect(notice(page)).toBeVisible();
+    await expect(submitButton(page)).toBeDisabled();
+  });
+
+  test("sin conexión queda pendiente; al volver, «Reintentar envío» lo resuelve", async ({ page, context }) => {
+    await open(page);
+    await expect(menu(page, 1)).toBeVisible();
+    await fillForm(page);
+    await setMode(page, { create: "hold" });
+    await submitButton(page).click();
+    await expect.poll(async () => (await submissions(page)).length).toBe(1);
     // La conexión se cae con la petición en curso (sin ella, ni siquiera saldría).
     await context.setOffline(true);
     await release(page, "create", 504);
-    await expect(recheck(page)).toBeVisible();
+    await expect(notice(page)).toBeVisible();
     await expect(submitButton(page)).toBeDisabled();
 
-    await setMode(page, {});
     await context.setOffline(false);
-    // Que la conexión vuelva no basta: lo decide la consulta.
+    // Que la conexión vuelva no basta: lo decide el reenvío.
     await expect(submitButton(page)).toBeDisabled();
-    await recheck(page).click();
-    await expect(submitButton(page)).toBeEnabled();
-    expect(await writesOf(page, "create")).toHaveLength(1);
+    await retryButton(page).click();
+    await expect(page.getByText("Cobro COB-9 registrado")).toBeVisible();
+    expect(await createdRows(page)).toBe(1);
   });
 
   test("el bloqueo no impide cerrar el formulario", async ({ page }) => {

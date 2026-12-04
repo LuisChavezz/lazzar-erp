@@ -1,11 +1,14 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { AxiosError } from "axios";
 import { parseLineItemsDrfError, type ParsedLineItemsError } from "@/src/utils/parseLineItemsDrfError";
 import { firstDocumentIdInMessage, rewriteParsedDocumentIds } from "@/src/utils/documentIdMessages";
 import { createCobro, updateCobro } from "../services/actions";
 import { cobroLabel } from "../utils/collection.utils";
-import { isActionOutcomeUnknown } from "@/src/utils/actionOutcome";
+import { isActionOutcomeUnknown, isCreateOutcomeUnknown } from "@/src/utils/actionOutcome";
+import { usePendingCreate, type CreateSubmission, type PendingCreate } from "@/src/hooks/usePendingCreate";
+import { pendingCreateCancelledMessage } from "@/src/utils/pendingCreateOutcome";
+import { newIdempotencyKey } from "@/src/utils/idempotencyKey";
 import { COBRO_DRAFT_INACTIVE_ACCOUNT_MESSAGE, COBRO_DRAFT_INACTIVE_CLIENT_MESSAGE } from "../utils/cobroDraft";
 import {
   COBRO_APPLY_FIELDS,
@@ -14,7 +17,7 @@ import {
   refreshCobroLists,
   writeCobroResult,
 } from "./cobroQueryCache";
-import type { CreateCobroPayload } from "../interfaces/collection.interface";
+import type { Cobro, CreateCobroPayload } from "../interfaces/collection.interface";
 
 /** Campos de cabecera que el backend puede señalar en un `400`. */
 export type CobroHeaderErrorField =
@@ -57,6 +60,8 @@ const FORM_LEVEL_KEYS = [
   "configuracion_contable",
   "sucursal",
   "poliza_detalles",
+  // EC-1031: la `Idempotency-Key` no es válida o ya se usó con otros datos.
+  "idempotency_key",
 ] as const;
 
 /** Mensaje de DRF para un FK fuera del queryset del campo (en español o inglés). */
@@ -65,15 +70,16 @@ const DOES_NOT_EXIST_RE = /objeto no existe|does not exist/i;
 /** Error de alta o edición de un cobro, normalizado (ver `ParsedLineItemsError`). */
 export interface ParsedCobroError extends ParsedLineItemsError<CobroHeaderErrorField> {
   /**
-   * El backend no respondió (`isActionOutcomeUnknown`): el cobro pudo haberse
-   * guardado. NO se puede afirmar que no se guardó nada.
+   * El backend no respondió (`isActionOutcomeUnknown`; en el alta, también un
+   * 5xx: `isCreateOutcomeUnknown`): el cobro pudo haberse guardado. NO se puede
+   * afirmar que no se guardó nada.
    */
   unconfirmed?: boolean;
 }
 
 /** Aviso de un alta sin respuesta: repetirla podría registrar el cobro dos veces. */
 export const COBRO_CREATE_UNCONFIRMED_MESSAGE =
-  "No se recibió respuesta del servidor: el cobro pudo haberse registrado. Cierra este formulario y revisa la lista de cobros y el saldo de las cuentas por cobrar antes de volver a intentarlo.";
+  "No se recibió respuesta del servidor: el cobro pudo haberse registrado. Usa «Reintentar envío»: no lo registra dos veces.";
 
 /** Lo mismo al editar: repetirla no duplica, pero el borrador pudo cambiar o aplicarse. */
 export const COBRO_UPDATE_UNCONFIRMED_MESSAGE =
@@ -95,7 +101,8 @@ export const COBRO_UPDATE_UNCONFIRMED_MESSAGE =
  *  - un `cliente` o `cuenta_bancaria` que "no existe" (el serializer solo
  *    acepta activos, así que un borrador cuyo cliente o cuenta se desactivó
  *    llega así) se explica con el aviso de inactivo en vez del texto de DRF;
- *  - un corte sin respuesta se marca `unconfirmed`, con su aviso.
+ *  - un corte sin respuesta se marca `unconfirmed`, con su aviso (en el alta,
+ *    también un 5xx: se reenvía con la misma `Idempotency-Key`).
  *
  * `cxcIds` son los `cxc` enviados, en el orden de las líneas. `isUpdate` solo
  * cambia el texto genérico.
@@ -116,7 +123,7 @@ export function parseCobroError(
     folioByCxc?: ReadonlyMap<number, string>;
   } = {},
 ): ParsedCobroError {
-  if (isActionOutcomeUnknown(error)) {
+  if (isUpdate ? isActionOutcomeUnknown(error) : isCreateOutcomeUnknown(error)) {
     const message = isUpdate ? COBRO_UPDATE_UNCONFIRMED_MESSAGE : COBRO_CREATE_UNCONFIRMED_MESSAGE;
     return {
       unconfirmed: true,
@@ -155,11 +162,51 @@ export function parseCobroError(
   return rewriteParsedDocumentIds(parsed, "CxC", folioByCxc);
 }
 
-/** Lo que recibe el guardado: el cuerpo y las líneas, para nombrar sus errores por folio. */
+/** Una línea ENVIADA: su CxC y el folio de su factura, para nombrarla. */
+export interface SentCobroLine {
+  cxc: number;
+  factura_folio: string;
+}
+
+/**
+ * Lo que recibe el guardado: el cuerpo y las líneas, para nombrar sus errores
+ * por folio. En el alta, además, el envío (clave y cuerpo ya serializado de
+ * `usePendingCreate`): es lo que viaja, no `payload`.
+ */
 export interface SaveCobroVariables {
   payload: CreateCobroPayload;
-  lines: readonly { cxc: number; factura_folio: string }[];
+  lines: readonly SentCobroLine[];
+  submission?: CreateSubmission;
 }
+
+/** Texto del error de un guardado, como lo muestra el toast. */
+const cobroErrorText = (parsed: ParsedCobroError, isUpdate: boolean) =>
+  parsed.messages.length > 0
+    ? parsed.messages.join("\n")
+    : parsed.formError ?? `Error al ${isUpdate ? "guardar" : "registrar"} el cobro`;
+
+const parseCreateCobroError = (error: unknown, lines: readonly SentCobroLine[]) =>
+  parseCobroError(
+    error,
+    lines.map((line) => line.cxc),
+    { folioByCxc: new Map(lines.map((line) => [line.cxc, line.factura_folio])) },
+  );
+
+/**
+ * Lo que sigue a un `201` del alta o de su reenvío: releer y avisar. El reenvío
+ * trae el cobro en su estado ACTUAL (aplicado después, cancelado…).
+ */
+const announceCobroCreated = (queryClient: QueryClient, cobro: Cobro) => {
+  const label = cobroLabel(cobro);
+  if (cobro.estatus === "Borrador") {
+    void refreshCobroLists(queryClient);
+    toast.success(`Borrador ${label} guardado`);
+    return;
+  }
+  void refreshCobroEffects(queryClient);
+  if (cobro.estatus === "Cancelado") toast(pendingCreateCancelledMessage("cobro"), { icon: "ℹ️" });
+  else toast.success(`Cobro ${label} registrado`);
+};
 
 /** Llave del guardado: la del borrador que se edita o, en un alta, sin id. */
 export const saveCobroMutationKey = (cobroId: number | null) => ["save-cobro", cobroId] as const;
@@ -184,8 +231,9 @@ export const saveCobroMutationKey = (cobroId: number | null) => ["save-cobro", c
  * edición también se relee: un 400 puede deberse a que el cobro dejó de ser
  * Borrador en otra pestaña.
  *
- * Si la petición se corta sin respuesta, el cobro pudo guardarse: solo avisa. La
- * relectura la espera el formulario, que no deja reintentar hasta que salga bien
+ * Si la petición se corta sin respuesta, el cobro pudo guardarse: solo avisa. En
+ * el alta el envío queda pendiente en `useCobroPendingCreate` hasta "Reintentar
+ * envío"; en la edición, la relectura la espera el formulario
  * (`rereadCobroAfterLostResponse`, `useLostResponseCheck`).
  */
 export const useSaveCobro = (
@@ -196,20 +244,23 @@ export const useSaveCobro = (
 
   return useMutation({
     mutationKey: saveCobroMutationKey(cobroId ?? null),
-    mutationFn: ({ payload }: SaveCobroVariables) =>
-      cobroId === undefined ? createCobro(payload) : updateCobro(cobroId, payload),
+    mutationFn: ({ payload, submission }: SaveCobroVariables) => {
+      if (cobroId !== undefined) return updateCobro(cobroId, payload);
+      // Un alta siempre lleva su envío; sin él, uno de un solo intento.
+      return createCobro(submission ?? { key: newIdempotencyKey(), body: JSON.stringify(payload) });
+    },
     onSuccess: async (cobro) => {
+      if (cobroId === undefined) {
+        announceCobroCreated(queryClient, cobro);
+        return;
+      }
       const label = cobroLabel(cobro);
       if (cobro.estatus === "Aplicado") {
-        if (cobroId !== undefined) {
-          await writeCobroResult(queryClient, cobroId, cobro, COBRO_APPLY_FIELDS);
-        }
+        await writeCobroResult(queryClient, cobroId, cobro, COBRO_APPLY_FIELDS);
         void refreshCobroEffects(queryClient, cobroId);
-        toast.success(cobroId === undefined ? `Cobro ${label} registrado` : `Cobro ${label} aplicado`);
+        toast.success(`Cobro ${label} aplicado`);
       } else {
-        void (cobroId === undefined
-          ? refreshCobroLists(queryClient)
-          : refreshCobro(queryClient, cobroId));
+        void refreshCobro(queryClient, cobroId);
         toast.success(`Borrador ${label} guardado`);
       }
     },
@@ -239,11 +290,30 @@ export const useSaveCobro = (
       if (touchesLines) {
         queryClient.invalidateQueries({ queryKey: ["accounts-receivable"] });
       }
-      toast.error(
-        parsed.messages.length > 0
-          ? parsed.messages.join("\n")
-          : parsed.formError ?? `Error al ${isUpdate ? "guardar" : "registrar"} el cobro`,
-      );
+      toast.error(cobroErrorText(parsed, isUpdate));
     },
   });
 };
+
+/**
+ * El alta de cobro PENDIENTE (EC-1030, `usePendingCreate`): vive en
+ * `CollectionList` y llega al asistente, así que cerrar y volver a abrir el
+ * diálogo no la borra. "Reintentar envío" reenvía el mismo cuerpo con la misma
+ * clave; un `201` hace lo mismo que el alta normal y además llama `onCreated`
+ * (cerrar el diálogo).
+ */
+export const useCobroPendingCreate = ({ onCreated }: { onCreated?: () => void } = {}) => {
+  const queryClient = useQueryClient();
+  return usePendingCreate<Cobro, readonly SentCobroLine[]>({
+    mutationKey: saveCobroMutationKey(null),
+    documento: "cobro",
+    send: createCobro,
+    onCreated: (cobro) => {
+      announceCobroCreated(queryClient, cobro);
+      onCreated?.();
+    },
+    describeError: (error, lines) => cobroErrorText(parseCreateCobroError(error, lines), false),
+  });
+};
+
+export type CobroPendingCreate = PendingCreate<Cobro, readonly SentCobroLine[]>;
