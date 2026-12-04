@@ -143,6 +143,34 @@ test.describe("Paso 1 del cobro", () => {
     await expect(page.getByTestId("paso-2")).toHaveText("Facturas: F-97=58.00");
   });
 
+  test("la primera CxC fija la sucursal; quitarla libera el candado (EC-1033)", async ({ page }) => {
+    await mount(page);
+    await page.evaluate(() => {
+      const w = window as unknown as { __setCxc: (v: object) => void; __row: (...args: unknown[]) => object };
+      const conSucursal = (base: object, id: number, nombre: string) =>
+        Object.assign(base, { sucursal_id: id, sucursal_nombre: nombre, sucursal_codigo: null });
+      w.__setCxc({
+        cuentas: [
+          conSucursal(w.__row(228, "F-97", "58.00", 1, "MXN"), 61, "Matriz"),
+          conSucursal(w.__row(229, "F-NORTE", "20.00", 1, "MXN"), 62, "Norte"),
+        ],
+        dataUpdatedAt: 9,
+      });
+    });
+    await row(page, "F-97").click();
+    await expect(row(page, "F-NORTE")).toContainText(
+      "Es de la sucursal Norte y el cobro ya quedó en Matriz: regístrala en otro cobro.",
+    );
+    await row(page, "F-NORTE").click({ force: true });
+    await expect(page.getByText("1 factura elegida · MXN · Matriz")).toBeVisible();
+    // Sin nada elegido no hay candado: la de Norte se puede elegir y fija la suya.
+    await row(page, "F-97").click();
+    await row(page, "F-NORTE").click();
+    await expect(row(page, "F-97")).toContainText("el cobro ya quedó en Norte");
+    await continuar(page).click();
+    await expect(page.getByTestId("paso-2")).toHaveText("Facturas: F-NORTE=20.00");
+  });
+
   test("si una elegida ya no aparece, no avanza hasta quitarla", async ({ page }) => {
     await mount(page);
     await row(page, "F-97").click();

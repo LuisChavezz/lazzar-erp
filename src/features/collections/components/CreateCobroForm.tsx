@@ -721,6 +721,7 @@ export function CreateCobroForm({
           clienteId={cliente}
           moneda={selectorMoneda}
           alreadySelectedIds={lines.map((line) => line.cxc)}
+          sucursalLock={draft?.sucursal ?? null}
           onConfirm={addLines}
         />
       )}

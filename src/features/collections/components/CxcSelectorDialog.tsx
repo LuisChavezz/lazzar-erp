@@ -4,9 +4,11 @@ import { MainDialog } from "@/src/components/MainDialog";
 import { MultiSelectPickerDialogContent } from "@/src/components/MultiSelectPickerDialogContent";
 import { formatShortDate } from "@/src/utils/formatDate";
 import type { CuentaPorCobrar } from "@/src/features/accounts-receivable/interfaces/accounts-receivable.interface";
+import type { SucursalLock } from "@/src/features/branches/utils/sucursalLock";
 import { useCobrableCxcs } from "../hooks/useCobrableCxcs";
 import { formatCobroAmount } from "../utils/collection.utils";
-import { getCxcCobroEligibility, getCxcSelectionBlockReason } from "../utils/cxcCobroEligibility";
+import { getCxcCobroEligibility } from "../utils/cxcCobroEligibility";
+import { getCobroDraftCxcBlockReason } from "../utils/cobroWizard";
 
 interface CxcSelectorDialogProps {
   open: boolean;
@@ -17,6 +19,13 @@ interface CxcSelectorDialogProps {
   moneda: { id: number; codigo: string };
   /** CxC que el cobro YA tiene como línea: se excluyen para no aplicarlas dos veces. */
   alreadySelectedIds: number[];
+  /**
+   * Sucursal del borrador (`cobro.sucursal`): un cobro es de una sola (EC-874),
+   * así que las CxC de otra se ven deshabilitadas con su motivo. `null` en un
+   * borrador sin sucursal (sin líneas al guardarse): no hay candado y el `400`
+   * del backend sigue de red.
+   */
+  sucursalLock: SucursalLock | null;
   /** CxC elegidas, en el orden de la lista. */
   onConfirm: (cuentas: CuentaPorCobrar[]) => void;
 }
@@ -31,6 +40,7 @@ function CxcSelectorContent({
   clienteId,
   moneda,
   alreadySelectedIds,
+  sucursalLock,
   onConfirm,
   onCancel,
 }: Omit<CxcSelectorDialogProps, "open" | "onOpenChange"> & { onCancel: () => void }) {
@@ -61,9 +71,10 @@ function CxcSelectorContent({
       noResultsMessage="No se encontraron cuentas por cobrar"
       countLabel={{ singular: "cuenta seleccionada", plural: "cuentas seleccionadas" }}
       pinSelected
-      // CFDI cancelado o en cancelación: a la vista, deshabilitada con su motivo
-      // (EC-928, mismo patrón que el selector de facturas de notas de crédito).
-      getItemDisabledReason={getCxcSelectionBlockReason}
+      // CFDI cancelado o en cancelación (EC-928, mismo patrón que el selector de
+      // facturas de notas de crédito) o de otra sucursal que el borrador: a la
+      // vista, deshabilitada con su motivo.
+      getItemDisabledReason={(cuenta) => getCobroDraftCxcBlockReason(cuenta, sucursalLock)}
       renderContent={(cuenta) => {
         const eligibility = getCxcCobroEligibility(cuenta);
         return (
@@ -75,6 +86,7 @@ function CxcSelectorContent({
             <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
               {/* `timeZone: "UTC"`: fecha-calendario "YYYY-MM-DD". */}
               {cuenta.estatus} · Vence {formatShortDate(cuenta.fecha_vencimiento, { timeZone: "UTC" })}
+              {cuenta.sucursal_nombre ? ` · ${cuenta.sucursal_nombre}` : ""}
             </p>
             {/* Timbrado pendiente: se puede elegir, pero el cobro solo se guarda
                 como borrador hasta que se confirme. */}
@@ -102,7 +114,8 @@ function CxcSelectorContent({
 /**
  * Selector MÚLTIPLE de cuentas por cobrar, apilado encima del formulario de
  * cobro (que sigue montado detrás). Solo ofrece las CxC del cliente, en la
- * moneda de la cuenta bancaria y con estatus Pendiente o Parcial; entrega los
+ * moneda de la cuenta bancaria y con estatus Pendiente o Parcial; las de otra
+ * sucursal que el borrador se ven deshabilitadas con su motivo. Entrega los
  * objetos completos para sembrar cada línea con su saldo. Las de factura con
  * CFDI cancelado o en cancelación se ven deshabilitadas con su motivo; las de
  * timbrado pendiente se eligen con el aviso de que solo admiten borrador.

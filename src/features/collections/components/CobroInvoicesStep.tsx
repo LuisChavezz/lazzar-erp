@@ -254,7 +254,7 @@ function CustomerReceivables({
     isError,
     isRefreshing,
   });
-  // El candado de moneda sale de lo ELEGIDO (la primera), no de la lista.
+  // Los candados de moneda y sucursal salen de lo ELEGIDO (la primera), no de la lista.
   const lock = selected[0] ?? null;
   const blockReason = (cuenta: CuentaPorCobrar) => getCobroStepCxcBlockReason(cuenta, lock);
   const canContinue =
@@ -327,8 +327,8 @@ function CustomerReceivables({
             : selection.current.length > 0
             ? `${selection.current.length} ${selection.current.length === 1 ? "factura elegida" : "facturas elegidas"}${
                 lock?.moneda_codigo ? ` · ${lock.moneda_codigo}` : ""
-              }`
-            : "Elige las facturas que cubre el cobro; todas en la misma moneda."}
+              }${lock?.sucursal_nombre ? ` · ${lock.sucursal_nombre}` : ""}`
+            : "Elige las facturas que cubre el cobro; todas en la misma moneda y sucursal."}
         </p>
         <div className="flex items-center gap-3">
           {/* Sin facturas, el Paso 2 solo guarda un borrador (con su cuenta). */}
@@ -365,6 +365,7 @@ function CxcOption({ cuenta }: { cuenta: CuentaPorCobrar }) {
         <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
           {/* `timeZone: "UTC"`: fecha-calendario "YYYY-MM-DD". */}
           {cuenta.estatus} · Vence {formatShortDate(cuenta.fecha_vencimiento, { timeZone: "UTC" })}
+          {cuenta.sucursal_nombre ? ` · ${cuenta.sucursal_nombre}` : ""}
         </p>
         {/* Timbrado pendiente: se puede elegir, pero el cobro solo se guarda
             como borrador hasta que se confirme. */}

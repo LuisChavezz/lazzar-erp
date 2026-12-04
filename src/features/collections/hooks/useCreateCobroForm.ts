@@ -19,6 +19,7 @@ import { useAccountingCustomers } from "@/src/features/accounting-customers/hook
 import type { AccountingCustomer } from "@/src/features/accounting-customers/interfaces/accounting-customer.interface";
 import { useBankAccounts } from "@/src/features/bank-accounts/hooks/useBankAccounts";
 import type { CuentaPorCobrar } from "@/src/features/accounts-receivable/interfaces/accounts-receivable.interface";
+import type { SucursalLock } from "@/src/features/branches/utils/sucursalLock";
 import {
   CobroDraftFormSchema,
   CobroFormSchema,
@@ -64,6 +65,11 @@ export interface CobroDraftSeed {
    * el catálogo de cuentas no se puede leer (EC-734).
    */
   cuentaBancariaLabel: string;
+  /**
+   * Sucursal del borrador (`cobro.sucursal`, con su nombre): el candado del
+   * selector de CxC (EC-874). `null` si el borrador no tiene sucursal.
+   */
+  sucursal: SucursalLock | null;
 }
 
 /**
