@@ -1485,11 +1485,16 @@ export function QuoteFormContent({
           item={sizesEditIndex !== null ? (watchedItems?.[sizesEditIndex] ?? null) : null}
           itemIndex={sizesEditIndex}
           sizes={sizes}
-          codProscai={(() => {
+          {...(() => {
             const target = sizesEditIndex !== null ? watchedItems?.[sizesEditIndex] : undefined;
-            return target?.tipo === "catalogo" && target.productoId != null
-              ? products.find((p) => p.id === target.productoId)?.cod_proscai?.trim() ?? ""
-              : "";
+            const product =
+              target?.tipo === "catalogo" && target.productoId != null
+                ? products.find((p) => p.id === target.productoId)
+                : undefined;
+            return {
+              codigo: product?.codigo?.trim() ?? "",
+              codProscai: product?.cod_proscai?.trim() ?? "",
+            };
           })()}
           onSave={handleSizesEditSave}
           monedaCodigo={monedaCodigo}

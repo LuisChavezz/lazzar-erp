@@ -49,6 +49,11 @@ export interface UseEditSizesDialogOptions {
   /** Catálogo completo de tallas disponibles. */
   sizes: Size[];
   /**
+   * `codigo` del producto de la partida, leído del catálogo ya cargado
+   * (`QuoteItem` no lo trae); `""` en una muestra o si no tiene (EC-1056).
+   */
+  codigo?: string;
+  /**
    * `cod_proscai` del producto de la partida, leído del catálogo ya cargado
    * (`QuoteItem` no lo trae); `""` en una muestra o si no tiene (EC-1054).
    */
@@ -65,6 +70,7 @@ export function useEditSizesDialog({
   item,
   itemIndex,
   sizes,
+  codigo = '',
   codProscai = '',
   onOpenChange,
 }: UseEditSizesDialogOptions) {
@@ -152,12 +158,13 @@ export function useEditSizesDialog({
       productoId: rowId,
       nombre: item.descripcion,
       descripcion: item.descripcion,
+      codigo,
       codProscai,
       unidad: item.unidad ?? '',
       precio: item.precio,
       isActive: true,
     };
-  }, [item, rowId, codProscai]);
+  }, [item, rowId, codigo, codProscai]);
 
   /**
    * Valida que exista al menos una talla con cantidad > 0 y, si es válida,

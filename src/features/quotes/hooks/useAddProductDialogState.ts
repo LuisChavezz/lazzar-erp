@@ -226,6 +226,7 @@ export function useAddProductDialogState({
         // guardar, no con los saltos de línea del textarea.
         nombre: flattenMuestraNombre(draft.descripcion) || "Producto de muestra",
         descripcion: flattenMuestraNombre(draft.descripcion),
+        codigo: "",
         codProscai: "",
         unidad: "PZA",
         precio: draft.precio,

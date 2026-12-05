@@ -11,7 +11,8 @@ import {
   type SizeQuantitiesMap,
 } from "../hooks/useSizesState";
 import type { CatalogRow } from "../types";
-import { CatalogRowName, catalogRowLabel } from "./CatalogRowName";
+import { ProductNameWithCodes } from "@/src/components/ProductNameWithCodes";
+import { productLabel } from "@/src/utils/productCodes";
 import type { Size } from "../../sizes/interfaces/size.interface";
 import { formatQuoteAmount } from "../utils/formatQuoteAmount";
 import {
@@ -133,10 +134,10 @@ export const StepSizes = memo(function StepSizes({
                   onClick={() => onToggleProduct(row.id)}
                   className="w-full flex items-center justify-between px-4 py-3 text-left cursor-pointer hover:bg-slate-100/60 dark:hover:bg-white/5 transition-colors"
                   aria-expanded={isOpen}
-                  aria-label={`${isOpen ? "Contraer" : "Expandir"} tallas de ${catalogRowLabel(row)}`}
+                  aria-label={`${isOpen ? "Contraer" : "Expandir"} tallas de ${productLabel(row.nombre, row.codigo, row.codProscai)}`}
                 >
                   <div className="min-w-0">
-                    <CatalogRowName row={row} />
+                    <ProductNameWithCodes nombre={row.nombre} codigo={row.codigo} codProscai={row.codProscai} />
                     <p className="text-[11px] text-slate-500 dark:text-slate-400">
                       {formatQuoteAmount(row.precio, monedaCodigo)} / pza
                     </p>
@@ -192,7 +193,7 @@ export const StepSizes = memo(function StepSizes({
                                     <button
                                       type="button"
                                       onClick={() => onRemoveIncompatibleSize(row.id, size.id)}
-                                      aria-label={`Quitar talla ${size.nombre} de ${catalogRowLabel(row)}`}
+                                      aria-label={`Quitar talla ${size.nombre} de ${productLabel(row.nombre, row.codigo, row.codProscai)}`}
                                       className="text-xs font-semibold text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
                                     >
                                       Quitar
@@ -213,7 +214,7 @@ export const StepSizes = memo(function StepSizes({
                               <button
                                 type="button"
                                 onClick={() => onRetrySizes(row.id)}
-                                aria-label={`Reintentar cargar las tallas de ${catalogRowLabel(row)}`}
+                                aria-label={`Reintentar cargar las tallas de ${productLabel(row.nombre, row.codigo, row.codProscai)}`}
                                 className="shrink-0 text-xs font-semibold hover:underline cursor-pointer"
                               >
                                 Reintentar
@@ -265,7 +266,7 @@ export const StepSizes = memo(function StepSizes({
                                       onChange={(event) =>
                                         updateSizeQuantity(row.id, size.id, event.target.value)
                                       }
-                                      aria-label={`Cantidad talla ${size.nombre} para ${catalogRowLabel(row)}`}
+                                      aria-label={`Cantidad talla ${size.nombre} para ${productLabel(row.nombre, row.codigo, row.codProscai)}`}
                                       aria-invalid={Boolean(quantityError)}
                                       aria-describedby={quantityError ? errorId : undefined}
                                       className={`w-20 rounded-lg border bg-white dark:bg-zinc-900 px-2 py-1 text-right text-sm text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-sky-500 ${
