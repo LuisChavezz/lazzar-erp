@@ -10,6 +10,7 @@ import { useProductSelectorTotal } from "@/src/features/products/hooks/useProduc
 import { useProductVariantSelectorTotal } from "@/src/features/product-variants/hooks/useProductVariantSelector";
 import type { ProductSelectorItem } from "@/src/features/products/interfaces/product-selector.interface";
 import type { ProductVariantSelectorItem } from "@/src/features/product-variants/interfaces/product-variant-selector.interface";
+import { productCodesText, productLabel } from "@/src/utils/productCodes";
 import {
   StockTransferFormSchema,
   createEmptyTransferLine,
@@ -28,6 +29,12 @@ export interface EntityOption {
   label: string;
   sublabel?: string;
   /**
+   * Texto del botón de la línea una vez elegida; sin él, `label`. El producto
+   * lleva aquí sus códigos (EC-1056): en el selector van en `sublabel`, pero el
+   * botón solo pinta una línea y los homónimos no se distinguirían.
+   */
+  selectedLabel?: string;
+  /**
    * Variante de origen (solo en las opciones de variante): el selector muestra
    * sus códigos secundarios (Proscai, SKU de producción), igual que
    * Movimientos y Nueva OP.
@@ -39,7 +46,8 @@ export interface EntityOption {
 export const productEntityOption = (product: ProductSelectorItem): EntityOption => ({
   id: product.id,
   label: product.nombre,
-  sublabel: product.codigo ?? undefined,
+  sublabel: productCodesText(product.codigo, product.cod_proscai) || undefined,
+  selectedLabel: productLabel(product.nombre, product.codigo, product.cod_proscai),
 });
 
 /** Fila del selector de variantes como opción de una línea. */

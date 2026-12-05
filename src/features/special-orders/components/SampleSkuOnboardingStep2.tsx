@@ -8,6 +8,7 @@ import { FormToggle } from "@/src/components/FormToggle";
 import { FormSubmitButton } from "@/src/components/FormButtons";
 import { WarningFilledIcon } from "@/src/components/Icons";
 import type { ProductSelectorItem } from "@/src/features/products/interfaces/product-selector.interface";
+import { productCodesText, productCodesTitle } from "@/src/utils/productCodes";
 import { useUnitsOfMeasure } from "@/src/features/units-of-measure/hooks/useUnitsOfMeasure";
 import { useNextCatalogProductCode } from "../hooks/useNextCatalogProductCode";
 import { sanitizeDecimalInput } from "@/src/utils/decimal";
@@ -112,6 +113,7 @@ export function SampleSkuOnboardingStep2({
                   product?.unidad_nombre ||
                   (fixedUnitId ? unitById.get(fixedUnitId)?.clave : undefined);
                 const name = product?.nombre ?? `Material #${item.componente}`;
+                const codes = productCodesText(product?.codigo, product?.cod_proscai);
                 return (
                   <div
                     key={item.componente}
@@ -124,9 +126,12 @@ export function SampleSkuOnboardingStep2({
                       >
                         {name}
                       </p>
-                      {product?.codigo && (
-                        <p className="text-xs tabular-nums text-slate-500 dark:text-slate-400">
-                          {product.codigo}
+                      {codes && (
+                        <p
+                          className="text-xs tabular-nums text-slate-500 dark:text-slate-400"
+                          title={productCodesTitle(product?.codigo, product?.cod_proscai)}
+                        >
+                          {codes}
                         </p>
                       )}
                       {rowError && (
