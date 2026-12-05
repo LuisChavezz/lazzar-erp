@@ -24,6 +24,22 @@ export const formatSku = (sku: string | null | undefined): string => {
   return sku?.trim() || "";
 };
 
+/**
+ * ¿El código Proscai ya se lee en el SKU? En el catálogo oficial el SKU de la
+ * variante empieza con el `cod_proscai` del PRODUCTO (`B00066` → `B00066ARE2XC`),
+ * así que mostrar los dos repite el código. Sin SKU no es redundante: el Proscai
+ * puede ser lo único que identifica el renglón (materia prima oficial, sin
+ * `codigo` ni variante). Un código vacío nunca cuenta (`startsWith("")` es `true`).
+ */
+export const isProscaiCodeRedundant = (
+  sku: string | null | undefined,
+  codProscai: string | null | undefined,
+): boolean => {
+  const codigo = codProscai?.trim().toUpperCase();
+  const skuNormalizado = sku?.trim().toUpperCase();
+  return Boolean(codigo && skuNormalizado && skuNormalizado.startsWith(codigo));
+};
+
 /** Lo que identifica un renglón: el SKU de la variante o, sin variante (materia prima), el código del producto. */
 export interface LineCodes {
   producto_variante_sku?: string | null;
