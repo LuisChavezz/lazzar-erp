@@ -39,6 +39,7 @@ interface EditSizesDialogProps {
   itemIndex: UseEditSizesDialogOptions['itemIndex'];
   /** Catálogo completo de tallas disponibles. */
   sizes: Size[];
+  codProscai?: UseEditSizesDialogOptions['codProscai'];
   /** Callback invocado con el item actualizado al guardar. */
   onSave: (updatedItem: QuoteItem) => void;
   /**
@@ -59,6 +60,7 @@ export function EditSizesDialog({
   item,
   itemIndex,
   sizes,
+  codProscai,
   onSave,
   monedaCodigo,
 }: EditSizesDialogProps) {
@@ -66,6 +68,7 @@ export function EditSizesDialog({
     item,
     itemIndex,
     sizes,
+    codProscai,
     onOpenChange,
   });
 

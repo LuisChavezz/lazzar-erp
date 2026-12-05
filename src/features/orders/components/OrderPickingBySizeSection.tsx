@@ -156,7 +156,8 @@ function LineRow({ linea }: { linea: PedidoDetalleLinea }) {
   const { pct, label } = lineSurtido(linea);
   const complete = pct >= 100;
   // Proscai del producto: se omite si `sku_base` ya empieza con él (EC-1054).
-  const proscai = isProscaiCodeRedundant(linea.sku_base, linea.cod_proscai) ? null : linea.cod_proscai;
+  const codProscai = linea.cod_proscai?.trim() || null;
+  const proscai = isProscaiCodeRedundant(linea.sku_base, codProscai) ? null : codProscai;
   return (
     <details className="group rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-white/5 overflow-hidden">
       <summary className="flex cursor-pointer list-none flex-col gap-2 px-4 py-2.5 hover:bg-slate-50 dark:hover:bg-white/[0.03] [&::-webkit-details-marker]:hidden">
