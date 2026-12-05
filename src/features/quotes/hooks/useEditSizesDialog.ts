@@ -146,6 +146,8 @@ export function useEditSizesDialog({
       productoId: rowId,
       nombre: item.descripcion,
       descripcion: item.descripcion,
+      // La partida guardada no trae el código del producto.
+      codProscai: '',
       unidad: item.unidad ?? '',
       precio: item.precio,
       isActive: true,

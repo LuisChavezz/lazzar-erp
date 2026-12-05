@@ -7,6 +7,7 @@
  */
 import { CheckCircleIcon } from "@/src/components/Icons";
 import type { CatalogRow } from "../types";
+import { CatalogRowName } from "./CatalogRowName";
 import { formatQuoteAmount } from "../utils/formatQuoteAmount";
 
 interface AddProductsSelectableItemProps {
@@ -62,9 +63,7 @@ export function AddProductsSelectableItem({
       </div>
       <div className="flex-1 min-w-0 grid grid-cols-[1fr_auto] gap-2">
         <div className="min-w-0">
-          <p className="text-sm font-semibold text-slate-800 dark:text-white truncate">
-            {row.nombre}
-          </p>
+          <CatalogRowName row={row} />
           {row.descripcion ? (
             <p className="text-xs text-slate-500 dark:text-slate-300 mt-1 line-clamp-2">
               {row.descripcion}

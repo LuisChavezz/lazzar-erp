@@ -11,6 +11,7 @@ import {
   type SizeQuantitiesMap,
 } from "../hooks/useSizesState";
 import type { CatalogRow } from "../types";
+import { CatalogRowName } from "./CatalogRowName";
 import type { Size } from "../../sizes/interfaces/size.interface";
 import { formatQuoteAmount } from "../utils/formatQuoteAmount";
 import {
@@ -135,9 +136,7 @@ export const StepSizes = memo(function StepSizes({
                   aria-label={`${isOpen ? "Contraer" : "Expandir"} tallas de ${row.nombre}`}
                 >
                   <div className="min-w-0">
-                    <p className="text-sm font-semibold text-slate-800 dark:text-white truncate">
-                      {row.nombre}
-                    </p>
+                    <CatalogRowName row={row} />
                     <p className="text-[11px] text-slate-500 dark:text-slate-400">
                       {formatQuoteAmount(row.precio, monedaCodigo)} / pza
                     </p>
