@@ -17,6 +17,9 @@ import { VARIANT_PRODUCT_TYPE_IDS } from "../../product-variants/constants/varia
 
 const optionClassName = "bg-white dark:bg-zinc-900 text-slate-900 dark:text-white";
 
+/** Motivo de un color o talla deshabilitado para un producto oficial (EC-1056). */
+const NO_PROSCAI_KEY_SUFFIX = " (Sin clave Proscai)";
+
 /**
  * Alta rápida de variante: producto + color + talla (solo PT) + precio base.
  *
@@ -41,6 +44,7 @@ export default function ProductVariantOnboardingForm() {
     isErrorSizes,
     skuPreview,
     selectedProductHasCode,
+    lacksRequiredProscaiKey,
     selectedProductId,
     createdVariant,
     generalError,
@@ -154,11 +158,21 @@ export default function ProductVariantOnboardingForm() {
                     <option value="0" disabled>
                       {isLoadingColors ? "Cargando..." : "Seleccionar..."}
                     </option>
-                    {colors.map((color) => (
-                      <option key={color.id} value={color.id} className={optionClassName}>
-                        {color.nombre}
-                      </option>
-                    ))}
+                    {colors.map((color) => {
+                      // Producto oficial: sin clave Proscai el backend no arma el SKU (EC-1057).
+                      const disabled = lacksRequiredProscaiKey(color);
+                      return (
+                        <option
+                          key={color.id}
+                          value={color.id}
+                          className={optionClassName}
+                          disabled={disabled}
+                        >
+                          {color.nombre}
+                          {disabled ? NO_PROSCAI_KEY_SUFFIX : ""}
+                        </option>
+                      );
+                    })}
                   </FormSelect>
                 )}
               </form.Field>
@@ -194,11 +208,20 @@ export default function ProductVariantOnboardingForm() {
                               ? "Sin tallas para la categoría del producto"
                               : "Seleccionar..."}
                       </option>
-                      {sizeOptions.map((size) => (
-                        <option key={size.id} value={size.id} className={optionClassName}>
-                          {size.nombre}
-                        </option>
-                      ))}
+                      {sizeOptions.map((size) => {
+                        const disabled = lacksRequiredProscaiKey(size);
+                        return (
+                          <option
+                            key={size.id}
+                            value={size.id}
+                            className={optionClassName}
+                            disabled={disabled}
+                          >
+                            {size.nombre}
+                            {disabled ? NO_PROSCAI_KEY_SUFFIX : ""}
+                          </option>
+                        );
+                      })}
                     </FormSelect>
                   )}
                 </form.Field>
@@ -239,7 +262,7 @@ export default function ProductVariantOnboardingForm() {
                 </p>
                 <p className="basis-full text-[11px] text-slate-500">
                   {selectedProductId > 0 && !selectedProductHasCode
-                    ? "El producto no tiene código; el servidor no podrá generar el SKU."
+                    ? "El producto no tiene código ni código Proscai; el servidor no podrá generar el SKU."
                     : "Informativo: el SKU definitivo lo asigna el servidor al registrar."}
                 </p>
               </div>

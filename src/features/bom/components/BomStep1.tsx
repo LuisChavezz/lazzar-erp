@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { ServerSearchSelectList } from "@/src/components/ServerSearchSelectList";
 import { renderCheckboxIndicator } from "@/src/components/CheckboxIndicator";
+import { ProductNameWithCodes } from "@/src/components/ProductNameWithCodes";
 import { useProductSearchField } from "@/src/features/products/hooks/useProductSelector";
 import type { ProductSelectorItem } from "@/src/features/products/interfaces/product-selector.interface";
 import { PRODUCT_TYPE_IDS } from "@/src/features/product-variants/constants/variantProductTypes";
@@ -36,7 +37,7 @@ interface BomStep1Props {
  */
 export function BomStep1({ onNext, onBack, initialSelected }: BomStep1Props) {
   // Búsqueda en el servidor (`producto/selector/?tipo_id=2`, EC-886): busca por
-  // nombre, código y descripción, y solo trae materiales activos.
+  // nombre, código, código Proscai y descripción, y solo trae materiales activos.
   const materialSearch = useProductSearchField({ tipo_id: PRODUCT_TYPE_IDS.MP });
   // Se guardan los OBJETOS elegidos: siguen fijos arriba aunque la búsqueda
   // actual no los traiga, y el Paso 2 los recibe tal cual.
@@ -70,7 +71,7 @@ export function BomStep1({ onNext, onBack, initialSelected }: BomStep1Props) {
       <ServerSearchSelectList<ProductSelectorItem>
         search={materialSearch.search}
         onSearchChange={materialSearch.setSearch}
-        searchPlaceholder="Buscar por nombre, código o descripción..."
+        searchPlaceholder="Buscar por nombre, código, código Proscai o descripción..."
         results={materialSearch.products}
         pinned={selected}
         total={materialSearch.total}
@@ -88,14 +89,11 @@ export function BomStep1({ onNext, onBack, initialSelected }: BomStep1Props) {
         renderIndicator={renderCheckboxIndicator}
         renderContent={(product) => (
           <>
-            <p className="flex items-baseline gap-2 text-sm font-semibold text-slate-800 dark:text-slate-100">
-              <span className="truncate">{product.nombre}</span>
-              {product.codigo && (
-                <span className="shrink-0 text-xs font-medium tabular-nums text-slate-400">
-                  {product.codigo}
-                </span>
-              )}
-            </p>
+            <ProductNameWithCodes
+              nombre={product.nombre}
+              codigo={product.codigo}
+              codProscai={product.cod_proscai}
+            />
             {product.descripcion && (
               <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
                 {product.descripcion}

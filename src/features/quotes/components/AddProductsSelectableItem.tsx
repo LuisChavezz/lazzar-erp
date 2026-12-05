@@ -7,7 +7,8 @@
  */
 import { CheckCircleIcon } from "@/src/components/Icons";
 import type { CatalogRow } from "../types";
-import { CatalogRowName, catalogRowLabel } from "./CatalogRowName";
+import { ProductNameWithCodes } from "@/src/components/ProductNameWithCodes";
+import { productLabel } from "@/src/utils/productCodes";
 import { formatQuoteAmount } from "../utils/formatQuoteAmount";
 
 interface AddProductsSelectableItemProps {
@@ -47,7 +48,7 @@ export function AddProductsSelectableItem({
           : "border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-zinc-900 hover:bg-slate-50 dark:hover:bg-zinc-800 cursor-pointer"
       }`}
       role="listitem"
-      aria-label={`Seleccionar ${catalogRowLabel(row)}`}
+      aria-label={`Seleccionar ${productLabel(row.nombre, row.codigo, row.codProscai)}`}
     >
       <div className="pt-0.5">
         <span
@@ -63,7 +64,7 @@ export function AddProductsSelectableItem({
       </div>
       <div className="flex-1 min-w-0 grid grid-cols-[1fr_auto] gap-2">
         <div className="min-w-0">
-          <CatalogRowName row={row} />
+          <ProductNameWithCodes nombre={row.nombre} codigo={row.codigo} codProscai={row.codProscai} />
           {row.descripcion ? (
             <p className="text-xs text-slate-500 dark:text-slate-300 mt-1 line-clamp-2">
               {row.descripcion}

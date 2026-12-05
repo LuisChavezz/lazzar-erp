@@ -17,6 +17,7 @@ import {
   productRequiresTalla,
 } from "../constants/variantProductTypes";
 import { useSessionCompanyDetails } from "@/src/features/workspace/hooks/useSessionCompanyDetails";
+import { productLabel } from "@/src/utils/productCodes";
 
 const TALLA_REQUIRED_MESSAGE = "La talla es requerida";
 const PRODUCT_LOADING_MESSAGE =
@@ -341,7 +342,8 @@ export function useProductVariantForm({
   };
 
   /**
-   * Etiqueta del producto elegido. Mientras el producto actual de una edición
+   * Etiqueta del producto elegido, con sus códigos (`productLabel`, EC-1056)
+   * para distinguir homónimos. Mientras el producto actual de una edición
    * se resuelve (o si falló) se usa el nombre que ya trae la variante.
    */
   const getProductLabel = (productId: number): string | null => {
@@ -350,7 +352,7 @@ export function useProductVariantForm({
     }
     const product = findProduct(productId);
     if (product) {
-      return product.nombre;
+      return productLabel(product.nombre, product.codigo, product.cod_proscai);
     }
     if (productId === editProductId && productVariantToEdit?.producto_nombre) {
       return productVariantToEdit.producto_nombre;

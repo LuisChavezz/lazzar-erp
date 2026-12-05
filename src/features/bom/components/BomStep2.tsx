@@ -8,6 +8,7 @@ import { FormTextarea } from "@/src/components/FormTextarea";
 import { FormToggle } from "@/src/components/FormToggle";
 import { FormSubmitButton } from "@/src/components/FormButtons";
 import type { ProductSelectorItem } from "@/src/features/products/interfaces/product-selector.interface";
+import { productCodesText, productCodesTitle } from "@/src/utils/productCodes";
 import { useUnitsOfMeasure } from "@/src/features/units-of-measure/hooks/useUnitsOfMeasure";
 import { useCreateBomForm } from "@/src/features/bom/hooks/useCreateBomForm";
 
@@ -87,20 +88,30 @@ export function BomStep2({
       <div className="flex flex-col gap-4 max-h-88 overflow-y-auto pr-1">
         <form.Field name="materia_prima_detalle" mode="array">
           {(arrayField) =>
-            arrayField.state.value.map((item, index) => (
+            arrayField.state.value.map((item, index) => {
+              const product = productById.get(item.componente);
+              const codes = productCodesText(product?.codigo, product?.cod_proscai);
+              return (
               <div
                 key={`${item.componente}-${index}`}
                 className="rounded-2xl border border-slate-200 dark:border-white/10 bg-slate-50/60 dark:bg-white/5 p-4 space-y-4"
               >
-                {/* Encabezado: nombre del producto */}
-                <div className="flex items-center gap-2">
+                {/* Encabezado: nombre del producto y sus códigos (EC-1056) */}
+                <div className="flex min-w-0 items-center gap-2">
                   <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-sky-100 dark:bg-sky-500/20 px-2 text-xs font-bold text-sky-700 dark:text-sky-300">
                     {index + 1}
                   </span>
-                  <h4 className="text-sm font-semibold text-slate-800 dark:text-white truncate">
-                    {productById.get(item.componente)?.nombre ??
-                      `Componente #${item.componente}`}
+                  <h4 className="min-w-0 text-sm font-semibold text-slate-800 dark:text-white truncate">
+                    {product?.nombre ?? `Componente #${item.componente}`}
                   </h4>
+                  {codes && (
+                    <span
+                      className="shrink-0 font-mono text-[11px] font-medium text-slate-500 dark:text-slate-400"
+                      title={productCodesTitle(product?.codigo, product?.cod_proscai)}
+                    >
+                      {codes}
+                    </span>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -130,7 +141,6 @@ export function BomStep2({
                   {/* Unidad */}
                   <form.Field name={`materia_prima_detalle[${index}].unidad`}>
                     {(field) => {
-                      const product = productById.get(item.componente);
                       const fixedUnitId = product?.unidad_id ?? null;
                       if (fixedUnitId && field.state.value === fixedUnitId) {
                         // Unidad del material: el backend la toma, no se elige.
@@ -216,7 +226,8 @@ export function BomStep2({
                   )}
                 </form.Field>
               </div>
-            ))
+              );
+            })
           }
         </form.Field>
       </div>

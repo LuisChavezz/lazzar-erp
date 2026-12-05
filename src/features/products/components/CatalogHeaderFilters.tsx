@@ -10,6 +10,7 @@ import {
 import { ServerSearchHeaderFilter } from "@/src/components/ServerSearchHeaderFilter";
 import { ALL_FILTER_OPTION, optionsFromConfig } from "@/src/utils/columnFilterOptions";
 import { parsePositiveId } from "@/src/utils/parsePositiveId";
+import { productLabel } from "@/src/utils/productCodes";
 import { useColors } from "../../colors/hooks/useColors";
 import { useSizes } from "../../sizes/hooks/useSizes";
 import { compareSizes } from "../../pre-orders/utils/sizeOrder";
@@ -168,10 +169,10 @@ export function SizeHeaderFilter<TData>({ column, title }: HeaderProps<TData>) {
   );
 }
 
-/** Etiqueta de un producto en el filtro: nombre y, si lo tiene, su código. */
+/** Etiqueta de un producto en el filtro: nombre y sus códigos (`codigo`, `cod_proscai`), si los tiene. */
 const productOption = (product: ProductSelectorItem): ColumnFilterOption => ({
   value: String(product.id),
-  label: product.codigo ? `${product.nombre} (${product.codigo})` : product.nombre,
+  label: productLabel(product.nombre, product.codigo, product.cod_proscai),
 });
 
 /**

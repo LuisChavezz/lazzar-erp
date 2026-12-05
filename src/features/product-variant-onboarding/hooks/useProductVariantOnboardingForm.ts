@@ -26,7 +26,12 @@ import type {
   ProductVariantOnboardingPayload,
   ProductVariantOnboardingResult,
 } from "../interfaces/product-variant-onboarding.interface";
-import { buildSkuPreview } from "../utils/buildSkuPreview";
+import {
+  buildSkuPreview,
+  canGenerateSku,
+  optionLacksRequiredProscaiKey,
+} from "../utils/buildSkuPreview";
+import { productLabel } from "@/src/utils/productCodes";
 import { useCreateProductVariantOnboarding } from "./useCreateProductVariantOnboarding";
 
 const TALLA_REQUIRED_MESSAGE = "La talla es requerida";
@@ -49,8 +54,10 @@ const isFormField = (field: string): field is ProductVariantOnboardingFormField 
  *
  * Catálogos: el producto se busca en el servidor (`ProductSelectorDialog`,
  * productos activos de `VARIANT_PRODUCT_TYPE_IDS`), colores y tallas por
- * categoría del producto (`useSizesByCategory`). Los productos sin `codigo` NO se filtran: si
- * se elige uno, el backend responde su 400 bajo `producto`.
+ * categoría del producto (`useSizesByCategory`). Un producto sin `codigo` (catálogo
+ * oficial) usa el SKU oficial de Proscai (EC-1057): sus colores y tallas sin clave
+ * Proscai se ofrecen deshabilitados. Solo sin `codigo` ni `cod_proscai` el backend
+ * responde su 400 bajo `producto`; no se filtra: lo avisa la vista previa.
  *
  * Los errores de `sku` (SKU duplicado o demasiado largo) no tienen input propio:
  * van a `generalError`, que la UI pinta sobre los botones.
@@ -220,12 +227,17 @@ export function useProductVariantOnboardingForm() {
   });
 
   const skuPreview = buildSkuPreview({
-    productCode: selectedProduct?.codigo,
-    colorCode: colors.find((color) => color.id === selectedColorId)?.codigo,
-    tallaName: requiresTalla
-      ? sizeOptions.find((size) => size.id === selectedTallaId)?.nombre
-      : undefined,
+    product: selectedProduct,
+    color: colors.find((color) => color.id === selectedColorId),
+    talla: requiresTalla ? sizeOptions.find((size) => size.id === selectedTallaId) : undefined,
   });
+
+  // Producto oficial (sin `codigo`): el backend arma el SKU con las claves
+  // Proscai del color y de la talla y responde 400 si falta alguna (EC-1057),
+  // así que esas opciones se muestran deshabilitadas con el motivo.
+  /** ¿Se ofrece deshabilitado este color o talla por no tener clave Proscai? */
+  const lacksRequiredProscaiKey = (item: { cod_proscai?: string | null }): boolean =>
+    optionLacksRequiredProscaiKey(selectedProduct, item);
   // Un PT sin talla elegida aún no tiene SKU completo que mostrar.
   const isSkuPreviewComplete = skuPreview !== null && (!requiresTalla || selectedTallaId >= 1);
 
@@ -245,19 +257,25 @@ export function useProductVariantOnboardingForm() {
     form.setFieldValue("producto", product.id);
     clearFieldErrors("producto");
     resetTalla();
+    // Un color ya elegido sin clave Proscai no sirve para un producto oficial:
+    // quedaría seleccionada una opción deshabilitada.
+    const color = colors.find((item) => item.id === form.state.values.color);
+    if (color && optionLacksRequiredProscaiKey(product, color)) {
+      form.setFieldValue("color", 0);
+      clearFieldErrors("color");
+    }
   };
 
-  /** Etiqueta del producto elegido: `nombre (codigo)`, o solo el nombre sin código. */
+  /** Etiqueta del producto elegido: nombre y sus códigos (`productLabel`), o solo el nombre. */
   const getProductLabel = (productId: number): string | null => {
     if (productId <= 0) return null;
     const product = findProduct(productId);
     if (!product) return `#${productId}`;
-    return product.codigo ? `${product.nombre} (${product.codigo})` : product.nombre;
+    return productLabel(product.nombre, product.codigo, product.cod_proscai);
   };
 
   // `isSubmitting` cubre el hueco entre el click y el `isPending` de la
-  // mutación. Deshabilitar el envío en vuelo MITIGA la carrera del SKU (doble
-  // click = dos altas), no la elimina: el backend no es atómico en ese punto.
+  // mutación: deshabilitar el envío en vuelo evita la doble alta por doble click.
   const isPending = isSubmitting || isCreating;
 
   const handleReset = () => {
@@ -294,7 +312,9 @@ export function useProductVariantOnboardingForm() {
     isLoadingSizes,
     isErrorSizes,
     skuPreview: isSkuPreviewComplete ? skuPreview : null,
-    selectedProductHasCode: Boolean(selectedProduct?.codigo),
+    /** ¿El backend puede generar el SKU? Con `codigo` o, sin él, con `cod_proscai`. */
+    selectedProductHasCode: selectedProduct !== undefined && canGenerateSku(selectedProduct),
+    lacksRequiredProscaiKey,
     selectedProductId,
     createdVariant,
     generalError,

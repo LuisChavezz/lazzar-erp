@@ -2,6 +2,7 @@
 
 import { MainDialog } from "@/src/components/MainDialog";
 import { ServerSearchPickerDialogContent } from "@/src/components/ServerSearchPickerDialogContent";
+import { productCodesText, productCodesTitle } from "@/src/utils/productCodes";
 import { useProductSearchField } from "../hooks/useProductSelector";
 import type { ProductSelectorItem } from "../interfaces/product-selector.interface";
 
@@ -44,22 +45,36 @@ function ProductSelectorContent({
       subtitle="Elige un producto del catálogo"
       statusColor="sky"
       query={{ ...search, results: products }}
-      searchPlaceholder="Buscar producto por nombre, código o descripción..."
+      searchPlaceholder="Buscar producto por nombre, código, código Proscai o descripción..."
       initialSelected={selected}
       getKey={(product) => product.id}
-      renderContent={(product) => (
-        <>
-          <p className="text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">
-            {product.nombre}
-          </p>
-          {/* `codigo` es nullable: sin código el backend no puede generar el
-              SKU de una variante, así que se dice en vez de dejar un hueco. */}
-          <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-            {product.codigo ? <span className="font-mono">{product.codigo}</span> : "Sin código"}
-            {!product.activo && " · Inactivo"}
-          </p>
-        </>
-      )}
+      renderContent={(product) => {
+        // `codigo` y `cod_proscai` juntos (EC-1056): en el catálogo oficial
+        // `codigo` es `null` y el Proscai distingue a los homónimos. Sin
+        // ninguno el backend no puede generar el SKU de una variante, así que
+        // se dice en vez de dejar un hueco.
+        const codes = productCodesText(product.codigo, product.cod_proscai);
+        return (
+          <>
+            <p className="text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">
+              {product.nombre}
+            </p>
+            <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+              {codes ? (
+                <span
+                  className="font-mono"
+                  title={productCodesTitle(product.codigo, product.cod_proscai)}
+                >
+                  {codes}
+                </span>
+              ) : (
+                "Sin código"
+              )}
+              {!product.activo && " · Inactivo"}
+            </p>
+          </>
+        );
+      }}
       emptyMessage="No hay productos disponibles."
       noResultsMessage="No se encontraron productos"
       errorMessage="Error al buscar los productos."

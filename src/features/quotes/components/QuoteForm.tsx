@@ -329,6 +329,14 @@ export function QuoteFormContent({
     isRouteTransitioning ? "translate-x-12 opacity-0" : "translate-x-0 opacity-100"
   }`;
 
+  // Producto de catálogo de la partida cuyas tallas se editan: el diálogo
+  // muestra sus códigos (`QuoteItem` no los trae). `undefined` en una muestra.
+  const sizesEditTarget = sizesEditIndex !== null ? watchedItems?.[sizesEditIndex] : undefined;
+  const sizesEditProduct =
+    sizesEditTarget?.tipo === "catalogo" && sizesEditTarget.productoId != null
+      ? products.find((p) => p.id === sizesEditTarget.productoId)
+      : undefined;
+
   if (isCreationSuccessVisible) {
     return (
       <div className={routeTransitionClass}>
@@ -1485,12 +1493,8 @@ export function QuoteFormContent({
           item={sizesEditIndex !== null ? (watchedItems?.[sizesEditIndex] ?? null) : null}
           itemIndex={sizesEditIndex}
           sizes={sizes}
-          codProscai={(() => {
-            const target = sizesEditIndex !== null ? watchedItems?.[sizesEditIndex] : undefined;
-            return target?.tipo === "catalogo" && target.productoId != null
-              ? products.find((p) => p.id === target.productoId)?.cod_proscai?.trim() ?? ""
-              : "";
-          })()}
+          codigo={sizesEditProduct?.codigo?.trim() ?? ""}
+          codProscai={sizesEditProduct?.cod_proscai?.trim() ?? ""}
           onSave={handleSizesEditSave}
           monedaCodigo={monedaCodigo}
         />

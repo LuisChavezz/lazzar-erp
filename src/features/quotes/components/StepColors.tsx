@@ -7,7 +7,8 @@ import { memo } from "react";
 import { ChevronDownIcon } from "@/src/components/Icons";
 import type { Color } from "../../colors/interfaces/color.interface";
 import type { CatalogRow } from "../types";
-import { CatalogRowName, catalogRowLabel } from "./CatalogRowName";
+import { ProductNameWithCodes } from "@/src/components/ProductNameWithCodes";
+import { productLabel } from "@/src/utils/productCodes";
 import { ColorOption } from "./ColorOption";
 
 // ── ColorOption ───────────────────────────────────────────────────────────────
@@ -87,8 +88,8 @@ export const StepColors = memo(function StepColors({
                   aria-expanded={!noColors && isOpen}
                   aria-label={
                     noColors
-                      ? `${catalogRowLabel(row)} — sin colores disponibles`
-                      : `${isOpen ? "Contraer" : "Expandir"} colores de ${catalogRowLabel(row)}`
+                      ? `${productLabel(row.nombre, row.codigo, row.codProscai)} — sin colores disponibles`
+                      : `${isOpen ? "Contraer" : "Expandir"} colores de ${productLabel(row.nombre, row.codigo, row.codProscai)}`
                   }
                 >
                   {/* Lado izquierdo: muestra del color + nombre + estado */}
@@ -106,7 +107,7 @@ export const StepColors = memo(function StepColors({
                       />
                     )}
                     <div className="min-w-0">
-                      <CatalogRowName row={row} />
+                      <ProductNameWithCodes nombre={row.nombre} codigo={row.codigo} codProscai={row.codProscai} />
                       {noColors ? (
                         <p className="text-[11px] text-slate-400 dark:text-slate-500">
                           Sin colores disponibles
@@ -148,7 +149,7 @@ export const StepColors = memo(function StepColors({
                       isOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]"
                     }`}
                     role="radiogroup"
-                    aria-label={`Colores disponibles para ${catalogRowLabel(row)}`}
+                    aria-label={`Colores disponibles para ${productLabel(row.nombre, row.codigo, row.codProscai)}`}
                   >
                     <div className="overflow-hidden">
                       <div className="px-4 pb-4 border-t border-slate-200 dark:border-white/10">

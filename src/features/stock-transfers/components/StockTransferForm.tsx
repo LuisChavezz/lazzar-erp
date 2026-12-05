@@ -522,10 +522,10 @@ function StockTransferFormContent({ onClose }: { onClose: () => void }) {
                                       <ItemPickerButton
                                         label="Producto"
                                         placeholder="Seleccionar producto..."
-                                        selectedLabel={
-                                          getItemOption("producto", field.state.value)
-                                            ?.label ?? null
-                                        }
+                                        selectedLabel={(() => {
+                                          const option = getItemOption("producto", field.state.value);
+                                          return option ? (option.selectedLabel ?? option.label) : null;
+                                        })()}
                                         onClick={() =>
                                           setPicker({ index, mode: "producto" })
                                         }
