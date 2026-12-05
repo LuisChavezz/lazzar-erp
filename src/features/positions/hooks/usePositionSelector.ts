@@ -57,6 +57,11 @@ export const useActivePositionOptions = (currentId: number | null | undefined) =
     activePositions,
     positionById,
     overflow: getSelectorOverflow(active.data),
-    ...mergeSelectorOptionsState(active, saved, savedIds.length > 0),
+    ...mergeSelectorOptionsState(
+      active,
+      saved,
+      savedIds.length > 0,
+      savedIds.some((id) => !activePositions.some((position) => position.id === id)),
+    ),
   };
 };

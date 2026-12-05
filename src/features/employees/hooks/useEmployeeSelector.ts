@@ -101,7 +101,12 @@ export const useActiveEmployeeOptions = (currentIds: readonly (number | null | u
     activeEmployees: active.employees,
     employeeById,
     overflow: active.overflow,
-    ...mergeSelectorOptionsState(active, saved, savedIds.length > 0),
+    ...mergeSelectorOptionsState(
+      active,
+      saved,
+      savedIds.length > 0,
+      savedIds.some((id) => !active.employees.some((employee) => employee.id === id)),
+    ),
   };
 };
 

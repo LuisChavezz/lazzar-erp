@@ -146,19 +146,22 @@ test.describe("fetchAllSelectorPages", () => {
 test.describe("mergeSelectorOptionsState (guardado por ?ids=)", () => {
   const ok = { isLoading: false, isInitialError: false };
 
-  test("un ?ids= fallido se expone como error, no como `Empleado #N` silencioso", () => {
-    expect(mergeSelectorOptionsState(ok, { isLoading: false, isInitialError: true }, true)).toEqual({
-      isLoading: false,
-      isInitialError: true,
-    });
+  const failed = { isLoading: false, isInitialError: true };
+
+  test("guardado ausente de la página de activos + ?ids= fallido → error, no `Empleado #N` silencioso", () => {
+    expect(mergeSelectorOptionsState(ok, failed, true, true)).toEqual(failed);
+  });
+
+  test("guardado ya presente en la página de activos + ?ids= fallido → sin error", () => {
+    expect(mergeSelectorOptionsState(ok, failed, true, false)).toEqual(ok);
   });
 
   test("sin guardado, el estado de ?ids= no cuenta", () => {
-    expect(mergeSelectorOptionsState(ok, { isLoading: true, isInitialError: true }, false)).toEqual(ok);
+    expect(mergeSelectorOptionsState(ok, { isLoading: true, isInitialError: true }, false, false)).toEqual(ok);
   });
 
   test("espera a las dos consultas y conserva el error de la página de activos", () => {
-    expect(mergeSelectorOptionsState(ok, { isLoading: true, isInitialError: false }, true).isLoading).toBe(true);
-    expect(mergeSelectorOptionsState({ isLoading: false, isInitialError: true }, ok, true).isInitialError).toBe(true);
+    expect(mergeSelectorOptionsState(ok, { isLoading: true, isInitialError: false }, true, false).isLoading).toBe(true);
+    expect(mergeSelectorOptionsState(failed, ok, true, false).isInitialError).toBe(true);
   });
 });
