@@ -141,7 +141,6 @@ export function BomStep2({
                   {/* Unidad */}
                   <form.Field name={`materia_prima_detalle[${index}].unidad`}>
                     {(field) => {
-                      const product = productById.get(item.componente);
                       const fixedUnitId = product?.unidad_id ?? null;
                       if (fixedUnitId && field.state.value === fixedUnitId) {
                         // Unidad del material: el backend la toma, no se elige.
