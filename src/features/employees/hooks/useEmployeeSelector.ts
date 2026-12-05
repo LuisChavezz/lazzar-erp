@@ -3,6 +3,7 @@ import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
 import { CATALOG_SELECTOR_MAX_IDS, toCatalogSelectorQuery } from "@/src/utils/catalogSelectorQuery";
 import { fetchAllSelectorPages, getSelectorOverflow } from "@/src/utils/fetchAllSelectorPages";
 import { retryUnlessClientError } from "@/src/utils/retryUnlessClientError";
+import { mergeSelectorOptionsState } from "@/src/utils/selectorOptionsState";
 import { getEmployeeSelector } from "../services/actions";
 import type {
   EmployeeSelectorItem,
@@ -85,7 +86,8 @@ export const useEmployeeSelectorPage = (
  * paralelo, los ya guardados en el registro por `?ids=` (un empleado dado de
  * baja no viene entre los activos, y uno fuera de la página tampoco).
  * `employeeById` junta los dos; `isLoading` espera a ambos para que el valor
- * guardado no aparezca primero como `Empleado #N`.
+ * guardado no aparezca primero como `Empleado #N`, e `isInitialError` falla
+ * si cualquiera de los dos nunca cargó.
  */
 export const useActiveEmployeeOptions = (currentIds: readonly (number | null | undefined)[] = []) => {
   const active = useEmployeeSelectorPage({ activo: "true" });
@@ -99,8 +101,7 @@ export const useActiveEmployeeOptions = (currentIds: readonly (number | null | u
     activeEmployees: active.employees,
     employeeById,
     overflow: active.overflow,
-    isLoading: active.isLoading || (savedIds.length > 0 && saved.isLoading),
-    isInitialError: active.isInitialError,
+    ...mergeSelectorOptionsState(active, saved, savedIds.length > 0),
   };
 };
 

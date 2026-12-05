@@ -6,6 +6,7 @@ import {
 } from "@/src/features/employees/utils/employeeSelectOptions";
 import { buildActivePositionOptions } from "@/src/features/positions/utils/positionSelectOptions";
 import { fetchAllSelectorPages, getSelectorOverflow } from "@/src/utils/fetchAllSelectorPages";
+import { mergeSelectorOptionsState } from "@/src/utils/selectorOptionsState";
 import type { PaginatedListResponse } from "@/src/utils/serverListAdapters";
 
 /**
@@ -139,5 +140,25 @@ test.describe("fetchAllSelectorPages", () => {
     const { results } = await fetchAllSelectorPages<number, Params>(fetchPage, {});
     expect(results).toHaveLength(500);
     expect(call).toBe(2);
+  });
+});
+
+test.describe("mergeSelectorOptionsState (guardado por ?ids=)", () => {
+  const ok = { isLoading: false, isInitialError: false };
+
+  test("un ?ids= fallido se expone como error, no como `Empleado #N` silencioso", () => {
+    expect(mergeSelectorOptionsState(ok, { isLoading: false, isInitialError: true }, true)).toEqual({
+      isLoading: false,
+      isInitialError: true,
+    });
+  });
+
+  test("sin guardado, el estado de ?ids= no cuenta", () => {
+    expect(mergeSelectorOptionsState(ok, { isLoading: true, isInitialError: true }, false)).toEqual(ok);
+  });
+
+  test("espera a las dos consultas y conserva el error de la página de activos", () => {
+    expect(mergeSelectorOptionsState(ok, { isLoading: true, isInitialError: false }, true).isLoading).toBe(true);
+    expect(mergeSelectorOptionsState({ isLoading: false, isInitialError: true }, ok, true).isInitialError).toBe(true);
   });
 });

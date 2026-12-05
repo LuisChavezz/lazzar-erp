@@ -3,6 +3,7 @@ import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
 import { CATALOG_SELECTOR_MAX_IDS, toCatalogSelectorQuery } from "@/src/utils/catalogSelectorQuery";
 import { getSelectorOverflow } from "@/src/utils/fetchAllSelectorPages";
 import { retryUnlessClientError } from "@/src/utils/retryUnlessClientError";
+import { mergeSelectorOptionsState } from "@/src/utils/selectorOptionsState";
 import { getPositionSelector } from "../services/actions";
 import type {
   PositionSelectorItem,
@@ -56,7 +57,6 @@ export const useActivePositionOptions = (currentId: number | null | undefined) =
     activePositions,
     positionById,
     overflow: getSelectorOverflow(active.data),
-    isLoading: active.isLoading || (savedIds.length > 0 && saved.isLoading),
-    isInitialError: active.isInitialError,
+    ...mergeSelectorOptionsState(active, saved, savedIds.length > 0),
   };
 };
