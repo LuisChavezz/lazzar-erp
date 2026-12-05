@@ -27,7 +27,7 @@ const MODE_COPY: Record<ItemKind, { title: string; subtitle: string; placeholder
   producto: {
     title: "Seleccionar Producto",
     subtitle: "Elige el producto a trasladar en esta línea",
-    placeholder: "Buscar producto por nombre, código o descripción...",
+    placeholder: "Buscar producto por nombre, código, código Proscai o descripción...",
   },
   producto_variante: {
     title: "Seleccionar Variante",
