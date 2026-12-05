@@ -23,7 +23,10 @@ export const useUpdatePosition = (setError?: SetPositionError) => {
   return useMutation({
     mutationFn: ({ id, ...values }: UpdatePositionPayload) => updatePosition(id, values),
     onSuccess: () => {
+      // El prefijo cubre el listado, el detalle y el selector de puestos.
       queryClient.invalidateQueries({ queryKey: ["positions"] });
+      // Empleados traen `puesto_nombre` en su respuesta (EC-1036).
+      queryClient.invalidateQueries({ queryKey: ["employees"] });
       toast.success("Puesto actualizado correctamente");
     },
     onError: (error) => {

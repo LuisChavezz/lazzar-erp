@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { AxiosError } from "axios";
 import { updateEmployee } from "../services/actions";
+import { invalidateEmployeeNameCaches } from "../utils/invalidateEmployeeNameCaches";
 import { EmployeePayload } from "../interfaces/employee.interface";
 import { EmployeeServerErrorField } from "../schemas/employee.schema";
 import { firstNestedFieldMessage } from "@/src/utils/firstDrfMessage";
@@ -25,6 +26,8 @@ export const useUpdateEmployee = (setError?: SetEmployeeError) => {
     onSuccess: (updated) => {
       queryClient.invalidateQueries({ queryKey: ["employees"] });
       queryClient.setQueryData(["employees", updated.id], updated);
+      // Su nombre viaja en las respuestas de las listas de RH (EC-1036).
+      invalidateEmployeeNameCaches(queryClient);
       toast.success("Empleado actualizado correctamente");
     },
     onError: (error) => {
