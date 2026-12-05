@@ -63,3 +63,53 @@ export const halfMonthCents = (monthlyCents: number): number => {
   }
   return half % 2 === 0 ? half : half + 1;
 };
+
+/**
+ * ¿Hace falta el detalle del puesto para el salario del empleado? Solo cuando
+ * los contratos ya cargaron (`contractsReady`) y su contrato vigente no trae
+ * salario: con contrato con salario, el puesto no se lee; con contratos aún en
+ * camino, no se pide nada por adelantado.
+ */
+export const needsPositionSalary = (
+  employee: Pick<Employee, "id" | "puesto"> | null,
+  contracts: readonly Contract[],
+  contractsReady: boolean
+): boolean =>
+  employee !== null && contractsReady && resolveEmployeeSalary(employee, contracts, []).cents === null;
+
+/**
+ * Turno del ÚLTIMO prellenado de salario. Cada cambio de empleado abre uno
+ * (`start`); "Limpiar" los cancela todos (`cancel`). Un prellenado cuya
+ * respuesta llega cuando ya no es el vigente se descarta (`isCurrent`).
+ */
+export interface SalaryPrefillGuard {
+  start: () => number;
+  cancel: () => void;
+  isCurrent: (token: number) => boolean;
+}
+
+export const createSalaryPrefillGuard = (): SalaryPrefillGuard => {
+  let current = 0;
+  return {
+    start: () => ++current,
+    cancel: () => {
+      current += 1;
+    },
+    isCurrent: (token) => token === current,
+  };
+};
+
+/**
+ * Corre un prellenado: resuelve el salario y lo aplica solo si sigue siendo el
+ * vigente al llegar. `undefined` (el puesto no se pudo leer) no aplica nada.
+ */
+export const runSalaryPrefill = async (
+  guard: SalaryPrefillGuard,
+  resolve: () => Promise<number | null | undefined>,
+  apply: (cents: number | null) => void
+): Promise<void> => {
+  const token = guard.start();
+  const cents = await resolve();
+  if (cents === undefined || !guard.isCurrent(token)) return;
+  apply(cents);
+};

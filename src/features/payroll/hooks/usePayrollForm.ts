@@ -45,7 +45,14 @@ import type {
   PayrollLineWrite,
   PayrollUpdate,
 } from "../interfaces/payroll.interface";
-import { halfMonthCents, resolveEmployeeSalary, type SalarySource } from "../utils/payrollSalary";
+import {
+  createSalaryPrefillGuard,
+  halfMonthCents,
+  needsPositionSalary,
+  resolveEmployeeSalary,
+  runSalaryPrefill,
+  type SalarySource,
+} from "../utils/payrollSalary";
 import { useCreatePayroll } from "./useCreatePayroll";
 import { useUpdatePayroll } from "./useUpdatePayroll";
 import { PAYROLL_KEY_ROOT } from "./usePayrolls";
@@ -395,8 +402,12 @@ export function usePayrollForm({ onSuccess, payrollToEdit, defaultQuincena }: Us
   const selectedEmployee = employeeById.get(watchedEmpleado) ?? null;
 
   // `salario_base` del puesto solo viene en su detalle (`/hr/puestos/{id}/`):
-  // se pide el del empleado elegido, no el listado completo de puestos.
-  const selectedPositionQuery = usePosition(isEditing ? null : selectedEmployee?.puesto);
+  // se pide el del empleado elegido, no el listado completo de puestos, y solo
+  // si su contrato no trae salario (con contratos aún cargando, no se pide).
+  const needsPosition =
+    !isEditing &&
+    needsPositionSalary(selectedEmployee, contracts, !isLoadingContracts && !isErrorContracts);
+  const selectedPositionQuery = usePosition(needsPosition ? selectedEmployee?.puesto : null);
   const isErrorSalaryCatalogs = isErrorContracts || selectedPositionQuery.isInitialError;
   const selectedSalary =
     !isEditing && selectedEmployee && !isErrorSalaryCatalogs
@@ -432,8 +443,8 @@ export function usePayrollForm({ onSuccess, payrollToEdit, defaultQuincena }: Us
   };
 
   // Último cambio de empleado: un prellenado que llega tarde (su puesto tardó
-  // más que el del empleado siguiente) se descarta.
-  const prefillRequest = useRef(0);
+  // más que el del empleado siguiente, o se pulsó "Limpiar") se descarta.
+  const [prefillGuard] = useState(createSalaryPrefillGuard);
 
   /** Prellena `salario_base` y `PER001` SOLO si siguen como los dejó el último prellenado. */
   const applySalaryPrefill = (cents: number | null) => {
@@ -462,13 +473,12 @@ export function usePayrollForm({ onSuccess, payrollToEdit, defaultQuincena }: Us
     form.setFieldValue("empleado", nextEmpleado);
     clearError("empleado");
 
-    const request = ++prefillRequest.current;
     const employee = employeeById.get(nextEmpleado);
-    if (!employee || isErrorContracts) return;
-    void resolveSalaryCents(employee).then((cents) => {
-      if (cents === undefined || request !== prefillRequest.current) return;
-      applySalaryPrefill(cents);
-    });
+    if (!employee || isErrorContracts) {
+      prefillGuard.cancel();
+      return;
+    }
+    void runSalaryPrefill(prefillGuard, () => resolveSalaryCents(employee), applySalaryPrefill);
   };
 
   const changeQuincena = (next: Quincena) => {
@@ -499,6 +509,9 @@ export function usePayrollForm({ onSuccess, payrollToEdit, defaultQuincena }: Us
 
   /** "Limpiar": vuelve a los valores con que se abrió el diálogo. */
   const handleReset = () => {
+    // Un prellenado en camino escribiría el salario del empleado anterior en
+    // el formulario ya limpio.
+    prefillGuard.cancel();
     form.reset(initialValues);
     setLineKeys(initialValues.detalles.map(() => lineKeyCounter.current++));
     autoSalario.current = initialValues.salario_base;
