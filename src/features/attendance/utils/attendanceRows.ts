@@ -1,5 +1,4 @@
-import type { Employee } from "@/src/features/employees/interfaces/employee.interface";
-import { getEmployeeFullName } from "@/src/features/employees/utils/employeeName";
+import type { EmployeeSelectorItem } from "@/src/features/employees/interfaces/employee-selector.interface";
 import type { Shift } from "@/src/features/shifts/interfaces/shift.interface";
 import {
   getDiaLaboralCodeForDateKey,
@@ -19,12 +18,11 @@ import { SIN_REGISTRO, type EstadoAsistencia } from "../constants/attendanceChoi
 /** Respaldo de un nombre mientras su catálogo carga. */
 const LOADING_NAME = "…";
 
-/** Registro de asistencia con los nombres de sus FK resueltos. */
-export type AttendanceRow = Attendance & {
-  empleado_nombre: string;
-  numero_empleado: string;
-  turno_nombre: string;
-};
+/**
+ * Registro de asistencia del historial y del pase de lista: tal como llega del
+ * backend, que ya trae los nombres de empleado y turno (EC-1036).
+ */
+export type AttendanceRow = Attendance;
 
 /**
  * Una fila del PASE DE LISTA: un empleado en el día elegido, tenga o no
@@ -36,9 +34,13 @@ export interface RollCallRow {
   fecha: string;
   empleado_nombre: string;
   numero_empleado: string;
+  /** ¿El empleado sigue activo? Marca " (inactivo)" en el filtro de empleado. */
+  empleado_activo: boolean;
   /**
    * Turno ACTUAL del empleado: el que usan la checada (lo toma el servidor) y
-   * "Marcar falta". `null` si no tiene o si el empleado no está en el catálogo.
+   * "Marcar falta". `null` si no tiene o si el empleado no está en el padrón
+   * (un dado de baja con registro ese día: sus acciones usan el turno del
+   * registro).
    */
   turno_actual: number | null;
   /**
@@ -55,9 +57,16 @@ export interface RollCallRow {
   estado: EstadoAsistencia | typeof SIN_REGISTRO;
 }
 
-export interface NameCatalogs {
-  employees: readonly Employee[];
-  employeesLoaded: boolean;
+/** Empleado del PADRÓN del pase de lista: una fila del selector de empleados. */
+export type RollCallEmployee = Pick<
+  EmployeeSelectorItem,
+  "id" | "nombre_completo" | "numero_empleado" | "activo" | "turno"
+>;
+
+export interface RollCallCatalogs {
+  /** Padrón: los empleados ACTIVOS (todas las páginas del selector). */
+  employees: readonly RollCallEmployee[];
+  /** Turnos: `dias_laborales` y el nombre del turno actual de quien no ha checado. */
   shifts: readonly Shift[];
   shiftsLoaded: boolean;
 }
@@ -65,42 +74,8 @@ export interface NameCatalogs {
 const indexById = <T extends { id: number }>(items: readonly T[]) =>
   new Map(items.map((item) => [item.id, item]));
 
-const resolveEmployeeName = (
-  id: number,
-  employeeById: Map<number, Employee>,
-  loaded: boolean
-): { nombre: string; numero: string } => {
-  const employee = employeeById.get(id);
-  if (employee) {
-    return { nombre: getEmployeeFullName(employee), numero: employee.numero_empleado };
-  }
-  return { nombre: loaded ? `Empleado #${id}` : LOADING_NAME, numero: "" };
-};
-
 const resolveShiftName = (id: number, shiftById: Map<number, Shift>, loaded: boolean): string =>
   shiftById.get(id)?.nombre ?? (loaded ? `Turno #${id}` : LOADING_NAME);
-
-/** Registros con los nombres de empleado y turno resueltos (historial y pase de lista). */
-export const buildAttendanceRows = (
-  records: readonly Attendance[],
-  catalogs: NameCatalogs
-): AttendanceRow[] => {
-  const employeeById = indexById(catalogs.employees);
-  const shiftById = indexById(catalogs.shifts);
-  return records.map((record) => {
-    const { nombre, numero } = resolveEmployeeName(
-      record.empleado,
-      employeeById,
-      catalogs.employeesLoaded
-    );
-    return {
-      ...record,
-      empleado_nombre: nombre,
-      numero_empleado: numero,
-      turno_nombre: resolveShiftName(record.turno, shiftById, catalogs.shiftsLoaded),
-    };
-  });
-};
 
 /**
  * ¿El turno labora el día `fecha` ("YYYY-MM-DD")?
@@ -133,12 +108,13 @@ export interface RollCallResult {
 }
 
 /**
- * Filas del pase de lista del día `fecha`: cruza el catálogo de empleados con
+ * Filas del pase de lista del día `fecha`: cruza el padrón de empleados con
  * los registros de ese día.
  *
  * - Un empleado con registro ese día SIEMPRE aparece, aunque esté inactivo o
  *   su turno no labore (el registro existe y hay que poder verlo y
- *   corregirlo). También un registro cuyo empleado no está en el catálogo.
+ *   corregirlo). Un registro cuyo empleado no está en el padrón (dado de baja)
+ *   aparece con el nombre y el número que trae el propio registro.
  * - Un empleado ACTIVO sin registro aparece, salvo que su turno no labore ese
  *   día y `showAll` esté apagado ("Mostrar a todos").
  * - Un empleado sin turno aparece siempre (con "Sin turno asignado").
@@ -149,16 +125,13 @@ export interface RollCallResult {
  */
 export const buildRollCallRows = (
   records: readonly Attendance[],
-  catalogs: NameCatalogs,
+  catalogs: RollCallCatalogs,
   fecha: string,
   showAll: boolean
 ): RollCallResult => {
   const shiftById = indexById(catalogs.shifts);
   const employeeIds = new Set(catalogs.employees.map((employee) => employee.id));
-  const dayRecords = buildAttendanceRows(
-    records.filter((record) => record.fecha === fecha),
-    catalogs
-  );
+  const dayRecords: AttendanceRow[] = records.filter((record) => record.fecha === fecha);
   const recordByEmployee = new Map(dayRecords.map((record) => [record.empleado, record]));
 
   const rows: RollCallRow[] = [];
@@ -168,6 +141,7 @@ export const buildRollCallRows = (
     empleado: number,
     nombre: string,
     numero: string,
+    activo: boolean,
     turnoActual: number | null,
     sinTurno: boolean,
     record: AttendanceRow | null
@@ -177,6 +151,7 @@ export const buildRollCallRows = (
       fecha,
       empleado_nombre: nombre,
       numero_empleado: numero,
+      empleado_activo: activo,
       turno_actual: turnoActual,
       sin_turno: sinTurno,
       turno_nombre: record
@@ -207,8 +182,9 @@ export const buildRollCallRows = (
     }
     pushRow(
       employee.id,
-      getEmployeeFullName(employee),
+      employee.nombre_completo,
       employee.numero_empleado,
+      employee.activo,
       employee.turno,
       employee.turno === null,
       record
@@ -217,7 +193,15 @@ export const buildRollCallRows = (
 
   for (const record of dayRecords) {
     if (!employeeIds.has(record.empleado)) {
-      pushRow(record.empleado, record.empleado_nombre, record.numero_empleado, null, false, record);
+      pushRow(
+        record.empleado,
+        record.empleado_nombre,
+        record.empleado_numero,
+        record.empleado_activo,
+        null,
+        false,
+        record
+      );
     }
   }
 

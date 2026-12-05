@@ -15,9 +15,6 @@ import { DIALOG_WIDTH_FORM } from "@/src/constants/dialogWidths";
 import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
 import { hasPermission } from "@/src/utils/permissions";
 import type { StaleRowDialogNotice } from "@/src/utils/staleRowDialogNotice";
-import { useEmployees } from "@/src/features/employees/hooks/useEmployees";
-import { getEmployeeFullName } from "@/src/features/employees/utils/employeeName";
-import { useUsers } from "@/src/features/users/hooks/useUsers";
 import { getColumns, INCIDENT_HEADER_FILTERS } from "./IncidentColumns";
 import { Incident } from "../interfaces/incident.interface";
 import IncidentForm from "./IncidentForm";
@@ -35,11 +32,6 @@ export default function IncidentList() {
   // (dar de baja o reactivar) aunque la caché cambie después.
   const [toggleRequest, setToggleRequest] = useState<{ id: number; activo: boolean } | null>(null);
   const { incidents, isLoading, isInitialError, error } = useIncidents();
-  const { employees } = useEmployees();
-  // Solo para resolver `reportado_por`. No bloquea ni la tabla ni el
-  // formulario: mientras carga la columna dice "…" y si falla cae a
-  // "Usuario #N" (ver `resolveUserName`).
-  const { data: users, isInitialError: isUsersError } = useUsers();
   const { mutate: toggleActivo, isPending: isTogglePending } = useToggleIncidentActivo();
   const busyIds = usePendingIncidentIds();
   // Aviso del diálogo de fila que se cerró porque su incidencia cambió por
@@ -62,19 +54,9 @@ export default function IncidentList() {
     setIsDialogOpen(true);
   };
 
-  // El endpoint devuelve los FK como ID crudo; los nombres se resuelven en
-  // cliente. Incluye a los empleados inactivos: una incidencia histórica sigue
-  // mostrando a quién pertenece.
-  const employeeNameById = new Map(
-    employees.map((employee) => [employee.id, getEmployeeFullName(employee)])
-  );
-  // `null` mientras el catálogo de usuarios no tenga datos (cargando o caído).
-  const usersById = users ? new Map(users.map((user) => [user.id, user])) : null;
-
-  // Los nombres se incorporan a la FILA, no al accessor: así la llegada tardía
-  // de cualquiera de los dos catálogos produce un `data` nuevo y TanStack
-  // recalcula celda, búsqueda, orden y opciones de filtro. Ver `IncidentRow`.
-  const rows = buildIncidentRows(incidents, employeeNameById, usersById, isUsersError);
+  // Los nombres llegan en la respuesta (EC-1036); la fila solo normaliza el
+  // reportante vacío a "—". Ver `IncidentRow`.
+  const rows = buildIncidentRows(incidents);
 
   // Solo dependen de los permisos: callbacks y "en vuelo" llegan al menú por
   // `IncidentRowActionsProvider`, así una acción no remonta las celdas.

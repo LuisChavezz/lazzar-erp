@@ -15,15 +15,13 @@ import { DIALOG_WIDTH_SECTIONED_FORM } from "@/src/constants/dialogWidths";
 import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
 import { hasPermission } from "@/src/utils/permissions";
 import { getStaleRowDialogNotice, type StaleRowDialogNotice } from "@/src/utils/staleRowDialogNotice";
-import { useEmployees } from "@/src/features/employees/hooks/useEmployees";
-import { getEmployeeFullName } from "@/src/features/employees/utils/employeeName";
 import { getColumns, CONTRACT_HEADER_FILTERS } from "./ContractColumns";
 import { Contract } from "../interfaces/contract.interface";
 import ContractForm from "./ContractForm";
 import { useContracts } from "../hooks/useContracts";
 import { useDeleteContract } from "../hooks/useDeleteContract";
 import { ContractRowActionsProvider, usePendingContractIds } from "../hooks/useContractRowActions";
-import { buildContractRows, CONTRACT_STALE_MESSAGES } from "../utils/contractRows";
+import { CONTRACT_STALE_MESSAGES } from "../utils/contractRows";
 
 export default function ContractList() {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -32,7 +30,6 @@ export default function ContractList() {
   // cambia `activo`, que es un filtro, y puede sacar la fila de la vista.
   const [deactivateTargetId, setDeactivateTargetId] = useState<number | null>(null);
   const { contracts, isLoading, isInitialError, error } = useContracts();
-  const { employees } = useEmployees();
   const { mutate: deactivateContract, isPending: isDeactivatePending } = useDeleteContract();
   const busyIds = usePendingContractIds();
   // Aviso del diálogo de fila que se cerró porque su contrato cambió por
@@ -54,17 +51,9 @@ export default function ContractList() {
     setIsDialogOpen(true);
   };
 
-  // El endpoint devuelve el FK como ID crudo; se resuelve el nombre en cliente.
-  // Incluye a los empleados inactivos: un contrato histórico sigue mostrando a
-  // quién pertenece.
-  const employeeNameById = new Map(
-    employees.map((employee) => [employee.id, getEmployeeFullName(employee)])
-  );
-
-  // El nombre se incorpora a la FILA, no al accessor: así la llegada tardía del
-  // catálogo de empleados produce un `data` nuevo y TanStack recalcula celda,
-  // búsqueda y orden. Ver `ContractRow`.
-  const rows = buildContractRows(contracts, employeeNameById);
+  // El nombre del empleado llega en la respuesta (EC-1036): la fila ES el
+  // contrato. Ver `ContractRow`.
+  const rows = contracts;
 
   // Solo dependen de los permisos: callbacks y "en vuelo" llegan al menú por
   // `ContractRowActionsProvider`, así una acción no remonta las celdas.

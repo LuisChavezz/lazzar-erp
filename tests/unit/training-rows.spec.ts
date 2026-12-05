@@ -8,7 +8,7 @@ import {
   TRAINING_HEADER_FILTERS,
   type TrainingRow,
 } from "@/src/features/trainings/components/TrainingColumns";
-import { buildTrainingRows, TRAINING_STALE_MESSAGES } from "@/src/features/trainings/utils/trainingRows";
+import { TRAINING_STALE_MESSAGES } from "@/src/features/trainings/utils/trainingRows";
 import type { Training } from "@/src/features/trainings/interfaces/training.interface";
 
 /**
@@ -21,6 +21,8 @@ import type { Training } from "@/src/features/trainings/interfaces/training.inte
 const training = (id: number, overrides: Partial<Training> = {}): Training => ({
   id,
   empleado: 1,
+  empleado_nombre: "ANA PÉREZ",
+  empleado_activo: true,
   nombre: `Curso ${id}`,
   institucion: "",
   fecha_inicio: "2026-10-01",
@@ -32,18 +34,19 @@ const training = (id: number, overrides: Partial<Training> = {}): Training => ({
   ...overrides,
 });
 
-const rows = buildTrainingRows(
-  [
-    training(1, { institucion: "CONOCER" }),
-    training(2, { estado: "finalizado", empleado: 2, constancia_url: "https://x.mx/c.pdf", fecha_fin: "2026-10-20" }),
-    training(3, { estado: "cancelado", empleado: 99 }),
-    training(4, { estado: "pospuesto" as Training["estado"] }),
-  ],
-  new Map([
-    [1, "ANA PÉREZ"],
-    [2, "LUIS GÓMEZ"],
-  ]),
-);
+// El nombre del empleado llega en la respuesta (EC-1036): la fila ES la capacitación.
+const rows: TrainingRow[] = [
+  training(1, { institucion: "CONOCER" }),
+  training(2, {
+    estado: "finalizado",
+    empleado: 2,
+    empleado_nombre: "LUIS GÓMEZ",
+    constancia_url: "https://x.mx/c.pdf",
+    fecha_fin: "2026-10-20",
+  }),
+  training(3, { estado: "cancelado", empleado: 99, empleado_nombre: "EVA RUIZ", empleado_activo: false }),
+  training(4, { estado: "pospuesto" as Training["estado"] }),
+];
 
 const columns = withHeaderFilters(
   getColumns({ canEdit: false, canDelete: false }) as ColumnDef<TrainingRow, unknown>[],
@@ -66,12 +69,6 @@ const headerProps = (id: string) => {
   if (!headerFilter) throw new Error(`sin filtro de encabezado ${id}`);
   return headerFilter;
 };
-
-test.describe("buildTrainingRows", () => {
-  test("resuelve el empleado y rotula `Empleado #N` al que no está en el catálogo", () => {
-    expect(rows.map((r) => r.empleado_nombre)).toEqual(["ANA PÉREZ", "LUIS GÓMEZ", "Empleado #99", "ANA PÉREZ"]);
-  });
-});
 
 test.describe("capacitaciones › columnas", () => {
   test("el nombre de la capacitación es la primera columna; sin Estado ni Acciones aparte", () => {
@@ -134,8 +131,8 @@ test.describe("capacitaciones › búsqueda y orden del nombre", () => {
 });
 
 test.describe("capacitaciones › otros filtros", () => {
-  test("empleado: por el FK, rotulado con el mismo `#N` que la celda, con buscador", () => {
-    expect(headerProps("empleado").options.map((o) => o.label)).toEqual(["Todos", "ANA PÉREZ", "Empleado #99", "LUIS GÓMEZ"]);
+  test("empleado: por el FK, con el nombre de la respuesta y el dado de baja marcado, con buscador", () => {
+    expect(headerProps("empleado").options.map((o) => o.label)).toEqual(["Todos", "ANA PÉREZ", "EVA RUIZ (inactivo)", "LUIS GÓMEZ"]);
     expect(headerProps("empleado").searchable).toBeTruthy();
     expect(matching("empleado", "1")).toEqual([1, 4]);
   });

@@ -22,15 +22,11 @@ import { formatCumplimiento } from "../utils/compliance";
 import { useProductivityRowActionsContext } from "../hooks/useProductivityRowActions";
 
 /**
- * Fila de la tabla: el registro tal como llega del backend más los nombres de
- * sus FK y el cumplimiento ya resueltos. Es un modelo de vista, no un tipo del
- * backend. Los nombres viajan EN LA FILA (no en el accessor) para que un
- * catálogo que llega tarde recalcule celda, búsqueda y orden. Mismo arreglo
- * que `ContractRow` (ver `buildProductivityRows`).
+ * Fila de la tabla: el registro tal como llega del backend (con los nombres
+ * de empleado y departamento, EC-1036) más la unidad y el cumplimiento
+ * resueltos en cliente (ver `buildProductivityRows`).
  */
 export type ProductivityRow = Productivity & {
-  empleado_nombre: string;
-  departamento_nombre: string;
   unidad_nombre: string;
   /** `resultado / meta × 100`, o `null` (ver `getCumplimiento`). */
   cumplimiento: number | null;

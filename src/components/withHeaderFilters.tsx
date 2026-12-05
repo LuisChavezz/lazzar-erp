@@ -75,23 +75,22 @@ export type HeaderFilterSpec<T> = {
 /**
  * Filtro del EMPLEADO de un registro de RH (vacaciones, ausencias, nóminas…):
  * compara contra el FK crudo `empleado` y rotula cada opción con
- * `empleado_nombre`, que la fila ya trae resuelto (con su respaldo
- * `Empleado #N`, el mismo texto que la celda). Con buscador: la lista de
- * empleados puede ser larga.
+ * `empleado_nombre`, el nombre que el backend manda en la respuesta (EC-1036),
+ * el mismo texto que la celda. Con buscador: la lista de empleados puede ser
+ * larga.
  *
- * `isInactive` (opcional, de la página que ya carga el catálogo de empleados;
- * ver `getInactiveEmployeeLookup`) agrega " (inactivo)" a la opción —y a su
- * ficha— de un empleado dado de baja, para distinguirlo de un homónimo
- * activo. Solo cambia la etiqueta: el filtro sigue comparando el id.
+ * Si la fila trae `empleado_activo: false` (también de la respuesta), la
+ * opción —y su ficha— lleva " (inactivo)", para distinguir a un empleado dado
+ * de baja de un homónimo activo. Una fila sin el campo (contratos,
+ * incidencias) no se marca. Solo cambia la etiqueta: el filtro sigue
+ * comparando el id.
  */
 export const employeeHeaderFilter = <
-  T extends { empleado: number; empleado_nombre: string },
->(
-  isInactive?: (empleado: number) => boolean,
-): HeaderFilterSpec<T> => ({
+  T extends { empleado: number; empleado_nombre: string; empleado_activo?: boolean },
+>(): HeaderFilterSpec<T> => ({
   type: "distinct",
   get: (r) => r.empleado,
-  label: (r) => (isInactive?.(r.empleado) ? `${r.empleado_nombre} (inactivo)` : r.empleado_nombre),
+  label: (r) => (r.empleado_activo === false ? `${r.empleado_nombre} (inactivo)` : r.empleado_nombre),
   searchable: true,
 });
 

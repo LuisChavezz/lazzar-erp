@@ -4,7 +4,6 @@ import { withHeaderFilters } from "@/src/components/withHeaderFilters";
 import { harness } from "./support/headerFilterHarness";
 import { EMPTY_VALUE_FILTER_VALUE } from "@/src/utils/columnFilterOptions";
 import { AREA_HEADER_FILTERS, getColumns as getAreaColumns, type AreaRow } from "@/src/features/areas/components/AreaColumns";
-import { buildAreaRows } from "@/src/features/areas/utils/areaRows";
 import {
   POSITION_HEADER_FILTERS,
   getColumns as getPositionColumns,
@@ -17,7 +16,6 @@ import {
   getColumns as getCalendarColumns,
   type CalendarRow,
 } from "@/src/features/calendars/components/CalendarColumns";
-import { buildCalendarRows } from "@/src/features/calendars/utils/calendarRows";
 import type { Area } from "@/src/features/areas/interfaces/area.interface";
 import type { Position } from "@/src/features/positions/interfaces/position.interface";
 import type { Shift } from "@/src/features/shifts/interfaces/shift.interface";
@@ -25,8 +23,9 @@ import type { Calendar } from "@/src/features/calendars/interfaces/calendar.inte
 
 /**
  * Pruebas unitarias de EC-635 sobre los catálogos de RH (áreas, puestos,
- * turnos, calendarios): el rótulo `#N` de un FK fuera de catálogo, que la celda
- * y la opción de su filtro leen igual, y las opciones de cada filtro de
+ * turnos, calendarios): el nombre de un FK (de la respuesta en áreas y
+ * calendarios, EC-1036; el rótulo `#N` fuera de catálogo en puestos), que la
+ * celda y la opción de su filtro leen igual, y las opciones de cada filtro de
  * encabezado. Se leen el `filterFn`, el accessor y las props del
  * `FilterHeader`, sin renderizar nada.
  */
@@ -34,20 +33,30 @@ import type { Calendar } from "@/src/features/calendars/interfaces/calendar.inte
 const NO_PERMISSIONS = { canEdit: false, canDelete: false };
 
 test.describe("áreas", () => {
-  const rows = buildAreaRows(
-    [
-      { id: 1, departamento: 1, nombre: "CORTE", codigo: null, responsable: null, descripcion: null, activo: true },
-      { id: 2, departamento: 7, nombre: "BORDADO", codigo: null, responsable: null, descripcion: null, activo: false },
-    ] as Area[],
-    new Map([[1, "PRODUCCIÓN"]]),
-  );
+  // El nombre del departamento llega en la respuesta (EC-1036).
+  const area = (overrides: Partial<Area>): Area => ({
+    id: 1,
+    departamento: 1,
+    departamento_nombre: "PRODUCCIÓN",
+    nombre: "CORTE",
+    codigo: null,
+    responsable: null,
+    responsable_nombre: null,
+    descripcion: null,
+    activo: true,
+    ...overrides,
+  });
+  const rows: AreaRow[] = [
+    area({}),
+    area({ id: 2, departamento: 7, departamento_nombre: "CALIDAD", nombre: "BORDADO", activo: false }),
+  ];
   const t = harness<AreaRow>(
     withHeaderFilters(getAreaColumns(NO_PERMISSIONS) as ColumnDef<AreaRow, unknown>[], rows, AREA_HEADER_FILTERS),
     rows,
   );
 
-  test("rotula `Departamento #N` y la celda coincide con la opción del filtro", () => {
-    expect(rows[1].departamento_nombre).toBe("Departamento #7");
+  test("el departamento de la respuesta: la celda coincide con la opción del filtro", () => {
+    expect(rows[1].departamento_nombre).toBe("CALIDAD");
     expect(t.options("departamento").find((o) => o.value === "7")?.label).toBe(t.cellText("departamento", rows[1]));
   });
 
@@ -113,22 +122,20 @@ test.describe("turnos", () => {
 });
 
 test.describe("calendarios", () => {
-  const rows = buildCalendarRows(
-    [
-      { id: 1, fecha: "2026-01-01", tipo: "festivo", turno: 1 },
-      { id: 2, fecha: "2026-01-02", tipo: "", turno: 5 },
-      { id: 3, fecha: "2026-02-03", tipo: "puente" as Calendar["tipo"], turno: 1 },
-      { id: 4, fecha: "2026-02-04", tipo: null, turno: 1 },
-    ] as Calendar[],
-    new Map([[1, "MATUTINO"]]),
-  );
+  // El nombre del turno llega en la respuesta (EC-1036).
+  const rows: CalendarRow[] = [
+    { id: 1, fecha: "2026-01-01", tipo: "festivo", turno: 1, turno_nombre: "MATUTINO" },
+    { id: 2, fecha: "2026-01-02", tipo: "", turno: 5, turno_nombre: "NOCTURNO" },
+    { id: 3, fecha: "2026-02-03", tipo: "puente" as Calendar["tipo"], turno: 1, turno_nombre: "MATUTINO" },
+    { id: 4, fecha: "2026-02-04", tipo: null, turno: 1, turno_nombre: "MATUTINO" },
+  ];
   const t = harness<CalendarRow>(
     withHeaderFilters(getCalendarColumns(NO_PERMISSIONS) as ColumnDef<CalendarRow, unknown>[], rows, CALENDAR_HEADER_FILTERS),
     rows,
   );
 
-  test("rotula `Turno #N` y la celda coincide con la opción del filtro", () => {
-    expect(rows[1].turno_nombre).toBe("Turno #5");
+  test("el turno de la respuesta: la celda coincide con la opción del filtro", () => {
+    expect(rows[1].turno_nombre).toBe("NOCTURNO");
     expect(t.options("turno").find((o) => o.value === "5")?.label).toBe(t.cellText("turno", rows[1]));
   });
 

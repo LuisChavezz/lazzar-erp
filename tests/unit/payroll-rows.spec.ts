@@ -13,8 +13,8 @@ import type { Payroll } from "@/src/features/payroll/interfaces/payroll.interfac
 
 /**
  * Pruebas unitarias de EC-636 sobre nóminas: estatus en su columna con su
- * filtro, empleado y sucursal con opciones de las filas (respaldo `#N` compartido con la
- * celda), fecha de pago con su grupo "sin pagar" y el cierre con aviso de
+ * filtro, empleado y sucursal con opciones de las filas (el nombre que manda el
+ * backend, el mismo que la celda), fecha de pago con su grupo "sin pagar" y el cierre con aviso de
  * pagar / cancelar.
  */
 
@@ -22,7 +22,10 @@ const payroll = (id: number, overrides: Partial<Payroll> = {}): Payroll => ({
   id,
   empresa: 1,
   sucursal: 3,
+  sucursal_nombre: "MATRIZ",
   empleado: 1,
+  empleado_nombre: "ANA PÉREZ",
+  empleado_activo: true,
   periodo_inicio: "2026-10-01",
   periodo_fin: "2026-10-15",
   fecha_pago: null,
@@ -35,6 +38,7 @@ const payroll = (id: number, overrides: Partial<Payroll> = {}): Payroll => ({
   total_deducciones: "0.00",
   neto: "7500.00",
   creado_por: null,
+  creado_por_nombre: null,
   fecha_generacion: "2026-10-01T10:00:00Z",
   detalles: [],
   ...overrides,
@@ -43,11 +47,14 @@ const payroll = (id: number, overrides: Partial<Payroll> = {}): Payroll => ({
 const rows = buildPayrollRows(
   [
     payroll(1),
-    payroll(2, { estado: "pagada", fecha_pago: "2026-10-15", sucursal: 44 }),
-    payroll(3, { estado: "en_revision" as Payroll["estado"], empleado: 99 }),
+    payroll(2, { estado: "pagada", fecha_pago: "2026-10-15", sucursal: 44, sucursal_nombre: "NORTE" }),
+    payroll(3, {
+      estado: "en_revision" as Payroll["estado"],
+      empleado: 99,
+      empleado_nombre: "EVA RUIZ",
+      empleado_activo: false,
+    }),
   ],
-  new Map([[1, "ANA PÉREZ"]]),
-  new Map([[3, "MATRIZ"]]),
 );
 
 const columns = withHeaderFilters(
@@ -91,10 +98,9 @@ test.describe("nóminas › columnas y filtros", () => {
     expect(matching("estado", "pagada")).toEqual([2]);
   });
 
-  test("sucursal: opciones de las filas con el mismo `#N` que la celda", () => {
-    expect(headerProps("sucursal_nombre").options.map((o) => o.label)).toEqual(["Todos", "MATRIZ", "Sucursal #44"]);
+  test("sucursal: opciones con el nombre que manda el backend (EC-1036)", () => {
+    expect(headerProps("sucursal_nombre").options.map((o) => o.label)).toEqual(["Todos", "MATRIZ", "NORTE"]);
     expect(matching("sucursal_nombre", "44")).toEqual([2]);
-    expect(rows[2].empleado_nombre).toBe("Empleado #99");
   });
 
   test("fecha de pago: por mes y aparte las que no tienen fecha", () => {
@@ -105,8 +111,8 @@ test.describe("nóminas › columnas y filtros", () => {
 });
 
 test.describe("nóminas › filtro de empleado", () => {
-  test("opciones de las filas con el mismo `#N` que la celda, con buscador", () => {
-    expect(headerProps("empleado").options.map((o) => o.label)).toEqual(["Todos", "ANA PÉREZ", "Empleado #99"]);
+  test("opciones con el nombre de la respuesta y el dado de baja marcado, con buscador", () => {
+    expect(headerProps("empleado").options.map((o) => o.label)).toEqual(["Todos", "ANA PÉREZ", "EVA RUIZ (inactivo)"]);
     expect(column("empleado").meta?.filterLabel).toBeUndefined();
   });
 

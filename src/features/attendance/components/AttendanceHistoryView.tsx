@@ -2,11 +2,8 @@
 
 import { useState } from "react";
 import { DataTable } from "@/src/components/DataTable";
-import { employeeHeaderFilter, withHeaderFilters } from "@/src/components/withHeaderFilters";
+import { withHeaderFilters } from "@/src/components/withHeaderFilters";
 import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
-import { useEmployees } from "@/src/features/employees/hooks/useEmployees";
-import { getInactiveEmployeeLookup } from "@/src/features/employees/utils/inactiveEmployees";
-import { useShifts } from "@/src/features/shifts/hooks/useShifts";
 import { useAttendance } from "../hooks/useAttendance";
 import {
   AttendanceRowActionsProvider,
@@ -14,7 +11,6 @@ import {
   usePendingAttendanceTargets,
 } from "../hooks/useAttendanceRowActions";
 import { useAttendanceRecordDialogs } from "../hooks/useAttendanceRecordDialogs";
-import { buildAttendanceRows } from "../utils/attendanceRows";
 import { isPlausibleDateKey } from "@/src/utils/plausibleDateKey";
 import { getHistoryColumns, HISTORY_HEADER_FILTERS } from "./AttendanceColumns";
 import { DateParamInput } from "@/src/components/DateParamInput";
@@ -43,13 +39,6 @@ export function AttendanceHistoryView({ desde, hasta, setParams }: AttendanceHis
   const permissions = useAttendancePermissions();
   const pending = usePendingAttendanceTargets();
 
-  const {
-    employees,
-    isLoading: isLoadingEmployees,
-    isInitialError: isEmployeesError,
-  } = useEmployees();
-  const { shifts, isLoading: isLoadingShifts, isInitialError: isShiftsError } = useShifts();
-
   // Mismo criterio que los inputs: una URL escrita a mano con "desde=0002-…"
   // tampoco consulta.
   const periodValid = isPlausibleDateKey(desde) && isPlausibleDateKey(hasta) && desde <= hasta;
@@ -67,29 +56,19 @@ export function AttendanceHistoryView({ desde, hasta, setParams }: AttendanceHis
     { enabled: periodValid, toastId: "attendance-history-refetch-error" }
   );
 
-  // Los nombres se incorporan a la FILA: la llegada tardía de un catálogo
-  // produce un `data` nuevo y TanStack recalcula búsqueda y orden.
-  const rows = buildAttendanceRows(records, {
-    employees,
-    employeesLoaded: !isLoadingEmployees && !isEmployeesError,
-    shifts,
-    shiftsLoaded: !isLoadingShifts && !isShiftsError,
-  });
+  // Los nombres de empleado y turno llegan en la respuesta (EC-1036): la fila
+  // ES el registro.
+  const rows = records;
 
   const isSwitchingPeriod = isFetching && isPlaceholderData;
   const listSettled = hasLoaded && !isFetching && !isPlaceholderData;
   const dialogs = useAttendanceRecordDialogs(rows, pending, listSettled);
 
-  // El filtro de empleado marca a los dados de baja con " (inactivo)" (el
-  // catálogo incluye a los inactivos; ver `employeeHeaderFilter`).
-  const isInactiveEmployee = getInactiveEmployeeLookup(employees);
   // Solo dependen de los permisos: callbacks y "en vuelo" llegan al menú por
   // `AttendanceRowActionsProvider`. Las opciones de filtro salen del periodo
-  // completo, no de la página.
-  const columns = withHeaderFilters(getHistoryColumns(permissions), rows, {
-    ...HISTORY_HEADER_FILTERS,
-    empleado: employeeHeaderFilter(isInactiveEmployee),
-  });
+  // completo, no de la página. El filtro de empleado marca a los dados de baja
+  // con el `empleado_activo` de cada registro.
+  const columns = withHeaderFilters(getHistoryColumns(permissions), rows, HISTORY_HEADER_FILTERS);
 
   // Contador por campo para remontar su input al vaciarlo (ver el JSX).
   const [clearedNonce, setClearedNonce] = useState({ desde: 0, hasta: 0 });

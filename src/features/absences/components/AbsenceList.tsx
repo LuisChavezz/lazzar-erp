@@ -10,7 +10,7 @@ import { MainDialog } from "@/src/components/MainDialog";
 import { ConfirmDialog } from "@/src/components/ConfirmDialog";
 import { DialogHeader } from "@/src/components/DialogHeader";
 import { AbsenceIcon } from "@/src/components/Icons";
-import { employeeHeaderFilter, withHeaderFilters } from "@/src/components/withHeaderFilters";
+import { withHeaderFilters } from "@/src/components/withHeaderFilters";
 import { useDialogSession } from "@/src/hooks/useDialogSession";
 import { useUrlDetailParam } from "@/src/hooks/useUrlDetailParam";
 import { SearchParamReader } from "@/src/components/SearchParamReader";
@@ -22,10 +22,6 @@ import {
   getStaleRowDialogNotice,
   type StaleRowDialogNotice,
 } from "@/src/utils/staleRowDialogNotice";
-import { useEmployees } from "@/src/features/employees/hooks/useEmployees";
-import { getInactiveEmployeeLookup } from "@/src/features/employees/utils/inactiveEmployees";
-import { getEmployeeFullName } from "@/src/features/employees/utils/employeeName";
-import { useUsers } from "@/src/features/users/hooks/useUsers";
 import { ABSENCE_HEADER_FILTERS, formatAbsenceRange, getColumns } from "./AbsenceColumns";
 import { Absence } from "../interfaces/absence.interface";
 import {
@@ -45,7 +41,6 @@ import { useDeleteAbsence } from "../hooks/useDeleteAbsence";
 import { useApproveAbsence } from "../hooks/useApproveAbsence";
 import { AbsenceRowActionsProvider, usePendingAbsenceIds } from "../hooks/useAbsenceRowActions";
 import { verifyAbsenceEstado } from "../hooks/verifyAbsenceEstado";
-import { buildAbsenceRows } from "../utils/absenceRows";
 import { absenceStaleMessages } from "../hooks/absenceErrorMessages";
 
 /**
@@ -78,8 +73,6 @@ export default function AbsenceList() {
   const busyIds = usePendingAbsenceIds();
 
   const { absences, hasLoaded, dataUpdatedAt, isLoading, isInitialError, error, refetch } = useAbsences();
-  const { employees } = useEmployees();
-  const { data: users, isInitialError: isUsersError } = useUsers();
   const { mutate: deleteAbsence } = useDeleteAbsence();
   const { mutate: approveAbsence, isPending: isApproving } = useApproveAbsence();
   const { data: session } = useSession();
@@ -97,22 +90,18 @@ export default function AbsenceList() {
     setIsFormOpen(true);
   };
 
-  const employeeNameById = new Map(
-    employees.map((employee) => [employee.id, getEmployeeFullName(employee)])
-  );
-  const usersById = users ? new Map(users.map((user) => [user.id, user])) : null;
+  // Los nombres de empleado y usuarios llegan en la respuesta (EC-1036): la
+  // fila ES el registro.
+  const rows = absences;
 
-  const rows = buildAbsenceRows(absences, employeeNameById, usersById, isUsersError);
-
-  // El filtro de empleado marca a los dados de baja con " (inactivo)" (el
-  // catálogo incluye a los inactivos; ver `employeeHeaderFilter`).
-  const isInactiveEmployee = getInactiveEmployeeLookup(employees);
+  // El filtro de empleado marca a los dados de baja con " (inactivo)" según el
+  // `empleado_activo` de cada fila (ver `employeeHeaderFilter`).
   // Solo dependen de los permisos: callbacks y "en vuelo" llegan al menú por
   // `AbsenceRowActionsProvider`, así una acción no remonta las celdas.
   const columns = withHeaderFilters(
     getColumns({ canEdit: canEditHr, canApprove: canApproveHr, canDelete: canDeleteHr }),
     rows,
-    { ...ABSENCE_HEADER_FILTERS, empleado: employeeHeaderFilter(isInactiveEmployee) }
+    ABSENCE_HEADER_FILTERS
   );
 
   // ── Diálogos de fila, resueltos contra el listado COMPLETO ────────────────

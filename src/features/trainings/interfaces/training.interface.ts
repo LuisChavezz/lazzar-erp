@@ -9,8 +9,12 @@ import type { EstadoCapacitacion } from "../constants/trainingChoices";
  */
 export interface Training {
   id: number;
-  /** FK REQUERIDO a `hr.Empleado`, serializado como ID crudo (sin nombre). */
+  /** FK REQUERIDO a `hr.Empleado`, serializado como ID crudo. */
   empleado: number;
+  /** SOLO LECTURA (EC-1036): `Empleado.nombre_completo`. */
+  empleado_nombre: string;
+  /** SOLO LECTURA (EC-1036): ¿el empleado sigue activo? */
+  empleado_activo: boolean;
   nombre: string;
   /** Opcional pero NO nullable: vacío llega y viaja como `""`. */
   institucion: string;

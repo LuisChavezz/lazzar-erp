@@ -10,7 +10,7 @@ import { MainDialog } from "@/src/components/MainDialog";
 import { ConfirmDialog } from "@/src/components/ConfirmDialog";
 import { DialogHeader } from "@/src/components/DialogHeader";
 import { PayrollIcon } from "@/src/components/Icons";
-import { employeeHeaderFilter, withHeaderFilters } from "@/src/components/withHeaderFilters";
+import { withHeaderFilters } from "@/src/components/withHeaderFilters";
 import { useDialogSession } from "@/src/hooks/useDialogSession";
 import { DIALOG_WIDTH_SECTIONED_FORM } from "@/src/constants/dialogWidths";
 import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
@@ -20,11 +20,6 @@ import {
   type StaleRowDialogNotice,
 } from "@/src/utils/staleRowDialogNotice";
 import { formatQuincena, getQuincenaRange } from "@/src/utils/quincena";
-import { useEmployees } from "@/src/features/employees/hooks/useEmployees";
-import { getInactiveEmployeeLookup } from "@/src/features/employees/utils/inactiveEmployees";
-import { getEmployeeFullName } from "@/src/features/employees/utils/employeeName";
-import { useCompanyBranches } from "@/src/features/branches/hooks/useCompanyBranches";
-import { useSessionCompanyId } from "@/src/features/workspace/hooks/useSessionCompany";
 import type { Payroll } from "../interfaces/payroll.interface";
 
 import { usePayrolls } from "../hooks/usePayrolls";
@@ -84,9 +79,6 @@ export default function PayrollList() {
     periodo_inicio__gte: range.periodo_inicio,
     periodo_fin__lte: range.periodo_fin,
   });
-  const { employees } = useEmployees();
-  const companyId = useSessionCompanyId();
-  const { branches } = useCompanyBranches(companyId);
   const { mutate: cancelPayroll, isPending: isCancelling } = useCancelPayroll();
   const { data: session } = useSession();
   // `hasPermission` ya cortocircuita para el rol "admin". `E-RH` genera, crea
@@ -94,27 +86,18 @@ export default function PayrollList() {
   const canEditHr = hasPermission("E-RH", session?.user);
   const canPayOrCancel = hasPermission("D-RH", session?.user);
 
-  // Empleados llegan COMPLETOS (con inactivos): una nómina histórica sigue
-  // mostrando a quién pertenece. Cada FK tiene su respaldo.
-  const employeeNameById = new Map(
-    employees.map((employee) => [employee.id, getEmployeeFullName(employee)])
-  );
-  const branchNameById = new Map(branches.map((branch) => [branch.id, branch.nombre]));
+  // Los nombres de empleado y sucursal llegan en la respuesta (EC-1036); la
+  // fila solo agrega el periodo legible. El filtro de empleado marca a los
+  // dados de baja con el `empleado_activo` de cada fila.
+  const rows = buildPayrollRows(payrolls);
 
-  // Los nombres se incorporan a la FILA, no al accessor: la llegada tardía de
-  // un catálogo produce un `data` nuevo y TanStack recalcula todo.
-  const rows = buildPayrollRows(payrolls, employeeNameById, branchNameById);
-
-  // El filtro de empleado marca a los dados de baja con " (inactivo)" (el
-  // catálogo incluye a los inactivos; ver `employeeHeaderFilter`).
-  const isInactiveEmployee = getInactiveEmployeeLookup(employees);
   // Filtros de encabezado en memoria, sobre la quincena ya cargada. Solo
   // dependen de los permisos: callbacks y "en vuelo" llegan al menú por
   // `PayrollRowActionsProvider`, así una acción no remonta las celdas.
   const columns = withHeaderFilters(
     getColumns({ canEdit: canEditHr, canPayOrCancel }),
     rows,
-    { ...PAYROLL_HEADER_FILTERS, empleado: employeeHeaderFilter(isInactiveEmployee) }
+    PAYROLL_HEADER_FILTERS
   );
 
   // ── Diálogos de fila, resueltos contra el listado COMPLETO ────────────────

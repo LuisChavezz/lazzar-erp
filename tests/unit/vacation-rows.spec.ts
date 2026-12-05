@@ -7,7 +7,6 @@ import {
   VACATION_HEADER_FILTERS,
   type VacationRow,
 } from "@/src/features/vacations/components/VacationColumns";
-import { buildVacationRows } from "@/src/features/vacations/utils/vacationRows";
 import { VACATION_STALE_MESSAGES } from "@/src/features/vacations/hooks/vacationErrorMessages";
 import type { Vacation } from "@/src/features/vacations/interfaces/vacation.interface";
 
@@ -21,6 +20,8 @@ import type { Vacation } from "@/src/features/vacations/interfaces/vacation.inte
 const vacation = (id: number, overrides: Partial<Vacation> = {}): Vacation => ({
   id,
   empleado: 1,
+  empleado_nombre: "ANA PÉREZ",
+  empleado_activo: true,
   fecha_inicio: "2026-10-05",
   fecha_fin: "2026-10-09",
   dias_solicitados: 5,
@@ -34,23 +35,19 @@ const vacation = (id: number, overrides: Partial<Vacation> = {}): Vacation => ({
   fecha_rechazo: null,
   motivo_rechazo: null,
   dias_disponibles_al_momento: null,
+  solicitado_por_nombre: null,
+  autorizado_por_nombre: null,
+  rechazado_por_nombre: null,
   ...overrides,
 });
 
-const rows = buildVacationRows(
-  [
-    vacation(1),
-    vacation(2, { estado: "aprobado", empleado: 2 }),
-    vacation(3, { estado: "rechazado", empleado: 99 }),
-    vacation(4, { estado: "cancelado" as Vacation["estado"] }),
-  ],
-  new Map([
-    [1, "ANA PÉREZ"],
-    [2, "LUIS GÓMEZ"],
-  ]),
-  null,
-  false,
-);
+// Los nombres llegan en la respuesta (EC-1036): la fila ES la solicitud.
+const rows: VacationRow[] = [
+  vacation(1),
+  vacation(2, { estado: "aprobado", empleado: 2, empleado_nombre: "LUIS GÓMEZ" }),
+  vacation(3, { estado: "rechazado", empleado: 99, empleado_nombre: "EVA RUIZ", empleado_activo: false }),
+  vacation(4, { estado: "cancelado" as Vacation["estado"] }),
+];
 
 const columns = withHeaderFilters(
   getColumns({ canEdit: false, canApprove: false, canDelete: false }) as ColumnDef<VacationRow, unknown>[],
@@ -73,12 +70,6 @@ const headerProps = (id: string) => {
   if (!headerFilter) throw new Error(`sin filtro de encabezado ${id}`);
   return headerFilter;
 };
-
-test.describe("buildVacationRows", () => {
-  test("resuelve el empleado y rotula `Empleado #N` al que no está en el catálogo", () => {
-    expect(rows.map((r) => r.empleado_nombre)).toEqual(["ANA PÉREZ", "LUIS GÓMEZ", "Empleado #99", "ANA PÉREZ"]);
-  });
-});
 
 test.describe("vacaciones › filtro de estatus", () => {
   test("Estado en su propia columna, sin Acciones aparte", () => {
@@ -109,8 +100,13 @@ test.describe("vacaciones › filtro de estatus", () => {
 });
 
 test.describe("vacaciones › filtro de empleado", () => {
-  test("opciones de las filas con el mismo `#N` que la celda, con buscador", () => {
-    expect(headerProps("empleado").options.map((o) => o.label)).toEqual(["Todos", "ANA PÉREZ", "Empleado #99", "LUIS GÓMEZ"]);
+  test("opciones con el nombre de la respuesta y el dado de baja marcado, con buscador", () => {
+    expect(headerProps("empleado").options.map((o) => o.label)).toEqual([
+      "Todos",
+      "ANA PÉREZ",
+      "EVA RUIZ (inactivo)",
+      "LUIS GÓMEZ",
+    ]);
     expect(column("empleado").meta?.filterLabel).toBeUndefined();
   });
 

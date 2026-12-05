@@ -26,7 +26,10 @@ import type { Evaluation } from "@/src/features/evaluations/interfaces/evaluatio
 const evaluation = (id: number, overrides: Partial<Evaluation> = {}): Evaluation => ({
   id,
   empleado: 1,
+  empleado_nombre: "ANA PÉREZ",
+  empleado_activo: true,
   evaluador: 2,
+  evaluador_nombre: "LUIS GÓMEZ",
   tipo: "desempeno",
   periodo: "trimestral",
   estado: "pendiente",
@@ -39,18 +42,22 @@ const evaluation = (id: number, overrides: Partial<Evaluation> = {}): Evaluation
 const rows = buildEvaluationRows(
   [
     evaluation(1),
-    evaluation(2, { estado: "completada", empleado: 2, evaluador: null, puntaje: "90.00", periodo: "anual" }),
-    evaluation(3, { empleado: 99, tipo: "objetivo" }),
+    evaluation(2, {
+      estado: "completada",
+      empleado: 2,
+      empleado_nombre: "LUIS GÓMEZ",
+      evaluador: null,
+      evaluador_nombre: null,
+      puntaje: "90.00",
+      periodo: "anual",
+    }),
+    evaluation(3, { empleado: 99, empleado_nombre: "EVA RUIZ", empleado_activo: false, tipo: "objetivo" }),
     evaluation(4, {
       estado: "archivada" as Evaluation["estado"],
       periodo: "mensual" as Evaluation["periodo"],
       tipo: "360" as Evaluation["tipo"],
     }),
   ],
-  new Map([
-    [1, "ANA PÉREZ"],
-    [2, "LUIS GÓMEZ"],
-  ]),
 );
 
 const columns = withHeaderFilters(
@@ -79,8 +86,8 @@ const cellText = (id: string, row: EvaluationRow) =>
   (column(id) as { accessorFn: (row: EvaluationRow, index: number) => unknown }).accessorFn(row, 0);
 
 test.describe("buildEvaluationRows", () => {
-  test("resuelve evaluado y evaluador contra el mismo catálogo, con sus respaldos", () => {
-    expect(rows.map((r) => r.empleado_nombre)).toEqual(["ANA PÉREZ", "LUIS GÓMEZ", "Empleado #99", "ANA PÉREZ"]);
+  test("lee los nombres de la respuesta (EC-1036) y rotula al evaluador vacío", () => {
+    expect(rows.map((r) => r.empleado_nombre)).toEqual(["ANA PÉREZ", "LUIS GÓMEZ", "EVA RUIZ", "ANA PÉREZ"]);
     expect(rows.map((r) => r.evaluador_nombre)).toEqual(["LUIS GÓMEZ", "Sin evaluador", "LUIS GÓMEZ", "LUIS GÓMEZ"]);
   });
 });
@@ -101,8 +108,13 @@ test.describe("evaluaciones › columnas", () => {
 });
 
 test.describe("evaluaciones › filtro de empleado", () => {
-  test("opciones de las filas con el mismo `#N` que la celda, con buscador", () => {
-    expect(headerProps("empleado").options.map((o) => o.label)).toEqual(["Todos", "ANA PÉREZ", "Empleado #99", "LUIS GÓMEZ"]);
+  test("opciones con el nombre de la respuesta y el dado de baja marcado, con buscador", () => {
+    expect(headerProps("empleado").options.map((o) => o.label)).toEqual([
+      "Todos",
+      "ANA PÉREZ",
+      "EVA RUIZ (inactivo)",
+      "LUIS GÓMEZ",
+    ]);
     expect(headerProps("empleado").searchable).toBeTruthy();
   });
 

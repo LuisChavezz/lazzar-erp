@@ -15,7 +15,6 @@ import {
   getStaleIncidentToggleNotice,
 } from "@/src/features/incidents/utils/incidentRows";
 import type { Incident } from "@/src/features/incidents/interfaces/incident.interface";
-import type { User } from "@/src/features/users/interfaces/user.interface";
 
 /**
  * Pruebas unitarias de EC-637 sobre el listado de incidencias: sus DOS estatus
@@ -30,6 +29,7 @@ const incident = (id: number, overrides: Partial<Incident> = {}): Incident => ({
   id,
   activo: true,
   empleado: 1,
+  empleado_nombre: "ANA PÉREZ",
   tipo: "retardo",
   gravedad: "baja",
   estado: "abierto",
@@ -37,31 +37,31 @@ const incident = (id: number, overrides: Partial<Incident> = {}): Incident => ({
   descripcion: "",
   acciones_tomadas: null,
   reportado_por: 7,
+  reportado_por_nombre: "Rosa Hdz",
   fecha_reporte: "2026-10-05T10:00:00-06:00",
   ...overrides,
 });
 
-const rows = buildIncidentRows(
-  [
-    incident(1),
-    // Registro dado de baja con estado de negocio "abierto": los dos estatus
-    // son independientes.
-    incident(2, { activo: false, empleado: 2, gravedad: "alta", reportado_por: null }),
-    incident(3, { estado: "cerrado", tipo: "falta", empleado: 99, fecha: "2026-09-12" }),
-    // Códigos que el catálogo del front no conoce.
-    incident(4, {
-      estado: "escalado" as Incident["estado"],
-      tipo: "acoso" as Incident["tipo"],
-      gravedad: "critica" as Incident["gravedad"],
-    }),
-  ],
-  new Map([
-    [1, "ANA PÉREZ"],
-    [2, "LUIS GÓMEZ"],
-  ]),
-  new Map([[7, { id: 7, username: "rh", first_name: "Rosa", last_name: "Hdz" } as User]]),
-  false,
-);
+const rows = buildIncidentRows([
+  incident(1),
+  // Registro dado de baja con estado de negocio "abierto": los dos estatus
+  // son independientes.
+  incident(2, {
+    activo: false,
+    empleado: 2,
+    empleado_nombre: "LUIS GÓMEZ",
+    gravedad: "alta",
+    reportado_por: null,
+    reportado_por_nombre: null,
+  }),
+  incident(3, { estado: "cerrado", tipo: "falta", empleado: 99, empleado_nombre: "EVA RUIZ", fecha: "2026-09-12" }),
+  // Códigos que el catálogo del front no conoce.
+  incident(4, {
+    estado: "escalado" as Incident["estado"],
+    tipo: "acoso" as Incident["tipo"],
+    gravedad: "critica" as Incident["gravedad"],
+  }),
+]);
 
 const columns = withHeaderFilters(
   getColumns({ canEdit: false, canDelete: false }) as ColumnDef<IncidentRow, unknown>[],
@@ -89,13 +89,13 @@ const cellText = (id: string, row: IncidentRow) =>
   (column(id) as { accessorFn: (row: IncidentRow, index: number) => unknown }).accessorFn(row, 0);
 
 test.describe("buildIncidentRows", () => {
-  test("resuelve el empleado y rotula `Empleado #N` al que no está en el catálogo", () => {
-    expect(rows.map((r) => r.empleado_nombre)).toEqual(["ANA PÉREZ", "LUIS GÓMEZ", "Empleado #99", "ANA PÉREZ"]);
+  test("conserva el nombre de empleado que manda el backend (EC-1036)", () => {
+    expect(rows.map((r) => r.empleado_nombre)).toEqual(["ANA PÉREZ", "LUIS GÓMEZ", "EVA RUIZ", "ANA PÉREZ"]);
   });
 
   test("el reportante es siempre texto: \"—\" sin reportante", () => {
     expect(rows[1].reportado_por_nombre).toBe("—");
-    expect(rows[0].reportado_por_nombre).not.toBe("—");
+    expect(rows[0].reportado_por_nombre).toBe("Rosa Hdz");
   });
 });
 

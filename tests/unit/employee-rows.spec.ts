@@ -1,8 +1,5 @@
 import { expect, test } from "@playwright/test";
-import {
-  buildEmployeeRows,
-  getStaleEmployeeDialogNotice,
-} from "@/src/features/employees/utils/employeeRows";
+import { getStaleEmployeeDialogNotice } from "@/src/features/employees/utils/employeeRows";
 import { EMPLOYEE_HEADER_FILTERS, getColumns } from "@/src/features/employees/components/EmployeeColumns";
 import { buildDistinctFilterOptions } from "@/src/utils/columnFilterOptions";
 import type { Employee } from "@/src/features/employees/interfaces/employee.interface";
@@ -10,12 +7,24 @@ import type { Employee } from "@/src/features/employees/interfaces/employee.inte
 /**
  * Pruebas unitarias de EC-623 sobre el listado de empleados: la regla con que
  * un diálogo de fila (desactivar/reactivar) se cierra con aviso cuando el
- * empleado cambia por fuera, y el rótulo único `#N` de un FK fuera de su
- * catálogo. Funciones puras; no se renderiza nada.
+ * empleado cambia por fuera, y que la celda y el filtro de cada FK lean el
+ * mismo nombre de la respuesta (EC-1036). Funciones puras; no se renderiza nada.
  */
 
 const employee = (id: number, overrides: Partial<Employee> = {}): Employee =>
-  ({ id, nombre: "QA", apellido_paterno: "PRUEBA", activo: true, puesto: 1, departamento: 1, sucursal: 1, ...overrides }) as Employee;
+  ({
+    id,
+    nombre: "QA",
+    apellido_paterno: "PRUEBA",
+    activo: true,
+    puesto: 1,
+    puesto_nombre: "DESARROLLADOR",
+    departamento: 1,
+    departamento_nombre: "GENERAL",
+    sucursal: 1,
+    sucursal_nombre: "Toneles",
+    ...overrides,
+  }) as Employee;
 
 test.describe("getStaleEmployeeDialogNotice", () => {
   test("desactivar: si `activo` pasa a false con el diálogo abierto y sin acción propia, se cierra con aviso", () => {
@@ -59,21 +68,18 @@ test.describe("getStaleEmployeeDialogNotice", () => {
   });
 });
 
-test.describe("buildEmployeeRows › FK fuera de catálogo", () => {
-  const rows = buildEmployeeRows([employee(1, { puesto: 99, departamento: 7, sucursal: 61 }), employee(2)], {
-    positionNameById: new Map([[1, "DESARROLLADOR"]]),
-    departmentNameById: new Map([[1, "GENERAL"]]),
-    branchNameById: new Map([[1, "Toneles"]]),
-  });
-
-  test("rotula `Puesto #N` / `Departamento #N` / `Sucursal #N` y resuelve los conocidos", () => {
-    expect(rows[0]).toMatchObject({
-      puesto_nombre: "Puesto #99",
-      departamento_nombre: "Departamento #7",
-      sucursal_nombre: "Sucursal #61",
-    });
-    expect(rows[1]).toMatchObject({ puesto_nombre: "DESARROLLADOR", departamento_nombre: "GENERAL", sucursal_nombre: "Toneles" });
-  });
+test.describe("empleados › nombres de los FK de la respuesta", () => {
+  const rows = [
+    employee(1, {
+      puesto: 99,
+      puesto_nombre: "ALMACENISTA",
+      departamento: 7,
+      departamento_nombre: "LOGÍSTICA",
+      sucursal: 61,
+      sucursal_nombre: "Norte",
+    }),
+    employee(2),
+  ];
 
   test("la celda y la opción del filtro de encabezado muestran el mismo texto", () => {
     const columns = getColumns({ canEdit: false, canDelete: false });

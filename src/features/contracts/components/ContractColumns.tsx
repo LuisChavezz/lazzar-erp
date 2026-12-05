@@ -13,22 +13,11 @@ import { useContractRowActionsContext } from "../hooks/useContractRowActions";
 import { getContractEstadoText, getContractTipoText } from "../utils/contractRows";
 
 /**
- * Fila de la tabla: el contrato tal como llega del backend más el nombre del
- * empleado ya resuelto. Es un modelo de vista, no un tipo del backend.
- *
- * El nombre viaja EN LA FILA y no se resuelve dentro del accessor con un `Map`
- * recibido por parámetro: TanStack guarda en caché el valor del accessor por
- * fila y solo lo recalcula cuando cambia `data`, no cuando cambian las
- * columnas. Como los contratos llegan antes que el catálogo de empleados, el
- * accessor se congelaba con "Empleado #N" — en pantalla, en la búsqueda global
- * y en el orden, que leen ese mismo valor. Al construir las filas en
- * `ContractList` a partir de contratos + empleados, la llegada del catálogo
- * produce un `data` nuevo y TanStack recalcula todo.
- *
- * Un empleado que no aparece en el catálogo (o cuyo catálogo todavía no llega)
- * se rotula `Empleado #N` (`buildContractRows`).
+ * Fila de la tabla: el contrato tal como llega del backend, que ya trae el
+ * nombre de su empleado (EC-1036). Sin marca de inactivo: la respuesta de
+ * contratos no trae `empleado_activo`.
  */
-export type ContractRow = Contract & { empleado_nombre: string };
+export type ContractRow = Contract;
 
 const columnHelper = createColumnHelper<ContractRow>();
 

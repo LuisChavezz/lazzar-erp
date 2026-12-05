@@ -5,8 +5,8 @@ import type { EstadoVacacion } from "../constants/vacationChoices";
  *
  * Listado y detalle devuelven la MISMA forma (`fields = '__all__'`), arreglo
  * plano sin paginación ordenado por `-fecha_solicitud`. Los FK llegan como ID
- * crudo, sin nombres: `empleado` se resuelve contra el catálogo de empleados y
- * los tres usuarios contra `/usuarios/`.
+ * crudo, acompañados de sus nombres de solo lectura (EC-1036): el front no
+ * cruza catálogos para pintarlos.
  *
  * Sin `empresa` ni `activo`: el backend resuelve el tenant a partir de
  * `empleado` y el DELETE borra la fila físicamente.
@@ -15,6 +15,10 @@ export interface Vacation {
   id: number;
   /** FK REQUERIDO a `hr.Empleado`. */
   empleado: number;
+  /** SOLO LECTURA (EC-1036): `Empleado.nombre_completo`. */
+  empleado_nombre: string;
+  /** SOLO LECTURA (EC-1036): ¿el empleado sigue activo? */
+  empleado_activo: boolean;
   /** DateField `"YYYY-MM-DD"`. */
   fecha_inicio: string;
   /** DateField `"YYYY-MM-DD"`, nunca anterior a `fecha_inicio`. */
@@ -41,6 +45,13 @@ export interface Vacation {
   fecha_aprobacion: string | null;
   rechazado_por: number | null;
   fecha_rechazo: string | null;
+  /**
+   * Nombres de los tres usuarios (EC-1036): nombre completo o, si no tiene,
+   * su correo; `null` cuando el FK es `null` (el detalle pinta "Sin registro").
+   */
+  solicitado_por_nombre: string | null;
+  autorizado_por_nombre: string | null;
+  rechazado_por_nombre: string | null;
   /** Solo lo escribe `rechazar/`. Puede llegar como `""` en vez de `null`. */
   motivo_rechazo: string | null;
   /** Nunca lo calcula el servidor; fuera de alcance (saldo). No se muestra. */

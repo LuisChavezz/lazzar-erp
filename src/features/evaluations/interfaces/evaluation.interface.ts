@@ -9,15 +9,21 @@ import type {
  *
  * Sin `empresa` ni `activo`: el backend resuelve el tenant a partir de
  * `empleado` (y valida `evaluador` contra el mismo tenant), y el DELETE borra
- * la fila físicamente. Los dos FK llegan como ID crudo, sin nombres: se
- * resuelven en cliente contra el mismo catálogo de empleados.
+ * la fila físicamente. Los dos FK llegan como ID crudo, acompañados de sus
+ * nombres de solo lectura (EC-1036).
  */
 export interface Evaluation {
   id: number;
   /** FK REQUERIDO a `hr.Empleado`: el evaluado. */
   empleado: number;
+  /** SOLO LECTURA (EC-1036): `Empleado.nombre_completo` del evaluado. */
+  empleado_nombre: string;
+  /** SOLO LECTURA (EC-1036): ¿el evaluado sigue activo? */
+  empleado_activo: boolean;
   /** FK nullable a `hr.Empleado`: quien evalúa. */
   evaluador: number | null;
+  /** SOLO LECTURA (EC-1036): nombre del evaluador; `null` sin evaluador. */
+  evaluador_nombre: string | null;
   tipo: TipoEvaluacion;
   periodo: PeriodoEvaluacion;
   estado: EstadoEvaluacion;

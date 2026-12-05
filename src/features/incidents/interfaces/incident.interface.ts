@@ -8,8 +8,8 @@ import type {
  * Incidencia de un empleado.
  *
  * Como `Capacitacion` y `Contrato`, no tiene `empresa` propia: el backend
- * resuelve el tenant a partir de `empleado`. Los FK llegan como ID crudo, sin
- * nombres: `empleado` y `reportado_por` se resuelven en cliente.
+ * resuelve el tenant a partir de `empleado`. Los FK llegan como ID crudo,
+ * acompañados de sus nombres de solo lectura (EC-1036).
  */
 export interface Incident {
   id: number;
@@ -20,6 +20,8 @@ export interface Incident {
   activo: boolean;
   /** FK REQUERIDO a `hr.Empleado`, serializado como ID crudo. */
   empleado: number;
+  /** SOLO LECTURA (EC-1036): `Empleado.nombre_completo`. */
+  empleado_nombre: string;
   tipo: TipoIncidencia;
   gravedad: GravedadIncidencia;
   estado: EstadoIncidencia;
@@ -34,6 +36,11 @@ export interface Incident {
    * registro. `null` en incidencias creadas por un admin sin usuario.
    */
   reportado_por: number | null;
+  /**
+   * SOLO LECTURA (EC-1036): nombre completo de `reportado_por` o, si no
+   * tiene, su correo; `null` cuando el FK es `null`.
+   */
+  reportado_por_nombre: string | null;
   /** DateTime con offset, SOLO LECTURA: lo fija el backend al crear. */
   fecha_reporte: string;
 }

@@ -5,7 +5,8 @@ import type { EstadoContrato, TipoContrato } from "../constants/contractChoices"
  *
  * `Contrato` no tiene `empresa` ni `sucursal` propias: el backend resuelve el
  * tenant a partir de `empleado`, igual que calendarios lo resuelve a partir de
- * `turno`.
+ * `turno`. Los FK llegan como ID crudo, acompañados de sus nombres de solo
+ * lectura (EC-1036).
  */
 export interface Contract {
   id: number;
@@ -13,6 +14,8 @@ export interface Contract {
   activo: boolean;
   /** FK REQUERIDO a `hr.Empleado`, serializado como ID crudo. */
   empleado: number;
+  /** SOLO LECTURA (EC-1036): `Empleado.nombre_completo`. */
+  empleado_nombre: string;
   tipo: TipoContrato;
   fecha_inicio: string;
   fecha_fin: string | null;
@@ -23,6 +26,8 @@ export interface Contract {
   archivo_url: string | null;
   /** Lo asigna el backend desde `request.user`; solo lectura. */
   creado_por: number | null;
+  /** SOLO LECTURA (EC-1036): nombre de `creado_por` (o su correo); `null` sin FK. */
+  creado_por_nombre: string | null;
   observaciones: string | null;
   prestaciones: string | null;
 }

@@ -9,31 +9,11 @@ import { getEmployeeFullName } from "../utils/employeeName";
 import { useEmployeeRowActionsContext } from "../hooks/useEmployeeRowActions";
 
 /**
- * Fila de la tabla: el empleado tal como llega del backend más los nombres de
- * su puesto, su departamento y su sucursal ya resueltos. Es un modelo de
- * vista, no un tipo del backend.
- *
- * Esos nombres viajan EN LA FILA y no se resuelven dentro del accessor con un
- * `Map` recibido por parámetro: TanStack guarda en caché el valor del accessor
- * por fila y solo lo recalcula cuando cambia `data`, no cuando cambian las
- * columnas. Si los empleados llegaban antes que el catálogo de puestos o de
- * departamentos, el accessor se congelaba con el ID crudo — en pantalla, en la
- * búsqueda global y en el orden. Al construir las filas en `EmployeeList` a
- * partir de empleados + catálogos, la llegada de cada catálogo produce un
- * `data` nuevo y TanStack recalcula todo. Mismo arreglo que `ContractRow` y
- * `CalendarRow`. La sucursal también va en la fila: el filtro de encabezado
- * rotula sus opciones con ella.
- *
- * Un FK que no aparece en su catálogo (o cuyo catálogo todavía no llega) se
- * rotula `Puesto #N` / `Departamento #N` / `Sucursal #N`: ese mismo texto lo
- * leen la celda, la opción del filtro de encabezado y su ficha de filtro
- * activo, así que el usuario siempre puede emparejarlos.
+ * Fila de la tabla: el empleado tal como llega del backend, que ya trae los
+ * nombres de puesto, departamento y sucursal (EC-1036). La celda, la opción
+ * del filtro de encabezado y su ficha de filtro activo leen ese mismo texto.
  */
-export type EmployeeRow = Employee & {
-  puesto_nombre: string;
-  departamento_nombre: string;
-  sucursal_nombre: string;
-};
+export type EmployeeRow = Employee;
 
 const columnHelper = createColumnHelper<EmployeeRow>();
 

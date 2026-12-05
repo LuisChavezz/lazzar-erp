@@ -10,9 +10,10 @@ import {
   ROLL_CALL_HEADER_FILTERS,
 } from "@/src/features/attendance/components/RollCallColumns";
 import {
-  buildAttendanceRows,
   buildRollCallRows,
   type AttendanceRow,
+  type RollCallCatalogs,
+  type RollCallEmployee,
   type RollCallRow,
 } from "@/src/features/attendance/utils/attendanceRows";
 import {
@@ -23,7 +24,6 @@ import {
   getStaleCheckInNotice,
 } from "@/src/features/attendance/utils/attendanceStaleDialogs";
 import type { Attendance } from "@/src/features/attendance/interfaces/attendance.interface";
-import type { Employee } from "@/src/features/employees/interfaces/employee.interface";
 
 /**
  * Pruebas unitarias de EC-637 sobre Asistencia: el nombre del empleado es el
@@ -36,16 +36,16 @@ import type { Employee } from "@/src/features/employees/interfaces/employee.inte
 
 const FECHA = "2026-10-29";
 
-const employee = (id: number, nombre: string): Employee =>
-  ({
-    id,
-    nombre,
-    apellido_paterno: "",
-    apellido_materno: "",
-    numero_empleado: `E-${id}`,
-    activo: true,
-    turno: null,
-  }) as unknown as Employee;
+// Padrón: filas del selector de empleados (activos).
+const employee = (id: number, nombre: string): RollCallEmployee => ({
+  id,
+  nombre_completo: nombre,
+  numero_empleado: `E-${id}`,
+  activo: true,
+  turno: null,
+});
+
+const EMPLOYEE_NAMES: Record<number, string> = { 1: "ANA", 2: "LUIS", 3: "MARTA" };
 
 const record = (id: number, overrides: Partial<Attendance> = {}): Attendance => ({
   id,
@@ -59,14 +59,17 @@ const record = (id: number, overrides: Partial<Attendance> = {}): Attendance => 
   horas_normales: null,
   horas_extra: null,
   empleado: 1,
+  empleado_nombre: EMPLOYEE_NAMES[overrides.empleado ?? 1] ?? `SIN NOMBRE ${overrides.empleado}`,
+  empleado_numero: `E-${overrides.empleado ?? 1}`,
+  empleado_activo: true,
   turno: 1,
+  turno_nombre: "MATUTINO",
   autorizado_por: null,
   ...overrides,
 });
 
-const catalogs = {
+const catalogs: RollCallCatalogs = {
   employees: [employee(1, "ANA"), employee(2, "LUIS"), employee(3, "MARTA")],
-  employeesLoaded: true,
   shifts: [],
   shiftsLoaded: true,
 };
@@ -74,7 +77,13 @@ const catalogs = {
 const records = [
   record(10),
   record(11, { empleado: 2, estado: "retardo", minutos_retardo: 15 }),
-  record(12, { empleado: 9, estado: "ausente" as Attendance["estado"] }),
+  // Empleado dado de baja: fuera del padrón, con nombre y número del registro.
+  record(12, {
+    empleado: 9,
+    empleado_nombre: "EVA RUIZ",
+    empleado_activo: false,
+    estado: "ausente" as Attendance["estado"],
+  }),
 ];
 
 type FilterFn<T> = (row: { original: T }, columnId: string, filterValue: unknown) => boolean;
@@ -127,12 +136,19 @@ test.describe("asistencia › pase de lista", () => {
   test("filtra por estado, incluido quien aún no checa, y por empleado", () => {
     expect(roll.matching("estado", "sin_registro").map((r) => r.empleado)).toEqual([3]);
     expect(roll.matching("estado", "retardo").map((r) => r.empleado)).toEqual([2]);
-    expect(roll.matching("empleado", "9").map((r) => r.empleado_nombre)).toEqual(["Empleado #9"]);
+    expect(roll.matching("empleado", "9").map((r) => r.empleado_nombre)).toEqual(["EVA RUIZ"]);
+  });
+
+  test("el dado de baja con registro sale del registro: su número y la marca de inactivo", () => {
+    const row = rows.find((r) => r.empleado === 9);
+    expect(row).toMatchObject({ numero_empleado: "E-9", empleado_activo: false, turno_actual: null });
+    expect(roll.options("empleado")).toContainEqual(["9", "EVA RUIZ (inactivo)"]);
   });
 });
 
 test.describe("asistencia › historial", () => {
-  const rows = buildAttendanceRows(records, catalogs);
+  // Los nombres llegan en la respuesta (EC-1036): la fila ES el registro.
+  const rows: AttendanceRow[] = records;
   const history = helpers(
     withHeaderFilters(
       getHistoryColumns({ canCapture: false, canManage: false }) as ColumnDef<AttendanceRow, unknown>[],
@@ -148,7 +164,7 @@ test.describe("asistencia › historial", () => {
     expect(history.options("empleado")).toEqual([
       [undefined, "Todos"],
       ["1", "ANA"],
-      ["9", "Empleado #9"],
+      ["9", "EVA RUIZ (inactivo)"],
       ["2", "LUIS"],
     ]);
   });
@@ -167,7 +183,7 @@ test.describe("asistencia › historial", () => {
 });
 
 test.describe("asistencia › cierre de los diálogos sobre un registro", () => {
-  const [row] = buildAttendanceRows([record(10, { estado: "falta", hora_entrada: null })], catalogs);
+  const row: AttendanceRow = record(10, { estado: "falta", hora_entrada: null });
 
   test("corregir, eliminar, desglose: siguen abiertos mientras el registro exista", () => {
     expect(

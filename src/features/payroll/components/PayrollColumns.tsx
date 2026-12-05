@@ -18,14 +18,10 @@ import { ESTADO_NOMINA_CFG, ESTADO_PENDIENTE, getEstadoNominaLabel } from "../co
 import { usePayrollRowActionsContext } from "../hooks/usePayrollRowActions";
 
 /**
- * Fila de la tabla: la nómina tal como llega del backend más los nombres de
- * sus FK y el periodo ya resueltos. Modelo de vista, no tipo del backend. Los
- * nombres viajan EN LA FILA para que un catálogo que llega tarde recalcule
- * celda, búsqueda y orden (ver `buildPayrollRows`).
+ * Fila de la tabla: la nómina tal como llega del backend (con los nombres de
+ * sus FK, EC-1036) más el periodo legible (ver `buildPayrollRows`).
  */
 export type PayrollRow = Payroll & {
-  empleado_nombre: string;
-  sucursal_nombre: string;
   /** "1–15 de octubre de 2026", o el rango tal cual si no es una quincena exacta. */
   periodo_label: string;
 };

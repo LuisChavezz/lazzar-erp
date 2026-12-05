@@ -7,24 +7,11 @@ import { Area } from "../interfaces/area.interface";
 import { useAreaRowActionsContext } from "../hooks/useAreaRowActions";
 
 /**
- * Fila de la tabla: el área tal como llega del backend más el nombre de su
- * departamento ya resuelto. Es un modelo de vista, no un tipo del backend.
- *
- * El nombre viaja EN LA FILA y no se resuelve dentro del accessor con un `Map`
- * recibido por parámetro: TanStack guarda en caché el valor del accessor por
- * fila y solo lo recalcula cuando cambia `data`, no cuando cambian las
- * columnas. Si las áreas llegaban antes que el catálogo de departamentos, el
- * accessor se congelaba con el ID crudo — en pantalla, en la búsqueda global y
- * en el orden. Al construir las filas en `AreaList` a partir de áreas +
- * departamentos, la llegada del catálogo produce un `data` nuevo y TanStack
- * recalcula todo. Mismo arreglo que `EmployeeRow`.
- *
- * Un departamento que no aparece en el catálogo (o cuyo catálogo todavía no
- * llega) se rotula `Departamento #N` (`buildAreaRows`): ese mismo texto lo
- * leen la celda, la opción del filtro de encabezado y su ficha de filtro
- * activo.
+ * Fila de la tabla: el área tal como llega del backend, que ya trae el nombre
+ * de su departamento (EC-1036): la celda, la opción del filtro de encabezado y
+ * su ficha de filtro activo leen ese mismo texto.
  */
-export type AreaRow = Area & { departamento_nombre: string };
+export type AreaRow = Area;
 
 const columnHelper = createColumnHelper<AreaRow>();
 

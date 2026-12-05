@@ -1,24 +1,7 @@
 import type { StaleRowDialogMessages } from "@/src/utils/staleRowDialogNotice";
 import type { ColumnFilterOption } from "@/src/utils/columnFilterOptions";
-import type { Calendar } from "../interfaces/calendar.interface";
-import type { CalendarRow } from "../components/CalendarColumns";
 import { getTipoLabel, TIPO_OPTIONS } from "../constants/tipoCalendario";
 import { catalogText } from "@/src/utils/catalogText";
-
-/**
- * Filas de la tabla: cada día con el nombre de su turno resuelto. Un FK que no
- * está en el catálogo (o cuyo catálogo no ha llegado) se rotula `Turno #N`, una
- * sola vez: la celda y el filtro de encabezado leen ese mismo texto (ver
- * `CalendarRow`).
- */
-export const buildCalendarRows = (
-  calendars: readonly Calendar[],
-  shiftNameById: ReadonlyMap<number, string>,
-): CalendarRow[] =>
-  calendars.map((calendar) => ({
-    ...calendar,
-    turno_nombre: shiftNameById.get(calendar.turno) ?? `Turno #${calendar.turno}`,
-  }));
 
 /**
  * Opciones del filtro de tipo: el catálogo en su orden, SIN el "sin tipo" (la

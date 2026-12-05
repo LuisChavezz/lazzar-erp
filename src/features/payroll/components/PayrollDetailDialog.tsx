@@ -19,8 +19,6 @@ import { formatLocalDate, formatShortDate } from "@/src/utils/formatDate";
 import { formatQuantityValue } from "@/src/utils/formatCurrency";
 import { MEXICO_TIME_ZONE } from "@/src/utils/mexicoTime";
 import { moneyToCents } from "@/src/utils/moneyCents";
-import { useUsers } from "@/src/features/users/hooks/useUsers";
-import { resolveUserName } from "@/src/features/users/utils/resolveUserName";
 import {
   ESTADO_CANCELADA,
   ESTADO_NOMINA_CFG,
@@ -47,12 +45,6 @@ const TH = "px-3 py-2 font-semibold";
  * `pagada` y `cancelada` son de solo lectura; aquí solo se consultan.
  */
 export function PayrollDetailDialog({ payroll, open, onOpenChange }: PayrollDetailDialogProps) {
-  // `/usuarios/` es lento: se pide aquí, no en el listado (mismo criterio que
-  // productividad). Falla o id ausente → "Usuario #N".
-  const { data: users, isInitialError: isUsersError } = useUsers();
-  const usersById = users ? new Map(users.map((user) => [user.id, user])) : null;
-  const creadoPorNombre = resolveUserName(payroll.creado_por, usersById, isUsersError);
-
   const netoCents = moneyToCents(payroll.neto);
 
   return (
@@ -163,7 +155,7 @@ export function PayrollDetailDialog({ payroll, open, onOpenChange }: PayrollDeta
           <SectionTitle>Trazabilidad</SectionTitle>
           <div className="px-4 py-3 rounded-xl border border-slate-100 dark:border-white/10 space-y-3">
             <InfoGrid>
-              <InfoField label="Generada por">{creadoPorNombre ?? "—"}</InfoField>
+              <InfoField label="Generada por">{payroll.creado_por_nombre ?? "—"}</InfoField>
               <InfoField label="Fecha de generación">
                 {formatShortDate(payroll.fecha_generacion, { timeZone: MEXICO_TIME_ZONE })}
               </InfoField>

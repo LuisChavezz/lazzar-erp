@@ -160,7 +160,7 @@ function HistoryNameCell({
   return (
     <AttendanceNameMenu
       nombre={record.empleado_nombre}
-      numero={record.numero_empleado}
+      numero={record.empleado_numero}
       items={buildRecordMenuItems(record, permissions, actions, isBusy)}
     />
   );

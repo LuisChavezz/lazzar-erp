@@ -20,25 +20,12 @@ import {
 import { useVacationRowActionsContext } from "../hooks/useVacationRowActions";
 
 /**
- * Fila de la tabla: la solicitud tal como llega del backend más los nombres de
- * sus FK ya resueltos (empleado contra el catálogo de empleados; los tres
- * usuarios contra `/usuarios/`). Es un modelo de vista, no un tipo del backend.
- *
- * Los nombres viajan EN LA FILA y no se resuelven dentro del accessor: TanStack
- * guarda en caché el valor del accessor por fila y solo lo recalcula cuando
- * cambia `data`, así que un catálogo que llega tarde dejaría congelado el
- * respaldo. Mismo arreglo que `ContractRow` (ver `buildVacationRows`).
- *
- * `empleado_nombre` es SIEMPRE string (con respaldo "Empleado #N") para que la
- * columna nunca quede fuera de la búsqueda global. Los de usuario son `null`
- * cuando el FK es `null`: el detalle lo pinta como "Sin registro".
+ * Fila de la tabla: la solicitud tal como llega del backend, que ya trae los
+ * nombres de sus FK (EC-1036). `empleado_nombre` es SIEMPRE string, así la
+ * columna nunca queda fuera de la búsqueda global; los de usuario son `null`
+ * cuando el FK es `null` (el detalle lo pinta como "Sin registro").
  */
-export type VacationRow = Vacation & {
-  empleado_nombre: string;
-  solicitado_por_nombre: string | null;
-  autorizado_por_nombre: string | null;
-  rechazado_por_nombre: string | null;
-};
+export type VacationRow = Vacation;
 
 const columnHelper = createColumnHelper<VacationRow>();
 

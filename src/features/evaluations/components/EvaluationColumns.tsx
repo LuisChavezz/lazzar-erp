@@ -25,24 +25,13 @@ import {
 } from "../utils/evaluationRows";
 
 /**
- * Fila de la tabla: la evaluación tal como llega del backend más los nombres
- * de sus dos FK (ambos contra el catálogo de empleados) ya resueltos. Es un
- * modelo de vista, no un tipo del backend.
- *
- * Los nombres viajan EN LA FILA y no se resuelven dentro del accessor: TanStack
- * guarda en caché el valor del accessor por fila y solo lo recalcula cuando
- * cambia `data`. Como las evaluaciones pueden llegar antes que el catálogo, el
- * accessor se congelaría con el respaldo en pantalla, en la búsqueda y en el
- * orden. Construyendo las filas en `EvaluationList` (`buildEvaluationRows`),
- * la llegada del catálogo produce un `data` nuevo y TanStack recalcula todo.
- * Mismo arreglo que `IncidentRow`.
- *
- * Los dos son SIEMPRE string, ya con su respaldo ("Empleado #N" si el id no
- * está en el catálogo; "Sin evaluador" si `evaluador` es `null`), para que las
- * columnas nunca queden fuera de la búsqueda global.
+ * Fila de la tabla: la evaluación tal como llega del backend, que ya trae los
+ * nombres de sus dos FK (EC-1036). Es un modelo de vista: `evaluador_nombre`
+ * es SIEMPRE string ("Sin evaluador" si `evaluador` es `null`, ver
+ * `buildEvaluationRows`) para que la columna nunca quede fuera de la búsqueda
+ * global.
  */
-export type EvaluationRow = Evaluation & {
-  empleado_nombre: string;
+export type EvaluationRow = Omit<Evaluation, "evaluador_nombre"> & {
   evaluador_nombre: string;
 };
 
