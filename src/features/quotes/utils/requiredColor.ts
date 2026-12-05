@@ -47,10 +47,14 @@ export type MissingColorState = "assignable" | "unknown";
 /** Catálogo indexado por id, para no recorrerlo por cada partida. */
 export type RequiredColorProductsById = ReadonlyMap<number, RequiredColorProduct>;
 
-export const buildProductByIdMap = (
-  products: readonly RequiredColorProduct[],
-): RequiredColorProductsById => {
-  const map = new Map<number, RequiredColorProduct>();
+/**
+ * Genérico para conservar el tipo del producto: la tabla de partidas lee de este
+ * mismo mapa los códigos del producto (`findLineProduct`, EC-1058).
+ */
+export const buildProductByIdMap = <P extends RequiredColorProduct>(
+  products: readonly P[],
+): ReadonlyMap<number, P> => {
+  const map = new Map<number, P>();
   for (const product of products) {
     if (product.id != null) map.set(product.id, product);
   }

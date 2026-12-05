@@ -31,7 +31,7 @@ export function ProductNameWithCodes({
       <span className="truncate">{nombre}</span>
       {codes && (
         <span
-          className="shrink-0 font-mono text-[11px] font-medium text-slate-500 dark:text-slate-400"
+          className="shrink-0 text-[11px] font-medium text-slate-500 dark:text-slate-400"
           title={productCodesTitle(codigo, codProscai)}
         >
           {codes}
