@@ -1,3 +1,4 @@
+import { isProscaiCodeRedundant } from "@/src/utils/sku";
 import type { ProductVariant } from "../interfaces/product-variant.interface";
 
 interface SkuBadgeProps {
@@ -27,16 +28,19 @@ export function SkuBadge({ value, prefix, title }: SkuBadgeProps) {
  * (Movimientos, Nueva OP, Traspasos): el código Proscai, con su prefijo
  * visible, y el SKU de producción (MP… de una muestra dada de alta en
  * catálogo), cuyo propio prefijo "MP" ya lo identifica. Ambos pueden venir
- * vacíos: se omiten sin placeholder.
+ * vacíos: se omiten sin placeholder. El Proscai (del producto) también se omite
+ * cuando el SKU de la variante ya empieza con él (catálogo oficial, EC-1054).
  */
 export function ProductVariantCodeBadges({
   variant,
 }: {
-  variant: Pick<ProductVariant, "cod_proscai" | "sku_produccion">;
+  variant: Pick<ProductVariant, "sku" | "cod_proscai" | "sku_produccion">;
 }) {
   return (
     <>
-      <SkuBadge value={variant.cod_proscai} prefix="Proscai" title="Código Proscai" />
+      {!isProscaiCodeRedundant(variant.sku, variant.cod_proscai) && (
+        <SkuBadge value={variant.cod_proscai} prefix="Proscai" title="Código Proscai" />
+      )}
       <SkuBadge value={variant.sku_produccion} title="SKU de producción" />
     </>
   );

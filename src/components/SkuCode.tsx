@@ -1,17 +1,21 @@
 import type React from "react";
-import { splitSku, type LineCodes } from "@/src/utils/sku";
+import { isProscaiCodeRedundant, splitSku, type LineCodes } from "@/src/utils/sku";
 
 /**
  * Identificador de un renglón, fácil de leer:
  *  - con SKU de variante (producto terminado): "1000 / 503 / CH" (modelo /
  *    color / talla, como Inditex), con el SKU crudo en el `title`;
  *  - sin variante (materia prima): el código del producto.
- * Debajo, en tenue, el código Proscai cuando existe.
+ * Debajo, en tenue, el código Proscai cuando existe y el SKU no lo trae ya al
+ * inicio (catálogo oficial: `B00066` en `B00066ARE2XC`, EC-1054). Sin SKU se
+ * muestra siempre: puede ser lo único que identifica el renglón.
  */
 export function SkuCode({ linea }: { linea: LineCodes }) {
   const sku = linea.producto_variante_sku?.trim();
   const codigo = linea.producto_codigo?.trim();
-  const proscai = linea.producto_cod_proscai?.trim();
+  const proscai = isProscaiCodeRedundant(sku, linea.producto_cod_proscai)
+    ? undefined
+    : linea.producto_cod_proscai?.trim();
   const parts = splitSku(sku);
 
   let main: React.ReactNode;
