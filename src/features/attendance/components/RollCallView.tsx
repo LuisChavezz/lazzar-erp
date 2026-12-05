@@ -7,8 +7,7 @@ import { withHeaderFilters } from "@/src/components/withHeaderFilters";
 import { useDialogSession } from "@/src/hooks/useDialogSession";
 import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
 import { formatLocalDate } from "@/src/utils/formatDate";
-import { useEmployees } from "@/src/features/employees/hooks/useEmployees";
-import { getEmployeeFullName } from "@/src/features/employees/utils/employeeName";
+import { useAllEmployeesSelector } from "@/src/features/employees/hooks/useEmployeeSelector";
 import { useShifts } from "@/src/features/shifts/hooks/useShifts";
 import { useAttendance } from "../hooks/useAttendance";
 import { useRegisterEntry, useRegisterExit } from "../hooks/useCheckIn";
@@ -55,12 +54,16 @@ export function RollCallView({ fecha, today, showAll, setParams }: RollCallViewP
   const permissions = useAttendancePermissions();
   const pending = usePendingAttendanceTargets();
 
+  // Padrón: TODOS los empleados activos, página por página del selector ligero
+  // (EC-1037), sin datos sensibles. Un dado de baja con registro ese día sale
+  // del propio registro (ver `buildRollCallRows`).
   const {
     employees,
     isLoading: isLoadingEmployees,
     isInitialError: isEmployeesError,
     error: employeesError,
-  } = useEmployees();
+    refetch: refetchEmployees,
+  } = useAllEmployeesSelector({ activo: "true" });
   const { shifts, isLoading: isLoadingShifts, isInitialError: isShiftsError } = useShifts();
   const {
     records,
@@ -82,10 +85,7 @@ export function RollCallView({ fecha, today, showAll, setParams }: RollCallViewP
   const { rows, hiddenCount } = buildRollCallRows(
     records,
     {
-      employees: employees.map((employee) => ({
-        ...employee,
-        nombre_completo: getEmployeeFullName(employee),
-      })),
+      employees,
       shifts,
       shiftsLoaded: !isLoadingShifts && !isShiftsError,
     },
@@ -152,7 +152,7 @@ export function RollCallView({ fecha, today, showAll, setParams }: RollCallViewP
   // con el `empleado_activo` de cada fila.
   const columns = withHeaderFilters(getRollCallColumns(permissions), rows, ROLL_CALL_HEADER_FILTERS);
 
-  // Las banderas son de carga INICIAL (`useAttendance`, `useEmployees` y
+  // Las banderas son de carga INICIAL (`useAttendance`, `useAllEmployeesSelector` y
   // `useShifts` exponen `isInitialError`): un refetch fallido de cualquiera
   // conserva el pase de lista ya cargado —filas, filtro por día laboral y
   // nombres de turno— y avisa por toast desde su hook.
@@ -235,7 +235,7 @@ export function RollCallView({ fecha, today, showAll, setParams }: RollCallViewP
         onRefetch={async () => {
           await Promise.all([
             refetch(),
-            queryClient.refetchQueries({ queryKey: ["employees"], exact: true }),
+            refetchEmployees(),
             queryClient.refetchQueries({ queryKey: ["shifts"], exact: true }),
           ]);
         }}
@@ -251,7 +251,7 @@ export function RollCallView({ fecha, today, showAll, setParams }: RollCallViewP
         onErrorRetry={() => {
           void refetch();
           if (isEmployeesError) {
-            void queryClient.refetchQueries({ queryKey: ["employees"] });
+            void refetchEmployees();
           }
         }}
         loadingAriaLabel="Cargando el pase de lista"
