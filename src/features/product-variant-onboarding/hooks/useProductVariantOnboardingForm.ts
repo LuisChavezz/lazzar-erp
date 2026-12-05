@@ -29,8 +29,7 @@ import type {
 import {
   buildSkuPreview,
   canGenerateSku,
-  hasProscaiKey,
-  usesOfficialSku,
+  optionLacksRequiredProscaiKey,
 } from "../utils/buildSkuPreview";
 import { productLabel } from "@/src/utils/productCodes";
 import { useCreateProductVariantOnboarding } from "./useCreateProductVariantOnboarding";
@@ -236,10 +235,9 @@ export function useProductVariantOnboardingForm() {
   // Producto oficial (sin `codigo`): el backend arma el SKU con las claves
   // Proscai del color y de la talla y responde 400 si falta alguna (EC-1057),
   // así que esas opciones se muestran deshabilitadas con el motivo.
-  const requiresProscaiKeys = selectedProduct !== undefined && usesOfficialSku(selectedProduct);
   /** ¿Se ofrece deshabilitado este color o talla por no tener clave Proscai? */
   const lacksRequiredProscaiKey = (item: { cod_proscai?: string | null }): boolean =>
-    requiresProscaiKeys && !hasProscaiKey(item);
+    optionLacksRequiredProscaiKey(selectedProduct, item);
   // Un PT sin talla elegida aún no tiene SKU completo que mostrar.
   const isSkuPreviewComplete = skuPreview !== null && (!requiresTalla || selectedTallaId >= 1);
 
@@ -261,12 +259,10 @@ export function useProductVariantOnboardingForm() {
     resetTalla();
     // Un color ya elegido sin clave Proscai no sirve para un producto oficial:
     // quedaría seleccionada una opción deshabilitada.
-    if (usesOfficialSku(product)) {
-      const color = colors.find((item) => item.id === form.state.values.color);
-      if (color && !hasProscaiKey(color)) {
-        form.setFieldValue("color", 0);
-        clearFieldErrors("color");
-      }
+    const color = colors.find((item) => item.id === form.state.values.color);
+    if (color && optionLacksRequiredProscaiKey(product, color)) {
+      form.setFieldValue("color", 0);
+      clearFieldErrors("color");
     }
   };
 

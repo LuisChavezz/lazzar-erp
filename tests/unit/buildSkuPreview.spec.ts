@@ -3,6 +3,7 @@ import {
   buildSkuPreview,
   canGenerateSku,
   hasProscaiKey,
+  optionLacksRequiredProscaiKey,
   usesOfficialSku,
 } from "@/src/features/product-variant-onboarding/utils/buildSkuPreview";
 
@@ -99,5 +100,33 @@ test.describe("SKU estimado del onboarding de variantes (EC-1056)", () => {
     expect(canGenerateSku(desarrollo)).toBe(true);
     expect(canGenerateSku(oficial)).toBe(true);
     expect(canGenerateSku({ codigo: null, cod_proscai: "" })).toBe(false);
+  });
+});
+
+test.describe("Colores y tallas sin clave Proscai (EC-1056)", () => {
+  test("producto oficial: la opción sin clave se deshabilita y la que tiene clave no", () => {
+    expect(optionLacksRequiredProscaiKey(oficial, { cod_proscai: null })).toBe(true);
+    expect(optionLacksRequiredProscaiKey(oficial, {})).toBe(true);
+    expect(optionLacksRequiredProscaiKey(oficial, marino)).toBe(false);
+    expect(optionLacksRequiredProscaiKey({ codigo: "", cod_proscai: "A00007" }, ch)).toBe(false);
+  });
+
+  test("una clave vacía o de solo espacios cuenta como faltante", () => {
+    expect(optionLacksRequiredProscaiKey(oficial, { cod_proscai: "" })).toBe(true);
+    expect(optionLacksRequiredProscaiKey(oficial, { cod_proscai: "   " })).toBe(true);
+  });
+
+  test("con codigo o sin producto elegido ninguna opción se deshabilita", () => {
+    expect(optionLacksRequiredProscaiKey(desarrollo, { cod_proscai: null })).toBe(false);
+    expect(optionLacksRequiredProscaiKey(desarrollo, { cod_proscai: "  " })).toBe(false);
+    expect(optionLacksRequiredProscaiKey(undefined, { cod_proscai: null })).toBe(false);
+  });
+
+  test("al cambiar a un producto oficial se limpia el color elegido sin clave, no el que la tiene", () => {
+    // La misma regla decide la limpieza en `handleProductSelect`.
+    const uva = { codigo: "402", cod_proscai: null };
+    expect(optionLacksRequiredProscaiKey(oficial, uva)).toBe(true);
+    expect(optionLacksRequiredProscaiKey(oficial, marino)).toBe(false);
+    expect(optionLacksRequiredProscaiKey(desarrollo, uva)).toBe(false);
   });
 });

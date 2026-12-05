@@ -42,6 +42,18 @@ export const hasProscaiKey = (item: { cod_proscai?: string | null }): boolean =>
   proscaiKey(item.cod_proscai) !== "";
 
 /**
+ * ¿Este color o talla necesita clave Proscai y no la tiene? Solo con un producto
+ * oficial (sin `codigo`): ahí el backend arma el SKU con las claves y responde
+ * 400 bajo `color`/`talla` si falta (EC-1057). Sin producto o con `codigo`,
+ * nunca. Decide qué opciones se ofrecen deshabilitadas y si el color ya elegido
+ * se limpia al cambiar a un producto oficial.
+ */
+export const optionLacksRequiredProscaiKey = (
+  product: SkuPreviewProduct | undefined,
+  option: { cod_proscai?: string | null },
+): boolean => product !== undefined && usesOfficialSku(product) && !hasProscaiKey(option);
+
+/**
  * ¿Puede el backend generar el SKU de este producto? No si no tiene `codigo`
  * ni `cod_proscai`: responde 400 bajo `producto`.
  */
