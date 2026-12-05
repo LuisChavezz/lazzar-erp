@@ -5,8 +5,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import type { FormFieldError } from "@/src/utils/getFieldError";
 import { scrollToFirstValidationError } from "@/src/utils/scrollToFirstValidationError";
-import { useEmployees } from "@/src/features/employees/hooks/useEmployees";
-import { getEmployeeFullName } from "@/src/features/employees/utils/employeeName";
+import { useActiveEmployeeOptions } from "@/src/features/employees/hooks/useEmployeeSelector";
+import {
+  buildActiveEmployeeOptions,
+  type EmployeeSelectOption,
+} from "@/src/features/employees/utils/employeeSelectOptions";
 import {
   ContractFormFields,
   ContractFormSchema,
@@ -25,10 +28,7 @@ interface UseContractFormParams {
 
 type ContractFormField = keyof ContractFormValues;
 
-export interface EmployeeOption {
-  id: number;
-  label: string;
-}
+export type EmployeeOption = EmployeeSelectOption;
 
 /** Cadena recortada, o `null` si queda vacía: los opcionales son nullable. */
 const toNullable = (value: string) => {
@@ -43,12 +43,14 @@ export function useContractForm({ onSuccess, contractToEdit }: UseContractFormPa
   // No se lee el workspace: `empresa` nunca viaja, el backend la resuelve desde
   // `empleado`. Ver `ContractCreate`.
 
-  // Catálogo de empleados que alimenta el select del FK obligatorio.
+  // Empleados ACTIVOS del selector ligero (EC-1037), más el guardado por `?ids=`.
   const {
-    employees,
+    activeEmployees,
+    employeeById,
+    overflow: employeeOverflow,
     isLoading: isLoadingEmployees,
     isInitialError: isErrorEmployees,
-  } = useEmployees();
+  } = useActiveEmployeeOptions([contractToEdit?.empleado]);
 
   /**
    * Opciones del select de empleado: solo empleados ACTIVOS, porque no tiene
@@ -57,26 +59,11 @@ export function useContractForm({ onSuccess, contractToEdit }: UseContractFormPa
    * En edición, si el empleado actual del contrato está inactivo se agrega de
    * todos modos: sin él, el select no tendría opción para el valor guardado,
    * mostraría "Seleccionar..." y el usuario perdería el vínculo sin notarlo.
-   * Si ni siquiera aparece en el catálogo, se pinta con su ID.
+   * Se resuelve por `?ids=`;
+   * si el backend no lo devuelve, se pinta con su ID.
    */
   const currentEmployeeId = contractToEdit?.empleado ?? null;
-  const employeeOptions = useMemo<EmployeeOption[]>(() => {
-    const options = employees
-      .filter((employee) => employee.activo)
-      .map((employee) => ({ id: employee.id, label: getEmployeeFullName(employee) }));
-
-    if (currentEmployeeId && !options.some((option) => option.id === currentEmployeeId)) {
-      const current = employees.find((employee) => employee.id === currentEmployeeId);
-      options.unshift({
-        id: currentEmployeeId,
-        label: current
-          ? `${getEmployeeFullName(current)} (inactivo)`
-          : `Empleado #${currentEmployeeId}`,
-      });
-    }
-
-    return options;
-  }, [employees, currentEmployeeId]);
+  const employeeOptions = buildActiveEmployeeOptions(activeEmployees, currentEmployeeId, employeeById);
 
   // Conserva referencia al form para scroll superior suave al limpiar.
   const formRef = useRef<HTMLFormElement | null>(null);
@@ -373,6 +360,7 @@ export function useContractForm({ onSuccess, contractToEdit }: UseContractFormPa
     employeeOptions,
     isLoadingEmployees,
     isErrorEmployees,
+    employeeOverflow,
     getError,
     clearFieldErrors,
     revalidateFechaRange,

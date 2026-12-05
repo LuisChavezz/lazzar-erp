@@ -7,9 +7,11 @@ import type { FormEvent } from "react";
 import toast from "react-hot-toast";
 import type { FormFieldError } from "@/src/utils/getFieldError";
 import { scrollToFirstValidationError } from "@/src/utils/scrollToFirstValidationError";
-import { useEmployees } from "@/src/features/employees/hooks/useEmployees";
-import { getEmployeeFullName } from "@/src/features/employees/utils/employeeName";
-import type { Employee } from "@/src/features/employees/interfaces/employee.interface";
+import { useActiveEmployeeOptions } from "@/src/features/employees/hooks/useEmployeeSelector";
+import {
+  buildActiveEmployeeOptions,
+  type EmployeeSelectOption,
+} from "@/src/features/employees/utils/employeeSelectOptions";
 import { useShifts } from "@/src/features/shifts/hooks/useShifts";
 import {
   useEmployeeCalendarOccupancy,
@@ -44,35 +46,7 @@ type CrossRuleField = "fecha_fin" | "dias_solicitados";
 /** Campos que, al cambiar DE VERDAD, recalculan la sugerencia de días (D1). */
 export type DiasInputField = "empleado" | "fecha_inicio" | "fecha_fin";
 
-export interface EmployeeOption {
-  id: number;
-  label: string;
-}
-
-/**
- * Opciones del selector de empleado: solo ACTIVOS, más el valor guardado si
- * está inactivo (con el sufijo "(inactivo)") para no perder el vínculo al
- * editar; si ni siquiera aparece en el catálogo, se pinta con su ID. Mismo
- * criterio que evaluaciones, capacitaciones e incidencias.
- */
-const buildEmployeeOptions = (
-  employees: Employee[],
-  currentId: number | null
-): EmployeeOption[] => {
-  const options = employees
-    .filter((employee) => employee.activo)
-    .map((employee) => ({ id: employee.id, label: getEmployeeFullName(employee) }));
-
-  if (currentId && !options.some((option) => option.id === currentId)) {
-    const current = employees.find((employee) => employee.id === currentId);
-    options.unshift({
-      id: currentId,
-      label: current ? `${getEmployeeFullName(current)} (inactivo)` : `Empleado #${currentId}`,
-    });
-  }
-
-  return options;
-};
+export type EmployeeOption = EmployeeSelectOption;
 
 const NO_FIRED: Record<CrossRuleField, boolean> = { fecha_fin: false, dias_solicitados: false };
 
@@ -93,10 +67,12 @@ export function useVacationForm({ onSuccess, vacationToEdit }: UseVacationFormPa
   const editingId = vacationToEdit?.id ?? null;
 
   const {
-    employees,
+    activeEmployees,
+    employeeById,
+    overflow: employeeOverflow,
     isLoading: isLoadingEmployees,
     isInitialError: isErrorEmployees,
-  } = useEmployees();
+  } = useActiveEmployeeOptions([vacationToEdit?.empleado]);
   // El turno del empleado da los días laborales de la sugerencia.
   const { shifts, isLoading: isLoadingShifts, isInitialError: isErrorShifts } = useShifts();
   // El listado COMPLETO alimenta la regla de traslape (misma caché que la tabla).
@@ -108,7 +84,9 @@ export function useVacationForm({ onSuccess, vacationToEdit }: UseVacationFormPa
 
   const currentEmpleadoId = vacationToEdit?.empleado ?? null;
   // Sin `useMemo`: el React Compiler memoiza, y nada depende de su identidad.
-  const empleadoOptions = buildEmployeeOptions(employees, currentEmpleadoId);
+  // Solo ACTIVOS (selector ligero, EC-1037), más el valor guardado si ya no está
+  // entre ellos (con "(inactivo)") para no perder el vínculo al editar.
+  const empleadoOptions = buildActiveEmployeeOptions(activeEmployees, currentEmpleadoId, employeeById);
 
   // Conserva referencia al form para scroll superior suave al limpiar.
   const formRef = useRef<HTMLFormElement | null>(null);
@@ -432,8 +410,6 @@ export function useVacationForm({ onSuccess, vacationToEdit }: UseVacationFormPa
     });
   };
 
-  const employeeById = new Map(employees.map((employee) => [employee.id, employee]));
-
   /** Sugerencia de días para unos valores dados (también la usa la ayuda del campo). */
   const getDiasSuggestion = (
     values: Pick<VacationFormValues, "empleado" | "fecha_inicio" | "fecha_fin">
@@ -551,6 +527,7 @@ export function useVacationForm({ onSuccess, vacationToEdit }: UseVacationFormPa
     empleadoOptions,
     isLoadingEmployees,
     isErrorEmployees,
+    employeeOverflow,
     isLoadingShifts,
     isErrorShifts,
     getError,

@@ -5,9 +5,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import type { FormFieldError } from "@/src/utils/getFieldError";
 import { scrollToFirstValidationError } from "@/src/utils/scrollToFirstValidationError";
-import { useEmployees } from "@/src/features/employees/hooks/useEmployees";
-import { getEmployeeFullName } from "@/src/features/employees/utils/employeeName";
-import type { Employee } from "@/src/features/employees/interfaces/employee.interface";
+import { useActiveEmployeeOptions } from "@/src/features/employees/hooks/useEmployeeSelector";
+import {
+  buildActiveEmployeeOptions,
+  type EmployeeSelectOption,
+} from "@/src/features/employees/utils/employeeSelectOptions";
 import {
   EvaluationFormFields,
   EvaluationFormSchema,
@@ -33,36 +35,7 @@ type EvaluationFormField = keyof EvaluationFormValues;
 /** Campos cuyas reglas dependen de otros campos (ver el schema). */
 type CrossRuleField = "evaluador" | "puntaje";
 
-export interface EmployeeOption {
-  id: number;
-  label: string;
-}
-
-/**
- * Opciones de un selector de empleado: solo ACTIVOS, más el valor guardado si
- * está inactivo (con el sufijo "(inactivo)") para no perder el vínculo al
- * editar; si ni siquiera aparece en el catálogo, se pinta con su ID. Mismo
- * criterio que capacitaciones e incidencias, aplicado a los DOS FK
- * (`empleado` y `evaluador`) contra el mismo catálogo.
- */
-const buildEmployeeOptions = (
-  employees: Employee[],
-  currentId: number | null
-): EmployeeOption[] => {
-  const options = employees
-    .filter((employee) => employee.activo)
-    .map((employee) => ({ id: employee.id, label: getEmployeeFullName(employee) }));
-
-  if (currentId && !options.some((option) => option.id === currentId)) {
-    const current = employees.find((employee) => employee.id === currentId);
-    options.unshift({
-      id: currentId,
-      label: current ? `${getEmployeeFullName(current)} (inactivo)` : `Empleado #${currentId}`,
-    });
-  }
-
-  return options;
-};
+export type EmployeeOption = EmployeeSelectOption;
 
 export function useEvaluationForm({ onSuccess, evaluationToEdit }: UseEvaluationFormParams) {
   // Determina modo creación/edición.
@@ -80,16 +53,20 @@ export function useEvaluationForm({ onSuccess, evaluationToEdit }: UseEvaluation
 
   // Un solo catálogo alimenta los dos selectores.
   const {
-    employees,
+    activeEmployees,
+    employeeById,
+    overflow: employeeOverflow,
     isLoading: isLoadingEmployees,
     isInitialError: isErrorEmployees,
-  } = useEmployees();
+  } = useActiveEmployeeOptions([evaluationToEdit?.empleado, evaluationToEdit?.evaluador]);
 
   const currentEmpleadoId = evaluationToEdit?.empleado ?? null;
   const currentEvaluadorId = evaluationToEdit?.evaluador ?? null;
-  // Sin `useMemo`: el React Compiler memoiza, y nada depende de su identidad.
-  const empleadoOptions = buildEmployeeOptions(employees, currentEmpleadoId);
-  const evaluadorOptions = buildEmployeeOptions(employees, currentEvaluadorId);
+  // Solo ACTIVOS (selector ligero, EC-1037), más el valor guardado si ya no está
+  // entre ellos (con "(inactivo)") para no perder el vínculo al editar. Mismo
+  // criterio para los DOS FK (`empleado` y `evaluador`).
+  const empleadoOptions = buildActiveEmployeeOptions(activeEmployees, currentEmpleadoId, employeeById);
+  const evaluadorOptions = buildActiveEmployeeOptions(activeEmployees, currentEvaluadorId, employeeById);
 
   // Conserva referencia al form para scroll superior suave al limpiar.
   const formRef = useRef<HTMLFormElement | null>(null);
@@ -388,6 +365,7 @@ export function useEvaluationForm({ onSuccess, evaluationToEdit }: UseEvaluation
     evaluadorOptions,
     isLoadingEmployees,
     isErrorEmployees,
+    employeeOverflow,
     getError,
     clearFieldErrors,
     revalidateCrossRules,

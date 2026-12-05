@@ -1,5 +1,6 @@
 "use client";
 
+import SelectorOverflowNotice from "@/src/components/SelectorOverflowNotice";
 import { FormInput } from "@/src/components/FormInput";
 import { FormSelect } from "@/src/components/FormSelect";
 import { FormTextarea } from "@/src/components/FormTextarea";
@@ -32,6 +33,7 @@ export default function EmployeeForm({ onSuccess, employeeToEdit }: EmployeeForm
     isLoadingDepartments,
     isErrorDepartments,
     positions,
+    positionOverflow,
     isLoadingPositions,
     isErrorPositions,
     shifts,
@@ -707,6 +709,7 @@ export default function EmployeeForm({ onSuccess, employeeToEdit }: EmployeeForm
                 </FormSelect>
               )}
             </form.Field>
+            <SelectorOverflowNotice overflow={positionOverflow} noun="puestos activos" />
             {isErrorPositions && (
               <p className="mt-1 ml-1 text-[11px] text-red-600 dark:text-red-400">
                 No se pudo cargar el catálogo de puestos. Revisa tu conexión e intenta abrir el

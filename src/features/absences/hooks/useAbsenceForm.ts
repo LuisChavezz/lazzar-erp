@@ -7,9 +7,11 @@ import type { FormEvent } from "react";
 import toast from "react-hot-toast";
 import type { FormFieldError } from "@/src/utils/getFieldError";
 import { scrollToFirstValidationError } from "@/src/utils/scrollToFirstValidationError";
-import { useEmployees } from "@/src/features/employees/hooks/useEmployees";
-import { getEmployeeFullName } from "@/src/features/employees/utils/employeeName";
-import type { Employee } from "@/src/features/employees/interfaces/employee.interface";
+import { useActiveEmployeeOptions } from "@/src/features/employees/hooks/useEmployeeSelector";
+import {
+  buildActiveEmployeeOptions,
+  type EmployeeSelectOption,
+} from "@/src/features/employees/utils/employeeSelectOptions";
 import {
   useEmployeeCalendarOccupancy,
   useForeignOccupancySources,
@@ -43,45 +45,23 @@ type AbsenceFormField = keyof AbsenceFormValues;
 /** Campos que alimentan la regla cruzada de `fecha_fin` (además de sí mismo). */
 export type RuleInputField = "empleado" | "fecha_inicio" | "fecha_fin";
 
-export interface EmployeeOption {
-  id: number;
-  label: string;
-}
-
-/**
- * Opciones del selector de empleado: solo ACTIVOS, más el valor guardado si
- * está inactivo (con "(inactivo)") para no perder el vínculo al editar. Mismo
- * criterio que vacaciones.
- */
-const buildEmployeeOptions = (
-  employees: Employee[],
-  currentId: number | null
-): EmployeeOption[] => {
-  const options = employees
-    .filter((employee) => employee.activo)
-    .map((employee) => ({ id: employee.id, label: getEmployeeFullName(employee) }));
-
-  if (currentId && !options.some((option) => option.id === currentId)) {
-    const current = employees.find((employee) => employee.id === currentId);
-    options.unshift({
-      id: currentId,
-      label: current ? `${getEmployeeFullName(current)} (inactivo)` : `Empleado #${currentId}`,
-    });
-  }
-
-  return options;
-};
+export type EmployeeOption = EmployeeSelectOption;
 
 export function useAbsenceForm({ onSuccess, absenceToEdit }: UseAbsenceFormParams) {
   // Solo se edita un registro pendiente.
   const isEditing = Boolean(absenceToEdit?.id);
   const editingId = absenceToEdit?.id ?? null;
 
+  // Opciones de empleado: solo ACTIVOS (selector ligero, EC-1037), más el
+  // valor guardado si ya no está entre ellos (con "(inactivo)") para no perder
+  // el vínculo al editar. Mismo criterio que vacaciones.
   const {
-    employees,
+    activeEmployees,
+    employeeById,
+    overflow: employeeOverflow,
     isLoading: isLoadingEmployees,
     isInitialError: isErrorEmployees,
-  } = useEmployees();
+  } = useActiveEmployeeOptions([absenceToEdit?.empleado]);
   // Listado en caché para el aviso TEMPRANO de traslape (en blur). La guarda
   // que decide es `preflightAbsenceWrite`, contra datos frescos del servidor.
   const { absences, hasLoaded: hasLoadedAbsences } = useAbsences();
@@ -90,7 +70,11 @@ export function useAbsenceForm({ onSuccess, absenceToEdit }: UseAbsenceFormParam
   // el hub de RH: este módulo no importa el de vacaciones.
   const foreignSources = useForeignOccupancySources(ABSENCE_OCCUPANCY_KIND);
 
-  const empleadoOptions = buildEmployeeOptions(employees, absenceToEdit?.empleado ?? null);
+  const empleadoOptions = buildActiveEmployeeOptions(
+    activeEmployees,
+    absenceToEdit?.empleado,
+    employeeById
+  );
 
   const formRef = useRef<HTMLFormElement | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -421,6 +405,7 @@ export function useAbsenceForm({ onSuccess, absenceToEdit }: UseAbsenceFormParam
     empleadoOptions,
     isLoadingEmployees,
     isErrorEmployees,
+    employeeOverflow,
     getError,
     changeRuleInput,
     changeTipo,
