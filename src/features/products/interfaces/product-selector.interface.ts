@@ -10,6 +10,13 @@ export interface ProductSelectorItem {
   id: number;
   nombre: string;
   codigo: string | null;
+  /**
+   * Código Proscai del producto (EC-1055): siempre cadena recortada, `""` sin
+   * código, nunca `null`; NO viene en mayúsculas. En el catálogo oficial
+   * `codigo` es `null` y es esto lo que distingue a los homónimos. No es único:
+   * varios productos de desarrollo pueden repetirlo.
+   */
+  cod_proscai: string;
   descripcion: string;
   activo: boolean;
   unidad_id: number | null;

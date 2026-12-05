@@ -21,6 +21,7 @@ const material = (id: number, nombre: string): ProductSelectorItem => ({
   id,
   nombre,
   codigo: `C${id}`,
+  cod_proscai: "",
   descripcion: "",
   activo: true,
   unidad_id: 12,
