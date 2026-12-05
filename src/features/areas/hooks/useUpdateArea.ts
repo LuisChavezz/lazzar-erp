@@ -22,6 +22,8 @@ export const useUpdateArea = (setError?: SetAreaError) => {
     mutationFn: ({ id, ...values }: UpdateAreaPayload) => updateArea(id, values),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["areas"] });
+      // `area_nombre` viaja en el selector de puestos (EC-1036).
+      queryClient.invalidateQueries({ queryKey: ["positions"] });
       toast.success("Área actualizada correctamente");
     },
     onError: (error) => {

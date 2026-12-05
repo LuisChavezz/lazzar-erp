@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { AxiosError } from "axios";
+import { ATTENDANCE_KEY_ROOT } from "@/src/features/attendance/hooks/useAttendance";
 import { updateShift } from "../services/actions";
 import { ShiftPayload } from "../interfaces/shift.interface";
 import { ShiftFormValues } from "../schemas/shift.schema";
@@ -24,6 +25,11 @@ export const useUpdateShift = (setError?: SetShiftError) => {
     mutationFn: ({ id, ...values }: UpdateShiftPayload) => updateShift(id, values),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["shifts"] });
+      // `turno_nombre` viaja en las respuestas de empleados, calendarios y
+      // asistencias (EC-1036): un renombre no llega a su caché por sí solo.
+      queryClient.invalidateQueries({ queryKey: ["employees"] });
+      queryClient.invalidateQueries({ queryKey: ["calendars"] });
+      queryClient.invalidateQueries({ queryKey: ATTENDANCE_KEY_ROOT });
       toast.success("Turno actualizado correctamente");
     },
     onError: (error) => {
