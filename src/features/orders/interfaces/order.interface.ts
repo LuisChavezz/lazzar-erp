@@ -422,7 +422,11 @@ export interface PedidoDetalleLinea {
    * contable. Nunca se deriva en el cliente recortando un `variante_sku`.
    */
   sku_base: string | null;
-  /** Código Proscai del producto. Opcional: el backend aún no lo manda en la línea. */
+  /**
+   * Código Proscai del producto. Opcional: `GET /ventas/pedidos/{id}/` no lo
+   * manda hoy en `detalles[]` (nucleo-erp main, EC-1054); `OrderPickingBySizeSection`
+   * conserva su guarda por si se agrega.
+   */
   cod_proscai?: string | null;
   color: number | null;
   color_nombre: string | null;

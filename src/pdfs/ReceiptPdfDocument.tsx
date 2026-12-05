@@ -26,7 +26,7 @@ import {
   totalCantidadRecibida,
 } from "@/src/features/receipts/utils/receiptQuantities";
 import { formatLocalDate } from "@/src/utils/formatDate";
-import { formatSku, hasLineCode } from "@/src/utils/sku";
+import { formatSku, hasLineCode, isProscaiCodeRedundant } from "@/src/utils/sku";
 import { EMPTY_VALUE, textOrDash } from "@/src/utils/textOrDash";
 import {
   DocumentPdfLayout,
@@ -68,7 +68,10 @@ export const ReceiptPdfDocument = ({ receipt, company }: ReceiptPdfDocumentProps
             header: "SKU",
             flex: 2,
             cell: (linea: ReceiptDetailLine) => {
-              const proscai = linea.producto_cod_proscai?.trim();
+              // Igual que `SkuCode`: sin el Proscai si el SKU ya empieza con él (EC-1054).
+              const proscai = isProscaiCodeRedundant(linea.producto_variante_sku, linea.producto_cod_proscai)
+                ? undefined
+                : linea.producto_cod_proscai?.trim();
               return (
                 <View>
                   <PdfCellText>{lineCode(linea)}</PdfCellText>

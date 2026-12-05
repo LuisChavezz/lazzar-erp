@@ -3,6 +3,7 @@
  * Hook para gestionar la búsqueda y selección de productos dentro del diálogo.
  * - Mantiene el texto de búsqueda y la versión diferida para rendimiento.
  * - Construye las filas del catálogo a partir de los productos recibidos.
+ * - Busca en nombre, descripción y código Proscai (`cod_proscai`, EC-1054).
  * - Mantiene el conjunto de filas seleccionadas y el producto "abierto" (detalles).
  * - Expone utilidades para alternar selección, abrir/ocultar producto y reiniciar estado.
  */
@@ -49,6 +50,7 @@ export function useProductSelection({
           id: product.id,
           nombre: product.nombre ?? "",
           descripcion: product.descripcion ?? "",
+          codProscai: product.cod_proscai?.trim() ?? "",
           unidad: "PZA",
           precio: Number.isFinite(precio) ? precio : 0,
           isActive: product.activo ?? true,
@@ -65,7 +67,7 @@ export function useProductSelection({
     if (!query) return rows;
 
     return rows.filter((row) => {
-      const haystack = `${row.nombre} ${row.descripcion}`.toLowerCase();
+      const haystack = `${row.nombre} ${row.descripcion} ${row.codProscai}`.toLowerCase();
       return haystack.includes(query);
     });
   }, [deferredSearch, rows]);

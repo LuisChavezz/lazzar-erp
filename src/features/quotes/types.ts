@@ -84,6 +84,11 @@ export interface CatalogRow {
   productoId: number;
   nombre: string;
   descripcion: string;
+  /**
+   * `cod_proscai` del producto (catálogo oficial: `B00066`); `""` si no tiene.
+   * Distingue los productos homónimos del catálogo oficial (EC-1054).
+   */
+  codProscai: string;
   unidad: string;
   precio: number;
   isActive: boolean;

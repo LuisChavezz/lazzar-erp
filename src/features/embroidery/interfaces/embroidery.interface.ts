@@ -677,8 +677,9 @@ export interface EmbroideryOnboardingDetalle {
   /** `variante.sku`, o `sku_muestra` en una muestra sin variante. */
   sku?: string | null;
   /**
-   * `cod_proscai` de la VARIANTE; `null` si está vacío o no hay variante. Hoy
-   * casi siempre `null`: el dato poblado vive en el producto, no en la variante.
+   * `cod_proscai` del PRODUCTO (el back usa el de la variante solo si el del
+   * producto está vacío); `null` si ambos están vacíos o no hay variante. En el
+   * catálogo oficial el SKU empieza con él (`B00066` → `B00066ARE2XC`).
    */
   sku_proscai?: string | null;
   /**

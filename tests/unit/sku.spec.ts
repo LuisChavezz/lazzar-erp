@@ -1,5 +1,35 @@
 import { expect, test } from "@playwright/test";
-import { formatSku, hasLineCode, splitSku } from "@/src/utils/sku";
+import { formatSku, hasLineCode, isProscaiCodeRedundant, splitSku } from "@/src/utils/sku";
+
+test.describe("Proscai redundante con el SKU (EC-1054)", () => {
+  test("es redundante cuando el SKU empieza con el código Proscai", () => {
+    expect(isProscaiCodeRedundant("B00066ARE2XC", "B00066")).toBe(true);
+    expect(isProscaiCodeRedundant("B00066M/R2XC", "B00066")).toBe(true);
+  });
+
+  test("no lo es si el código es otro", () => {
+    expect(isProscaiCodeRedundant("B00066ARE2XC", "B00067")).toBe(false);
+    expect(isProscaiCodeRedundant("1000503CH", "0077")).toBe(false);
+  });
+
+  test("un código vacío o con espacios nunca es redundante", () => {
+    expect(isProscaiCodeRedundant("B00066ARE2XC", "")).toBe(false);
+    expect(isProscaiCodeRedundant("B00066ARE2XC", "   ")).toBe(false);
+    expect(isProscaiCodeRedundant("B00066ARE2XC", null)).toBe(false);
+    expect(isProscaiCodeRedundant("B00066ARE2XC", undefined)).toBe(false);
+  });
+
+  test("sin SKU se conserva: puede ser el único identificador", () => {
+    expect(isProscaiCodeRedundant(null, "B00066")).toBe(false);
+    expect(isProscaiCodeRedundant(undefined, "B00066")).toBe(false);
+    expect(isProscaiCodeRedundant("  ", "B00066")).toBe(false);
+  });
+
+  test("ignora mayúsculas y espacios alrededor", () => {
+    expect(isProscaiCodeRedundant(" b00066are2xc ", "B00066")).toBe(true);
+    expect(isProscaiCodeRedundant("B00066ARE2XC", " b00066 ")).toBe(true);
+  });
+});
 
 test.describe("SKU estilo Inditex", () => {
   test("separa modelo (4), color (3) y talla", () => {

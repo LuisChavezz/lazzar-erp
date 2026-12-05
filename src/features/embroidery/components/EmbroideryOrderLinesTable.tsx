@@ -4,6 +4,7 @@ import { DecimalQuantityInput } from "@/src/components/DecimalQuantityInput";
 import { textOrDash } from "@/src/components/DetailDialogPrimitives";
 import { LayersIcon } from "@/src/components/Icons";
 import { cleanText } from "@/src/utils/cleanText";
+import { isProscaiCodeRedundant } from "@/src/utils/sku";
 import { formatExactQuantityValue } from "@/src/utils/formatCurrency";
 import {
   embroideryLineDescripcion,
@@ -101,7 +102,11 @@ export function EmbroideryOrderLinesTable({
             // También en una muestra: sin nombre de catálogo, su SKU es lo que la
             // identifica (EC-963).
             const sku = cleanText(row.sku);
-            const skuProscai = cleanText(row.sku_proscai);
+            // El Proscai es el del producto: si el SKU ya empieza con él, se omite
+            // para no repetirlo (EC-1054).
+            const skuProscai = isProscaiCodeRedundant(sku, row.sku_proscai)
+              ? null
+              : cleanText(row.sku_proscai);
             // Clave AUSENTE (backend anterior al campo) → no se pinta; `null`
             // (talla sin variante) → "—". El backend suma todos los almacenes
             // de la EMPRESA, no solo la sucursal.
