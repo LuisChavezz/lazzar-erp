@@ -1,8 +1,38 @@
 import { v1_api } from "@/src/api/v1.api";
+import type { PaginatedListResponse } from "@/src/utils/serverListAdapters";
+import { toCatalogSelectorQuery } from "@/src/utils/catalogSelectorQuery";
 import type { Position, PositionPayload } from "../interfaces/position.interface";
+import type {
+  PositionSelectorItem,
+  PositionSelectorParams,
+} from "../interfaces/position-selector.interface";
 
+/**
+ * Listado COMPLETO de puestos (con `descripcion`, ~150 KB). Solo para la
+ * pantalla de Puestos; las demás usan `getPositionSelector` (EC-1037).
+ */
 export const getPositions = async (): Promise<Position[]> => {
   const { data } = await v1_api.get<Position[]>("/hr/puestos/");
+  return data;
+};
+
+/** Detalle de un puesto: la única respuesta que trae `salario_base` fuera del listado. */
+export const getPosition = async (id: number): Promise<Position> => {
+  const { data } = await v1_api.get<Position>(`/hr/puestos/${id}/`);
+  return data;
+};
+
+/**
+ * Selector ligero de puestos (`GET /hr/puestos/selector/`, EC-1036): sin
+ * `descripcion` ni `salario_base`, siempre paginado (50 por defecto, tope 500).
+ */
+export const getPositionSelector = async (
+  params: PositionSelectorParams,
+): Promise<PaginatedListResponse<PositionSelectorItem>> => {
+  const { data } = await v1_api.get<PaginatedListResponse<PositionSelectorItem>>(
+    "/hr/puestos/selector/",
+    { params: toCatalogSelectorQuery(params) },
+  );
   return data;
 };
 
