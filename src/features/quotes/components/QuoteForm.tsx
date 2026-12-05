@@ -47,6 +47,8 @@ import { EditReflectiveDialog } from "./EditReflectiveDialog";
 import { EditSizesDialog } from "./EditSizesDialog";
 import { AssignColorDialog } from "./AssignColorDialog";
 import { buildProductByIdMap, getMissingColorState } from "../utils/requiredColor";
+import { findLineProduct } from "../utils/lineProduct";
+import { QuoteLineProductCodes } from "./QuoteLineProductCodes";
 import { QuoteCreationSuccessMessage, type QuoteSuccessVariant } from "./QuoteCreationSuccessMessage";
 import { QuoteFormErrorSummaryDialog } from "./QuoteFormErrorSummaryDialog";
 import { useSessionCompanyId } from "@/src/features/workspace/hooks/useSessionCompany";
@@ -331,11 +333,10 @@ export function QuoteFormContent({
 
   // Producto de catálogo de la partida cuyas tallas se editan: el diálogo
   // muestra sus códigos (`QuoteItem` no los trae). `undefined` en una muestra.
-  const sizesEditTarget = sizesEditIndex !== null ? watchedItems?.[sizesEditIndex] : undefined;
-  const sizesEditProduct =
-    sizesEditTarget?.tipo === "catalogo" && sizesEditTarget.productoId != null
-      ? products.find((p) => p.id === sizesEditTarget.productoId)
-      : undefined;
+  const sizesEditProduct = findLineProduct(
+    sizesEditIndex !== null ? watchedItems?.[sizesEditIndex] : undefined,
+    productsById,
+  );
 
   if (isCreationSuccessVisible) {
     return (
@@ -1691,6 +1692,9 @@ export function QuoteFormContent({
                               {descripcionError.message}
                             </p>
                           )}
+                          {/* Códigos del producto: distinguen homónimos del
+                              catálogo oficial (EC-1058). */}
+                          <QuoteLineProductCodes product={findLineProduct(currentItem, productsById)} />
                         </div>
                       </td>
                       {/* Columna Color. Una partida de catálogo sin color cuyo
