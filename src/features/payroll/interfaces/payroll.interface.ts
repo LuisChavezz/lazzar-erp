@@ -18,14 +18,21 @@ export interface PayrollLine {
 
 /**
  * Nómina de un empleado por periodo (`/hr/nominas/`). Listado y detalle
- * comparten la forma, con `detalles` anidados. Los FK llegan como ID crudo.
+ * comparten la forma, con `detalles` anidados. Los FK llegan como ID crudo,
+ * acompañados de sus nombres de solo lectura (EC-1036).
  */
 export interface Payroll {
   id: number;
   empresa: number;
   /** No se valida contra la sucursal del empleado: el cliente la deriva de él. */
   sucursal: number;
+  /** SOLO LECTURA (EC-1036): nombre de la sucursal. */
+  sucursal_nombre: string;
   empleado: number;
+  /** SOLO LECTURA (EC-1036): `Empleado.nombre_completo`. */
+  empleado_nombre: string;
+  /** SOLO LECTURA (EC-1036): ¿el empleado sigue activo? */
+  empleado_activo: boolean;
   /** "YYYY-MM-DD". */
   periodo_inicio: string;
   periodo_fin: string;
@@ -42,6 +49,8 @@ export interface Payroll {
   total_deducciones: string | null;
   neto: string | null;
   creado_por: number | null;
+  /** SOLO LECTURA (EC-1036): nombre de `creado_por` (o su correo); `null` sin FK. */
+  creado_por_nombre: string | null;
   /** Datetime ISO. */
   fecha_generacion: string;
   detalles: PayrollLine[];

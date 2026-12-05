@@ -1,9 +1,13 @@
 export interface Area {
   id: number;
   departamento: number;
+  /** SOLO LECTURA (EC-1036): nombre del departamento. */
+  departamento_nombre: string;
   nombre: string;
   codigo: string | null;
   responsable: number | null;
+  /** SOLO LECTURA (EC-1036): `Empleado.nombre_completo` del responsable; `null` sin él. */
+  responsable_nombre: string | null;
   descripcion: string | null;
   activo: boolean;
 }

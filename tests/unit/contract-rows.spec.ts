@@ -3,11 +3,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { withHeaderFilters } from "@/src/components/withHeaderFilters";
 import { ALL_FILTER_OPTION } from "@/src/utils/columnFilterOptions";
 import { CONTRACT_HEADER_FILTERS, getColumns, type ContractRow } from "@/src/features/contracts/components/ContractColumns";
-import {
-  buildContractRows,
-  getContractEstadoText,
-  getContractTipoText,
-} from "@/src/features/contracts/utils/contractRows";
+import { getContractEstadoText, getContractTipoText } from "@/src/features/contracts/utils/contractRows";
 import type { Contract } from "@/src/features/contracts/interfaces/contract.interface";
 
 /**
@@ -23,6 +19,7 @@ const contract = (id: number, overrides: Partial<Contract> = {}): Contract =>
     id,
     activo: true,
     empleado: 1,
+    empleado_nombre: "ANA PÉREZ",
     tipo: "indefinido",
     fecha_inicio: "2026-01-15",
     fecha_fin: null,
@@ -30,26 +27,22 @@ const contract = (id: number, overrides: Partial<Contract> = {}): Contract =>
     estado: "activo",
     archivo_url: null,
     creado_por: null,
+    creado_por_nombre: null,
     observaciones: null,
     prestaciones: null,
     ...overrides,
   }) as Contract;
 
-const rows = buildContractRows(
-  [
-    contract(1),
-    // Registro dado de baja con estado de negocio "activo": los dos estatus
-    // son independientes aunque compartan el literal.
-    contract(2, { activo: false, estado: "activo", empleado: 2 }),
-    contract(3, { estado: "terminado", fecha_fin: "2026-06-30", empleado: 99 }),
-    // Códigos que el catálogo del front no conoce.
-    contract(4, { estado: "suspendido" as Contract["estado"], tipo: "honorarios" as Contract["tipo"] }),
-  ],
-  new Map([
-    [1, "ANA PÉREZ"],
-    [2, "LUIS GÓMEZ"],
-  ]),
-);
+// El nombre del empleado llega en la respuesta (EC-1036): la fila ES el contrato.
+const rows: ContractRow[] = [
+  contract(1),
+  // Registro dado de baja con estado de negocio "activo": los dos estatus
+  // son independientes aunque compartan el literal.
+  contract(2, { activo: false, estado: "activo", empleado: 2, empleado_nombre: "LUIS GÓMEZ" }),
+  contract(3, { estado: "terminado", fecha_fin: "2026-06-30", empleado: 99, empleado_nombre: "EVA RUIZ" }),
+  // Códigos que el catálogo del front no conoce.
+  contract(4, { estado: "suspendido" as Contract["estado"], tipo: "honorarios" as Contract["tipo"] }),
+];
 
 const columns = withHeaderFilters(
   getColumns({ canEdit: false, canDelete: false }) as ColumnDef<ContractRow, unknown>[],
@@ -75,12 +68,6 @@ const headerProps = (id: string) => {
 
 const cellText = (id: string, row: ContractRow) =>
   (column(id) as { accessorFn: (row: ContractRow, index: number) => unknown }).accessorFn(row, 0);
-
-test.describe("buildContractRows", () => {
-  test("resuelve el empleado y rotula `Empleado #N` al que no está en el catálogo", () => {
-    expect(rows.map((r) => r.empleado_nombre)).toEqual(["ANA PÉREZ", "LUIS GÓMEZ", "Empleado #99", "ANA PÉREZ"]);
-  });
-});
 
 test.describe("contratos › filtro de `activo` (registro) en el nombre", () => {
   test("filtra por el registro, no por el `estado` de negocio", () => {

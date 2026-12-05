@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { firstDrfFieldMessage } from "@/src/utils/firstDrfFieldMessage";
 import { reactivateEmployee } from "../services/actions";
+import { invalidateEmployeeNameCaches } from "../utils/invalidateEmployeeNameCaches";
 import { Employee } from "../interfaces/employee.interface";
 
 /**
@@ -58,6 +59,8 @@ export const useReactivateEmployee = () => {
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["employees"] }),
     onSuccess: () => {
+      // Ver `useDeleteEmployee`: las listas de RH llevan su propio `empleado_activo`.
+      invalidateEmployeeNameCaches(queryClient);
       toast.success("Empleado reactivado correctamente");
     },
   });

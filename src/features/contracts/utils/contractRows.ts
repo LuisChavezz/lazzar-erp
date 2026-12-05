@@ -1,23 +1,6 @@
 import type { StaleRowDialogMessages } from "@/src/utils/staleRowDialogNotice";
-import type { Contract } from "../interfaces/contract.interface";
-import type { ContractRow } from "../components/ContractColumns";
 import { getEstadoContratoLabel, getTipoContratoLabel } from "../constants/contractChoices";
 import { catalogText } from "@/src/utils/catalogText";
-
-/**
- * Filas de la tabla: cada contrato con el nombre de su empleado resuelto. Un
- * FK que no está en el catálogo (o cuyo catálogo no ha llegado) se rotula
- * `Empleado #N`, una sola vez: la celda y la búsqueda leen ese mismo texto
- * (ver `ContractRow`).
- */
-export const buildContractRows = (
-  contracts: readonly Contract[],
-  employeeNameById: ReadonlyMap<number, string>,
-): ContractRow[] =>
-  contracts.map((contract) => ({
-    ...contract,
-    empleado_nombre: employeeNameById.get(contract.empleado) ?? `Empleado #${contract.empleado}`,
-  }));
 
 /**
  * Texto del `tipo` en la celda (y en la búsqueda y el orden): la etiqueta del

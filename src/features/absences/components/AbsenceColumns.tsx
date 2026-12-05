@@ -23,17 +23,10 @@ import { useAbsenceRowActionsContext } from "../hooks/useAbsenceRowActions";
 import { getAbsenceTipoText } from "../utils/absenceRows";
 
 /**
- * Fila de la tabla: el registro tal como llega del backend más los nombres de
- * sus FK ya resueltos. Los nombres viajan EN LA FILA (no en el accessor) para
- * que un catálogo que llega tarde recalcule celda, búsqueda y orden. Mismo
- * arreglo que `VacationRow` (ver `buildAbsenceRows`).
+ * Fila de la tabla: el registro tal como llega del backend, que ya trae los
+ * nombres de sus FK (EC-1036). Mismo arreglo que `VacationRow`.
  */
-export type AbsenceRow = Absence & {
-  empleado_nombre: string;
-  solicitado_por_nombre: string | null;
-  autorizado_por_nombre: string | null;
-  rechazado_por_nombre: string | null;
-};
+export type AbsenceRow = Absence;
 
 const columnHelper = createColumnHelper<AbsenceRow>();
 

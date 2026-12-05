@@ -23,15 +23,10 @@ import { DIALOG_WIDTH_SECTIONED_FORM } from "@/src/constants/dialogWidths";
 import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
 import { hasPermission } from "@/src/utils/permissions";
 import { formatLocalDate } from "@/src/utils/formatDate";
-import { useDepartments } from "@/src/features/departments/hooks/useDepartments";
-import { usePositions } from "@/src/features/positions/hooks/usePositions";
-import { useShifts } from "@/src/features/shifts/hooks/useShifts";
 import { getEstadoCivilLabel, getSexoLabel } from "../constants/employeeChoices";
 import { useEmployee } from "../hooks/useEmployee";
 import { getEmployeeFullName } from "../utils/employeeName";
 import EmployeeForm from "./EmployeeForm";
-import { useCompanyBranches } from "@/src/features/branches/hooks/useCompanyBranches";
-import { useSessionCompanyId } from "@/src/features/workspace/hooks/useSessionCompany";
 
 // Destino del "Volver". Fijo, sin mapa `?from=`: la ruta cuelga de `/hr`, exige
 // `R-RH` y hoy solo se alcanza desde el listado del propio módulo.
@@ -59,12 +54,6 @@ const BackLink = () => (
 export const EmployeeDetailContent = ({ employeeId }: EmployeeDetailContentProps) => {
   const { data: employee, isLoading, isNotFound, isInitialError, error } = useEmployee(employeeId);
   const [isEditOpen, setIsEditOpen] = useState(false);
-
-  // Mismos catálogos que el listado para resolver los FK (IDs crudos).
-  const { branches: availableBranches } = useCompanyBranches(useSessionCompanyId());
-  const { departments } = useDepartments();
-  const { positions } = usePositions();
-  const { shifts } = useShifts();
 
   const { data: session } = useSession();
   // `hasPermission` ya cortocircuita para el rol "admin".
@@ -103,13 +92,6 @@ export const EmployeeDetailContent = ({ employeeId }: EmployeeDetailContentProps
       </div>
     );
   }
-
-  const branchName = availableBranches.find((branch) => branch.id === employee.sucursal)?.nombre;
-  const departmentName = departments.find(
-    (department) => department.id_departamento === employee.departamento
-  )?.nombre;
-  const positionName = positions.find((position) => position.id === employee.puesto)?.nombre;
-  const shiftName = shifts.find((shift) => shift.id === employee.turno)?.nombre;
 
   return (
     <div className="w-full space-y-6">
@@ -164,10 +146,11 @@ export const EmployeeDetailContent = ({ employeeId }: EmployeeDetailContentProps
         <InfoTile label="Número de empleado">
           <span className="font-mono">{employee.numero_empleado}</span>
         </InfoTile>
-        <InfoTile label="Puesto">{textOrDash(positionName)}</InfoTile>
-        <InfoTile label="Departamento">{textOrDash(departmentName)}</InfoTile>
-        <InfoTile label="Sucursal">{textOrDash(branchName)}</InfoTile>
-        <InfoTile label="Turno">{textOrDash(shiftName)}</InfoTile>
+        {/* Nombres de solo lectura de la respuesta (EC-1036), sin cruzar catálogos. */}
+        <InfoTile label="Puesto">{textOrDash(employee.puesto_nombre)}</InfoTile>
+        <InfoTile label="Departamento">{textOrDash(employee.departamento_nombre)}</InfoTile>
+        <InfoTile label="Sucursal">{textOrDash(employee.sucursal_nombre)}</InfoTile>
+        <InfoTile label="Turno">{textOrDash(employee.turno_nombre)}</InfoTile>
         <InfoTile label="Fecha de ingreso">{formatLocalDate(employee.fecha_ingreso)}</InfoTile>
         {!employee.activo && (
           <InfoTile label="Fecha de baja">{formatLocalDate(employee.fecha_baja)}</InfoTile>

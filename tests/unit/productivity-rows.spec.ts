@@ -22,9 +22,13 @@ const record = (id: number, overrides: Partial<Productivity> = {}): Productivity
   id,
   empresa: 1,
   departamento: 10,
+  departamento_nombre: "PRODUCCIÓN",
   empleado: 1,
+  empleado_nombre: "ANA PÉREZ",
+  empleado_activo: true,
   estado: "borrador",
   creado_por: null,
+  creado_por_nombre: null,
   fecha: "2026-10-05",
   meta: "100.00",
   meta_unidad: 5,
@@ -36,11 +40,9 @@ const record = (id: number, overrides: Partial<Productivity> = {}): Productivity
 const rows = buildProductivityRows(
   [
     record(1),
-    record(2, { estado: "confirmado", departamento: 77, meta_unidad: 8 }),
+    record(2, { estado: "confirmado", departamento: 77, departamento_nombre: "CALIDAD", meta_unidad: 8 }),
     record(3, { estado: "archivado" as Productivity["estado"] }),
   ],
-  new Map([[1, "ANA PÉREZ"]]),
-  new Map([[10, "PRODUCCIÓN"]]),
   new Map([[5, "PIEZAS"]]),
 );
 
@@ -84,10 +86,10 @@ test.describe("productividad › columnas y filtros", () => {
     expect(matching("estado", "confirmado")).toEqual([2]);
   });
 
-  test("departamento y unidad: opciones de las filas con el mismo `#N` que la celda", () => {
+  test("departamento con el nombre de la respuesta; unidad con su respaldo `#N`", () => {
     expect(headerProps("departamento_nombre").options.map((o) => o.label)).toEqual([
       "Todos",
-      "Departamento #77",
+      "CALIDAD",
       "PRODUCCIÓN",
     ]);
     expect(headerProps("unidad_nombre").options.map((o) => o.label)).toEqual(["Todos", "PIEZAS", "Unidad #8"]);
@@ -96,7 +98,7 @@ test.describe("productividad › columnas y filtros", () => {
 });
 
 test.describe("productividad › filtro de empleado", () => {
-  test("opciones de las filas con el mismo `#N` que la celda, con buscador", () => {
+  test("opciones con el nombre que manda el backend, con buscador", () => {
     expect(headerProps("empleado").options.map((o) => o.label)).toEqual(["Todos", "ANA PÉREZ"]);
     expect(column("empleado").meta?.filterLabel).toBeUndefined();
   });

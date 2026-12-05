@@ -12,6 +12,8 @@ export interface Calendar {
   tipo: TipoCalendario | null;
   /** FK REQUERIDO a `hr.Turno`. Es también por donde el backend resuelve el tenant. */
   turno: number;
+  /** SOLO LECTURA (EC-1036): nombre del turno. */
+  turno_nombre: string;
 }
 
 /**

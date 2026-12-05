@@ -16,14 +16,13 @@ import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
 import { formatLocalDate } from "@/src/utils/formatDate";
 import { hasPermission } from "@/src/utils/permissions";
 import { getStaleRowDialogNotice, type StaleRowDialogNotice } from "@/src/utils/staleRowDialogNotice";
-import { useShifts } from "@/src/features/shifts/hooks/useShifts";
 import { getColumns, CALENDAR_HEADER_FILTERS } from "./CalendarColumns";
 import { Calendar } from "../interfaces/calendar.interface";
 import CalendarForm from "./CalendarForm";
 import { useCalendars } from "../hooks/useCalendars";
 import { useDeleteCalendar } from "../hooks/useDeleteCalendar";
 import { CalendarRowActionsProvider, usePendingCalendarIds } from "../hooks/useCalendarRowActions";
-import { buildCalendarRows, CALENDAR_STALE_MESSAGES } from "../utils/calendarRows";
+import { CALENDAR_STALE_MESSAGES } from "../utils/calendarRows";
 
 export default function CalendarList() {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -31,7 +30,6 @@ export default function CalendarList() {
   // Diálogo de fila: solo el id, resuelto contra el listado completo.
   const [deleteTargetId, setDeleteTargetId] = useState<number | null>(null);
   const { calendars, isLoading, isInitialError, error } = useCalendars();
-  const { shifts } = useShifts();
   const { mutate: deleteCalendar, isPending: isDeletePending } = useDeleteCalendar();
   const busyIds = usePendingCalendarIds();
   // Aviso del diálogo de fila que se cerró porque su día desapareció por fuera.
@@ -53,13 +51,9 @@ export default function CalendarList() {
     setIsDialogOpen(true);
   };
 
-  // El endpoint devuelve el FK como ID crudo; se resuelve el nombre en cliente.
-  const shiftNameById = new Map(shifts.map((shift) => [shift.id, shift.nombre]));
-
-  // El nombre se incorpora a la FILA, no al accessor: así la llegada tardía del
-  // catálogo de turnos produce un `data` nuevo y TanStack recalcula celda,
-  // búsqueda, orden y opciones de filtro. Ver `CalendarRow`.
-  const rows = buildCalendarRows(calendars, shiftNameById);
+  // El nombre del turno llega en la respuesta (EC-1036): la fila ES el día.
+  // Ver `CalendarRow`.
+  const rows = calendars;
 
   // Solo dependen de los permisos: callbacks y "en vuelo" llegan al menú por
   // `CalendarRowActionsProvider`, así una acción no remonta las celdas.

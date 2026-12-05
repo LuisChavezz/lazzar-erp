@@ -5,8 +5,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import type { FormFieldError } from "@/src/utils/getFieldError";
 import { scrollToFirstValidationError } from "@/src/utils/scrollToFirstValidationError";
-import { useEmployees } from "@/src/features/employees/hooks/useEmployees";
-import { getEmployeeFullName } from "@/src/features/employees/utils/employeeName";
+import { useActiveEmployeeOptions } from "@/src/features/employees/hooks/useEmployeeSelector";
+import {
+  buildActiveEmployeeOptions,
+  type EmployeeSelectOption,
+} from "@/src/features/employees/utils/employeeSelectOptions";
 import {
   FECHA_RANGE_MESSAGE,
   TrainingFormFields,
@@ -36,10 +39,7 @@ const RESULTADO_RULES: Record<ResultadoField, (estado: string, value: string) =>
   constancia_url: getConstanciaUrlError,
 };
 
-export interface EmployeeOption {
-  id: number;
-  label: string;
-}
+export type EmployeeOption = EmployeeSelectOption;
 
 /** Cadena recortada, o `null` si queda vacía: los opcionales son nullable. */
 const toNullable = (value: string) => {
@@ -60,42 +60,28 @@ export function useTrainingForm({ onSuccess, trainingToEdit }: UseTrainingFormPa
   // No se lee el workspace: `empresa` nunca viaja, el backend la resuelve desde
   // `empleado`. Ver `TrainingCreate`.
 
-  // Catálogo de empleados que alimenta el select del FK obligatorio.
+  // Empleados ACTIVOS del selector ligero (EC-1037), más el guardado por `?ids=`.
   const {
-    employees,
+    activeEmployees,
+    employeeById,
+    overflow: employeeOverflow,
     isLoading: isLoadingEmployees,
     isInitialError: isErrorEmployees,
-  } = useEmployees();
+  } = useActiveEmployeeOptions([trainingToEdit?.empleado]);
 
   /**
    * Opciones del select de empleado: solo empleados ACTIVOS, porque no tiene
-   * sentido inscribir a una capacitación a alguien dado de baja. El catálogo
-   * trae activos e inactivos, así que el filtro es de cliente.
+   * sentido inscribir a una capacitación a alguien dado de baja. El selector ya
+   * devuelve solo activos.
    *
    * En edición, si el empleado actual está inactivo se agrega de todos modos:
    * sin él, el select no tendría opción para el valor guardado, mostraría
-   * "Seleccionar..." y el usuario perdería el vínculo sin notarlo. Si ni
-   * siquiera aparece en el catálogo, se pinta con su ID. Mismo criterio que
+   * "Seleccionar..." y el usuario perdería el vínculo sin notarlo. Se resuelve por `?ids=`;
+   * si el backend no lo devuelve, se pinta con su ID. Mismo criterio que
    * contratos.
    */
   const currentEmployeeId = trainingToEdit?.empleado ?? null;
-  const employeeOptions = useMemo<EmployeeOption[]>(() => {
-    const options = employees
-      .filter((employee) => employee.activo)
-      .map((employee) => ({ id: employee.id, label: getEmployeeFullName(employee) }));
-
-    if (currentEmployeeId && !options.some((option) => option.id === currentEmployeeId)) {
-      const current = employees.find((employee) => employee.id === currentEmployeeId);
-      options.unshift({
-        id: currentEmployeeId,
-        label: current
-          ? `${getEmployeeFullName(current)} (inactivo)`
-          : `Empleado #${currentEmployeeId}`,
-      });
-    }
-
-    return options;
-  }, [employees, currentEmployeeId]);
+  const employeeOptions = buildActiveEmployeeOptions(activeEmployees, currentEmployeeId, employeeById);
 
   // Conserva referencia al form para scroll superior suave al limpiar.
   const formRef = useRef<HTMLFormElement | null>(null);
@@ -444,6 +430,7 @@ export function useTrainingForm({ onSuccess, trainingToEdit }: UseTrainingFormPa
     employeeOptions,
     isLoadingEmployees,
     isErrorEmployees,
+    employeeOverflow,
     getError,
     clearFieldErrors,
     revalidateFechaRange,

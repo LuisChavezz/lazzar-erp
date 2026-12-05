@@ -13,23 +13,11 @@ import {
 } from "../utils/calendarRows";
 
 /**
- * Fila de la tabla: el día tal como llega del backend más el nombre del turno
- * ya resuelto. Es un modelo de vista, no un tipo del backend.
- *
- * El nombre viaja EN LA FILA y no se resuelve dentro del accessor con un `Map`
- * recibido por parámetro: TanStack guarda en caché el valor del accessor por
- * fila y solo lo recalcula cuando cambia `data`, no cuando cambian las
- * columnas. Si los días llegaban antes que el catálogo de turnos, el accessor
- * se congelaba con el ID crudo — en pantalla, en la búsqueda global y en el
- * orden, que leen ese mismo valor. Al construir las filas en `CalendarList` a
- * partir de días + turnos, la llegada del catálogo produce un `data` nuevo y
- * TanStack recalcula todo. Mismo arreglo que `EmployeeRow`.
- *
- * Un turno que no aparece en el catálogo (o cuyo catálogo todavía no llega) se
- * rotula `Turno #N` (`buildCalendarRows`): ese mismo texto lo leen la celda, la
- * opción del filtro y su ficha.
+ * Fila de la tabla: el día tal como llega del backend, que ya trae el nombre
+ * de su turno (EC-1036): la celda, la opción del filtro y su ficha leen ese
+ * mismo texto.
  */
-export type CalendarRow = Calendar & { turno_nombre: string };
+export type CalendarRow = Calendar;
 
 const columnHelper = createColumnHelper<CalendarRow>();
 

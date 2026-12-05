@@ -13,7 +13,7 @@ import { sanitizeDecimalInput } from "@/src/utils/decimal";
 import { centsToMoney } from "@/src/utils/moneyCents";
 import { formatMxn } from "@/src/utils/formatCurrency";
 import { formatQuincena, parseQuincenaKey, type Quincena } from "@/src/utils/quincena";
-import { getEmployeeFullName } from "@/src/features/employees/utils/employeeName";
+import SelectorOverflowNotice from "@/src/components/SelectorOverflowNotice";
 import type { Payroll } from "../interfaces/payroll.interface";
 import {
   CODIGO_MAX_LENGTH,
@@ -63,7 +63,8 @@ export default function PayrollForm({
     lineKeys,
     totals,
     empleadoOptions,
-    editingEmployee,
+    editingEmployeeName,
+    employeeOverflow,
     sucursalLabel,
     empresaLabel,
     salaryInfo,
@@ -95,12 +96,6 @@ export default function PayrollForm({
       : hasNoEmployees
         ? "No hay empleados en tus sucursales"
         : "Seleccionar...";
-
-  const editingEmployeeName = payrollToEdit
-    ? editingEmployee
-      ? getEmployeeFullName(editingEmployee)
-      : `Empleado #${payrollToEdit.empleado}`
-    : "";
 
   return (
     <form ref={formRef} onSubmit={handleFormSubmit} className="w-full">
@@ -144,6 +139,7 @@ export default function PayrollForm({
                   )}
                 </form.Field>
               )}
+              {!isEditing && <SelectorOverflowNotice overflow={employeeOverflow} noun="empleados" />}
               {!isEditing && isErrorEmployeeCatalogs && (
                 <p className="mt-1 ml-1 text-[11px] text-red-600 dark:text-red-400">
                   No se pudo cargar el catálogo de empleados o de sucursales. Cierra el diálogo e

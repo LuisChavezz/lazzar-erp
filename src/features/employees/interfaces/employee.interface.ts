@@ -20,6 +20,14 @@ export interface Employee {
   puesto: number;
   /** FK OPCIONAL a `hr.Turno`: un empleado puede no tener turno asignado. */
   turno: number | null;
+  /**
+   * Nombres de solo lectura de sus FK (EC-1036), para no cruzar catálogos.
+   * Nunca se envían. `turno_nombre` es `null` sin turno.
+   */
+  sucursal_nombre: string;
+  departamento_nombre: string;
+  puesto_nombre: string;
+  turno_nombre: string | null;
   numero_empleado: string;
 
   // ── Datos personales ──────────────────────────────────────────────────

@@ -27,7 +27,7 @@ export const suggestDiasSolicitados = ({
   fechaInicio,
   fechaFin,
 }: {
-  employee: Employee | undefined;
+  employee: Pick<Employee, "turno"> | undefined;
   shifts: Shift[];
   fechaInicio: string;
   fechaFin: string;

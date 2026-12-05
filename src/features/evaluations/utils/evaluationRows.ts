@@ -11,24 +11,15 @@ import {
 import { catalogText } from "@/src/utils/catalogText";
 
 /**
- * Filas de la tabla: cada evaluación con los nombres de sus dos FK resueltos
- * contra el MISMO catálogo de empleados. Un id que no está en el catálogo (o
- * cuyo catálogo no ha llegado) se rotula `Empleado #N`; sin evaluador
- * (`null`), "Sin evaluador". Una sola vez: la celda, la búsqueda, el orden y
- * las opciones de filtro leen ese mismo texto (ver `EvaluationRow`).
+ * Filas de la tabla: cada evaluación con los nombres que manda el backend
+ * (EC-1036). Sin evaluador, "Sin evaluador": la celda, la búsqueda, el orden
+ * y las opciones de filtro leen ese mismo texto (ver `EvaluationRow`).
  */
-export const buildEvaluationRows = (
-  evaluations: readonly Evaluation[],
-  employeeNameById: ReadonlyMap<number, string>,
-): EvaluationRow[] => {
-  const employeeName = (id: number) => employeeNameById.get(id) ?? `Empleado #${id}`;
-  return evaluations.map((evaluation) => ({
+export const buildEvaluationRows = (evaluations: readonly Evaluation[]): EvaluationRow[] =>
+  evaluations.map((evaluation) => ({
     ...evaluation,
-    empleado_nombre: employeeName(evaluation.empleado),
-    evaluador_nombre:
-      evaluation.evaluador === null ? "Sin evaluador" : employeeName(evaluation.evaluador),
+    evaluador_nombre: evaluation.evaluador_nombre ?? "Sin evaluador",
   }));
-};
 
 /**
  * Texto de cada catálogo en la celda (y en la búsqueda y el orden): la

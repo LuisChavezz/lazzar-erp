@@ -17,21 +17,10 @@ import { useTrainingRowActionsContext } from "../hooks/useTrainingRowActions";
 import { getTrainingEstadoText } from "../utils/trainingRows";
 
 /**
- * Fila de la tabla: la capacitación tal como llega del backend más el nombre
- * del empleado ya resuelto. Es un modelo de vista, no un tipo del backend.
- *
- * El nombre viaja EN LA FILA y no se resuelve dentro del accessor: TanStack
- * guarda en caché el valor del accessor por fila y solo lo recalcula cuando
- * cambia `data`. Como las capacitaciones pueden llegar antes que el catálogo
- * de empleados, el accessor se congelaría con el respaldo en pantalla, en la
- * búsqueda y en el orden. Construyendo las filas en `TrainingList`
- * (`buildTrainingRows`), la llegada del catálogo produce un `data` nuevo y
- * TanStack recalcula todo. Mismo arreglo que `ContractRow`.
- *
- * `empleado_nombre` es SIEMPRE string: "Empleado #N" si el id no está en el
- * catálogo (o todavía no llega).
+ * Fila de la tabla: la capacitación tal como llega del backend, que ya trae
+ * el nombre de su empleado (EC-1036).
  */
-export type TrainingRow = Training & { empleado_nombre: string };
+export type TrainingRow = Training;
 
 const columnHelper = createColumnHelper<TrainingRow>();
 

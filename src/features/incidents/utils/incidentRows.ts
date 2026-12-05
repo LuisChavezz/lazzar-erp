@@ -1,5 +1,3 @@
-import type { User } from "@/src/features/users/interfaces/user.interface";
-import { resolveUserName } from "@/src/features/users/utils/resolveUserName";
 import {
   getStaleRowDialogNotice,
   type StaleRowDialogMessages,
@@ -15,22 +13,14 @@ import {
 import { catalogText } from "@/src/utils/catalogText";
 
 /**
- * Filas de la tabla: cada incidencia con los nombres de sus dos FK resueltos.
- * Un empleado que no está en el catálogo (o cuyo catálogo no ha llegado) se
- * rotula `Empleado #N`, una sola vez: la celda, la búsqueda y el orden leen
- * ese mismo texto (ver `IncidentRow`). El reportante SIEMPRE es string: sin
- * reportante (`null`) → "—".
+ * Filas de la tabla: cada incidencia con los nombres que manda el backend
+ * (EC-1036). El reportante SIEMPRE es string: sin reportante (`null`) → "—",
+ * el mismo texto en la celda, la búsqueda, el orden y el filtro.
  */
-export const buildIncidentRows = (
-  incidents: readonly Incident[],
-  employeeNameById: ReadonlyMap<number, string>,
-  usersById: Map<number, User> | null,
-  isUsersError: boolean,
-): IncidentRow[] =>
+export const buildIncidentRows = (incidents: readonly Incident[]): IncidentRow[] =>
   incidents.map((incident) => ({
     ...incident,
-    empleado_nombre: employeeNameById.get(incident.empleado) ?? `Empleado #${incident.empleado}`,
-    reportado_por_nombre: resolveUserName(incident.reportado_por, usersById, isUsersError) ?? "—",
+    reportado_por_nombre: incident.reportado_por_nombre ?? "—",
   }));
 
 /**

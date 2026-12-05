@@ -8,10 +8,10 @@ import toast from "react-hot-toast";
 import type { FormFieldError } from "@/src/utils/getFieldError";
 import { scrollToFirstValidationError } from "@/src/utils/scrollToFirstValidationError";
 import { stripTrailingDecimalPoint, toSendableDecimal } from "@/src/utils/decimal";
-import { useEmployees } from "@/src/features/employees/hooks/useEmployees";
-import { getEmployeeFullName } from "@/src/features/employees/utils/employeeName";
-import type { Employee } from "@/src/features/employees/interfaces/employee.interface";
+import { useActiveEmployeeOptions } from "@/src/features/employees/hooks/useEmployeeSelector";
+import { buildActiveEmployeeOptions } from "@/src/features/employees/utils/employeeSelectOptions";
 import { useDepartments } from "@/src/features/departments/hooks/useDepartments";
+import { useSessionCompanyId } from "@/src/features/workspace/hooks/useSessionCompany";
 import { useUnitsOfMeasure } from "@/src/features/units-of-measure/hooks/useUnitsOfMeasure";
 import type { UnitOfMeasure } from "@/src/features/units-of-measure/interfaces/unit-of-measure.interface";
 import {
@@ -48,30 +48,6 @@ export const SIN_DEPARTAMENTO_MESSAGE =
 const SIN_EMPRESA_MESSAGE = "No se pudo determinar la empresa del empleado.";
 
 /**
- * Opciones del selector de empleado: solo ACTIVOS, más el valor guardado si
- * está inactivo (con "(inactivo)") para no perder el vínculo al editar. Mismo
- * criterio que evaluaciones (copia local, a propósito).
- */
-const buildEmployeeOptions = (
-  employees: Employee[],
-  currentId: number | null
-): SelectOption[] => {
-  const options = employees
-    .filter((employee) => employee.activo)
-    .map((employee) => ({ id: employee.id, label: getEmployeeFullName(employee) }));
-
-  if (currentId && !options.some((option) => option.id === currentId)) {
-    const current = employees.find((employee) => employee.id === currentId);
-    options.unshift({
-      id: currentId,
-      label: current ? `${getEmployeeFullName(current)} (inactivo)` : `Empleado #${currentId}`,
-    });
-  }
-
-  return options;
-};
-
-/**
  * Opciones de unidad de medida: el catálogo solo lista ACTIVAS. Al editar, la
  * unidad guardada que ya no aparece (desactivada) se conserva con "Unidad #id".
  */
@@ -98,15 +74,22 @@ export function useProductivityForm({ onSuccess, recordToEdit }: UseProductivity
   const editingId = recordToEdit?.id ?? null;
 
   const {
-    employees,
+    activeEmployees,
+    employeeById,
+    overflow: employeeOverflow,
     isLoading: isLoadingEmployees,
     isInitialError: isErrorEmployees,
-  } = useEmployees();
+  } = useActiveEmployeeOptions([recordToEdit?.empleado]);
   const { departments } = useDepartments();
   const { units, isLoading: isLoadingUnits, isInitialError: isErrorUnits } = useUnitsOfMeasure();
   const queryClient = useQueryClient();
 
-  const empleadoOptions = buildEmployeeOptions(employees, recordToEdit?.empleado ?? null);
+  // Solo ACTIVOS (selector ligero, EC-1037), más el valor guardado si ya no está
+  // entre ellos (con "(inactivo)") para no perder el vínculo al editar.
+  const empleadoOptions = buildActiveEmployeeOptions(activeEmployees, recordToEdit?.empleado, employeeById);
+  // La empresa es la de la sesión: el selector solo devuelve empleados de la
+  // empresa activa y no trae `empresa`.
+  const companyId = useSessionCompanyId();
   const unidadOptions = buildUnitOptions(units, recordToEdit?.meta_unidad ?? null);
 
   const formRef = useRef<HTMLFormElement | null>(null);
@@ -147,7 +130,7 @@ export function useProductivityForm({ onSuccess, recordToEdit }: UseProductivity
       };
 
   /**
-   * `empresa` y `departamento` del empleado elegido. Al editar, mientras el
+   * `empresa` (la de la sesión) y `departamento` del empleado elegido. Al editar, mientras el
    * empleado sea el MISMO del registro se conserva lo guardado (foto), aunque
    * el empleado haya cambiado de departamento después; si se elige otro, se
    * derivan del nuevo.
@@ -156,9 +139,9 @@ export function useProductivityForm({ onSuccess, recordToEdit }: UseProductivity
     if (recordToEdit && empleadoId === recordToEdit.empleado) {
       return { empresa: recordToEdit.empresa, departamento: recordToEdit.departamento };
     }
-    const employee = employees.find((item) => item.id === empleadoId);
+    const employee = employeeById.get(empleadoId);
     return {
-      empresa: employee?.empresa || null,
+      empresa: companyId,
       departamento: employee?.departamento || null,
     };
   };
@@ -413,6 +396,7 @@ export function useProductivityForm({ onSuccess, recordToEdit }: UseProductivity
     departamentoLabel,
     isLoadingEmployees,
     isErrorEmployees,
+    employeeOverflow,
     isLoadingUnits,
     isErrorUnits,
     getError,

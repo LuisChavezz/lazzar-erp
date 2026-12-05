@@ -3,12 +3,11 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { DataTable } from "@/src/components/DataTable";
-import { employeeHeaderFilter, withHeaderFilters } from "@/src/components/withHeaderFilters";
+import { withHeaderFilters } from "@/src/components/withHeaderFilters";
 import { useDialogSession } from "@/src/hooks/useDialogSession";
 import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
 import { formatLocalDate } from "@/src/utils/formatDate";
-import { useEmployees } from "@/src/features/employees/hooks/useEmployees";
-import { getInactiveEmployeeLookup } from "@/src/features/employees/utils/inactiveEmployees";
+import { useAllEmployeesSelector } from "@/src/features/employees/hooks/useEmployeeSelector";
 import { useShifts } from "@/src/features/shifts/hooks/useShifts";
 import { useAttendance } from "../hooks/useAttendance";
 import { useRegisterEntry, useRegisterExit } from "../hooks/useCheckIn";
@@ -55,12 +54,16 @@ export function RollCallView({ fecha, today, showAll, setParams }: RollCallViewP
   const permissions = useAttendancePermissions();
   const pending = usePendingAttendanceTargets();
 
+  // Padrón: TODOS los empleados activos, página por página del selector ligero
+  // (EC-1037), sin datos sensibles. Un dado de baja con registro ese día sale
+  // del propio registro (ver `buildRollCallRows`).
   const {
     employees,
     isLoading: isLoadingEmployees,
     isInitialError: isEmployeesError,
     error: employeesError,
-  } = useEmployees();
+    refetch: refetchEmployees,
+  } = useAllEmployeesSelector({ activo: "true" });
   const { shifts, isLoading: isLoadingShifts, isInitialError: isShiftsError } = useShifts();
   const {
     records,
@@ -83,7 +86,6 @@ export function RollCallView({ fecha, today, showAll, setParams }: RollCallViewP
     records,
     {
       employees,
-      employeesLoaded: !isLoadingEmployees && !isEmployeesError,
       shifts,
       shiftsLoaded: !isLoadingShifts && !isShiftsError,
     },
@@ -144,18 +146,13 @@ export function RollCallView({ fecha, today, showAll, setParams }: RollCallViewP
     checkInRequest && checkInRow ? { kind: checkInRequest.kind, row: checkInRow } : null
   );
 
-  // El filtro de empleado marca a los dados de baja con " (inactivo)" (el
-  // catálogo incluye a los inactivos; ver `employeeHeaderFilter`).
-  const isInactiveEmployee = getInactiveEmployeeLookup(employees);
   // Solo dependen de los permisos: callbacks y "en vuelo" llegan al menú por
   // `AttendanceRowActionsProvider`. Las opciones de filtro salen del día
-  // completo, no de la página.
-  const columns = withHeaderFilters(getRollCallColumns(permissions), rows, {
-    ...ROLL_CALL_HEADER_FILTERS,
-    empleado: employeeHeaderFilter(isInactiveEmployee),
-  });
+  // completo, no de la página. El filtro de empleado marca a los dados de baja
+  // con el `empleado_activo` de cada fila.
+  const columns = withHeaderFilters(getRollCallColumns(permissions), rows, ROLL_CALL_HEADER_FILTERS);
 
-  // Las banderas son de carga INICIAL (`useAttendance`, `useEmployees` y
+  // Las banderas son de carga INICIAL (`useAttendance`, `useAllEmployeesSelector` y
   // `useShifts` exponen `isInitialError`): un refetch fallido de cualquiera
   // conserva el pase de lista ya cargado —filas, filtro por día laboral y
   // nombres de turno— y avisa por toast desde su hook.
@@ -238,7 +235,7 @@ export function RollCallView({ fecha, today, showAll, setParams }: RollCallViewP
         onRefetch={async () => {
           await Promise.all([
             refetch(),
-            queryClient.refetchQueries({ queryKey: ["employees"], exact: true }),
+            refetchEmployees(),
             queryClient.refetchQueries({ queryKey: ["shifts"], exact: true }),
           ]);
         }}
@@ -254,7 +251,7 @@ export function RollCallView({ fecha, today, showAll, setParams }: RollCallViewP
         onErrorRetry={() => {
           void refetch();
           if (isEmployeesError) {
-            void queryClient.refetchQueries({ queryKey: ["employees"] });
+            void refetchEmployees();
           }
         }}
         loadingAriaLabel="Cargando el pase de lista"

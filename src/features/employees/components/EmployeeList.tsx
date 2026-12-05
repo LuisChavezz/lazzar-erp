@@ -14,8 +14,6 @@ import { useDialogSession } from "@/src/hooks/useDialogSession";
 import { DIALOG_WIDTH_SECTIONED_FORM } from "@/src/constants/dialogWidths";
 import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
 import { hasPermission } from "@/src/utils/permissions";
-import { useDepartments } from "@/src/features/departments/hooks/useDepartments";
-import { usePositions } from "@/src/features/positions/hooks/usePositions";
 import { getColumns, EMPLOYEE_HEADER_FILTERS } from "./EmployeeColumns";
 import { Employee } from "../interfaces/employee.interface";
 import EmployeeForm from "./EmployeeForm";
@@ -25,9 +23,7 @@ import { useReactivateEmployee } from "../hooks/useReactivateEmployee";
 import { EmployeeRowActionsProvider, usePendingEmployeeIds } from "../hooks/useEmployeeRowActions";
 import { getEmployeeFullName } from "../utils/employeeName";
 import type { StaleRowDialogNotice } from "@/src/utils/staleRowDialogNotice";
-import { buildEmployeeRows, getStaleEmployeeDialogNotice } from "../utils/employeeRows";
-import { useCompanyBranches } from "@/src/features/branches/hooks/useCompanyBranches";
-import { useSessionCompanyId } from "@/src/features/workspace/hooks/useSessionCompany";
+import { getStaleEmployeeDialogNotice } from "../utils/employeeRows";
 
 export default function EmployeeList() {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -45,12 +41,6 @@ export default function EmployeeList() {
   // otro componente (el Toaster).
   const [staleNotice, setStaleNotice] = useState<StaleRowDialogNotice | null>(null);
 
-  // Catálogos para resolver los FK de las columnas. Las sucursales son las del
-  // usuario en la empresa de la sesión (`mis-sucursales`, en caché).
-  const { branches: availableBranches } = useCompanyBranches(useSessionCompanyId());
-  const { departments } = useDepartments();
-  const { positions } = usePositions();
-
   const { data: session } = useSession();
   // `hasPermission` ya cortocircuita para el rol "admin".
   const canEditHr = hasPermission("E-RH", session?.user);
@@ -66,21 +56,9 @@ export default function EmployeeList() {
     setIsDialogOpen(true);
   };
 
-  // El endpoint devuelve los FK como IDs crudos; se resuelven en cliente.
-  const departmentNameById = new Map(
-    departments.map((department) => [department.id_departamento, department.nombre])
-  );
-  const positionNameById = new Map(positions.map((position) => [position.id, position.nombre]));
-  const branchNameById = new Map(availableBranches.map((branch) => [branch.id, branch.nombre]));
-
-  // Los nombres se incorporan a la FILA, no al accessor: así la llegada tardía
-  // de su catálogo produce un `data` nuevo y TanStack recalcula celda,
-  // búsqueda, orden y opciones de filtro. Ver `EmployeeRow`.
-  const rows = buildEmployeeRows(employees, {
-    positionNameById,
-    departmentNameById,
-    branchNameById,
-  });
+  // Los nombres de puesto, departamento y sucursal llegan en la respuesta
+  // (EC-1036): la fila ES el empleado. Ver `EmployeeRow`.
+  const rows = employees;
 
   // Solo dependen de los permisos: callbacks y "en vuelo" llegan al menú por
   // `EmployeeRowActionsProvider`, así una acción no remonta las celdas.

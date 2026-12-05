@@ -5,8 +5,8 @@ import type { EstadoAusencia, TipoAusencia } from "../constants/absenceChoices";
  *
  * Listado, detalle y respuestas de acción comparten la MISMA forma
  * (`fields = '__all__'`), arreglo plano sin paginación ordenado por
- * `-fecha_solicitud`. Los FK llegan como ID crudo: `empleado` se resuelve
- * contra el catálogo de empleados y los usuarios contra `/usuarios/`.
+ * `-fecha_solicitud`. Los FK llegan como ID crudo, acompañados de sus nombres
+ * de solo lectura (EC-1036): el front no cruza catálogos para pintarlos.
  *
  * Sin `empresa` ni `activo`: el tenant sale de `empleado` y el DELETE borra
  * físicamente en cualquier estado.
@@ -15,6 +15,10 @@ export interface Absence {
   id: number;
   /** FK REQUERIDO a `hr.Empleado`. */
   empleado: number;
+  /** SOLO LECTURA (EC-1036): `Empleado.nombre_completo`. */
+  empleado_nombre: string;
+  /** SOLO LECTURA (EC-1036): ¿el empleado sigue activo? */
+  empleado_activo: boolean;
   tipo: TipoAusencia;
   /** DateField `"YYYY-MM-DD"`. */
   fecha_inicio: string;
@@ -32,6 +36,13 @@ export interface Absence {
   fecha_aprobacion: string | null;
   rechazado_por: number | null;
   fecha_rechazo: string | null;
+  /**
+   * Nombres de los tres usuarios (EC-1036): nombre completo o, si no tiene,
+   * su correo; `null` cuando el FK es `null`.
+   */
+  solicitado_por_nombre: string | null;
+  autorizado_por_nombre: string | null;
+  rechazado_por_nombre: string | null;
   /** Solo lo escribe `rechazar/`. Puede llegar como `""` en vez de `null`. */
   motivo_rechazo: string | null;
 }

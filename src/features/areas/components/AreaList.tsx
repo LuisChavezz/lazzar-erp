@@ -15,14 +15,13 @@ import { DIALOG_WIDTH_FORM } from "@/src/constants/dialogWidths";
 import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
 import { hasPermission } from "@/src/utils/permissions";
 import { getStaleRowDialogNotice, type StaleRowDialogNotice } from "@/src/utils/staleRowDialogNotice";
-import { useDepartments } from "@/src/features/departments/hooks/useDepartments";
 import { getColumns, AREA_HEADER_FILTERS } from "./AreaColumns";
 import { Area } from "../interfaces/area.interface";
 import AreaForm from "./AreaForm";
 import { useAreas } from "../hooks/useAreas";
 import { useDeleteArea } from "../hooks/useDeleteArea";
 import { AreaRowActionsProvider, usePendingAreaIds } from "../hooks/useAreaRowActions";
-import { AREA_STALE_MESSAGES, buildAreaRows } from "../utils/areaRows";
+import { AREA_STALE_MESSAGES } from "../utils/areaRows";
 
 export default function AreaList() {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -31,7 +30,6 @@ export default function AreaList() {
   // cambia `activo`, que es un filtro, y puede sacar la fila de la vista.
   const [deactivateTargetId, setDeactivateTargetId] = useState<number | null>(null);
   const { areas, isLoading, isInitialError, error } = useAreas();
-  const { departments } = useDepartments();
   const { mutate: deactivateArea, isPending: isDeactivatePending } = useDeleteArea();
   const busyIds = usePendingAreaIds();
   // Aviso del diálogo de fila que se cerró porque su área cambió por fuera. Se
@@ -53,15 +51,9 @@ export default function AreaList() {
     setIsDialogOpen(true);
   };
 
-  // El endpoint devuelve el FK como ID crudo; se resuelve el nombre en cliente.
-  const departmentNameById = new Map(
-    departments.map((department) => [department.id_departamento, department.nombre])
-  );
-
-  // El nombre se incorpora a la FILA, no al accessor: así la llegada tardía del
-  // catálogo de departamentos produce un `data` nuevo y TanStack recalcula
-  // celda, búsqueda, orden y opciones de filtro. Ver `AreaRow`.
-  const rows = buildAreaRows(areas, departmentNameById);
+  // El nombre del departamento llega en la respuesta (EC-1036): la fila ES el
+  // área. Ver `AreaRow`.
+  const rows = areas;
 
   // Solo dependen de los permisos: callbacks y "en vuelo" llegan al menú por
   // `AreaRowActionsProvider`, así una acción no remonta las celdas.

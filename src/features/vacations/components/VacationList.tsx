@@ -10,7 +10,7 @@ import { MainDialog } from "@/src/components/MainDialog";
 import { ConfirmDialog } from "@/src/components/ConfirmDialog";
 import { DialogHeader } from "@/src/components/DialogHeader";
 import { VacationIcon } from "@/src/components/Icons";
-import { employeeHeaderFilter, withHeaderFilters } from "@/src/components/withHeaderFilters";
+import { withHeaderFilters } from "@/src/components/withHeaderFilters";
 import { useDialogSession } from "@/src/hooks/useDialogSession";
 import { useUrlDetailParam } from "@/src/hooks/useUrlDetailParam";
 import { SearchParamReader } from "@/src/components/SearchParamReader";
@@ -22,10 +22,6 @@ import {
   getStaleRowDialogNotice,
   type StaleRowDialogNotice,
 } from "@/src/utils/staleRowDialogNotice";
-import { useEmployees } from "@/src/features/employees/hooks/useEmployees";
-import { getInactiveEmployeeLookup } from "@/src/features/employees/utils/inactiveEmployees";
-import { getEmployeeFullName } from "@/src/features/employees/utils/employeeName";
-import { useUsers } from "@/src/features/users/hooks/useUsers";
 import { formatVacationRange, getColumns, VACATION_HEADER_FILTERS } from "./VacationColumns";
 import { Vacation } from "../interfaces/vacation.interface";
 import {
@@ -46,7 +42,6 @@ import {
 } from "../hooks/useVacationRowActions";
 import { verifyVacationEstado } from "../hooks/verifyVacationEstado";
 import { diasLabel } from "../utils/diasLabel";
-import { buildVacationRows } from "../utils/vacationRows";
 import { VACATION_STALE_MESSAGES } from "../hooks/vacationErrorMessages";
 
 /**
@@ -86,10 +81,6 @@ export default function VacationList() {
   const busyIds = usePendingVacationIds();
 
   const { vacations, hasLoaded, dataUpdatedAt, isLoading, isInitialError, error, refetch } = useVacations();
-  const { employees } = useEmployees();
-  // Solo para resolver la trazabilidad. No bloquea la tabla: mientras carga
-  // dice "…" y si falla cae a "Usuario #N" (ver `resolveUserName`).
-  const { data: users, isInitialError: isUsersError } = useUsers();
   const { mutate: deleteVacation } = useDeleteVacation();
   const { mutate: approveVacation, isPending: isApproving } = useApproveVacation();
   const { data: session } = useSession();
@@ -109,21 +100,11 @@ export default function VacationList() {
     setIsFormOpen(true);
   };
 
-  // Incluye a los empleados inactivos: una solicitud histórica sigue diciendo
-  // de quién es.
-  const employeeNameById = new Map(
-    employees.map((employee) => [employee.id, getEmployeeFullName(employee)])
-  );
-  // `null` mientras el catálogo de usuarios no tenga datos (cargando o caído).
-  const usersById = users ? new Map(users.map((user) => [user.id, user])) : null;
+  // Los nombres de empleado y usuarios llegan en la respuesta (EC-1036): la
+  // fila ES la solicitud. El filtro de empleado marca a los dados de baja con
+  // el `empleado_activo` de cada fila (ver `employeeHeaderFilter`).
+  const rows = vacations;
 
-  // Los nombres se incorporan a la FILA, no al accessor: así la llegada tardía
-  // de un catálogo produce un `data` nuevo y TanStack recalcula todo.
-  const rows = buildVacationRows(vacations, employeeNameById, usersById, isUsersError);
-
-  // El filtro de empleado marca a los dados de baja con " (inactivo)" (el
-  // catálogo incluye a los inactivos; ver `employeeHeaderFilter`).
-  const isInactiveEmployee = getInactiveEmployeeLookup(employees);
   // Solo dependen de los permisos: callbacks y "en vuelo" llegan al menú por
   // `VacationRowActionsProvider`, así una acción no remonta las celdas.
   const columns = withHeaderFilters(
@@ -133,7 +114,7 @@ export default function VacationList() {
       canDelete: canDeleteHr,
     }),
     rows,
-    { ...VACATION_HEADER_FILTERS, empleado: employeeHeaderFilter(isInactiveEmployee) }
+    VACATION_HEADER_FILTERS
   );
 
   // ── Diálogos de fila, resueltos contra el listado COMPLETO ────────────────

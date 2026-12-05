@@ -18,9 +18,13 @@ import {
   toQuincenaKey,
   type Quincena,
 } from "@/src/utils/quincena";
-import { useEmployees } from "@/src/features/employees/hooks/useEmployees";
+import { useEmployeeSelectorPage } from "@/src/features/employees/hooks/useEmployeeSelector";
+import type { EmployeeSelectorItem } from "@/src/features/employees/interfaces/employee-selector.interface";
 import { useContracts } from "@/src/features/contracts/hooks/useContracts";
-import { usePositions } from "@/src/features/positions/hooks/usePositions";
+import {
+  positionDetailQueryOptions,
+  usePosition,
+} from "@/src/features/positions/hooks/usePosition";
 import { useCompanyBranches } from "@/src/features/branches/hooks/useCompanyBranches";
 import {
   PayrollFormSchema,
@@ -41,7 +45,14 @@ import type {
   PayrollLineWrite,
   PayrollUpdate,
 } from "../interfaces/payroll.interface";
-import { halfMonthCents, resolveEmployeeSalary, type SalarySource } from "../utils/payrollSalary";
+import {
+  createSalaryPrefillGuard,
+  halfMonthCents,
+  needsPositionSalary,
+  resolveEmployeeSalary,
+  runSalaryPrefill,
+  type SalarySource,
+} from "../utils/payrollSalary";
 import { useCreatePayroll } from "./useCreatePayroll";
 import { useUpdatePayroll } from "./useUpdatePayroll";
 import { PAYROLL_KEY_ROOT } from "./usePayrolls";
@@ -136,11 +147,14 @@ export function usePayrollForm({ onSuccess, payrollToEdit, defaultQuincena }: Us
   // ── Catálogos ────────────────────────────────────────────────────────────
   const { sessionCompany, name: companyName } = useSessionCompanyDetails();
   const companyId = sessionCompany.companyId;
+  // Empleados del selector ligero (EC-1037), activos E inactivos: una página
+  // llena; `employeeOverflow` avisa si hay más de los que caben.
   const {
     employees,
+    overflow: employeeOverflow,
     isLoading: isLoadingEmployees,
     isInitialError: isErrorEmployees,
-  } = useEmployees();
+  } = useEmployeeSelectorPage({ activo: "todos" });
   const {
     branches,
     isLoading: isLoadingBranches,
@@ -151,20 +165,16 @@ export function usePayrollForm({ onSuccess, payrollToEdit, defaultQuincena }: Us
     isLoading: isLoadingContracts,
     isInitialError: isErrorContracts,
   } = useContracts();
-  const {
-    positions,
-    isLoading: isLoadingPositions,
-    isInitialError: isErrorPositions,
-  } = usePositions();
 
   // El selector de empleado necesita empleados y sucursales; el prellenado
-  // del salario, contratos y puestos. El selector espera a los cuatro para que
-  // el primer cambio de empleado ya pueda prellenar.
-  const isLoadingCatalogs =
-    isLoadingEmployees || isLoadingBranches || isLoadingContracts || isLoadingPositions;
+  // del salario, contratos (el puesto se pide por empleado, ver
+  // `resolveSalaryCents`). El selector espera a los tres para que el primer
+  // cambio de empleado ya pueda prellenar.
+  const isLoadingCatalogs = isLoadingEmployees || isLoadingBranches || isLoadingContracts;
   const isErrorEmployeeCatalogs = isErrorEmployees || isErrorBranches;
-  const isErrorSalaryCatalogs = isErrorContracts || isErrorPositions;
 
+  // Las sucursales del usuario filtran EN CLIENTE la página cargada: el
+  // selector solo acepta UNA `sucursal`.
   const sucursalIds = new Set(branches.map((branch) => branch.id));
   const empleadoOptions = buildEmployeeOptions(employees, sucursalIds);
   const branchNameById = new Map(branches.map((branch) => [branch.id, branch.nombre]));
@@ -336,13 +346,16 @@ export function usePayrollForm({ onSuccess, payrollToEdit, defaultQuincena }: Us
 
     const employee = employeeById.get(value.empleado);
     const quincena = parseQuincenaKey(value.quincena);
-    if (!employee || !quincena) {
-      // Inalcanzable tras la validación (las opciones salen del catálogo).
+    if (!employee || !quincena || companyId === null) {
+      // Inalcanzable tras la validación (las opciones salen del selector, que
+      // sin empresa en la sesión viene vacío).
       setErrors((prev) => ({ ...prev, empleado: "El empleado es requerido" }));
       return;
     }
     const payload: PayrollCreate = {
-      empresa: employee.empresa,
+      // El selector no trae `empresa`: solo devuelve empleados de la empresa
+      // activa, que es la de la sesión.
+      empresa: companyId,
       sucursal: employee.sucursal,
       empleado: employee.id,
       ...getQuincenaRange(quincena),
@@ -388,24 +401,53 @@ export function usePayrollForm({ onSuccess, payrollToEdit, defaultQuincena }: Us
   const watchedLines = useStore(form.store, (state) => state.values.detalles);
   const selectedEmployee = employeeById.get(watchedEmpleado) ?? null;
 
-  const salaryInfo: { source: SalarySource } | null =
+  // `salario_base` del puesto solo viene en su detalle (`/hr/puestos/{id}/`):
+  // se pide el del empleado elegido, no el listado completo de puestos, y solo
+  // si su contrato no trae salario (con contratos aún cargando, no se pide).
+  const needsPosition =
+    !isEditing &&
+    needsPositionSalary(selectedEmployee, contracts, !isLoadingContracts && !isErrorContracts);
+  const selectedPositionQuery = usePosition(needsPosition ? selectedEmployee?.puesto : null);
+  const isErrorSalaryCatalogs = isErrorContracts || selectedPositionQuery.isInitialError;
+  const selectedSalary =
     !isEditing && selectedEmployee && !isErrorSalaryCatalogs
-      ? resolveEmployeeSalary(selectedEmployee, contracts, positions)
+      ? resolveEmployeeSalary(
+          selectedEmployee,
+          contracts,
+          selectedPositionQuery.position ? [selectedPositionQuery.position] : []
+        )
+      : null;
+  // Sin salario de contrato y con el puesto aún en camino, todavía no se sabe
+  // de dónde saldrá: no se muestra fuente.
+  const salaryInfo: { source: SalarySource } | null =
+    selectedSalary && (selectedSalary.source !== null || selectedPositionQuery.hasLoaded)
+      ? selectedSalary
       : null;
 
   /**
-   * Cambio de empleado: vuelve a prellenar `salario_base` y el renglón
-   * `PER001` SOLO si siguen como los dejó el último prellenado. Con contratos
-   * o puestos caídos no se prellena nada (se captura a mano).
+   * Salario mensual en centavos del empleado: el del contrato vigente o, si no
+   * hay, el `salario_base` de su puesto, pedido a su detalle (en caché si ya
+   * se pidió). `undefined` si el puesto no se pudo leer: no se prellena.
    */
-  const changeEmpleado = (nextEmpleado: number) => {
-    form.setFieldValue("empleado", nextEmpleado);
-    clearError("empleado");
+  const resolveSalaryCents = async (
+    employee: Pick<EmployeeSelectorItem, "id" | "puesto">
+  ): Promise<number | null | undefined> => {
+    const byContract = resolveEmployeeSalary(employee, contracts, []);
+    if (byContract.cents !== null) return byContract.cents;
+    try {
+      const position = await queryClient.ensureQueryData(positionDetailQueryOptions(employee.puesto));
+      return resolveEmployeeSalary(employee, contracts, [position]).cents;
+    } catch {
+      return undefined;
+    }
+  };
 
-    const employee = employeeById.get(nextEmpleado);
-    if (!employee || isErrorSalaryCatalogs) return;
-    const { cents } = resolveEmployeeSalary(employee, contracts, positions);
+  // Último cambio de empleado: un prellenado que llega tarde (su puesto tardó
+  // más que el del empleado siguiente, o se pulsó "Limpiar") se descarta.
+  const [prefillGuard] = useState(createSalaryPrefillGuard);
 
+  /** Prellena `salario_base` y `PER001` SOLO si siguen como los dejó el último prellenado. */
+  const applySalaryPrefill = (cents: number | null) => {
     if (form.getFieldValue("salario_base") === autoSalario.current) {
       const nextSalario = cents === null ? "" : centsToMoney(cents);
       form.setFieldValue("salario_base", nextSalario);
@@ -422,6 +464,23 @@ export function usePayrollForm({ onSuccess, payrollToEdit, defaultQuincena }: Us
     }
   };
 
+  /**
+   * Cambio de empleado: vuelve a prellenar `salario_base` y el renglón
+   * `PER001` SOLO si siguen como los dejó el último prellenado. Con contratos
+   * o el puesto caídos no se prellena nada (se captura a mano).
+   */
+  const changeEmpleado = (nextEmpleado: number) => {
+    form.setFieldValue("empleado", nextEmpleado);
+    clearError("empleado");
+
+    const employee = employeeById.get(nextEmpleado);
+    if (!employee || isErrorContracts) {
+      prefillGuard.cancel();
+      return;
+    }
+    void runSalaryPrefill(prefillGuard, () => resolveSalaryCents(employee), applySalaryPrefill);
+  };
+
   const changeQuincena = (next: Quincena) => {
     form.setFieldValue("quincena", toQuincenaKey(next));
     clearError("quincena");
@@ -430,11 +489,13 @@ export function usePayrollForm({ onSuccess, payrollToEdit, defaultQuincena }: Us
   // ── Datos derivados para la vista ────────────────────────────────────────
   const totals = sumPayrollLines(watchedLines);
 
-  const editingEmployee = payrollToEdit ? employeeById.get(payrollToEdit.empleado) : undefined;
+  // En edición, los nombres vienen en la propia nómina (EC-1036).
+  const editingEmployeeName = payrollToEdit?.empleado_nombre ?? "";
   const sucursalId = payrollToEdit ? payrollToEdit.sucursal : (selectedEmployee?.sucursal ?? null);
-  const empresaId = payrollToEdit ? payrollToEdit.empresa : (selectedEmployee?.empresa ?? null);
-  const sucursalLabel =
-    sucursalId === null
+  const empresaId = payrollToEdit ? payrollToEdit.empresa : selectedEmployee ? companyId : null;
+  const sucursalLabel = payrollToEdit
+    ? payrollToEdit.sucursal_nombre
+    : sucursalId === null
       ? "Selecciona un empleado"
       : (branchNameById.get(sucursalId) ?? `Sucursal #${sucursalId}`);
   const empresaLabel =
@@ -448,6 +509,9 @@ export function usePayrollForm({ onSuccess, payrollToEdit, defaultQuincena }: Us
 
   /** "Limpiar": vuelve a los valores con que se abrió el diálogo. */
   const handleReset = () => {
+    // Un prellenado en camino escribiría el salario del empleado anterior en
+    // el formulario ya limpio.
+    prefillGuard.cancel();
     form.reset(initialValues);
     setLineKeys(initialValues.detalles.map(() => lineKeyCounter.current++));
     autoSalario.current = initialValues.salario_base;
@@ -472,7 +536,8 @@ export function usePayrollForm({ onSuccess, payrollToEdit, defaultQuincena }: Us
     lineKeys,
     totals,
     empleadoOptions,
-    editingEmployee,
+    editingEmployeeName,
+    employeeOverflow,
     sucursalLabel,
     empresaLabel,
     salaryInfo,

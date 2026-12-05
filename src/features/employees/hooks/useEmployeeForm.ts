@@ -14,7 +14,8 @@ import {
   type WorkspaceBranchDocument,
 } from "@/src/features/workspace/utils/workspaceBranchMessages";
 import { useDepartments } from "@/src/features/departments/hooks/useDepartments";
-import { usePositions } from "@/src/features/positions/hooks/usePositions";
+import { useActivePositionOptions } from "@/src/features/positions/hooks/usePositionSelector";
+import { buildActivePositionOptions } from "@/src/features/positions/utils/positionSelectOptions";
 import { useShifts } from "@/src/features/shifts/hooks/useShifts";
 import {
   EmployeeFormSchema,
@@ -81,11 +82,16 @@ export function useEmployeeForm({ onSuccess, employeeToEdit }: UseEmployeeFormPa
     isLoading: isLoadingDepartments,
     isInitialError: isErrorDepartments,
   } = useDepartments();
+  // Puestos ACTIVOS del selector ligero (EC-1037), sin `descripcion` ni
+  // salario, más el guardado por `?ids=` aunque ya esté desactivado.
   const {
-    positions,
+    activePositions,
+    positionById,
+    overflow: positionOverflow,
     isLoading: isLoadingPositions,
     isInitialError: isErrorPositions,
-  } = usePositions();
+  } = useActivePositionOptions(employeeToEdit?.puesto);
+  const positions = buildActivePositionOptions(activePositions, employeeToEdit?.puesto, positionById);
   const { shifts, isLoading: isLoadingShifts, isInitialError: isErrorShifts } = useShifts();
 
   // Conserva referencia al form para scroll superior suave al limpiar.
@@ -451,6 +457,7 @@ export function useEmployeeForm({ onSuccess, employeeToEdit }: UseEmployeeFormPa
     isLoadingDepartments,
     isErrorDepartments,
     positions,
+    positionOverflow,
     isLoadingPositions,
     isErrorPositions,
     shifts,

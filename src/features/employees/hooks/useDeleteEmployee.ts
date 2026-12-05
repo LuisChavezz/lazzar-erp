@@ -1,6 +1,7 @@
 import { AxiosError } from "axios";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { deleteEmployee } from "../services/actions";
+import { invalidateEmployeeNameCaches } from "../utils/invalidateEmployeeNameCaches";
 import toast from "react-hot-toast";
 import { firstDrfFieldMessage } from "@/src/utils/firstDrfFieldMessage";
 import { Employee } from "../interfaces/employee.interface";
@@ -56,6 +57,9 @@ export const useDeleteEmployee = () => {
     // refetch termine: así el listado nunca muestra un estado intermedio.
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["employees"] }),
     onSuccess: () => {
+      // Las listas de RH marcan " (inactivo)" con el `empleado_activo` de su
+      // propia respuesta (EC-1036): se refrescan aparte del listado.
+      invalidateEmployeeNameCaches(queryClient);
       toast.success("Empleado desactivado correctamente");
     },
   });

@@ -21,26 +21,12 @@ import {
 } from "../utils/incidentRows";
 
 /**
- * Fila de la tabla: la incidencia tal como llega del backend más los nombres
- * de sus dos FK ya resueltos. Es un modelo de vista, no un tipo del backend.
- *
- * Los nombres viajan EN LA FILA y no se resuelven dentro del accessor: TanStack
- * guarda en caché el valor del accessor por fila y solo lo recalcula cuando
- * cambia `data`. Como las incidencias pueden llegar antes que los catálogos de
- * empleados y usuarios, el accessor se congelaría con el respaldo en pantalla,
- * en la búsqueda y en el orden. Construyendo las filas en `IncidentList`
- * (`buildIncidentRows`), la llegada de cada catálogo produce un `data` nuevo y
- * TanStack recalcula todo. Mismo arreglo que `ContractRow`.
- *
- * Los dos son SIEMPRE string, ya con su respaldo, para que ninguna columna
- * quede fuera de la búsqueda global:
- * - `empleado_nombre`: "Empleado #N" si el id no está en el catálogo.
- * - `reportado_por_nombre`: "…" mientras carga el catálogo, "Usuario #N" si el
- *   id no se resuelve o el catálogo falló, "—" si es `null` (ver
- *   `resolveUserName`).
+ * Fila de la tabla: la incidencia tal como llega del backend, que ya trae los
+ * nombres de sus dos FK (EC-1036). Es un modelo de vista: `reportado_por_nombre`
+ * es SIEMPRE string ("—" sin reportante, ver `buildIncidentRows`) para que la
+ * columna nunca quede fuera de la búsqueda global.
  */
-export type IncidentRow = Incident & {
-  empleado_nombre: string;
+export type IncidentRow = Omit<Incident, "reportado_por_nombre"> & {
   reportado_por_nombre: string;
 };
 

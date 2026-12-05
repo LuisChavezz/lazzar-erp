@@ -18,8 +18,6 @@ import { formatQuantityValue } from "@/src/utils/formatCurrency";
 import { ESTADO_CONFIRMADO, ESTADO_PRODUCTIVIDAD_CFG } from "../constants/productivityChoices";
 import { formatCumplimiento } from "../utils/compliance";
 import type { ProductivityRow } from "./ProductivityColumns";
-import { useUsers } from "@/src/features/users/hooks/useUsers";
-import { resolveUserName } from "@/src/features/users/utils/resolveUserName";
 
 const Muted = ({ children }: { children: React.ReactNode }) => (
   <span className="text-slate-400 dark:text-slate-500 italic font-normal">{children}</span>
@@ -42,16 +40,10 @@ interface ProductivityDetailDialogProps {
 /**
  * Detalle de un registro de productividad: datos del registro, medición
  * (meta, resultado y cumplimiento calculado en cliente) y quién lo capturó.
- * Los nombres llegan con sus respaldos ("Empleado #N", "Departamento #N",
- * "Unidad #N") desde `ProductivityList`.
+ * Los nombres de empleado, departamento y capturista llegan en la respuesta
+ * (EC-1036); la unidad, con su respaldo "Unidad #N", desde `ProductivityList`.
  */
 export function ProductivityDetailDialog({ record, open, onOpenChange }: ProductivityDetailDialogProps) {
-  // `/usuarios/` es lento: se pide aquí, no en el listado, y este diálogo solo
-  // se monta al abrir un detalle. Falla o id ausente → "Usuario #N".
-  const { data: users, isInitialError: isUsersError } = useUsers();
-  const usersById = users ? new Map(users.map((user) => [user.id, user])) : null;
-  const creadoPorNombre = resolveUserName(record.creado_por, usersById, isUsersError);
-
   return (
     <MainDialog
       open={open}
@@ -113,7 +105,7 @@ export function ProductivityDetailDialog({ record, open, onOpenChange }: Product
           <div className="px-4 py-3 rounded-xl border border-slate-100 dark:border-white/10 space-y-3">
             <InfoGrid>
               <InfoField label="Capturado por">
-                {creadoPorNombre ?? "—"}
+                {record.creado_por_nombre ?? "—"}
               </InfoField>
             </InfoGrid>
             {record.estado === ESTADO_CONFIRMADO && (

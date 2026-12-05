@@ -1,5 +1,6 @@
 "use client";
 
+import SelectorOverflowNotice from "@/src/components/SelectorOverflowNotice";
 import { FormInput } from "@/src/components/FormInput";
 import { FormSelect } from "@/src/components/FormSelect";
 import { FormTextarea } from "@/src/components/FormTextarea";
@@ -32,6 +33,7 @@ export default function EvaluationForm({ onSuccess, evaluationToEdit }: Evaluati
     evaluadorOptions,
     isLoadingEmployees,
     isErrorEmployees,
+    employeeOverflow,
     getError,
     clearFieldErrors,
     revalidateCrossRules,
@@ -109,6 +111,7 @@ export default function EvaluationForm({ onSuccess, evaluationToEdit }: Evaluati
                       </FormSelect>
                     )}
                   </form.Field>
+                  <SelectorOverflowNotice overflow={employeeOverflow} noun="empleados activos" />
                   {isErrorEmployees && (
                     <p className="mt-1 ml-1 text-[11px] text-red-600 dark:text-red-400">
                       No se pudo cargar el catálogo de empleados. Revisa tu conexión e

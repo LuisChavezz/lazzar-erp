@@ -3,9 +3,10 @@ import type { EstadoProductividad } from "../constants/productivityChoices";
 /**
  * Registro de productividad de un empleado (`/hr/productividad/`).
  *
- * Listado y detalle comparten esta forma. Los FK llegan como ID crudo, sin
- * `*_nombre`: los nombres se resuelven en cliente contra los catálogos de
- * empleados, departamentos y unidades de medida. El backend no calcula nada
+ * Listado y detalle comparten esta forma. Los FK llegan como ID crudo; el de
+ * empleado, departamento y usuario con su nombre de solo lectura (EC-1036).
+ * `meta_unidad` NO trae nombre: se resuelve en cliente contra el catálogo de
+ * unidades de medida. El backend no calcula nada
  * (el cumplimiento es solo de vista, ver `utils/compliance.ts`).
  */
 export interface Productivity {
@@ -14,11 +15,19 @@ export interface Productivity {
   empresa: number;
   /** PK de `nucleo.Departamento` (`id_departamento`). No se valida contra el del empleado. */
   departamento: number;
+  /** SOLO LECTURA (EC-1036): nombre del departamento. */
+  departamento_nombre: string;
   /** FK a `hr.Empleado`; el backend acepta inactivos. */
   empleado: number;
+  /** SOLO LECTURA (EC-1036): `Empleado.nombre_completo`. */
+  empleado_nombre: string;
+  /** SOLO LECTURA (EC-1036): ¿el empleado sigue activo? */
+  empleado_activo: boolean;
   estado: EstadoProductividad;
   /** Usuario que lo capturó. Solo lectura: nunca se envía. */
   creado_por: number | null;
+  /** SOLO LECTURA (EC-1036): nombre de `creado_por` (o su correo); `null` sin FK. */
+  creado_por_nombre: string | null;
   /** DateField `"YYYY-MM-DD"`. */
   fecha: string;
   /** Decimal(10,2) como string (`"100.00"`). */

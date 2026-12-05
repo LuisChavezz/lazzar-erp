@@ -3,7 +3,7 @@ import type { EstadoAsistencia } from "../constants/attendanceChoices";
 /**
  * Registro de asistencia tal como lo devuelve `/hr/asistencias/` (listado,
  * detalle y las acciones del checador comparten la forma). Los FK llegan como
- * id crudo, sin nombres anidados.
+ * id crudo, acompañados de sus nombres de solo lectura (EC-1036).
  *
  * Un registro por empleado y día: `(empleado, fecha)` es único en el backend.
  */
@@ -32,7 +32,18 @@ export interface Attendance {
   /** Solo lectura. Decimal como string; `null` mientras no haya salida. */
   readonly horas_extra: string | null;
   empleado: number;
+  /** SOLO LECTURA (EC-1036): `Empleado.nombre_completo`. */
+  empleado_nombre: string;
+  /**
+   * SOLO LECTURA (EC-1036): número del empleado. Ojo: aquí se llama
+   * `empleado_numero`; en el selector de empleados, `numero_empleado`.
+   */
+  empleado_numero: string;
+  /** SOLO LECTURA (EC-1036): ¿el empleado sigue activo? */
+  empleado_activo: boolean;
   turno: number;
+  /** SOLO LECTURA (EC-1036): nombre del turno del registro. */
+  turno_nombre: string;
   /**
    * Existe en la respuesta, pero el módulo lo ignora: no se muestra ni se
    * envía (decisión de producto). Solo vive en esta interfaz de LECTURA.

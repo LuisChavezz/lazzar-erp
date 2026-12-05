@@ -7,7 +7,7 @@ import {
   getColumns,
   type AbsenceRow,
 } from "@/src/features/absences/components/AbsenceColumns";
-import { buildAbsenceRows, getAbsenceTipoText } from "@/src/features/absences/utils/absenceRows";
+import { getAbsenceTipoText } from "@/src/features/absences/utils/absenceRows";
 import { absenceStaleMessages } from "@/src/features/absences/hooks/absenceErrorMessages";
 import type { Absence } from "@/src/features/absences/interfaces/absence.interface";
 
@@ -20,6 +20,8 @@ import type { Absence } from "@/src/features/absences/interfaces/absence.interfa
 const absence = (id: number, overrides: Partial<Absence> = {}): Absence => ({
   id,
   empleado: 1,
+  empleado_nombre: "ANA PÉREZ",
+  empleado_activo: true,
   tipo: "permiso",
   fecha_inicio: "2026-10-05",
   fecha_fin: "2026-10-05",
@@ -33,20 +35,26 @@ const absence = (id: number, overrides: Partial<Absence> = {}): Absence => ({
   rechazado_por: null,
   fecha_rechazo: null,
   motivo_rechazo: null,
+  solicitado_por_nombre: null,
+  autorizado_por_nombre: null,
+  rechazado_por_nombre: null,
   ...overrides,
 });
 
-const rows = buildAbsenceRows(
-  [
-    absence(1),
-    absence(2, { tipo: "falta_injustificada", estado: "aprobado", con_goce_sueldo: false }),
-    absence(3, { tipo: "incapacidad", estado: "rechazado", con_goce_sueldo: false, empleado: 99 }),
-    absence(4, { estado: "en_revision" as Absence["estado"], tipo: "comision" as Absence["tipo"] }),
-  ],
-  new Map([[1, "ANA PÉREZ"]]),
-  null,
-  false,
-);
+// Los nombres llegan en la respuesta (EC-1036): la fila ES el registro.
+const rows: AbsenceRow[] = [
+  absence(1),
+  absence(2, { tipo: "falta_injustificada", estado: "aprobado", con_goce_sueldo: false }),
+  absence(3, {
+    tipo: "incapacidad",
+    estado: "rechazado",
+    con_goce_sueldo: false,
+    empleado: 99,
+    empleado_nombre: "LUIS GÓMEZ",
+    empleado_activo: false,
+  }),
+  absence(4, { estado: "en_revision" as Absence["estado"], tipo: "comision" as Absence["tipo"] }),
+];
 
 const columns = withHeaderFilters(
   getColumns({ canEdit: false, canApprove: false, canDelete: false }) as ColumnDef<AbsenceRow, unknown>[],
@@ -95,7 +103,7 @@ test.describe("ausencias › filtro de estatus", () => {
 
 test.describe("ausencias › filtro de empleado", () => {
   test("opciones de las filas con el mismo `#N` que la celda, con buscador", () => {
-    expect(headerProps("empleado").options.map((o) => o.label)).toEqual(["Todos", "ANA PÉREZ", "Empleado #99"]);
+    expect(headerProps("empleado").options.map((o) => o.label)).toEqual(["Todos", "ANA PÉREZ", "LUIS GÓMEZ (inactivo)"]);
     expect(column("empleado").meta?.filterLabel).toBeUndefined();
   });
 
@@ -129,8 +137,9 @@ test.describe("ausencias › goce de sueldo y tipo", () => {
     expect(matching("tipo", "comision")).toEqual([4]);
   });
 
-  test("el empleado fuera del catálogo se rotula `Empleado #N`", () => {
-    expect(rows[2].empleado_nombre).toBe("Empleado #99");
+  test("el empleado dado de baja se marca con el `empleado_activo` de la respuesta", () => {
+    expect(rows[2].empleado_nombre).toBe("LUIS GÓMEZ");
+    expect(matching("empleado", "99")).toEqual([3]);
   });
 });
 

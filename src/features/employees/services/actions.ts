@@ -1,8 +1,33 @@
 import { v1_api } from "@/src/api/v1.api";
+import type { PaginatedListResponse } from "@/src/utils/serverListAdapters";
+import { toCatalogSelectorQuery } from "@/src/utils/catalogSelectorQuery";
 import type { Employee, EmployeePayload } from "../interfaces/employee.interface";
+import type {
+  EmployeeSelectorItem,
+  EmployeeSelectorParams,
+} from "../interfaces/employee-selector.interface";
 
+/**
+ * Listado COMPLETO de empleados (45 campos, con datos sensibles). Solo para la
+ * pantalla de Empleados; las demás usan `getEmployeeSelector` (EC-1037).
+ */
 export const getEmployees = async (): Promise<Employee[]> => {
   const { data } = await v1_api.get<Employee[]>("/hr/empleados/");
+  return data;
+};
+
+/**
+ * Selector ligero de empleados (`GET /hr/empleados/selector/`, EC-1036):
+ * siempre paginado (`{count, next, previous, results}`, 50 por defecto, tope
+ * 500). Los parámetros viajan normalizados por `toCatalogSelectorQuery`.
+ */
+export const getEmployeeSelector = async (
+  params: EmployeeSelectorParams,
+): Promise<PaginatedListResponse<EmployeeSelectorItem>> => {
+  const { data } = await v1_api.get<PaginatedListResponse<EmployeeSelectorItem>>(
+    "/hr/empleados/selector/",
+    { params: toCatalogSelectorQuery(params) },
+  );
   return data;
 };
 
