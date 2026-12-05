@@ -90,7 +90,7 @@ export const StepSelectProduct = memo(function StepSelectProduct({
       >
         <div className="flex-1">
           <FormInput
-            placeholder="Buscar por nombre o descripción..."
+            placeholder="Buscar por nombre, descripción o código Proscai..."
             value={search}
             onChange={(event) => onSearchChange(event.target.value)}
             aria-label="Buscar productos"

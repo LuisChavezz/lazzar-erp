@@ -1,6 +1,13 @@
 import type { CatalogRow } from "../types";
 
 /**
+ * Nombre accesible de un producto del diálogo: con su código Proscai cuando lo
+ * tiene, para que los lectores de pantalla también distingan los homónimos.
+ */
+export const catalogRowLabel = (row: Pick<CatalogRow, "nombre" | "codProscai">): string =>
+  row.codProscai ? `${row.nombre} (${row.codProscai})` : row.nombre;
+
+/**
  * Nombre del producto en los pasos del diálogo de productos, con su código
  * Proscai al lado cuando lo tiene: en el catálogo oficial los nombres se
  * repiten entre productos y el código es lo que los distingue (EC-1054).
