@@ -62,14 +62,12 @@ export const getStockMovementsPage = async (
 
 /**
  * Tarjetas del conjunto filtrado (`GET /inventarios/movimientos/resumen/`),
- * con los MISMOS filtros y `search` que la tabla. El orden no cambia nada ahí y
- * no se envía.
+ * con los MISMOS filtros y `search` que la tabla, ya sin orden
+ * (`useStockMovementsResumen`).
  */
 export const getStockMovementsResumen = async (
-  criteria: Record<string, string>,
+  params: Record<string, string>,
 ): Promise<StockMovementsResumen> => {
-  const params = { ...criteria };
-  delete params.ordering;
   const { data } = await v1_api.get<StockMovementsResumen>("/inventarios/movimientos/resumen/", { params });
   return data;
 };

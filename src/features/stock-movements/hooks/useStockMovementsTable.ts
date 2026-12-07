@@ -28,17 +28,31 @@ export const useStockMovementsTable = () =>
     loadErrorMessage: "No se pudieron cargar los movimientos.",
   });
 
-/** Tarjetas del conjunto filtrado: los mismos criterios que la tabla, sin paginación. */
-export const useStockMovementsResumen = (criteria: Record<string, string>) =>
-  useGuardedQuery(
+/** Los criterios sin lo que `resumen/` no usa (`criteria` ya no trae paginación ni `vista`). */
+const resumenParams = (criteria: Record<string, string>): Record<string, string> => {
+  const params = { ...criteria };
+  delete params.ordering;
+  return params;
+};
+
+/**
+ * Tarjetas del conjunto filtrado: los mismos filtros y búsqueda que la tabla,
+ * sin orden ni paginación. `ordering` se quita ANTES de armar la llave: el
+ * backend lo ignora en `resumen/`, y con él en la llave cada cambio de orden
+ * pediría las mismas tarjetas otra vez.
+ */
+export const useStockMovementsResumen = (criteria: Record<string, string>) => {
+  const params = resumenParams(criteria);
+  return useGuardedQuery(
     {
-      queryKey: [...STOCK_MOVEMENTS_QUERY_KEY, "resumen", criteria],
-      queryFn: () => getStockMovementsResumen(criteria),
+      queryKey: [...STOCK_MOVEMENTS_QUERY_KEY, "resumen", params],
+      queryFn: () => getStockMovementsResumen(params),
       // Al cambiar de filtro, los números anteriores se quedan hasta que llegan los nuevos.
       placeholderData: keepPreviousData,
     },
     { toastId: "stock-movements-resumen-refetch-error" },
   );
+};
 
 /** Tipos, usuarios y almacenes con movimientos (sin filtros), para los filtros de la tabla. */
 export const useStockMovementsFiltros = () =>
