@@ -332,6 +332,7 @@ export function useProductForm({ onSuccess, product }: UseProductFormParams) {
     taxes,
     savedSatProdserv,
     savedSatUnit,
+    requiredFields,
     productTypeLabel,
     getError,
     clearFieldErrors,

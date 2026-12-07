@@ -25,6 +25,8 @@ interface SatCodePickerFieldProps {
   /** La clave guardada en el registro, resuelta por su id. */
   saved: SavedSatCode;
   onChange: (option: SatCodeOption) => void;
+  /** Solo si el campo es opcional: deja el campo sin clave ("Quitar clave"). */
+  onClear?: () => void;
   error?: FormFieldError;
   disabled?: boolean;
   /** Cuerpo del diálogo (búsqueda del catálogo); se monta solo con el diálogo abierto. */
@@ -50,6 +52,7 @@ export function SatCodePickerField({
   value,
   saved,
   onChange,
+  onClear,
   error,
   disabled,
   renderSelector,
@@ -97,6 +100,16 @@ export function SatCodePickerField({
             {saved.isRetrying ? "Reintentando..." : "Reintentar"}
           </button>
         </div>
+      )}
+      {onClear && value > 0 && !savedUnavailable && (
+        <button
+          type="button"
+          onClick={onClear}
+          disabled={disabled}
+          className="mt-1 ml-1 text-xs font-semibold text-sky-600 dark:text-sky-400 hover:underline cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:no-underline"
+        >
+          Quitar clave
+        </button>
       )}
       {savedInactive && (
         <p role="alert" className="mt-1 ml-1 text-xs font-medium text-amber-700 dark:text-amber-400">

@@ -35,6 +35,7 @@ export default function ProductForm({ onSuccess, product }: ProductFormProps) {
     taxes,
     savedSatProdserv,
     savedSatUnit,
+    requiredFields,
     productTypeLabel,
     getError,
     clearFieldErrors,
@@ -286,6 +287,14 @@ export default function ProductForm({ onSuccess, product }: ProductFormProps) {
                       field.handleChange(option.id);
                       clearFieldErrors("sat_prodserv");
                     }}
+                    onClear={
+                      requiredFields.sat_prodserv
+                        ? undefined
+                        : () => {
+                            field.handleChange(0);
+                            clearFieldErrors("sat_prodserv");
+                          }
+                    }
                     error={getError("sat_prodserv")}
                     disabled={isPending}
                     renderSelector={(props) => <SatProdservSelectorContent {...props} />}
@@ -303,6 +312,14 @@ export default function ProductForm({ onSuccess, product }: ProductFormProps) {
                       field.handleChange(option.id);
                       clearFieldErrors("sat_unidad");
                     }}
+                    onClear={
+                      requiredFields.sat_unidad
+                        ? undefined
+                        : () => {
+                            field.handleChange(0);
+                            clearFieldErrors("sat_unidad");
+                          }
+                    }
                     error={getError("sat_unidad")}
                     disabled={isPending}
                     renderSelector={(props) => <SatUnitSelectorContent {...props} />}
