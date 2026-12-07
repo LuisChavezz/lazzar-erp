@@ -82,13 +82,20 @@ const LIST_FORMAT = new Intl.ListFormat("es", { style: "long", type: "conjunctio
  * "$88,264.68 MXN" si el resto está en cero). Con un conjunto de una sola
  * moneda, el importe solo en su moneda, como antes. Mismo criterio que
  * `CurrencyTotalsValue` (`visibleCurrencyEntries`).
+ *
+ * `forceCodes`: el código va aunque el conjunto sea de una sola moneda. Para
+ * una lista de filas donde otras sí llevan código (la distribución por
+ * estatus de Mesa de Control): "$3,184.20" junto a "… MXN y … USD" se leería
+ * como pesos aunque fuera otra moneda. Sin importes a la vista, el 0 sigue sin
+ * símbolo.
  */
 export const formatCurrencyTotalsInline = (
   allTotals: CurrencyTotal[],
   options?: MoneyFormatOverrides,
+  { forceCodes = false }: { forceCodes?: boolean } = {},
 ): string => {
   const { visibles: totals, showCodes } = visibleCurrencyEntries(allTotals, (entry) => entry.total);
-  if (!showCodes || totals.length === 0) {
+  if (!(showCodes || forceCodes) || totals.length === 0) {
     const [only] = totals;
     return formatInCurrency(only?.total ?? 0, only?.moneda ?? null, options);
   }

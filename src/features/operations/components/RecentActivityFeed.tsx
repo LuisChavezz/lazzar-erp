@@ -5,6 +5,7 @@ import Link from "next/link";
 import { capitalize } from "@/src/utils/capitalize";
 import { getQuoteClienteLabel } from "@/src/features/quotes/utils/quoteClienteLabel";
 import { LoadingSkeleton } from "@/src/components/LoadingSkeleton";
+import { SectionErrorNotice } from "@/src/components/SectionErrorNotice";
 import { HistoryIcon, ChevronRightIcon } from "@/src/components/Icons";
 import {
   formatQuoteAmountOrDash,
@@ -28,7 +29,7 @@ const getActivityDot = (estatus: number) =>
 
 // ─── Componente ───────────────────────────────────────────────────────────────
 export const RecentActivityFeed = () => {
-  const { operationsQuotes, isLoading } = useOperationsQuotes();
+  const { operationsQuotes, isLoading, isInitialError, refetch, isFetching } = useOperationsQuotes();
 
   const recentOperationsQuotes = useMemo(
     () =>
@@ -78,6 +79,15 @@ export const RecentActivityFeed = () => {
             <LoadingSkeleton key={i} className="h-12 rounded-lg" />
           ))}
         </div>
+      ) : isInitialError ? (
+        // El listado nunca cargó: una tabla vacía se leería como "sin actividad".
+        <SectionErrorNotice
+          variant="inline"
+          className="px-6 py-10"
+          message="No se pudieron cargar las cotizaciones."
+          onRetry={() => void refetch()}
+          isRetrying={isFetching}
+        />
       ) : (
         <div className="flex-1 overflow-x-auto">
           <table className="w-full text-sm text-left min-w-140">

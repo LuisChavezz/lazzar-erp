@@ -1,11 +1,11 @@
-import { createCurrencyTotals } from "@/src/utils/currencyTotals";
+import { createCurrencyTotals, type CurrencyTotal } from "@/src/utils/currencyTotals";
 import { safeParseAmount } from "@/src/utils/formatCurrency";
-import type { QuoteKpis } from "../interfaces/quote-list.interface";
+import type { QuoteKpiMoneda, QuoteKpis } from "../interfaces/quote-list.interface";
 import { PENDING_AUTHORIZATION_QUOTE_STATUS, REJECTED_QUOTE_STATUS } from "./quoteStatusRules";
 
 /**
- * Lecturas de `kpis/` para las tarjetas de cotizaciones (QuoteStats y el
- * dashboard de `/sales`). Puras: todo el cálculo es del backend salvo la
+ * Lecturas de `kpis/` para las tarjetas de cotizaciones (QuoteStats, el
+ * dashboard de `/sales` y, con `mesa-control/kpis/`, el de Mesa de Control). Puras: todo el cálculo es del backend salvo la
  * suma por moneda sin las rechazadas, que se hace en centavos enteros.
  */
 
@@ -16,6 +16,21 @@ export const getQuoteKpiStatusCount = (kpis: QuoteKpis, estatus: number): number
 /** Cotizaciones "Por autorizar" (estatus 2). */
 export const getPendingAuthorizationCount = (kpis: QuoteKpis): number =>
   getQuoteKpiStatusCount(kpis, PENDING_AUTHORIZATION_QUOTE_STATUS);
+
+/**
+ * `por_moneda` del backend como `CurrencyTotal` (lo que pintan
+ * `CurrencyTotalsValue` y `formatCurrencyTotalsInline`): un importe por moneda,
+ * en el orden en que llega (por código, sin moneda al final), sin sumar nada.
+ */
+const toCurrencyTotals = (entries: QuoteKpiMoneda[]): CurrencyTotal[] =>
+  entries.map((entry) => ({ moneda: entry.moneda, total: safeParseAmount(entry.gran_total) }));
+
+/** Importe por moneda de UN estatus (`por_estatus[].por_moneda`); vacío si el bloque no viene. */
+export const getQuoteKpiStatusAmounts = (kpis: QuoteKpis, estatus: number): CurrencyTotal[] =>
+  toCurrencyTotals(kpis.por_estatus.find((block) => block.estatus === estatus)?.por_moneda ?? []);
+
+/** Importe por moneda de todas las cotizaciones del conjunto (`por_moneda`). */
+export const getQuoteKpiAmounts = (kpis: QuoteKpis): CurrencyTotal[] => toCurrencyTotals(kpis.por_moneda);
 
 /** Importe y conteo de UNA moneda (`moneda: null` = sin moneda). */
 export interface QuoteCurrencyAmount {

@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { AxiosError } from "axios";
 import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
+import { operationsQuotesQueryKey } from "@/src/features/operations/hooks/useOperationsQuotes";
 import { recomprarPedido } from "../services/actions";
 import type { PedidoRecompraResponse } from "../interfaces/pedido-recompra.interface";
 
@@ -25,7 +26,6 @@ export const useRecomprarPedido = (pedidoId: number) => {
     mutationKey: recomprarPedidoMutationKey(pedidoId),
     mutationFn: (id) => recomprarPedido(id),
     onSuccess: ({ cotizacion }) => {
-      queryClient.invalidateQueries({ queryKey: ["quotes"] });
       // El detalle del cliente trae `resumen_comercial.total_cotizaciones`.
       // `useCustomer` usa el id de la URL (string) en su queryKey.
       queryClient.invalidateQueries({ queryKey: ["customer", String(cotizacion.cliente)] });
@@ -46,6 +46,14 @@ export const useRecomprarPedido = (pedidoId: number) => {
       toast.error(
         message ?? extractErrorMessage(error, "No se pudo crear la cotización de recompra"),
       );
+    },
+    // También tras un error, como `useSubmitQuoteForReview`: si la respuesta se
+    // perdió después de que el backend creó la cotización, la caché la omitiría.
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["quotes"] });
+      // Mesa de Control cuenta todos los estatus (`mesa-control/kpis/`, EC-1043):
+      // una cotización nueva entra en Borrador.
+      queryClient.invalidateQueries({ queryKey: operationsQuotesQueryKey });
     },
   });
 };

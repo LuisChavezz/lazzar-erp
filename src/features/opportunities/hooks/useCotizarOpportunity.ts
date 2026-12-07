@@ -10,6 +10,7 @@ import type {
   OpportunityCotizarResponse,
   OpportunityCotizarVariables,
 } from "../interfaces/opportunity-onboarding.interface";
+import { operationsQuotesQueryKey } from "@/src/features/operations/hooks/useOperationsQuotes";
 import { cotizarOpportunity } from "../services/actions";
 import { OPPORTUNITIES_KEY } from "./useOpportunitiesTable";
 
@@ -63,7 +64,6 @@ export const useCotizarOpportunity = (opportunityId: number) => {
     mutationKey: cotizarOpportunityMutationKey(opportunityId),
     mutationFn: ({ id }) => cotizarOpportunity(id),
     onSuccess: (_data, { cliente }) => {
-      queryClient.invalidateQueries({ queryKey: ["quotes"] });
       // `useCustomer` usa el id de la URL (string) en su queryKey.
       if (cliente !== null) {
         queryClient.invalidateQueries({ queryKey: ["customer", String(cliente)] });
@@ -76,6 +76,12 @@ export const useCotizarOpportunity = (opportunityId: number) => {
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: OPPORTUNITIES_KEY });
+      // También tras un error: si la respuesta se perdió después de que el
+      // backend creó la cotización, la caché la omitiría.
+      queryClient.invalidateQueries({ queryKey: ["quotes"] });
+      // Mesa de Control cuenta todos los estatus (`mesa-control/kpis/`, EC-1043):
+      // una cotización nueva entra en Borrador.
+      queryClient.invalidateQueries({ queryKey: operationsQuotesQueryKey });
     },
   });
 };

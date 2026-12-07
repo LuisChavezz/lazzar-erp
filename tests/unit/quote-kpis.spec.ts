@@ -3,6 +3,8 @@ import type { QuoteKpis } from "@/src/features/quotes/interfaces/quote-list.inte
 import {
   getPendingAuthorizationCount,
   getQuoteAmountsExcludingRejected,
+  getQuoteKpiAmounts,
+  getQuoteKpiStatusAmounts,
 } from "@/src/features/quotes/utils/quoteKpis";
 
 /**
@@ -60,4 +62,37 @@ test("sin cotizaciones no hay monedas", () => {
   expect(
     getQuoteAmountsExcludingRejected({ ...kpis, por_estatus: kpis.por_estatus.map((b) => ({ ...b, por_moneda: [] })) }),
   ).toEqual([]);
+});
+
+test("importe por moneda de un estatus, tal cual llega y sin sumar monedas (EC-1043)", () => {
+  expect(getQuoteKpiStatusAmounts(kpis, 2)).toEqual([
+    { moneda: "MXN", total: 0.2 },
+    { moneda: "USD", total: 10 },
+  ]);
+  expect(getQuoteKpiStatusAmounts(kpis, 1)).toEqual([
+    { moneda: "MXN", total: 100.1 },
+    { moneda: null, total: 5 },
+  ]);
+});
+
+test("un estatus sin cotizaciones o sin bloque no trae monedas", () => {
+  expect(getQuoteKpiStatusAmounts(kpis, 3)).toEqual([]);
+  expect(getQuoteKpiStatusAmounts(kpis, 9)).toEqual([]);
+});
+
+test("importe total por moneda: `por_moneda` tal cual", () => {
+  expect(
+    getQuoteKpiAmounts({
+      ...kpis,
+      por_moneda: [
+        { moneda: "MXN", total: 1, gran_total: "20.00" },
+        { moneda: "USD", total: 2, gran_total: "75.00" },
+        { moneda: null, total: 1, gran_total: "3.50" },
+      ],
+    }),
+  ).toEqual([
+    { moneda: "MXN", total: 20 },
+    { moneda: "USD", total: 75 },
+    { moneda: null, total: 3.5 },
+  ]);
 });

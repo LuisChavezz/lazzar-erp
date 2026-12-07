@@ -10,6 +10,8 @@ const EDITABLE_QUOTE_STATUSES = new Set([1, 3, 4]);
 // para mesa de control (ver `acceptsResendComment`).
 const REVIEWABLE_QUOTE_STATUSES = new Set([1, 4]);
 export const REJECTED_QUOTE_STATUS = 4;
+/** 3 (Autorizada): mesa de control la autorizó y se creó su pedido. */
+export const AUTHORIZED_QUOTE_STATUS = 3;
 const CHANGES_REQUESTED_QUOTE_STATUSES = new Set([5]);
 /** 2 (En revisión, "Por Autorizar" en la app): espera la decisión de mesa de control. */
 export const PENDING_AUTHORIZATION_QUOTE_STATUS = 2;
