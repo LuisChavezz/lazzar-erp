@@ -1,157 +1,148 @@
-import { ColumnDef, createColumnHelper, Row } from "@tanstack/react-table";
-import { EditIcon, DeleteIcon } from "../../../components/Icons";
-import { Location } from "../interfaces/location.interface";
-import { ConfirmDialog } from "../../../components/ConfirmDialog";
-import { useDeleteLocation } from "../hooks/useDeleteLocation";
-import { capitalize } from "@/src/utils/capitalize";
-import { ActionMenu, ActionMenuItem } from "@/src/components/ActionMenu";
-import { useState } from "react";
+"use client";
+
+import type { ColumnDef } from "@tanstack/react-table";
+import { FilterHeader, type ColumnFilterOption } from "@/src/components/ColumnHeaderFilter";
+import { FolioActionMenu } from "@/src/components/FolioActionMenu";
+import { DeleteIcon, EditIcon } from "@/src/components/Icons";
+import { StatusBadge } from "@/src/components/StatusBadge";
+import type { ActionMenuItem } from "@/src/components/ActionMenu";
+import { ALL_FILTER_OPTION } from "@/src/utils/columnFilterOptions";
+import { LOCATION_STATUS_CONFIG, LOCATION_TYPE_LABELS } from "../constants/locationStatus";
+import {
+  LOCATION_STATUSES,
+  LOCATION_TYPES,
+  type Location,
+  type LocationType,
+} from "../interfaces/location.interface";
 
 /**
- * Fila de la tabla: la ubicación tal como llega del backend más el nombre de
- * su almacén ya resuelto. Es un modelo de vista, no un tipo del backend.
- *
- * El nombre viaja EN LA FILA y no se resuelve dentro del accessor con un `Map`
- * recibido por parámetro: TanStack guarda en caché el valor del accessor por
- * fila y solo lo recalcula cuando cambia `data`, no cuando cambian las
- * columnas. Si las ubicaciones llegaban antes que el catálogo de almacenes, el
- * accessor se congelaba con el ID crudo — en pantalla, en la búsqueda global y
- * en el orden. Al construir las filas en `LocationList` a partir de
- * ubicaciones + almacenes, la llegada del catálogo produce un `data` nuevo y
- * TanStack recalcula todo. Mismo arreglo que `ContractRow` y `CalendarRow`.
- *
- * `null` = el almacén no aparece en el catálogo (o todavía no llega).
+ * Callbacks y permisos de la tabla. La edición y la confirmación de baja viven
+ * en `LocationList`, nunca en la celda (las celdas se desmontan al ordenar,
+ * filtrar o paginar).
  */
-export type LocationRow = Location & { almacen_nombre: string | null };
-
-const columnHelper = createColumnHelper<LocationRow>();
-
-// Componente para renderizar las acciones de editar y eliminar una ubicación
-const ActionsCell = ({
-  row,
-  onEdit,
-  canEdit,
-  canDelete,
-}: {
-  row: Row<LocationRow>;
+export interface LocationColumnsOptions {
   onEdit: (location: Location) => void;
+  onDelete: (location: Location) => void;
   canEdit: boolean;
   canDelete: boolean;
-}) => {
-  
-  const { mutate: deleteLocation, isPending } = useDeleteLocation();
-  const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+}
 
-  const menuItems: ActionMenuItem[] = [];
-  if (canEdit) {
-    menuItems.push({
-      label: "Editar",
-      icon: EditIcon,
-      onSelect: () => onEdit(row.original),
-    });
-  }
-  if (canDelete) {
-    menuItems.push({
-      label: "Cancelar",
-      icon: DeleteIcon,
-      onSelect: () => setIsDeleteOpen(true),
-      disabled: isPending,
-    });
-  }
+/** Opciones FIJAS (los enums del backend), nunca de las filas: la tabla solo tiene una página. */
+const STATUS_OPTIONS: ColumnFilterOption[] = [
+  ALL_FILTER_OPTION,
+  ...LOCATION_STATUSES.map((estatus) => ({
+    value: estatus,
+    label: LOCATION_STATUS_CONFIG[estatus].label ?? estatus,
+    dotClassName: LOCATION_STATUS_CONFIG[estatus].dot,
+  })),
+];
+const TYPE_OPTIONS: ColumnFilterOption[] = [
+  ALL_FILTER_OPTION,
+  ...LOCATION_TYPES.map((tipo) => ({ value: tipo, label: LOCATION_TYPE_LABELS[tipo] })),
+];
 
-  return (
-    <div className="flex justify-center">
-      <ActionMenu items={menuItems} />
-      {canDelete && (
-        <ConfirmDialog
-          open={isDeleteOpen}
-          onOpenChange={setIsDeleteOpen}
-          title="Eliminar Ubicación"
-          description="¿Estás seguro de que deseas eliminar esta ubicación? Esta acción no se puede deshacer."
-          onConfirm={() => {
-            deleteLocation(row.original.id_ubicacion);
-            setIsDeleteOpen(false);
-          }}
-          confirmText={isPending ? "Eliminando..." : "Eliminar"}
-          confirmColor="red"
-        />
-      )}
-    </div>
-  );
-};
+/** "Pasillo-Rack-Nivel-Posición", sin las partes vacías. */
+export const locationCoordinates = (location: Pick<Location, "pasillo" | "rack" | "nivel" | "posicion">) =>
+  [location.pasillo, location.rack, location.nivel, location.posicion].filter((part) => part?.trim()).join("-");
 
-export const getColumns = (
-  onEdit: (location: Location) => void,
-  permissions: { canEdit: boolean; canDelete: boolean }
-) => {
-  const columns = [
-    columnHelper.accessor("estatus", {
-      header: "Estado",
-      cell: (info) => {
-        const status = info.getValue();
-        const styles =
-          status === "ACTIVO"
-            ? "bg-emerald-100 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-400"
-            : "bg-slate-100 text-slate-600 dark:bg-slate-500/20 dark:text-slate-400";
-        return (
-          <span
-            className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${styles}`}
-          >
-            {capitalize(status)}
-          </span>
-        );
-      },
-    }),
-    columnHelper.accessor("rack", {
-      header: "Rack",
-      cell: (info) => (
-        <span className="font-medium text-slate-700 dark:text-slate-200">
-          {info.getValue()}
-        </span>
-      ),
-    }),
-    columnHelper.accessor("pasillo", {
-      header: "Pasillo",
-      cell: (info) => (
-        <span className="text-slate-600 dark:text-slate-300 font-medium">
-          {info.getValue()}
-        </span>
-      ),
-    }),
-    // Un solo valor alimenta la celda, la búsqueda global y el orden, así que
-    // los tres ven el nombre resuelto. Siempre es string: el respaldo evita el
-    // `null` que excluiría la columna de la búsqueda (ver DataTable).
-    columnHelper.accessor(
-      (row) => row.almacen_nombre ?? String(row.almacen),
-      {
-        id: "almacen",
-        header: "Almacén",
-        cell: (info) => (
-          <span className="text-slate-500 dark:text-slate-400">
-            {info.getValue()}
-          </span>
-        ),
-      }
+const coordCell = (value: string) => (
+  <span className="text-sm text-slate-600 dark:text-slate-300">{value?.trim() || "—"}</span>
+);
+
+/**
+ * Columnas de Ubicaciones en MODO SERVIDOR: `meta.serverSort` es un campo de
+ * `ordering` (lista blanca en `locationsTable`) y `meta.serverFilter` un filtro
+ * de la definición. El almacén se filtra en la barra de arriba.
+ *
+ * La primera columna es el menú de la fila (`FolioActionMenu`, modo nombre):
+ * las coordenadas con el estatus debajo, como en Facturación; no hay columnas
+ * aparte "Estado" ni "Acciones". Sin permiso de editar ni de dar de baja, el
+ * nombre queda como texto.
+ */
+export const getLocationColumns = ({
+  onEdit,
+  onDelete,
+  canEdit,
+  canDelete,
+}: LocationColumnsOptions): ColumnDef<Location>[] => [
+  {
+    id: "estatus",
+    accessorFn: (row) => locationCoordinates(row),
+    size: 200,
+    meta: { label: "Ubicación", serverSort: "pasillo", serverFilter: "estatus" },
+    header: ({ column }) => (
+      <FilterHeader title="Ubicación" column={column} options={STATUS_OPTIONS} label="estatus" />
     ),
-  ] as ColumnDef<LocationRow>[];
-
-  if (permissions.canEdit || permissions.canDelete) {
-    columns.push(
-      columnHelper.display({
-        id: "actions",
-        header: "Acciones",
-        meta: { align: "center" },
-        cell: ({ row }) => (
-          <ActionsCell
-            row={row}
-            onEdit={onEdit}
-            canEdit={permissions.canEdit}
-            canDelete={permissions.canDelete}
-          />
-        ),
-      }) as ColumnDef<LocationRow>
-    );
-  }
-
-  return columns;
-};
+    cell: ({ row }) => {
+      const location = row.original;
+      const items: ActionMenuItem[] = [
+        { label: "Editar", icon: EditIcon, onSelect: () => onEdit(location), visible: canEdit },
+        { label: "Eliminar", icon: DeleteIcon, onSelect: () => onDelete(location), visible: canDelete },
+      ];
+      return (
+        <FolioActionMenu
+          name={locationCoordinates(location) || `Ubicación #${location.id_ubicacion}`}
+          items={items}
+          accent={canEdit || canDelete}
+          status={<StatusBadge status={location.estatus} config={LOCATION_STATUS_CONFIG} />}
+        />
+      );
+    },
+  },
+  {
+    id: "almacen_nombre",
+    accessorKey: "almacen_nombre",
+    header: "Almacén",
+    size: 220,
+    meta: { label: "Almacén", serverSort: "almacen_nombre" },
+    cell: ({ row }) => (
+      <span className="block truncate text-sm text-slate-700 dark:text-slate-200">
+        {row.original.almacen_nombre || `Almacén #${row.original.almacen}`}
+      </span>
+    ),
+  },
+  {
+    id: "tipo_ubicacion",
+    accessorKey: "tipo_ubicacion",
+    size: 150,
+    meta: { label: "Tipo", serverSort: "tipo_ubicacion", serverFilter: "tipo_ubicacion" },
+    header: ({ column }) => <FilterHeader title="Tipo" column={column} options={TYPE_OPTIONS} label="tipo" />,
+    cell: ({ row }) => (
+      <span className="text-sm text-slate-600 dark:text-slate-300">
+        {LOCATION_TYPE_LABELS[row.original.tipo_ubicacion as LocationType] ?? row.original.tipo_ubicacion}
+      </span>
+    ),
+  },
+  {
+    id: "pasillo",
+    accessorKey: "pasillo",
+    header: "Pasillo",
+    size: 100,
+    meta: { label: "Pasillo", serverSort: "pasillo", hideOnMobile: true },
+    cell: ({ row }) => coordCell(row.original.pasillo),
+  },
+  {
+    id: "rack",
+    accessorKey: "rack",
+    header: "Rack",
+    size: 100,
+    meta: { label: "Rack", serverSort: "rack", hideOnMobile: true },
+    cell: ({ row }) => coordCell(row.original.rack),
+  },
+  {
+    id: "nivel",
+    accessorKey: "nivel",
+    header: "Nivel",
+    size: 100,
+    meta: { label: "Nivel", serverSort: "nivel", hideOnMobile: true },
+    cell: ({ row }) => coordCell(row.original.nivel),
+  },
+  {
+    id: "posicion",
+    accessorKey: "posicion",
+    header: "Posición",
+    size: 100,
+    meta: { label: "Posición", serverSort: "posicion", hideOnMobile: true },
+    cell: ({ row }) => coordCell(row.original.posicion),
+  },
+];

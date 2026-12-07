@@ -6,7 +6,7 @@ import { useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import type { FormFieldError } from "@/src/utils/getFieldError";
 import { useWarehouses } from "@/src/features/warehouses/hooks/useWarehouses";
-import { useLocations } from "@/src/features/locations/hooks/useLocations";
+import { useActiveLocationsTotal } from "@/src/features/locations/hooks/useActiveLocations";
 import { useProductVariantSelectorTotal } from "@/src/features/product-variants/hooks/useProductVariantSelector";
 import { getStockItems } from "@/src/features/stock/services/actions";
 import { STOCK_ITEMS_QUERY_KEY } from "@/src/constants/stockQueryKeys";
@@ -31,11 +31,14 @@ export function useStockMovementForm({ onSuccess }: { onSuccess?: () => void } =
     isLoading: isLoadingWarehouses,
     isInitialError: isErrorWarehouses,
   } = useWarehouses();
+  // Solo cuántas ubicaciones activas hay (una fila), para el aviso de
+  // prerrequisitos: las de cada almacén se piden al elegirlo
+  // (`useActiveLocationOptions` en `StockMovementForm`).
   const {
-    data: locations = [],
+    data: activeLocationsTotal,
     isLoading: isLoadingLocations,
     isInitialError: isErrorLocations,
-  } = useLocations();
+  } = useActiveLocationsTotal();
   // La variante se busca en el servidor (`ProductVariantSearchDropdown`, selector
   // ligero de variantes activas, EC-886): aquí no se descarga el catálogo. Solo
   // se pregunta si hay alguna (una fila), para el aviso de prerrequisitos.
@@ -120,20 +123,14 @@ export function useStockMovementForm({ onSuccess }: { onSuccess?: () => void } =
     [warehouses],
   );
 
-  /** Ubicaciones activas como opciones del select. */
-  const activeLocations = useMemo(
-    () => locations.filter((l) => l.estatus === "ACTIVO"),
-    [locations],
-  );
-
   // ─── Prerrequisitos ─────────────────────────────────────────────────────
   const missingItems = useMemo(() => {
     const items: string[] = [];
     if (warehouseOptions.length === 0) items.push("Almacenes activos");
-    if (activeLocations.length === 0) items.push("Ubicaciones activas");
+    if (activeLocationsTotal === 0) items.push("Ubicaciones activas");
     if (variantTotal === 0) items.push("Variantes de producto");
     return items;
-  }, [warehouseOptions.length, activeLocations.length, variantTotal]);
+  }, [warehouseOptions.length, activeLocationsTotal, variantTotal]);
 
   // ─── Selección de pedido ────────────────────────────────────────────────
   const handleSelectPedido = (pedido: { id: number; label: string }) => {
@@ -300,7 +297,6 @@ export function useStockMovementForm({ onSuccess }: { onSuccess?: () => void } =
     isErrorFormData,
     missingItems,
     warehouseOptions,
-    activeLocations,
     movimientoTypeOptions,
     stockCheckResult,
     availableStock,

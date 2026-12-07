@@ -5,7 +5,7 @@ import { FormSelect } from "../../../components/FormSelect";
 import { FormCancelButton, FormSubmitButton } from "../../../components/FormButtons";
 import { BuildingIcon, MapPinIcon, SettingsIcon } from "../../../components/Icons";
 import MissingPrerequisites from "../../products/components/MissingPrerequisites";
-import { Location } from "../interfaces/location.interface";
+import type { Location, LocationCreate } from "../interfaces/location.interface";
 import { useLocationForm } from "../hooks/useLocationForm";
 
 interface LocationFormProps {
@@ -181,7 +181,7 @@ export default function LocationForm({ onSuccess, locationToEdit }: LocationForm
                         name={field.name}
                         value={field.state.value}
                         onChange={(event) => {
-                          field.handleChange(event.target.value as Location["estatus"]);
+                          field.handleChange(event.target.value as LocationCreate["estatus"]);
                           clearFieldErrors("estatus");
                         }}
                         onBlur={() => {

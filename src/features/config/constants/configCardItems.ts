@@ -158,6 +158,9 @@ export const configCards: ConfigCardItem[] = [
     view: "locations",
     group: "Organización",
     adminOnly: true,
+    // La vista por defecto de `LocationList` (modo servidor, EC-1039).
+    prefetchQuery: () =>
+      import("../../locations/constants/locationsTable").then((m) => m.locationsTableDefaultQuery()),
   },
   {
     title: "Movimientos de Inventario",
