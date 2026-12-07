@@ -112,7 +112,7 @@ export default function ProductList() {
             if (!open) setProductToDelete(null);
           }}
           title="Eliminar Producto"
-          description="¿Estás seguro de que deseas eliminar este producto? Esta acción no se puede deshacer."
+          description="¿Estás seguro de que deseas eliminar este producto? Se dará de baja: dejará de aparecer en esta lista y ya no se podrá editar. Sus pedidos, compras e inventario se conservan."
           confirmText="Eliminar"
           onConfirm={() => {
             if (productToDelete) deleteProduct(productToDelete.id);
