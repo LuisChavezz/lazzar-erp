@@ -5,6 +5,7 @@ import toast from "react-hot-toast";
 import { AxiosError } from "axios";
 import type { QuoteValidationIssue } from "@/src/features/quotes/utils/quoteValidationErrors";
 import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
+import { operationsQuotesQueryKey } from "@/src/features/operations/hooks/useOperationsQuotes";
 import type { PedidoMesaControlContexto } from "../interfaces/pedido-mesa-control-contexto.interface";
 import { updatePedidoMesaControl } from "../services/actions";
 import { invalidatePedidoLinesRewritten } from "./invalidatePedidoLinesRewritten";
@@ -83,6 +84,9 @@ export const useUpdatePedidoMesaControl = (
       void invalidatePedidoLinesRewritten(queryClient);
       // La cotización de origen también cambió en el servidor.
       queryClient.invalidateQueries({ queryKey: ["quotes"] });
+      // Y con ella sus importes: la bandeja y los indicadores de Mesa de
+      // Control (`mesa-control/kpis/`, EC-1043) cuelgan de este prefijo.
+      queryClient.invalidateQueries({ queryKey: operationsQuotesQueryKey });
       if (cotizacionId) {
         queryClient.invalidateQueries({ queryKey: ["quote", cotizacionId] });
       }

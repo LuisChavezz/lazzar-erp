@@ -1,11 +1,19 @@
 import { expect, test } from "@playwright/test";
-import { QueryClient, type QueryKey } from "@tanstack/react-query";
-import { AxiosError, AxiosHeaders, type AxiosResponse } from "axios";
+import { QueryClient, QueryClientProvider, type QueryKey } from "@tanstack/react-query";
+import { AxiosError, AxiosHeaders, type AxiosResponse, type InternalAxiosRequestConfig } from "axios";
+import { createElement } from "react";
+import { renderToString } from "react-dom/server";
+import { v1_api } from "@/src/api/v1.api";
+import { useCreateQuote } from "@/src/features/quotes/hooks/useCreateQuote";
+import { useUpdateQuote } from "@/src/features/quotes/hooks/useUpdateQuote";
+import { useUpdatePedidoMesaControl } from "@/src/features/orders/hooks/useUpdatePedidoMesaControl";
 import {
   applyOperationsQuoteActionResult,
   invalidatePedidosAfterFailedAction,
 } from "@/src/features/operations/hooks/createOperationsQuoteMutation";
 import type { OperationsQuoteActionResponse } from "@/src/features/operations/interfaces/operations-quote.interface";
+import { operationsQuotesQueryKey } from "@/src/features/operations/hooks/useOperationsQuotes";
+import { operationsQuoteKpisQueryKey } from "@/src/features/operations/hooks/useOperationsQuoteKpis";
 import {
   invalidatePedidoLinesRewritten,
   invalidatePedidoLists,
@@ -134,4 +142,112 @@ test.describe("error de una acción de mesa de control", () => {
       expect(invalidated(queryClient)).toEqual([]);
     });
   }
+});
+
+test.describe("indicadores del dashboard de mesa de control (EC-1043)", () => {
+  test("toda acción invalida `mesa-control/kpis/` y no le escribe la fila", async () => {
+    const queryClient = new QueryClient();
+    const kpis = { total: 1 };
+    queryClient.setQueryData(operationsQuotesQueryKey, [{ id: cotizacion.id, estatus: 2 }]);
+    queryClient.setQueryData(operationsQuoteKpisQueryKey, kpis);
+    await applyOperationsQuoteActionResult(queryClient, { cotizacion });
+    expect(queryClient.getQueryState(operationsQuoteKpisQueryKey)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryData(operationsQuoteKpisQueryKey)).toBe(kpis);
+  });
+
+  test("la llave cuelga del prefijo que invalidan las mutaciones y notificaciones", () => {
+    expect(operationsQuoteKpisQueryKey.slice(0, operationsQuotesQueryKey.length)).toEqual([
+      ...operationsQuotesQueryKey,
+    ]);
+  });
+});
+
+/**
+ * Mutaciones de Ventas que crean o editan cotizaciones (EC-1043): los
+ * indicadores de Mesa de Control cuentan todos los estatus, así que también
+ * invalidan `["operations-quotes"]` (bandeja y `kpis/`). Se montan los hooks
+ * reales con `renderToString` y el `v1_api` responde sin red.
+ */
+test.describe("mutaciones de Ventas invalidan Mesa de Control (EC-1043)", () => {
+  const MESA_KEYS = [operationsQuotesQueryKey, operationsQuoteKpisQueryKey];
+
+  function mountMutation<T>(client: QueryClient, useHook: () => T): T {
+    let out: T | undefined;
+    // Mismo patrón que `catalog-selector-hooks.spec.ts`: el valor sale por un
+    // callback, no reasignando una variable de fuera durante el render.
+    const Probe = ({ onRender }: { onRender: (value: T) => void }) => {
+      onRender(useHook());
+      return null;
+    };
+    renderToString(
+      createElement(
+        QueryClientProvider,
+        { client },
+        createElement(Probe, {
+          onRender: (value: T) => {
+            out = value;
+          },
+        }),
+      ),
+    );
+    return out as T;
+  }
+
+  let previousAdapter: typeof v1_api.defaults.adapter;
+  test.beforeEach(() => {
+    previousAdapter = v1_api.defaults.adapter;
+    v1_api.defaults.adapter = async (config: InternalAxiosRequestConfig) => ({
+      data: { id: 900 },
+      status: 200,
+      statusText: "OK",
+      headers: {},
+      config,
+    });
+  });
+  test.afterEach(() => {
+    v1_api.defaults.adapter = previousAdapter;
+  });
+
+  const seedMesa = () => {
+    const client = new QueryClient();
+    for (const key of MESA_KEYS) client.setQueryData(key, {});
+    return client;
+  };
+  const mesaInvalidated = (client: QueryClient) =>
+    MESA_KEYS.map((key) => client.getQueryState(key)?.isInvalidated);
+
+  test("crear una cotización invalida la bandeja y los KPIs", async () => {
+    const client = seedMesa();
+    const mutation = mountMutation(client, () => useCreateQuote());
+    await mutation.mutateAsync({} as Parameters<typeof mutation.mutateAsync>[0]);
+    expect(mesaInvalidated(client)).toEqual([true, true]);
+  });
+
+  test("editar una cotización invalida la bandeja y los KPIs", async () => {
+    const client = seedMesa();
+    const mutation = mountMutation(client, () => useUpdateQuote());
+    await mutation.mutateAsync({ quoteId: 900, payload: {} });
+    expect(mesaInvalidated(client)).toEqual([true, true]);
+  });
+
+  test("editar una cotización que falla sin respuesta también invalida (el backend pudo guardar)", async () => {
+    v1_api.defaults.adapter = async (config: InternalAxiosRequestConfig) => {
+      throw new AxiosError("Network Error", "ERR_NETWORK", config);
+    };
+    const client = seedMesa();
+    const mutation = mountMutation(client, () => useUpdateQuote());
+    await expect(mutation.mutateAsync({ quoteId: 900, payload: {} })).rejects.toBeInstanceOf(AxiosError);
+    expect(mesaInvalidated(client)).toEqual([true, true]);
+  });
+
+  test("editar un pedido en Mesa de Control invalida la bandeja y los KPIs", async () => {
+    const client = seedMesa();
+    const mutation = mountMutation(client, () => useUpdatePedidoMesaControl());
+    await mutation.mutateAsync({
+      pedidoId: 512,
+      cotizacionId: 77,
+      payload: {} as Parameters<typeof mutation.mutateAsync>[0]["payload"],
+    });
+    expect(mesaInvalidated(client)).toEqual([true, true]);
+  });
 });

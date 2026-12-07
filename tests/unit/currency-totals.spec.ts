@@ -198,6 +198,28 @@ test.describe("currencyTotals", () => {
     ).toBe("$10 MXN y $0 USD");
   });
 
+  test("formatCurrencyTotalsInline con forceCodes: código aunque haya una sola moneda (EC-1043)", () => {
+    expect(plain(formatCurrencyTotalsInline([{ moneda: "MXN", total: 5 }], undefined, { forceCodes: true }))).toBe(
+      "$5.00 MXN",
+    );
+    expect(plain(formatCurrencyTotalsInline([{ moneda: "USD", total: 3.5 }], undefined, { forceCodes: true }))).toBe(
+      "$3.50 USD",
+    );
+    expect(plain(formatCurrencyTotalsInline([{ moneda: null, total: 2 }], undefined, { forceCodes: true }))).toBe(
+      "2.00 Sin moneda",
+    );
+    // Sin importes a la vista, el 0 sigue sin símbolo ni código.
+    expect(plain(formatCurrencyTotalsInline([], undefined, { forceCodes: true }))).toBe("0.00");
+    // Varias monedas: igual que sin la opción.
+    expect(
+      plain(
+        formatCurrencyTotalsInline([{ moneda: "MXN", total: 5 }, { moneda: "USD", total: 1 }], undefined, {
+          forceCodes: true,
+        }),
+      ),
+    ).toBe("$5.00 MXN y $1.00 USD");
+  });
+
   test("formatCurrency: 2 decimales por defecto; los overrides ajustan decimales", () => {
     // EC-606: la moneda pasó de `moneyFormatFor(...)` a parámetro del helper; mismas reglas.
     expect(plain(formatCurrency(1234.5, "MXN"))).toBe("$1,234.50");

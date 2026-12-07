@@ -3,6 +3,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { AxiosError } from "axios";
+import { operationsQuotesQueryKey } from "../../operations/hooks/useOperationsQuotes";
 import { createQuote } from "../services/actions";
 import type { QuoteCreate } from "../interfaces/quote.interface";
 import {
@@ -23,7 +24,6 @@ export const useCreateQuote = ({ onValidationError }: UseCreateQuoteOptions = {}
   return useMutation<QuoteCreate, unknown, QuoteCreate>({
     mutationFn: (payload) => createQuote(payload),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["quotes"] });
       toast.success("Cotización registrada correctamente");
     },
     onError: (error) => {
@@ -43,6 +43,14 @@ export const useCreateQuote = ({ onValidationError }: UseCreateQuoteOptions = {}
         }
       }
       toast.error(message ?? "No se pudo registrar la cotización");
+    },
+    // También tras un error, como `useSubmitQuoteForReview`: si la respuesta se
+    // perdió después de que el backend guardó, la caché quedaría con lo anterior.
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["quotes"] });
+      // Mesa de Control cuenta todos los estatus (`mesa-control/kpis/`, EC-1043):
+      // una cotización nueva entra en Borrador.
+      queryClient.invalidateQueries({ queryKey: operationsQuotesQueryKey });
     },
   });
 };

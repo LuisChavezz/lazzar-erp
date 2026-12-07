@@ -3,6 +3,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { AxiosError } from "axios";
+import { operationsQuotesQueryKey } from "../../operations/hooks/useOperationsQuotes";
 import { updateQuote } from "../services/actions";
 import type { QuoteCreate, QuoteById } from "../interfaces/quote.interface";
 import {
@@ -28,9 +29,7 @@ export const useUpdateQuote = ({ onValidationError }: UseUpdateQuoteOptions = {}
 
   return useMutation<QuoteById, unknown, UpdateQuoteVariables>({
     mutationFn: ({ quoteId, payload }) => updateQuote(quoteId, payload),
-    onSuccess: (_, { quoteId }) => {
-      queryClient.invalidateQueries({ queryKey: ["quotes"] });
-      queryClient.invalidateQueries({ queryKey: ["quote", quoteId] });
+    onSuccess: () => {
       toast.success("Cotización actualizada correctamente");
     },
     onError: (error) => {
@@ -49,6 +48,16 @@ export const useUpdateQuote = ({ onValidationError }: UseUpdateQuoteOptions = {}
         }
       }
       toast.error(message ?? "No se pudo actualizar la cotización");
+    },
+    // También tras un error, como `useSubmitQuoteForReview`: si la respuesta se
+    // perdió después de que el backend guardó, la caché quedaría con lo anterior.
+    onSettled: (_data, _error, { quoteId }) => {
+      queryClient.invalidateQueries({ queryKey: ["quotes"] });
+      queryClient.invalidateQueries({ queryKey: ["quote", quoteId] });
+      // Editar cambia importes y moneda y puede mover el estatus (3 → 5 dentro
+      // de la ventana de edición, 4 → 1): la bandeja y los indicadores de Mesa
+      // de Control (`mesa-control/kpis/`, EC-1043) cuelgan de este prefijo.
+      queryClient.invalidateQueries({ queryKey: operationsQuotesQueryKey });
     },
   });
 };

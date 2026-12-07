@@ -3,10 +3,23 @@ import {
   OperationsQuote,
   OperationsQuoteActionResponse,
 } from "../interfaces/operations-quote.interface";
+import type { QuoteKpis } from "@/src/features/quotes/interfaces/quote-list.interface";
 
 
 export const getOperationsQuotes = async (): Promise<OperationsQuote[]> => {
   const response = await v1_api.get<OperationsQuote[]>("/ventas/mesa-control/");
+  return response.data;
+};
+
+/**
+ * `GET /ventas/mesa-control/kpis/` (EC-1061): el MISMO payload que
+ * `cotizaciones/kpis/`, con el alcance de Mesa de Control (toda la empresa
+ * para el operador de mesa) y los cinco estatus, no solo los 2 y 5 del
+ * listado. Sin parámetros: todas las cotizaciones (cualquier parámetro que no
+ * sea un filtro del listado responde 400).
+ */
+export const getOperationsQuoteKpis = async (): Promise<QuoteKpis> => {
+  const response = await v1_api.get<QuoteKpis>("/ventas/mesa-control/kpis/");
   return response.data;
 };
 

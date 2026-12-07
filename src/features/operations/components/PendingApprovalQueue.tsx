@@ -18,6 +18,7 @@ import {
   ClockIcon,
 } from "@/src/components/Icons";
 import { LoadingSkeleton } from "@/src/components/LoadingSkeleton";
+import { SectionErrorNotice } from "@/src/components/SectionErrorNotice";
 import { ConfirmDialog } from "@/src/components/ConfirmDialog";
 import { MainDialog } from "@/src/components/MainDialog";
 import { DialogHeader } from "@/src/components/DialogHeader";
@@ -66,7 +67,7 @@ const OperationsQuoteDetails = dynamic(
 const MAX_VISIBLE = 6;
 
 export const PendingApprovalQueue = () => {
-  const { operationsQuotes, isLoading } = useOperationsQuotes();
+  const { operationsQuotes, isLoading, isInitialError, refetch, isFetching } = useOperationsQuotes();
   // Misma regla que el menú de la tabla de Cotizaciones: ser Mesa de Control
   // (`es_mesa_control` de la sesión, EC-943). Solo decide los BOTONES; la
   // bandeja se ve igual.
@@ -173,7 +174,9 @@ export const PendingApprovalQueue = () => {
                 </div>
               ) : (
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                  {pendingOperationsQuotes.length === 0
+                  {isInitialError
+                    ? "No disponible"
+                    : pendingOperationsQuotes.length === 0
                     ? "Sin pendientes · todo al día"
                     : `${pendingOperationsQuotes.length} cotización${pendingOperationsQuotes.length !== 1 ? "es" : ""} esperando revisión`}
                 </p>
@@ -199,6 +202,16 @@ export const PendingApprovalQueue = () => {
                 <LoadingSkeleton key={index} className="h-18 rounded-xl" />
               ))}
             </div>
+          ) : isInitialError ? (
+            // El listado nunca cargó: "Todo al día" se leería como una cola
+            // vacía aunque haya pendientes (mismo criterio que la tarjeta).
+            <SectionErrorNotice
+              variant="inline"
+              className="px-6 py-10"
+              message="No se pudieron cargar las cotizaciones."
+              onRetry={() => void refetch()}
+              isRetrying={isFetching}
+            />
           ) : visibleOperationsQuotes.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-10 gap-3">
               <div className="p-3 rounded-full bg-emerald-50 dark:bg-emerald-500/10">
