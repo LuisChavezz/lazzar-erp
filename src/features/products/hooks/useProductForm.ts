@@ -12,10 +12,10 @@ import {
 import { useProductCategories } from "../../product-categories/hooks/useProductCategories";
 import { useUnitsOfMeasure } from "../../units-of-measure/hooks/useUnitsOfMeasure";
 import { useTaxes } from "../../taxes/hooks/useTaxes";
-import { useSatUnitCodes } from "../../sat-unit-codes/hooks/useSatUnitCodes";
+import { useSatUnitCode } from "../../sat-unit-codes/hooks/useSatUnitSelector";
 import { useProductTypes } from "../../product-types/hooks/useProductTypes";
 import { getProductTypeLabelById } from "../../product-types/utils/productTypeLabel";
-import { useSatProdServCodes } from "../../sat-prodserv-codes/hooks/useSatProdServCodes";
+import { useSatProdservCode } from "../../sat-prodserv-codes/hooks/useSatProdservSelector";
 import { useUpdateProduct } from "./useUpdateProduct";
 import { Product, ProductUpdate } from "../interfaces/product.interface";
 
@@ -65,18 +65,11 @@ export function useProductForm({ onSuccess, product }: UseProductFormParams) {
   const { units, isLoading: isLoadingUnits, isInitialError: isUnitsError, error: unitsError } =
     useUnitsOfMeasure();
   const { taxes, isLoading: isLoadingTaxes, isInitialError: isTaxesError, error: taxesError } = useTaxes();
-  const {
-    satProdservCodes,
-    isLoading: isLoadingSatProdservCodes,
-    isInitialError: isSatProdservCodesError,
-    error: satProdservCodesError,
-  } = useSatProdServCodes();
-  const {
-    satUnitCodes,
-    isLoading: isLoadingSatUnitCodes,
-    isInitialError: isSatUnitCodesError,
-    error: satUnitCodesError,
-  } = useSatUnitCodes();
+  // Las claves SAT NO se precargan (EC-1041: prod-serv son 52 mil filas): se
+  // resuelve solo la guardada, por su id, y el selector busca en el servidor.
+  // Sin entrar en `catalogs`: si falla, el campo muestra el id y la edición sigue.
+  const savedSatProdserv = useSatProdservCode(product.sat_prodserv);
+  const savedSatUnit = useSatUnitCode(product.sat_unidad);
   // Solo para MOSTRAR el nombre del tipo (la respuesta del producto trae el
   // PK, no el `nombre`). Por eso no entra en `catalogs`: si falla o viene
   // vacío, la edición sigue y el tipo se muestra degradado.
@@ -116,10 +109,6 @@ export function useProductForm({ onSuccess, product }: UseProductFormParams) {
     const hasCategory = categories.some((category) => category.id === product.categoria_producto);
     const hasUnit = units.some((unit) => unit.id === product.unidad_medida);
     const hasTax = taxes.some((tax) => tax.id === product.impuesto);
-    const hasSatProdserv = satProdservCodes.some(
-      (code) => code.id_sat_prodserv === product.sat_prodserv
-    );
-    const hasSatUnit = satUnitCodes.some((code) => code.id_sat_unidad === product.sat_unidad);
 
     return {
       nombre: product.nombre,
@@ -127,12 +116,14 @@ export function useProductForm({ onSuccess, product }: UseProductFormParams) {
       categoria_producto: hasCategory ? product.categoria_producto : 0,
       unidad_medida: hasUnit ? (product.unidad_medida ?? 0) : 0,
       impuesto: hasTax ? (product.impuesto ?? 0) : 0,
-      sat_prodserv: hasSatProdserv ? (product.sat_prodserv ?? 0) : 0,
-      sat_unidad: hasSatUnit ? (product.sat_unidad ?? 0) : 0,
+      // Una clave dada de baja (404: el catálogo solo sirve activas) se vacía
+      // para que se elija otra, como antes con una ausente del catálogo.
+      sat_prodserv: savedSatProdserv.isNotFound ? 0 : (product.sat_prodserv ?? 0),
+      sat_unidad: savedSatUnit.isNotFound ? 0 : (product.sat_unidad ?? 0),
       precio_base: parseFloat(product.precio_base) || 0,
       activo: product.activo,
     };
-  }, [categories, product, satProdservCodes, satUnitCodes, taxes, units]);
+  }, [categories, product, savedSatProdserv.isNotFound, savedSatUnit.isNotFound, taxes, units]);
 
   // Mismo criterio que el alta rápida: un catálogo que falló al cargar se
   // reporta como error, no como faltante (un error de red no significa que no
@@ -158,20 +149,6 @@ export function useProductForm({ onSuccess, product }: UseProductFormParams) {
       isLoading: isLoadingTaxes,
       isError: isTaxesError,
       error: taxesError,
-    },
-    {
-      label: "Claves SAT Prod/Serv",
-      count: satProdservCodes.length,
-      isLoading: isLoadingSatProdservCodes,
-      isError: isSatProdservCodesError,
-      error: satProdservCodesError,
-    },
-    {
-      label: "Claves SAT Unidad",
-      count: satUnitCodes.length,
-      isLoading: isLoadingSatUnitCodes,
-      isError: isSatUnitCodesError,
-      error: satUnitCodesError,
     },
   ];
   const catalogsError = catalogs.find((catalog) => catalog.isError)?.error ?? null;
@@ -335,8 +312,8 @@ export function useProductForm({ onSuccess, product }: UseProductFormParams) {
     categories,
     units,
     taxes,
-    satProdservCodes,
-    satUnitCodes,
+    savedSatProdserv,
+    savedSatUnit,
     productTypeLabel,
     getError,
     clearFieldErrors,

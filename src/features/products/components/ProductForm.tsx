@@ -12,6 +12,9 @@ import MissingPrerequisites from "./MissingPrerequisites";
 import { Product } from "../interfaces/product.interface";
 import { useProductForm } from "../hooks/useProductForm";
 import { CategoryOptionGroups } from "@/src/features/product-categories/components/CategoryOptionGroups";
+import { SatCodePickerField } from "@/src/features/sat/components/SatCodePickerField";
+import { SatProdservSelectorContent } from "@/src/features/sat-prodserv-codes/components/SatProdservSelectorContent";
+import { SatUnitSelectorContent } from "@/src/features/sat-unit-codes/components/SatUnitSelectorContent";
 
 interface ProductFormProps {
   onSuccess: () => void;
@@ -30,8 +33,8 @@ export default function ProductForm({ onSuccess, product }: ProductFormProps) {
     categories,
     units,
     taxes,
-    satProdservCodes,
-    satUnitCodes,
+    savedSatProdserv,
+    savedSatUnit,
     productTypeLabel,
     getError,
     clearFieldErrors,
@@ -272,69 +275,38 @@ export default function ProductForm({ onSuccess, product }: ProductFormProps) {
                 )}
               </form.Field>
 
+              {/* Selector con búsqueda en el servidor (EC-1041), no un <select> con el catálogo. */}
               <form.Field name="sat_prodserv">
                 {(field) => (
-                  <FormSelect
+                  <SatCodePickerField
                     label="SAT Prod/Serv"
-                    name={field.name}
                     value={field.state.value}
-                    onChange={(event) => {
-                      const nextValue = Number(event.target.value);
-                      field.handleChange(Number.isNaN(nextValue) ? 0 : nextValue);
+                    saved={savedSatProdserv}
+                    onChange={(option) => {
+                      field.handleChange(option.id);
                       clearFieldErrors("sat_prodserv");
                     }}
-                    onBlur={() => {
-                      field.handleBlur();
-                      validateField("sat_prodserv", field.state.value);
-                    }}
                     error={getError("sat_prodserv")}
-                  >
-                    <option value="0" disabled>
-                      Seleccionar...
-                    </option>
-                    {satProdservCodes.map((code) => (
-                      <option
-                        key={code.id_sat_prodserv}
-                        value={code.id_sat_prodserv}
-                        className="bg-white dark:bg-zinc-900 text-slate-900 dark:text-white"
-                      >
-                        {code.codigo} - {code.descripcion}
-                      </option>
-                    ))}
-                  </FormSelect>
+                    disabled={isPending}
+                    renderSelector={(props) => <SatProdservSelectorContent {...props} />}
+                  />
                 )}
               </form.Field>
 
               <form.Field name="sat_unidad">
                 {(field) => (
-                  <FormSelect
+                  <SatCodePickerField
                     label="SAT Unidad"
-                    name={field.name}
                     value={field.state.value}
-                    onChange={(event) => {
-                      const nextValue = Number(event.target.value);
-                      field.handleChange(Number.isNaN(nextValue) ? 0 : nextValue);
+                    saved={savedSatUnit}
+                    onChange={(option) => {
+                      field.handleChange(option.id);
                       clearFieldErrors("sat_unidad");
                     }}
-                    onBlur={() => {
-                      field.handleBlur();
-                      validateField("sat_unidad", field.state.value);
-                    }}
                     error={getError("sat_unidad")}
-                  >
-                    <option value="0" disabled>
-                      Seleccionar...
-                    </option>
-                    {satUnitCodes.map((code) => (
-                      <option
-                        key={code.id_sat_unidad}
-                        value={code.id_sat_unidad}
-                        className="bg-white dark:bg-zinc-900 text-slate-900 dark:text-white"
-                      >
-                        {code.codigo} - {code.descripcion}
-                      </option>
-                    ))}
-                  </FormSelect>
+                    disabled={isPending}
+                    renderSelector={(props) => <SatUnitSelectorContent {...props} />}
+                  />
                 )}
               </form.Field>
             </div>
