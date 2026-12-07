@@ -756,6 +756,7 @@ export function usePedidoMesaControlEditForm(pedidoId: number) {
   const {
     data: onboardingData,
     isLoading: isContextLoading,
+    isFetching: isContextFetching,
     isInitialError: isContextError,
     refetch: refetchContext,
   } = useQuoteOnboardingContext();
@@ -2147,13 +2148,17 @@ export function usePedidoMesaControlEditForm(pedidoId: number) {
     // Un fallo del onboarding (contexto o productos de las partidas) deja el
     // formulario sin hidratar igual que uno del pedido: mismo estado y reintento.
     pedidoLoadFailed: pedidoLoadFailed || isOnboardingError,
+    /* El pedido sí cargó y lo que falló es el onboarding (clientes, catálogos o
+     * los productos de sus partidas): el wrapper lo dice así. */
+    onboardingLoadFailed: !pedidoLoadFailed && isOnboardingError,
     pedidoNotSyncable,
     pedidoAccountingHidden,
     pedidoNotRepresentable,
     pedidoNotEditableStatus,
     lineasNoRepresentables,
     mergeCollisions,
-    isPedidoRetrying: isPedidoFetching,
+    // El reintento puede ser del pedido, del contexto o de sus productos.
+    isPedidoRetrying: isPedidoFetching || isContextFetching || resolvedProducts.isFetching,
     retryPedidoLoad: () => {
       if (pedidoLoadFailed) void refetchPedido();
       if (isContextError) void refetchContext();

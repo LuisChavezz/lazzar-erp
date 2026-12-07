@@ -30,6 +30,7 @@ export function PedidoMesaControlEditForm({ pedidoId }: PedidoMesaControlEditFor
   const {
     pedido,
     pedidoLoadFailed,
+    onboardingLoadFailed,
     pedidoNotSyncable,
     pedidoAccountingHidden,
     pedidoNotRepresentable,
@@ -89,7 +90,9 @@ export function PedidoMesaControlEditForm({ pedidoId }: PedidoMesaControlEditFor
           className="flex flex-col items-center gap-3 rounded-3xl border border-dashed border-rose-200 dark:border-rose-500/20 bg-rose-50/50 dark:bg-rose-500/5 px-6 py-10 text-center"
         >
           <p className="text-sm font-semibold text-rose-600 dark:text-rose-400">
-            No se pudo cargar el pedido.
+            {onboardingLoadFailed
+              ? "No se pudieron cargar los datos para editar el pedido."
+              : "No se pudo cargar el pedido."}
           </p>
           <p className="text-xs text-slate-500 dark:text-slate-400">
             Ocurrió un problema técnico al consultar el servidor. Intenta de nuevo.

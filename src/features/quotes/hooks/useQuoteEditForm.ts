@@ -212,6 +212,7 @@ export function useQuoteEditForm(quoteId: number) {
   const {
     data: onboardingData,
     isLoading: isContextLoading,
+    isFetching: isContextFetching,
     isInitialError: isContextError,
     refetch: refetchContext,
   } = useQuoteOnboardingContext();
@@ -1204,6 +1205,10 @@ export function useQuoteEditForm(quoteId: number) {
      * error con reintento en lugar del formulario. */
     quoteLoadFailed:
       quoteLoadFailed || isContextError || resolvedProducts.isInitialError,
+    /* La cotización sí cargó y lo que falló es el onboarding (clientes,
+     * catálogos o los productos de sus partidas): el wrapper lo dice así. */
+    onboardingLoadFailed:
+      !quoteLoadFailed && (isContextError || resolvedProducts.isInitialError),
     /* Empresa bajo la que se guarda la cotización: acota las categorías que
      * ofrece el alta de muestras (QuoteEditForm la pasa a QuoteFormContent). */
     quoteCompanyId: quoteData?.empresa,
@@ -1215,7 +1220,8 @@ export function useQuoteEditForm(quoteId: number) {
         branchId: workspaceBranchId,
         isLoading: isWorkspaceBranchLoading,
       }),
-    isQuoteRetrying: isQuoteFetching,
+    // El reintento puede ser de la cotización, del contexto o de sus productos.
+    isQuoteRetrying: isQuoteFetching || isContextFetching || resolvedProducts.isFetching,
     retryQuoteLoad: () => {
       if (quoteLoadFailed) void refetchQuote();
       if (isContextError) void refetchContext();

@@ -44,26 +44,31 @@ export const getQuoteOnboardingProductsByIdsQueryOptions = (ids: readonly number
 };
 
 export const useQuoteOnboardingContext = () => {
-  const { data, isLoading, isInitialError, refetch } = useGuardedQuery(
+  const { data, isLoading, isFetching, isInitialError, refetch } = useGuardedQuery(
     getQuoteOnboardingContextQueryOptions(),
     {
       toastId: "quote-onboarding-context-refetch-error",
       errorMessage: "No se pudieron actualizar los clientes y catálogos de la cotización.",
     },
   );
-  return { data, isLoading, isInitialError, refetch };
+  return { data, isLoading, isFetching, isInitialError, refetch };
 };
 
 /**
  * Productos de las partidas de un documento ya guardado. `ids` es `undefined`
  * mientras el documento no llega: la consulta espera, y `isLoading` sigue en
  * `true` para que el formulario no se hidrate sin ellos.
+ *
+ * `keepPreviousData`: si el documento se relee y sus partidas traen otros
+ * productos, la llave cambia; los productos anteriores siguen a la vista hasta
+ * que llegan los nuevos, en vez de volver a "Cargando formulario" a media edición.
  */
 export const useQuoteOnboardingProductsByIds = (ids: readonly number[] | undefined) => {
-  const { data, isLoading, isInitialError, refetch } = useGuardedQuery(
+  const { data, isLoading, isFetching, isInitialError, refetch } = useGuardedQuery(
     {
       ...getQuoteOnboardingProductsByIdsQueryOptions(ids ?? []),
       enabled: ids !== undefined,
+      placeholderData: keepPreviousData,
     },
     {
       toastId: "quote-onboarding-products-by-ids-refetch-error",
@@ -73,6 +78,7 @@ export const useQuoteOnboardingProductsByIds = (ids: readonly number[] | undefin
   return {
     data,
     isLoading: ids === undefined || isLoading,
+    isFetching,
     isInitialError,
     refetch,
   };
@@ -85,7 +91,7 @@ export const useQuoteOnboardingProductsByIds = (ids: readonly number[] | undefin
  * con un byte nulo) no se reintenta.
  */
 export const useQuoteOnboardingProductSearch = (q: string, enabled = true) => {
-  const { data, hasLoaded, isInitialError, isFetching, isPlaceholderData, refetch } =
+  const { data, hasLoaded, isInitialError, error, isFetching, isPlaceholderData, refetch } =
     useGuardedQuery(
       {
         queryKey: quoteOnboardingKeys.productSearch(q),
@@ -104,6 +110,8 @@ export const useQuoteOnboardingProductSearch = (q: string, enabled = true) => {
     isTruncated: data?.productos_truncado ?? false,
     hasLoaded,
     isInitialError,
+    /** Solo con `isInitialError`; ver `quoteProductSearchRejection`. */
+    error,
     isFetching,
     isPlaceholderData,
     refetch,

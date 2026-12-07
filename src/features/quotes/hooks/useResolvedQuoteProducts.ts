@@ -37,6 +37,7 @@ export function useResolvedQuoteProducts(lineProductIds: readonly number[] | und
     products: [...productsById.values()],
     registerProducts,
     isLoading: byIds.isLoading,
+    isFetching: byIds.isFetching,
     isInitialError: byIds.isInitialError,
     refetch: byIds.refetch,
   };
