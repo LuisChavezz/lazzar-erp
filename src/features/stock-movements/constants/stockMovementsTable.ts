@@ -6,7 +6,6 @@ import {
   enumParam,
   positiveIdParam,
   serverTableDefaultQuery,
-  type ServerTableFilterValues,
 } from "@/src/utils/serverTableParams";
 import { STOCK_MOVEMENT_TIPOS, type StockMovement } from "../interfaces/stock-movements.interface";
 import { getStockMovementsPage } from "../services/actions";
@@ -43,8 +42,6 @@ export const stockMovementsTable = defineServerTable({
   },
   urlPrefix: "mov_",
 });
-
-export type StockMovementsFilterValues = ServerTableFilterValues<(typeof stockMovementsTable)["filters"]>;
 
 // A nivel de módulo: una referencia estable entre renders.
 export const stockMovementsAdapter = limitOffsetAdapter<StockMovement>();

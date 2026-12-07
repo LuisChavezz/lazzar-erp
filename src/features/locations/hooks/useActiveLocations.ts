@@ -2,6 +2,7 @@
 
 import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
 import { LOCATIONS_KEY } from "../constants/locationsTable";
+import type { Location } from "../interfaces/location.interface";
 import { getActiveLocationsByWarehouse, getActiveLocationsTotal } from "../services/actions";
 
 /**
@@ -35,16 +36,31 @@ export const useActiveLocationsTotal = () =>
   );
 
 /**
- * Opciones del selector de ubicación de un almacén: `P<pasillo> · R<rack>`,
- * como siempre. `isLoading` solo con un almacén elegido; `isError` solo si la
- * lista de ese almacén nunca cargó (un refetch fallido conserva las opciones).
+ * Etiqueta de una ubicación en un selector: `P<pasillo> · R<rack>`, más
+ * `N<nivel>` y la posición cuando existen. Sin ellos, dos ubicaciones del mismo
+ * pasillo y rack se veían iguales.
+ */
+export const locationOptionLabel = (location: Pick<Location, "pasillo" | "rack" | "nivel" | "posicion">) =>
+  [
+    `P${location.pasillo}`,
+    `R${location.rack}`,
+    location.nivel?.trim() ? `N${location.nivel}` : null,
+    location.posicion?.trim() || null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+/**
+ * Opciones del selector de ubicación de un almacén (`locationOptionLabel`).
+ * `isLoading` solo con un almacén elegido; `isError` solo si la lista de ese
+ * almacén nunca cargó (un refetch fallido conserva las opciones).
  */
 export const useActiveLocationOptions = (almacen: number) => {
   const { data, isLoading, isInitialError } = useActiveLocationsByWarehouse(almacen);
   return {
     options: (data ?? []).map((location) => ({
       value: location.id_ubicacion,
-      label: `P${location.pasillo} · R${location.rack}`,
+      label: locationOptionLabel(location),
     })),
     isLoading,
     isError: isInitialError,

@@ -56,16 +56,11 @@ export interface StockMovementsResumen {
   volumen: StockMovementsVolumen[];
 }
 
-export interface FilterCatalogOption {
-  id: number;
-  nombre: string | null;
-}
-
 /** `GET /inventarios/movimientos/filtros/`: lo presente en los movimientos visibles. */
 export interface StockMovementsFiltros {
   tipos: string[];
-  usuarios: FilterCatalogOption[];
-  almacenes: FilterCatalogOption[];
+  usuarios: { id: number; nombre: string | null }[];
+  almacenes: { id: number; nombre: string | null }[];
 }
 
 export interface StockMovementDetailItem {
