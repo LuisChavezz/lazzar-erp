@@ -1,6 +1,7 @@
 import { useWorkspaceStore } from "@/src/features/workspace/store/workspace.store";
 import { clearWorkspaceCookie } from "@/src/features/workspace/utils/workspaceCookie";
 import { broadcastSignOut, probeSession } from "./sessionRecovery";
+import { clearAccessExpiration, saveAccessExpiration } from "./accessTokenExpiration";
 import {
   clearSignOutAttempts,
   hasRecentSignOutAttempt,
@@ -17,7 +18,7 @@ export const LEGACY_SAT_STORAGE_KEY = "sat-storage";
  * `erp_workspace_id` y la clave `sat-storage` que dejó la Dirección fiscal
  * cuando solo vivía en el navegador (ahora vive en el backend, EC-860; ningún
  * código la lee ni la escribe, así que solo queda borrar la que ya existe).
- * Corre en los dos cierres de sesión (`useLogout` y el 401
+ * Corre, dentro de `clearSessionClientState`, en los dos cierres de sesión (`useLogout` y el 401
  * forzado de `v1_api`), al montar el login si no hay sesión
  * (`settleSignedOutClientState`, donde ya no queda nada de la sesión
  * anterior montado que lo reescriba) y al entrar con una sesión nueva
@@ -60,6 +61,21 @@ export const clearUserScopedClientState = () => {
   } catch {
     // Almacenamiento bloqueado: lo reintenta el siguiente límite de sesión.
   }
+};
+
+/**
+ * Limpieza de un LÍMITE de sesión (los dos cierres, el login y el "sin
+ * sesión" al montar el login): lo de `clearUserScopedClientState` más el
+ * vencimiento guardado del access token (EC-1060), que es de la sesión. Va
+ * aparte porque el cambio de empresa (`completeCompanySwitch`) reusa la
+ * limpieza del usuario sin cambiar de sesión: sus tokens siguen siendo los
+ * mismos y su vencimiento sigue valiendo.
+ *
+ * Nunca lanza: `clearAccessExpiration` va por `safeLocalStorage` (EC-852).
+ */
+export const clearSessionClientState = () => {
+  clearUserScopedClientState();
+  clearAccessExpiration();
 };
 
 /** Cierre de sesión del servidor por navegación (`src/app/auth/logout/route.ts`). */
@@ -126,7 +142,7 @@ const retryServerLogout = () => {
  * pantalla ya está a la vista.
  */
 export const signOutToLogin = (): void => {
-  clearUserScopedClientState();
+  clearSessionClientState();
   if (signOutBlocked) return;
   if (!signOutStarted) {
     if (registerSignOutAttempt() === "exhausted") {
@@ -164,9 +180,15 @@ export const POST_LOGIN_PATH = "/select-branch";
  *
  * También reinicia la cuenta de la guarda del cierre de sesión (EC-851): los
  * intentos de la sesión anterior no deben bloquear el próximo cierre de esta.
+ *
+ * `accessExpiration` es el vencimiento del token del login en hora local, ya
+ * calculado al recibir la respuesta (`localAccessExpiration`, EC-1060). Se
+ * guarda DESPUÉS de la limpieza, que borra el de la sesión anterior; sin él no
+ * queda ninguno y `v1_api` renueva con el primer 401, como antes.
  */
-export const enterNewSession = () => {
-  clearUserScopedClientState();
+export const enterNewSession = (accessExpiration?: number | null) => {
+  clearSessionClientState();
+  saveAccessExpiration(accessExpiration);
   clearSignOutAttempts();
   window.location.replace(POST_LOGIN_PATH);
 };
@@ -199,7 +221,7 @@ export const settleSignedOutClientState = async (signal: AbortSignal) => {
   const probe = await probeSession(signal);
   if (signal.aborted) return;
   if (probe === "none") {
-    clearUserScopedClientState();
+    clearSessionClientState();
     broadcastSignOut();
   } else if (probe === "session" && hasRecentSignOutAttempt()) {
     signOutToLogin();

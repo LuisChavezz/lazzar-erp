@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { logout } from "../services/actions";
-import { clearUserScopedClientState, signOutToLogin } from "../utils/clientSessionState";
+import { clearSessionClientState, signOutToLogin } from "../utils/clientSessionState";
 
 /**
  * Tiempo máximo (ms) para el `POST /auth/logout/` del backend. Pasado, la
@@ -14,7 +14,7 @@ export const useLogout = () => {
     mutationKey: ["auth", "logout"],
     mutationFn: async () => {
       /* Limpia el estado local antes de invalidar la sesión en el servidor */
-      clearUserScopedClientState();
+      clearSessionClientState();
       await logout(BACKEND_LOGOUT_TIMEOUT_MS);
     },
     retry: 0,
