@@ -6,7 +6,8 @@ import {
   getMissingColorState,
   getServerColorIssues,
   MISSING_COLOR_MESSAGE,
-  UNKNOWN_COLOR_AFTER_400_MESSAGE,
+  NO_ACTIVE_VARIANTS_COLOR_MESSAGE,
+  UNLOADED_PRODUCT_COLOR_MESSAGE,
 } from "@/src/features/quotes/utils/requiredColor";
 import { getVariantSizes } from "@/src/features/quotes/utils/variantSizes";
 import {
@@ -33,6 +34,8 @@ const products = buildProductByIdMap([
       { color: azul, talla: ch },
     ],
   },
+  // Cargado por id SIN variantes activas (legado, o inactivo): EC-1045.
+  { id: 200, variantes: [] },
 ]);
 
 test.describe("getMissingColorLines", () => {
@@ -55,11 +58,17 @@ test.describe("getMissingColorLines", () => {
     ).toEqual([]);
   });
 
-  test("un producto fuera del catálogo es desconocido, no un error", () => {
+  test("un producto no cargado es desconocido, no un error", () => {
     expect(getMissingColorState({ tipo: "catalogo", productoId: 999 }, products)).toBe("unknown");
   });
 
-  test("un catálogo vacío (o que no cargó) no exige color a nadie", () => {
+  test("un producto cargado con `variantes: []` es `no-variants`, no desconocido", () => {
+    expect(getMissingColorState({ tipo: "catalogo", productoId: 200 }, products)).toBe(
+      "no-variants",
+    );
+  });
+
+  test("sin productos cargados (o que no cargaron) no exige color a nadie", () => {
     expect(
       getMissingColorLines(
         [{ tipo: "catalogo", productoId: 100, colorId: null }],
@@ -111,11 +120,12 @@ test.describe("getAssignableColors", () => {
 });
 
 test.describe("getServerColorIssues (tras un 400 `color` real)", () => {
-  test("la partida desconocida recibe el aviso de que no se puede arreglar aquí", () => {
+  test("cada estado recibe su mensaje: asignable, sin variantes activas y no cargado", () => {
     expect(
       getServerColorIssues(
         [
           { tipo: "catalogo", productoId: 100, colorId: null },
+          { tipo: "catalogo", productoId: 200, colorId: null },
           { tipo: "catalogo", productoId: 999, colorId: null },
           { tipo: "catalogo", productoId: 999, colorId: 1 },
         ],
@@ -123,12 +133,17 @@ test.describe("getServerColorIssues (tras un 400 `color` real)", () => {
       ),
     ).toEqual([
       { path: "items.0.colorId", message: MISSING_COLOR_MESSAGE },
-      { path: "items.1.colorId", message: UNKNOWN_COLOR_AFTER_400_MESSAGE },
+      { path: "items.1.colorId", message: NO_ACTIVE_VARIANTS_COLOR_MESSAGE },
+      { path: "items.2.colorId", message: UNLOADED_PRODUCT_COLOR_MESSAGE },
     ]);
   });
 
+  test("un producto no cargado nunca recibe el aviso de que no tiene variantes activas", () => {
+    expect(UNLOADED_PRODUCT_COLOR_MESSAGE).not.toContain("variantes activas");
+  });
+
   test("el aviso dice que puede requerir color y qué hacer", () => {
-    expect(UNKNOWN_COLOR_AFTER_400_MESSAGE).toBe(
+    expect(NO_ACTIVE_VARIANTS_COLOR_MESSAGE).toBe(
       "Puede requerir un color que no se puede asignar aquí: el producto no tiene variantes activas en el catálogo. Activa una variante del producto en Catálogo y vuelve a intentar.",
     );
   });
