@@ -39,6 +39,12 @@ export function StockTransfersView() {
   const { data: session } = useSession();
   const canCreate = hasPermission("C-CONFIGURACION", session?.user);
 
+  // La barra limpia SOLO sus filtros (como Facturación y Facturas de
+  // proveedor): la búsqueda y los filtros de encabezado se quedan.
+  const BAR_FILTERS = ["fecha_desde", "fecha_hasta", "almacen"] as const;
+  const hasBarFilters = BAR_FILTERS.some((key) => filters[key] !== undefined);
+  const clearBarFilters = () => BAR_FILTERS.forEach((key) => setFilter(key, undefined));
+
   // Montaje condicional: el diálogo —y con él su `useTransferenciaDetail`— no
   // existe hasta abrirlo, así que renderizar la tabla no pide ningún detalle.
   const [detailId, setDetailId] = useState<number | null>(null);
@@ -67,8 +73,8 @@ export function StockTransfersView() {
           fallbackLabel: (id) => `Almacén #${id}`,
           onChange: (id) => setFilter("almacen", id),
         }}
-        hasActiveFilters={table.hasActiveCriteria}
-        onClear={table.clear}
+        hasActiveFilters={hasBarFilters}
+        onClear={clearBarFilters}
       />
       <DataTable
         columns={columns}

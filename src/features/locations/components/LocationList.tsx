@@ -78,8 +78,10 @@ export default function LocationList() {
           fallbackLabel: (id) => `Almacén #${id}`,
           onChange: (id) => table.setFilter("almacen", id),
         }}
-        hasActiveFilters={table.hasActiveCriteria}
-        onClear={table.clear}
+        // La barra limpia SOLO su filtro (como Facturación y Facturas de
+        // proveedor): la búsqueda y los filtros de encabezado se quedan.
+        hasActiveFilters={table.state.filters.almacen !== undefined}
+        onClear={() => table.setFilter("almacen", undefined)}
       />
       <DataTable
         columns={columns}

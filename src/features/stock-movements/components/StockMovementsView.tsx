@@ -50,6 +50,12 @@ export function StockMovementsView() {
   const { data: session } = useSession();
   const canCreate = hasPermission("C-CONFIGURACION", session?.user);
 
+  // La barra limpia SOLO sus filtros (como Facturación y Facturas de
+  // proveedor): la búsqueda y los filtros de encabezado se quedan.
+  const BAR_FILTERS = ["fecha_desde", "fecha_hasta", "almacen", "sucursal"] as const;
+  const hasBarFilters = BAR_FILTERS.some((key) => filters[key] !== undefined);
+  const clearBarFilters = () => BAR_FILTERS.forEach((key) => setFilter(key, undefined));
+
   const [detailId, setDetailId] = useState<number | null>(null);
   const columns = getStockMovementsColumns({ onViewDetail: setDetailId });
 
@@ -94,8 +100,8 @@ export function StockMovementsView() {
             fallbackLabel: (id) => `Sucursal #${id}`,
             onChange: (id) => setFilter("sucursal", id),
           }}
-          hasActiveFilters={table.hasActiveCriteria}
-          onClear={table.clear}
+          hasActiveFilters={hasBarFilters}
+          onClear={clearBarFilters}
         />
         <DataTable
           columns={columns}
