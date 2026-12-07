@@ -2,8 +2,10 @@
 
 import { useState } from "react";
 import { useSession } from "next-auth/react";
+import { useQueryClient } from "@tanstack/react-query";
 import { DataTable } from "@/src/components/DataTable";
 import { DocumentListFilters } from "@/src/components/DocumentListFilters";
+import { STOCK_MOVEMENTS_QUERY_KEY } from "@/src/constants/stockQueryKeys";
 import { useCompanyBranches } from "@/src/features/branches/hooks/useCompanyBranches";
 import { useSessionCompanyId } from "@/src/features/workspace/hooks/useSessionCompany";
 import { hasPermission } from "@/src/utils/permissions";
@@ -33,6 +35,7 @@ import { StockMovementsStats } from "./StockMovementsStats";
  */
 export function StockMovementsView() {
   const table = useStockMovementsTable();
+  const queryClient = useQueryClient();
   const resumen = useStockMovementsResumen(table.criteria);
   const filtros = useStockMovementsFiltros();
   const { branches, isLoading: isLoadingBranches, isInitialError: isErrorBranches } = useCompanyBranches(
@@ -97,6 +100,9 @@ export function StockMovementsView() {
         <DataTable
           columns={columns}
           {...table.tableProps}
+          // Invalida el PREFIJO: lista, tarjetas (`resumen/`) y catálogos de
+          // filtros se releen juntos, como en `PickingView`.
+          onRefetch={() => queryClient.invalidateQueries({ queryKey: STOCK_MOVEMENTS_QUERY_KEY })}
           getRowId={(row) => String(row.id)}
           searchPlaceholder="Buscar folio, usuario, SKU o producto..."
           emptyMessage="No hay movimientos registrados."

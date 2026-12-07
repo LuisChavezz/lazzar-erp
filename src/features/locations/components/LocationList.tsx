@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useSession } from "next-auth/react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/src/components/Button";
 import { ConfirmDialog } from "@/src/components/ConfirmDialog";
 import { DataTable } from "@/src/components/DataTable";
@@ -10,6 +11,7 @@ import { DocumentListFilters } from "@/src/components/DocumentListFilters";
 import { MainDialog } from "@/src/components/MainDialog";
 import { useDialogSession } from "@/src/hooks/useDialogSession";
 import { hasPermission } from "@/src/utils/permissions";
+import { LOCATIONS_KEY } from "../constants/locationsTable";
 import { useDeleteLocation } from "../hooks/useDeleteLocation";
 import { useLocationsFiltros, useLocationsTable } from "../hooks/useLocationsTable";
 import type { Location } from "../interfaces/location.interface";
@@ -29,6 +31,7 @@ import LocationForm from "./LocationForm";
  */
 export default function LocationList() {
   const table = useLocationsTable();
+  const queryClient = useQueryClient();
   const filtros = useLocationsFiltros();
   const { mutate: deleteLocation, isPending: isDeleting } = useDeleteLocation();
   const { data: session } = useSession();
@@ -81,6 +84,10 @@ export default function LocationList() {
       <DataTable
         columns={columns}
         {...table.tableProps}
+        // Invalida el PREFIJO: lista y catálogos de filtros se releen juntos.
+        // Las consultas de los formularios (`"por-almacen"`, `"activas-total"`)
+        // no están montadas aquí: solo quedan viejas y se releen al abrirlos.
+        onRefetch={() => queryClient.invalidateQueries({ queryKey: LOCATIONS_KEY })}
         getRowId={(row) => String(row.id_ubicacion)}
         searchPlaceholder="Buscar pasillo, rack, nivel, posición o almacén..."
         emptyMessage="No hay ubicaciones registradas."

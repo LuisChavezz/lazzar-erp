@@ -2,9 +2,11 @@
 
 import { useState } from "react";
 import { useSession } from "next-auth/react";
+import { useQueryClient } from "@tanstack/react-query";
 import { DataTable } from "@/src/components/DataTable";
 import { DocumentListFilters } from "@/src/components/DocumentListFilters";
 import { hasPermission } from "@/src/utils/permissions";
+import { TRANSFERENCIAS_KEY } from "../constants/stockTransfersTable";
 import { useStockTransfersFiltros, useStockTransfersTable } from "../hooks/useStockTransfersTable";
 import { StockTransferForm } from "./StockTransferForm";
 import { getStockTransfersColumns } from "./StockTransfersColumns";
@@ -26,6 +28,7 @@ import { StockTransferDetailDialog } from "./StockTransferDetailDialog";
  */
 export function StockTransfersView() {
   const table = useStockTransfersTable();
+  const queryClient = useQueryClient();
   const filtros = useStockTransfersFiltros();
   const { setFilter } = table;
   const { filters } = table.state;
@@ -70,6 +73,8 @@ export function StockTransfersView() {
       <DataTable
         columns={columns}
         {...table.tableProps}
+        // Invalida el PREFIJO: lista y catálogos de filtros se releen juntos.
+        onRefetch={() => queryClient.invalidateQueries({ queryKey: TRANSFERENCIAS_KEY })}
         getRowId={(row) => String(row.id)}
         searchPlaceholder="Buscar folio, almacén, usuario u observaciones..."
         emptyMessage="No hay traspasos registrados."
