@@ -9,16 +9,6 @@ import { toCatalogSelectorQuery } from "@/src/utils/catalogSelectorQuery";
 
 
 /**
- * Listado COMPLETO de variantes (sin paginar). Ya no lo leen las tablas de
- * catálogo (EC-897, `getProductVariantsPage`); queda para quien necesita
- * buscar entre todas en memoria (`CreateResurtidoDialog`, por SKU).
- */
-export const getProductVariants = async (): Promise<ProductVariant[]> => {
-  const response = await v1_api.get<ProductVariant[]>("/catalogo/producto-variante/");
-  return response.data;
-};
-
-/**
  * Una página del listado de variantes (`?limit=&offset=`, EC-886) con los
  * filtros, la búsqueda y el orden de las tablas de catálogo en modo servidor
  * (EC-896/897). Los parámetros llegan ya validados y con los nombres del

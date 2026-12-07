@@ -8,8 +8,9 @@ export const useDeleteProductVariant = () => {
 
   return useMutation({
     mutationFn: deleteProductVariant,
-    // El listado completo usa la raíz `["product-variants"]` y los selectores
-    // `["product-variants", "selector", params]`: todo va por prefijo.
+    // Las tablas (`["product-variants", "table", …]`) y los selectores
+    // (`["product-variants", "selector", params]`) cuelgan de la raíz
+    // `["product-variants"]`: todo va por prefijo.
     onMutate: async (id) => {
       await queryClient.cancelQueries({ queryKey: ["product-variants"] });
       const previousVariants = queryClient.getQueriesData<ProductVariant[]>({
