@@ -1,5 +1,11 @@
 import { v1_api } from "@/src/api/v1.api";
-import type { StockMovement, StockMovementDetail } from "../interfaces/stock-movements.interface";
+import type { PaginatedListResponse } from "@/src/utils/serverListAdapters";
+import type {
+  StockMovement,
+  StockMovementDetail,
+  StockMovementsFiltros,
+  StockMovementsResumen,
+} from "../interfaces/stock-movements.interface";
 
 export interface CreateStockMovementPayload {
   almacen: number;
@@ -39,9 +45,43 @@ export const searchSampleSkus = async (search: string): Promise<SampleSkuResult[
   return response.data;
 };
 
-export const getStockMovements = async (): Promise<StockMovement[]> => {
-  const response = await v1_api.get<StockMovement[]>("/inventarios/movimientos/");
-  return response.data;
+/**
+ * Página del listado de movimientos del ledger (`GET /inventarios/movimientos/
+ * ?vista=lista&limit=&offset=`, EC-1038). Filtros, `search` y `ordering` llegan
+ * validados desde `useServerTable`. Sin `limit` el backend devolvería TODO el
+ * ledger: aquí siempre se pagina.
+ */
+export const getStockMovementsPage = async (
+  params: Record<string, string | number>,
+): Promise<PaginatedListResponse<StockMovement>> => {
+  const { data } = await v1_api.get<PaginatedListResponse<StockMovement>>("/inventarios/movimientos/", {
+    params: { ...params, vista: "lista" },
+  });
+  return data;
+};
+
+/**
+ * Tarjetas del conjunto filtrado (`GET /inventarios/movimientos/resumen/`),
+ * con los MISMOS filtros y `search` que la tabla. El orden no cambia nada ahí y
+ * no se envía.
+ */
+export const getStockMovementsResumen = async (
+  criteria: Record<string, string>,
+): Promise<StockMovementsResumen> => {
+  const params = { ...criteria };
+  delete params.ordering;
+  const { data } = await v1_api.get<StockMovementsResumen>("/inventarios/movimientos/resumen/", { params });
+  return data;
+};
+
+/**
+ * Tipos, usuarios y almacenes con movimientos, para los filtros. SIN filtros:
+ * el backend acota sus catálogos con los que reciba, y las opciones de un
+ * filtro no deben encogerse al aplicarlo.
+ */
+export const getStockMovementsFiltros = async (): Promise<StockMovementsFiltros> => {
+  const { data } = await v1_api.get<StockMovementsFiltros>("/inventarios/movimientos/filtros/");
+  return data;
 };
 
 export const createStockMovement = async ({
@@ -50,8 +90,8 @@ export const createStockMovement = async ({
 }: {
   operationType: string;
   data: CreateStockMovementPayload;
-}): Promise<StockMovement> => {
-  const response = await v1_api.post<StockMovement>(
+}): Promise<unknown> => {
+  const response = await v1_api.post<unknown>(
     `/inventarios/operaciones/${operationType.toLowerCase()}`,
     data,
   );
@@ -74,14 +114,16 @@ interface FormalMovementItem {
 }
 
 /**
- * Detalle de un movimiento FORMAL (el id que mandan los `documentos` de la OC,
- * del pedido 360°, etc.), traducido a la forma del detalle por evento para
- * reusar el mismo diálogo. Trae existencias antes/después desde #1271 (`null`
- * en movimientos viejos y transferencias); no trae el nombre del almacén.
+ * Detalle de un movimiento del ledger (`GET /inventarios/movimientos/formal/{id}/
+ * detalles/`): el `id` del listado (EC-1038) y el que mandan los `documentos` de
+ * la OC, del pedido 360°, etc. (`{id}/detalles/` responde lo mismo desde
+ * EC-1038). Se traduce a la forma que pinta el diálogo. Trae existencias
+ * antes/después desde #1271 (`null` en movimientos viejos y transferencias);
+ * no trae el nombre del almacén.
  */
-export const getFormalStockMovementDetail = async (id: number): Promise<StockMovementDetail> => {
+export const getStockMovementDetail = async (id: number): Promise<StockMovementDetail> => {
   const { data } = await v1_api.get<
-    Omit<StockMovementDetail, "detalle" | "almacen_id" | "almacen_nombre" | "antes_json" | "despues_json"> & {
+    Omit<StockMovementDetail, "detalle" | "almacen_id" | "almacen_nombre"> & {
       detalle: FormalMovementItem[];
     }
   >(`/inventarios/movimientos/formal/${id}/detalles/`);
@@ -91,8 +133,6 @@ export const getFormalStockMovementDetail = async (id: number): Promise<StockMov
     // El diálogo resuelve el nombre con el catálogo de almacenes.
     almacen_id: data.detalle[0]?.almacen_destino_id ?? data.detalle[0]?.almacen_origen_id ?? 0,
     almacen_nombre: "",
-    antes_json: { items: [], recepcion_id: 0 } as StockMovementDetail["antes_json"],
-    despues_json: {} as StockMovementDetail["despues_json"],
     detalle: data.detalle.map((it) => ({
       delta: String((salida ? -1 : 1) * Math.abs(Number(it.cantidad) || 0)),
       producto_id: it.producto_id,
@@ -105,13 +145,4 @@ export const getFormalStockMovementDetail = async (id: number): Promise<StockMov
       cantidad_after: it.cantidad_after ?? "",
     })),
   };
-};
-
-export const getStockMovementDetail = async (
-  id: number
-): Promise<StockMovementDetail> => {
-  const response = await v1_api.get<StockMovementDetail>(
-    `/inventarios/movimientos/${id}/detalles/`
-  );
-  return response.data;
 };

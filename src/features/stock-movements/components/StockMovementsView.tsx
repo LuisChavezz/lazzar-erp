@@ -1,136 +1,45 @@
 "use client";
 
-import { memo, useMemo } from "react";
+import { useState } from "react";
 import { useSession } from "next-auth/react";
-import {
-  ClockIcon,
-  ErrorIcon,
-  InventariosIcon,
-  CheckCircleIcon,
-} from "@/src/components/Icons";
 import { DataTable } from "@/src/components/DataTable";
-import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
+import { DocumentListFilters } from "@/src/components/DocumentListFilters";
+import { useCompanyBranches } from "@/src/features/branches/hooks/useCompanyBranches";
+import { useSessionCompanyId } from "@/src/features/workspace/hooks/useSessionCompany";
 import { hasPermission } from "@/src/utils/permissions";
-import { plural } from "@/src/utils/plural";
-import KpiGrid, { type KpiItem } from "@/src/components/KpiGrid";
-import { useStockMovements } from "../hooks/useStockMovements";
+import {
+  useStockMovementsFiltros,
+  useStockMovementsResumen,
+  useStockMovementsTable,
+} from "../hooks/useStockMovementsTable";
 import { getStockMovementsColumns } from "./StockMovementsColumns";
+import { StockMovementDetailDialog } from "./StockMovementDetailDialog";
 import { StockMovementForm } from "./StockMovementForm";
-import { stockMovementsFilterConfig } from "./StockMovementsFilter";
-import type { StockMovement } from "../interfaces/stock-movements.interface";
+import { StockMovementsStats } from "./StockMovementsStats";
 
-// ─── Helpers ─────────────────────────────────────────────────────────────────
-
-function isToday(isoDate: string): boolean {
-  const date = new Date(isoDate);
-  const now = new Date();
-  return (
-    date.getFullYear() === now.getFullYear() &&
-    date.getMonth() === now.getMonth() &&
-    date.getDate() === now.getDate()
-  );
-}
-
-/** Suma el valor absoluto de los deltas de un movimiento. */
-function sumMutations(item: StockMovement): number {
-  const items = item.despues_json?.items ?? item.antes_json?.items ?? [];
-  return items.reduce((acc, i) => acc + Math.abs(parseFloat(i.delta)), 0);
-}
-
-// ─── KPIs ────────────────────────────────────────────────────────────────────
-
-const MovementsStats = memo(function MovementsStats({ items }: { items: StockMovement[] }) {
-  const hoy = useMemo(
-    () => items.filter((i) => isToday(i.fecha_movimiento)),
-    [items],
-  );
-
-  const discrepancies = useMemo(
-    () => items.filter((i) => i.tipo_movimiento === "AJUSTE"),
-    [items],
-  );
-
-  const volumenTotal = useMemo(
-    () => items.reduce((acc, i) => acc + sumMutations(i), 0),
-    [items],
-  );
-
-  const precision = useMemo(() => {
-    if (items.length === 0) return 100;
-    const okCount = items.length - discrepancies.length;
-    return Math.round((okCount / items.length) * 100);
-  }, [items, discrepancies]);
-
-  const formattedVolumen = useMemo(
-    () =>
-      volumenTotal >= 1_000
-        ? `${(volumenTotal / 1_000).toFixed(1)}k`
-        : volumenTotal.toLocaleString("es-MX"),
-    [volumenTotal],
-  );
-
-  const kpis = useMemo<KpiItem[]>(
-    () => [
-      {
-        label: "Transacciones Hoy",
-        value: hoy.length.toLocaleString("es-MX"),
-        icon: ClockIcon,
-        iconBgClass: "bg-sky-50 dark:bg-sky-500/10",
-        iconClass: "text-sky-500",
-        trendLabel: `${items.length > 0 ? Math.round((hoy.length / items.length) * 100) : 0}% del total`,
-        status: "positive",
-        progress: items.length > 0 ? Math.round((hoy.length / items.length) * 100) : 0,
-      },
-      {
-        label: "Discrepancias Críticas",
-        value: discrepancies.length.toLocaleString("es-MX"),
-        icon: ErrorIcon,
-        iconBgClass: "bg-red-50 dark:bg-red-500/10",
-        iconClass: "text-red-500",
-        trendLabel: `${items.length > 0 ? Math.round((discrepancies.length / items.length) * 100) : 0}% del total`,
-        status: discrepancies.length > 0 ? "negative" : "positive",
-        progress: items.length > 0 ? Math.round((discrepancies.length / items.length) * 100) : 0,
-      },
-      {
-        label: "Volumen de Tela (m)",
-        value: formattedVolumen,
-        icon: InventariosIcon,
-        iconBgClass: "bg-amber-50 dark:bg-amber-500/10",
-        iconClass: "text-amber-500",
-        trendLabel: `${items.length} ${plural(items.length, "transacción", "transacciones")}`,
-        status: "neutral",
-        progress: 100,
-      },
-      {
-        label: "Precisión Auditoría",
-        value: `${precision}%`,
-        icon: CheckCircleIcon,
-        iconBgClass: "bg-emerald-50 dark:bg-emerald-500/10",
-        iconClass: "text-emerald-500",
-        trendLabel: `${items.length - discrepancies.length} de ${items.length} sin incidencias`,
-        status: precision >= 95 ? "positive" : precision >= 80 ? "neutral" : "negative",
-        progress: precision,
-      },
-    ],
-    [hoy, discrepancies, items.length, formattedVolumen, precision],
-  );
-
-  return <KpiGrid items={kpis} />;
-});
-
-// ─── Vista principal ─────────────────────────────────────────────────────────
-
+/**
+ * Movimientos de inventario (Configuración, `?view=stock-movements`) en MODO
+ * SERVIDOR (EC-1039): el ledger (`GET /inventarios/movimientos/?vista=lista`)
+ * con filtros, búsqueda, orden y página resueltos por el backend y guardados en
+ * la URL con el prefijo `mov_`. Las tarjetas salen de `resumen/` con los MISMOS
+ * criterios, así que cuentan todo el conjunto filtrado y no solo la página.
+ *
+ * Tipo y usuario se filtran en el encabezado (opciones de `filtros/`); almacén,
+ * sucursal y fechas en la barra de arriba. `filtros/` no trae sucursales: salen
+ * del catálogo de sucursales de la empresa de la sesión.
+ *
+ * El detalle se abre desde el menú de la fila y su estado vive aquí, nunca en
+ * la celda.
+ */
 export function StockMovementsView() {
-  const {
-    stockMovements,
-    isLoading,
-    isInitialError: isErrorStockMovements,
-    error,
-    refetch,
-    isFetching,
-  } = useStockMovements();
-
-  const columns = useMemo(() => getStockMovementsColumns(), []);
+  const table = useStockMovementsTable();
+  const resumen = useStockMovementsResumen(table.criteria);
+  const filtros = useStockMovementsFiltros();
+  const { branches, isLoading: isLoadingBranches, isInitialError: isErrorBranches } = useCompanyBranches(
+    useSessionCompanyId(),
+  );
+  const { setFilter } = table;
+  const { filters } = table.state;
 
   // Registrar un movimiento exige `C-CONFIGURACION` (esta vista se alcanza
   // desde /config, cuya lectura ya exige R-CONFIGURACION). `hasPermission` ya
@@ -138,42 +47,74 @@ export function StockMovementsView() {
   const { data: session } = useSession();
   const canCreate = hasPermission("C-CONFIGURACION", session?.user);
 
-  // ── Tabla de movimientos ─────────────────────────────────────────────────
-  // `DataTable` se monta SIEMPRE (recibe `isLoading`/`isError` y alterna solo
-  // su cuerpo), así que su toolbar y `actionButton` siguen disponibles
-  // durante la carga o un error. Mismo patrón que `AccountsReceivableList`.
-  const table = (
-    <DataTable
-      columns={columns}
-      data={stockMovements}
-      searchPlaceholder="Buscar por tipo, folio, origen o destino..."
-      actionButton={canCreate ? <StockMovementForm /> : undefined}
-      filterConfig={stockMovementsFilterConfig}
-      onRefetch={refetch}
-      isRefetching={isFetching}
-      isLoading={isLoading}
-      isError={isErrorStockMovements}
-      errorTitle="Error al cargar movimientos de inventario"
-      errorMessage={extractErrorMessage(error, "No se pudo cargar la información.")}
-      loadingAriaLabel="Cargando movimientos"
-    />
-  );
+  const [detailId, setDetailId] = useState<number | null>(null);
+  const columns = getStockMovementsColumns({ onViewDetail: setDetailId });
 
-  // Un único `return`: la tabla se monta SIEMPRE (maneja carga/error en su
-  // cuerpo, conservando su toolbar); los KPIs se ocultan durante la carga
-  // INICIAL (`isLoading`) y ante un error de carga (`isError`) —no hay datos
-  // que resumir—. `stockMovements` arranca en `[]`, así que sin este gate
-  // `MovementsStats` mostraría "Precisión Auditoría: 100%" (su caso especial
-  // para 0 items) y ceros. En un refetch en segundo plano (`isFetching`, con
-  // datos en caché) `isLoading`/`isError` son false y los KPIs siguen visibles
-  // con los datos previos.
   return (
     <div className="space-y-6">
-      {/* ── KPIs ─────────────────────────────────────────────────────────── */}
-      {!isLoading && !isErrorStockMovements && <MovementsStats items={stockMovements} />}
+      <StockMovementsStats
+        resumen={resumen.data}
+        isFiltered={table.hasActiveCriteria}
+        isError={resumen.isInitialError}
+      />
 
-      {/* ── Tabla de movimientos ─────────────────────────────────────────── */}
-      {table}
+      <div className="flex flex-col space-y-3">
+        <DocumentListFilters
+          dates={{
+            from: filters.fecha_desde,
+            to: filters.fecha_hasta,
+            onFromChange: (value) => setFilter("fecha_desde", value),
+            onToChange: (value) => setFilter("fecha_hasta", value),
+          }}
+          tercero={{
+            name: "almacen",
+            label: "Almacén",
+            allLabel: "Todos los almacenes",
+            value: filters.almacen,
+            options: (filtros.data?.almacenes ?? []).map((a) => ({
+              value: String(a.id),
+              label: a.nombre || `Almacén #${a.id}`,
+            })),
+            isLoading: filtros.isLoading,
+            optionsError: filtros.isInitialError ? "No se pudieron cargar los almacenes." : undefined,
+            fallbackLabel: (id) => `Almacén #${id}`,
+            onChange: (id) => setFilter("almacen", id),
+          }}
+          responsable={{
+            name: "sucursal",
+            label: "Sucursal",
+            allLabel: "Todas las sucursales",
+            value: filters.sucursal,
+            options: branches.map((b) => ({ value: String(b.id), label: b.nombre || `Sucursal #${b.id}` })),
+            isLoading: isLoadingBranches,
+            optionsError: isErrorBranches ? "No se pudieron cargar las sucursales." : undefined,
+            fallbackLabel: (id) => `Sucursal #${id}`,
+            onChange: (id) => setFilter("sucursal", id),
+          }}
+          hasActiveFilters={table.hasActiveCriteria}
+          onClear={table.clear}
+        />
+        <DataTable
+          columns={columns}
+          {...table.tableProps}
+          getRowId={(row) => String(row.id)}
+          searchPlaceholder="Buscar folio, usuario, SKU o producto..."
+          emptyMessage="No hay movimientos registrados."
+          actionButton={canCreate ? <StockMovementForm /> : undefined}
+          errorTitle="Error al cargar movimientos de inventario"
+          loadingAriaLabel="Cargando movimientos"
+        />
+      </div>
+
+      {detailId !== null && (
+        <StockMovementDetailDialog
+          movementId={detailId}
+          open={true}
+          onOpenChange={(open) => {
+            if (!open) setDetailId(null);
+          }}
+        />
+      )}
     </div>
   );
 }
