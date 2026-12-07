@@ -1,10 +1,12 @@
 import { z } from "zod";
+import { LOCATION_STATUSES } from "../interfaces/location.interface";
 
 export const LocationFormSchema = z.object({
   almacen: z.number().min(1, "El almacén es requerido"),
   pasillo: z.string().min(1, "El pasillo es requerido"),
   rack: z.string().min(1, "El rack es requerido"),
-  estatus: z.enum(["ACTIVO", "INACTIVO"], {
+  // Los tres de `EstatusUbicacion`: una ubicación BLOQUEADA también se edita.
+  estatus: z.enum(LOCATION_STATUSES, {
     message: "El estatus es requerido.",
   }),
 });

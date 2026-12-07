@@ -1,9 +1,11 @@
 import { v1_api } from "@/src/api/v1.api";
+import type { PaginatedListResponse } from "@/src/utils/serverListAdapters";
 import type {
   CreateTransferenciaPayload,
   Transferencia,
   TransferenciaDetail,
   TransferenciaListItem,
+  TransferenciasFiltros,
 } from "../interfaces/stock-transfer.interface";
 
 /**
@@ -22,14 +24,27 @@ export const createTransferencia = async (
 };
 
 /**
- * Lista los traspasos almacén→almacén (`GET /wms/transferencias/`).
- *
- * Sin paginar (bajo volumen actual) y sin params de filtro documentados — el
- * backend ya acota el resultado a empresa/sucursal del usuario.
+ * Página del listado de traspasos (`GET /wms/transferencias/?vista=lista&limit=
+ * &offset=`, EC-1038). Filtros, `search` y `ordering` llegan validados desde
+ * `useServerTable`; el backend acota a la empresa activa y las sucursales del
+ * usuario.
  */
-export const getTransferencias = async (): Promise<TransferenciaListItem[]> => {
-  const response = await v1_api.get<TransferenciaListItem[]>("/wms/transferencias/");
-  return response.data;
+export const getTransferenciasPage = async (
+  params: Record<string, string | number>,
+): Promise<PaginatedListResponse<TransferenciaListItem>> => {
+  const { data } = await v1_api.get<PaginatedListResponse<TransferenciaListItem>>("/wms/transferencias/", {
+    params: { ...params, vista: "lista" },
+  });
+  return data;
+};
+
+/**
+ * Almacenes, usuarios y estatus con traspasos, para los filtros. SIN filtros:
+ * el backend acota sus catálogos con los que reciba.
+ */
+export const getTransferenciasFiltros = async (): Promise<TransferenciasFiltros> => {
+  const { data } = await v1_api.get<TransferenciasFiltros>("/wms/transferencias/filtros/");
+  return data;
 };
 
 /** Lee el detalle de UN traspaso, con sus líneas (`GET /wms/transferencias/{id}/`). */

@@ -5,7 +5,8 @@ import { FormSelect } from "../../../components/FormSelect";
 import { FormCancelButton, FormSubmitButton } from "../../../components/FormButtons";
 import { BuildingIcon, MapPinIcon, SettingsIcon } from "../../../components/Icons";
 import MissingPrerequisites from "../../products/components/MissingPrerequisites";
-import { Location } from "../interfaces/location.interface";
+import { LOCATION_STATUS_CONFIG } from "../constants/locationStatus";
+import { LOCATION_STATUSES, type Location, type LocationStatus } from "../interfaces/location.interface";
 import { useLocationForm } from "../hooks/useLocationForm";
 
 interface LocationFormProps {
@@ -181,7 +182,7 @@ export default function LocationForm({ onSuccess, locationToEdit }: LocationForm
                         name={field.name}
                         value={field.state.value}
                         onChange={(event) => {
-                          field.handleChange(event.target.value as Location["estatus"]);
+                          field.handleChange(event.target.value as LocationStatus);
                           clearFieldErrors("estatus");
                         }}
                         onBlur={() => {
@@ -190,18 +191,15 @@ export default function LocationForm({ onSuccess, locationToEdit }: LocationForm
                         }}
                         error={getError("estatus")}
                       >
-                        <option
-                          value="ACTIVO"
-                          className="bg-white dark:bg-zinc-900 text-slate-900 dark:text-white"
-                        >
-                          Activo
-                        </option>
-                        <option
-                          value="INACTIVO"
-                          className="bg-white dark:bg-zinc-900 text-slate-900 dark:text-white"
-                        >
-                          Inactivo
-                        </option>
+                        {LOCATION_STATUSES.map((estatus) => (
+                          <option
+                            key={estatus}
+                            value={estatus}
+                            className="bg-white dark:bg-zinc-900 text-slate-900 dark:text-white"
+                          >
+                            {LOCATION_STATUS_CONFIG[estatus].label ?? estatus}
+                          </option>
+                        ))}
                       </FormSelect>
                     )}
                   </form.Field>

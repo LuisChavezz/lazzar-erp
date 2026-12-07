@@ -1,37 +1,28 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { deleteLocation } from "../services/actions";
 import toast from "react-hot-toast";
-import { Location } from "../interfaces/location.interface";
+import { LOCATIONS_KEY } from "../constants/locationsTable";
 
+/**
+ * Baja de una ubicación. La tabla está en modo servidor (EC-1039): en qué
+ * página cae cada fila depende de los filtros y el orden, así que no se quita
+ * la fila de la caché a mano; se invalida el prefijo `["locations"]` (tabla,
+ * catálogos y selectores de los formularios) y el refetch la saca.
+ */
 export const useDeleteLocation = () => {
   const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: deleteLocation,
-    onMutate: async (id) => {
-      await queryClient.cancelQueries({ queryKey: ["locations"] });
-      const previousLocations = queryClient.getQueryData<Location[]>(["locations"]);
-
-      if (previousLocations) {
-        queryClient.setQueryData<Location[]>(["locations"], (old) =>
-          old ? old.filter((location) => location.id_ubicacion !== id) : []
-        );
-      }
-
-      return { previousLocations };
-    },
-    onError: (err, id, context) => {
-      if (context?.previousLocations) {
-        queryClient.setQueryData(["locations"], context.previousLocations);
-      }
+    onError: (err) => {
       console.error(err);
       toast.error("Error al eliminar la ubicación");
     },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ["locations"] });
-    },
     onSuccess: () => {
       toast.success("Ubicación eliminada correctamente");
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: LOCATIONS_KEY });
     },
   });
 };

@@ -1,122 +1,157 @@
 "use client";
 
-import { createColumnHelper, type ColumnDef } from "@tanstack/react-table";
-import { ChevronRightIcon, UserIcon, ViewIcon } from "@/src/components/Icons";
-import { ActionMenu, type ActionMenuItem } from "@/src/components/ActionMenu";
+import type { Column, ColumnDef } from "@tanstack/react-table";
+import { FilterHeader, type ColumnFilterOption } from "@/src/components/ColumnHeaderFilter";
+import { FolioActionMenu } from "@/src/components/FolioActionMenu";
+import { UserIcon, ViewIcon } from "@/src/components/Icons";
 import { StatusBadge } from "@/src/components/StatusBadge";
 import { textOrDash } from "@/src/components/DetailDialogPrimitives";
+import { ALL_FILTER_OPTION } from "@/src/utils/columnFilterOptions";
 import { formatShortDate, formatShortTime } from "@/src/utils/formatDate";
 import { TRANSFER_STATUS_CONFIG } from "../constants/transferStatus";
-import type { TransferenciaListItem } from "../interfaces/stock-transfer.interface";
-
-// ── Celda de acciones ────────────────────────────────────────────────────────
+import { useStockTransfersFiltros } from "../hooks/useStockTransfersTable";
+import {
+  TRANSFERENCIA_STATUSES,
+  type TransferenciaListItem,
+} from "../interfaces/stock-transfer.interface";
 
 /**
- * Solo el menú: el estado del detalle vive en `StockTransfersView`, nunca en la
+ * Callbacks de la tabla. El detalle vive en `StockTransfersView`, nunca en la
  * celda (las celdas se desmontan al ordenar, paginar o filtrar; revertir una TR
  * agrega una fila arriba y puede mover la abierta a otra página, EC-945).
  */
-const ActionsCell = ({
-  row,
-  onOpenDetail,
-}: {
-  row: TransferenciaListItem;
-  onOpenDetail: (transferId: number) => void;
-}) => {
-  const menuItems: ActionMenuItem[] = [
-    { label: "Ver Detalles", icon: ViewIcon, onSelect: () => onOpenDetail(row.id) },
-  ];
-
-  return (
-    <div className="flex items-center justify-center">
-      <ActionMenu items={menuItems} ariaLabel={`Acciones de ${row.folio}`} />
-    </div>
-  );
-};
-
-const columnHelper = createColumnHelper<TransferenciaListItem>();
-
 interface StockTransfersColumnsCallbacks {
   onOpenDetail: (transferId: number) => void;
 }
 
-export const getStockTransfersColumns = ({ onOpenDetail }: StockTransfersColumnsCallbacks) => [
-  columnHelper.accessor("folio", {
-    header: "Folio",
-    cell: (info) => (
-      <span className="font-mono text-slate-700 dark:text-slate-200 font-semibold">
-        {info.getValue()}
-      </span>
+type TransferColumn = Column<TransferenciaListItem, unknown>;
+
+/** Opciones FIJAS del estatus (el enum del backend), nunca de las filas: la tabla solo tiene una página. */
+const STATUS_OPTIONS: ColumnFilterOption[] = [
+  ALL_FILTER_OPTION,
+  ...TRANSFERENCIA_STATUSES.map((status) => ({
+    value: status,
+    label: TRANSFER_STATUS_CONFIG[status].label ?? status,
+    dotClassName: TRANSFER_STATUS_CONFIG[status].dot,
+  })),
+];
+
+/** Usuarios con traspasos (`filtros/` sin filtros), con buscador. */
+function UsuarioHeader({ column }: { column: TransferColumn }) {
+  const { data, isLoading, isInitialError } = useStockTransfersFiltros();
+  const options: ColumnFilterOption[] = [
+    ALL_FILTER_OPTION,
+    ...(data?.usuarios ?? []).map((u) => ({ value: String(u.id), label: u.nombre || `Usuario #${u.id}` })),
+  ];
+  return (
+    <FilterHeader
+      title="Usuario"
+      column={column}
+      options={options}
+      label="usuario"
+      searchable={{ placeholder: "Buscar usuario…" }}
+      isLoading={isLoading}
+      isError={isInitialError}
+    />
+  );
+}
+
+const almacenCell = (nombre: string) => (
+  <span className="block truncate text-sm text-slate-700 dark:text-slate-200" title={nombre}>
+    {nombre}
+  </span>
+);
+
+/**
+ * Columnas de Traspasos en MODO SERVIDOR: `meta.serverSort` es un campo de
+ * `ordering` (lista blanca en `stockTransfersTable`) y `meta.serverFilter` un
+ * filtro de la definición. Almacén y fechas van en la barra de arriba.
+ *
+ * La primera columna es el menú de la fila (`FolioActionMenu`): el folio con su
+ * estatus debajo, como en Facturación; no hay columnas aparte "Estatus" ni
+ * "Acciones".
+ */
+export const getStockTransfersColumns = ({
+  onOpenDetail,
+}: StockTransfersColumnsCallbacks): ColumnDef<TransferenciaListItem>[] => [
+  {
+    id: "status",
+    accessorKey: "folio",
+    size: 170,
+    meta: { label: "Traspaso", serverSort: "folio", serverFilter: "status" },
+    header: ({ column }) => (
+      <FilterHeader title="Traspaso" column={column} options={STATUS_OPTIONS} label="estatus" />
     ),
-  }),
-  // Columna `accessor` (no `display`) con un valor combinado origen+destino para
-  // que la búsqueda global de `DataTable` la incluya — el placeholder promete
-  // buscar por "almacén". La celda sigue pintando el layout con chevron.
-  columnHelper.accessor(
-    (row) => `${row.almacen_origen_nombre} ${row.almacen_destino_nombre}`,
-    {
-      id: "ruta",
-      header: "Origen → Destino",
-      cell: ({ row }) => (
-        <div className="flex items-center gap-1.5 text-sm text-slate-700 dark:text-slate-200">
-          <span>{row.original.almacen_origen_nombre}</span>
-          <ChevronRightIcon className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden="true" />
-          <span>{row.original.almacen_destino_nombre}</span>
-        </div>
-      ),
-    }
-  ),
-  columnHelper.accessor("status", {
-    header: "Estatus",
-    cell: (info) => <StatusBadge status={info.getValue()} config={TRANSFER_STATUS_CONFIG} />,
-  }),
-  columnHelper.accessor("usuario_nombre", {
-    header: "Usuario",
-    cell: (info) => (
-      <div className="flex items-center gap-1.5">
+    cell: ({ row }) => {
+      const transfer = row.original;
+      const folio = transfer.folio || `#${transfer.id}`;
+      return (
+        <FolioActionMenu
+          folio={folio}
+          menuLabel={`Traspaso ${folio}`}
+          accent
+          items={[{ label: "Ver detalle", icon: ViewIcon, onSelect: () => onOpenDetail(transfer.id) }]}
+          status={<StatusBadge status={transfer.status} config={TRANSFER_STATUS_CONFIG} />}
+        />
+      );
+    },
+  },
+  {
+    id: "almacen_origen_nombre",
+    accessorKey: "almacen_origen_nombre",
+    header: "Origen",
+    size: 200,
+    meta: { label: "Origen", serverSort: "almacen_origen_nombre" },
+    cell: ({ row }) => almacenCell(row.original.almacen_origen_nombre),
+  },
+  {
+    id: "almacen_destino_nombre",
+    accessorKey: "almacen_destino_nombre",
+    header: "Destino",
+    size: 200,
+    meta: { label: "Destino", serverSort: "almacen_destino_nombre" },
+    cell: ({ row }) => almacenCell(row.original.almacen_destino_nombre),
+  },
+  {
+    id: "usuario",
+    accessorKey: "usuario_nombre",
+    size: 180,
+    meta: { label: "Usuario", serverSort: "usuario_nombre", serverFilter: "usuario" },
+    header: ({ column }) => <UsuarioHeader column={column} />,
+    cell: ({ row }) => (
+      <div className="flex min-w-0 items-center gap-1.5">
         <UserIcon className="w-3 h-3 shrink-0 text-slate-400" />
         <span className="text-xs font-medium text-slate-600 dark:text-slate-300 truncate">
-          {info.getValue()}
+          {row.original.usuario_nombre}
         </span>
       </div>
     ),
-  }),
-  columnHelper.accessor("fecha_creacion", {
+  },
+  {
+    id: "fecha_creacion",
+    accessorKey: "fecha_creacion",
     header: "Fecha",
-    sortingFn: "datetime",
-    cell: (info) => {
-      const raw = info.getValue();
+    size: 130,
+    meta: { label: "Fecha", serverSort: "fecha_creacion" },
+    cell: ({ row }) => {
+      const raw = row.original.fecha_creacion;
       return (
         <div className="flex flex-col leading-tight">
-          <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">
-            {formatShortDate(raw)}
-          </span>
-          <span className="text-[10px] text-slate-400 dark:text-slate-500 font-medium">
-            {formatShortTime(raw)}
-          </span>
+          <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">{formatShortDate(raw)}</span>
+          <span className="text-[10px] text-slate-400 dark:text-slate-500 font-medium">{formatShortTime(raw)}</span>
         </div>
       );
     },
-  }),
-  // `accessorFn` que colapsa `null` a `""` — mismo bug de
-  // `getColumnCanGlobalFilter`/`flatRows[0]` que ya documenta
-  // `CorteMangaOrderColumns.tsx` (mismo motivo que la columna `ruta` de
-  // arriba). `id` explícito conserva la visibilidad/orden de columna que
-  // guarda `DataTable`. `observaciones` es opcional al crear la transferencia,
-  // así que llega nulo con frecuencia.
-  columnHelper.accessor((row) => row.observaciones ?? "", {
+  },
+  {
     id: "observaciones",
+    accessorKey: "observaciones",
     header: "Observaciones",
-    cell: (info) => (
+    meta: { label: "Observaciones", hideOnMobile: true },
+    cell: ({ row }) => (
       <span className="text-xs text-slate-500 dark:text-slate-400 truncate max-w-60 block">
-        {textOrDash(info.getValue())}
+        {textOrDash(row.original.observaciones)}
       </span>
     ),
-  }),
-  columnHelper.display({
-    id: "actions",
-    header: "Acciones",
-    meta: { align: "center" },
-    cell: ({ row }) => <ActionsCell row={row.original} onOpenDetail={onOpenDetail} />,
-  }),
-] as ColumnDef<TransferenciaListItem>[];
+  },
+];

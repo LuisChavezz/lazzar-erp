@@ -74,7 +74,7 @@ export function useLocationForm({ onSuccess, locationToEdit }: UseLocationFormPa
       almacen: hasWarehouse ? locationToEdit.almacen : 0,
       pasillo: locationToEdit.pasillo,
       rack: locationToEdit.rack,
-      estatus: locationToEdit.estatus as LocationFormValues["estatus"],
+      estatus: locationToEdit.estatus,
     };
   }, [activeWarehouses, emptyValues, locationToEdit]);
 

@@ -5,7 +5,6 @@ import type { FormEvent } from "react";
 import { useForm } from "@tanstack/react-form";
 import type { FormFieldError } from "@/src/utils/getFieldError";
 import { useWarehouses } from "@/src/features/warehouses/hooks/useWarehouses";
-import { useLocations } from "@/src/features/locations/hooks/useLocations";
 import { useProductSelectorTotal } from "@/src/features/products/hooks/useProductSelector";
 import { useProductVariantSelectorTotal } from "@/src/features/product-variants/hooks/useProductVariantSelector";
 import type { ProductSelectorItem } from "@/src/features/products/interfaces/product-selector.interface";
@@ -75,11 +74,6 @@ export function useStockTransferForm({ onSuccess }: { onSuccess?: () => void } =
     isLoading: isLoadingWarehouses,
     isInitialError: isErrorWarehouses,
   } = useWarehouses();
-  const {
-    data: locations = [],
-    isLoading: isLoadingLocations,
-    isInitialError: isErrorLocations,
-  } = useLocations();
   // Productos y variantes se buscan en el servidor desde el selector de cada
   // línea (`StockTransferProductSelectorDialog`, selectores ligeros de activos,
   // EC-886): aquí no se descargan los catálogos. Solo se pregunta si hay
@@ -96,7 +90,7 @@ export function useStockTransferForm({ onSuccess }: { onSuccess?: () => void } =
   } = useProductVariantSelectorTotal();
 
   const isLoadingFormData =
-    isLoadingWarehouses || isLoadingLocations || isLoadingProducts || isLoadingVariants;
+    isLoadingWarehouses || isLoadingProducts || isLoadingVariants;
   // Si un catálogo NUNCA cargó, no se puede armar el formulario con selects
   // válidos: se expone para que el diálogo muestre un estado de error explícito
   // en vez de la pantalla de "faltan configuraciones" (una lista vacía por error
@@ -105,7 +99,7 @@ export function useStockTransferForm({ onSuccess }: { onSuccess?: () => void } =
   // un refetch fallido de cualquiera conserva el formulario —y lo ya
   // capturado— y avisa por toast desde su hook.
   const isErrorFormData =
-    isErrorWarehouses || isErrorLocations || isErrorProducts || isErrorVariants;
+    isErrorWarehouses || isErrorProducts || isErrorVariants;
 
   // ─── Estado de UI ─────────────────────────────────────────────────────────
   // Errores indexados por ruta ("almacen_destino", "transferencia_detalle.0.cantidad").
@@ -132,12 +126,6 @@ export function useStockTransferForm({ onSuccess }: { onSuccess?: () => void } =
         .filter((w) => w.estatus === "ACTIVO")
         .map((w) => ({ value: w.id_almacen, label: `${w.codigo} - ${w.nombre}` })),
     [warehouses],
-  );
-
-  /** Ubicaciones activas — se filtran por almacén en el componente. */
-  const activeLocations = useMemo(
-    () => locations.filter((l) => l.estatus === "ACTIVO"),
-    [locations],
   );
 
   // Lo elegido en cada selector, por modo e id: la línea solo guarda el id, y
@@ -334,7 +322,6 @@ export function useStockTransferForm({ onSuccess }: { onSuccess?: () => void } =
     isErrorFormData,
     missingItems,
     warehouseOptions,
-    activeLocations,
     rememberItem,
     getItemOption,
     lineKeys,

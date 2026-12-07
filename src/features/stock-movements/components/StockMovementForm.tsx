@@ -2,7 +2,7 @@
 
 import type { FormFieldError } from "@/src/utils/getFieldError";
 import { useStore } from "@tanstack/react-form";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { MainDialog } from "@/src/components/MainDialog";
 import { useEscapeClosesPopup } from "@/src/hooks/useEscapeClosesPopup";
 import { FormInput } from "@/src/components/FormInput";
@@ -16,6 +16,10 @@ import { Button } from "@/src/components/Button";
 import { XIcon } from "@/src/components/Icons";
 import { ProductVariantSearchDropdown } from "./ProductVariantSearchDropdown";
 import { StockMovementPedidoSelectorDialog } from "./StockMovementPedidoSelectorDialog";
+import {
+  locationPlaceholder,
+  useActiveLocationOptions,
+} from "@/src/features/locations/hooks/useActiveLocations";
 import { useStockMovementForm } from "../hooks/useStockMovementForm";
 import { usePedidoDetail } from "@/src/features/orders/hooks/usePedidoDetail";
 import { useSampleSkuSearch } from "../hooks/useSampleSkuSearch";
@@ -24,7 +28,7 @@ import { AJUSTE_OBSERVACIONES_MAX } from "../schemas/stock-movement.schema";
 
 /**
  * Contenido del formulario — se monta solo cuando el diálogo está abierto,
- * por lo que los hooks de datos (useWarehouses, useLocations, useProductVariantSelectorTotal)
+ * por lo que los hooks de datos (useWarehouses, useActiveLocationsTotal, useProductVariantSelectorTotal)
  * solo se ejecutan bajo demanda.
  */
 function StockMovementFormContent({ onClose }: { onClose: () => void }) {
@@ -35,7 +39,6 @@ function StockMovementFormContent({ onClose }: { onClose: () => void }) {
     isErrorFormData,
     missingItems,
     warehouseOptions,
-    activeLocations,
     resetCounter,
     movimientoTypeOptions,
     stockCheckResult,
@@ -73,19 +76,13 @@ function StockMovementFormContent({ onClose }: { onClose: () => void }) {
     isAjuste && observacionesTrimmedLength > AJUSTE_OBSERVACIONES_MAX;
 
   // ─── Ubicaciones filtradas por almacén ──────────────────────────────────
-  const ubicacionOrigenOptions = useMemo(
-    () => {
-      // No ofrecer ubicaciones hasta que se seleccione un almacén.
-      if (almacenOrigenId <= 0) return [];
-      return activeLocations
-        .filter((l) => l.almacen === almacenOrigenId)
-        .map((l) => ({
-          value: l.id_ubicacion,
-          label: `P${l.pasillo} · R${l.rack}`,
-        }));
-    },
-    [activeLocations, almacenOrigenId],
-  );
+  // Las ubicaciones ACTIVAS del almacén elegido, ya filtradas por el backend
+  // (`?almacen=&estatus=ACTIVO`); sin almacén no hay consulta ni opciones.
+  const {
+    options: ubicacionOrigenOptions,
+    isLoading: isLoadingUbicaciones,
+    isError: isErrorUbicaciones,
+  } = useActiveLocationOptions(almacenOrigenId);
 
   // ─── Renderizado ────────────────────────────────────────────────────────
   if (isLoadingFormData) {
@@ -223,11 +220,14 @@ function StockMovementFormContent({ onClose }: { onClose: () => void }) {
                       error={getError("ubicacion_origen_id")}
                     >
                       <option value="0" disabled>
-                        {almacenOrigenId === 0
-                          ? "Selecciona un almacén primero..."
-                          : ubicacionOrigenOptions.length === 0
-                            ? "Sin ubicaciones en este almacén"
-                            : "Seleccionar ubicación..."}
+                        {locationPlaceholder({
+                          almacenId: almacenOrigenId,
+                          noWarehouseLabel: "Selecciona un almacén primero...",
+                          isLoading: isLoadingUbicaciones,
+                          isError: isErrorUbicaciones,
+                          count: ubicacionOrigenOptions.length,
+                          readyLabel: "Seleccionar ubicación...",
+                        })}
                       </option>
                       {ubicacionOrigenOptions.map((opt) => (
                         <option

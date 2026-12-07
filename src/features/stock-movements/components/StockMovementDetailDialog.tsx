@@ -3,12 +3,10 @@
 import { HistoryIcon } from "@/src/components/Icons";
 import { MainDialog } from "@/src/components/MainDialog";
 import { useWarehouses } from "@/src/features/warehouses/hooks/useWarehouses";
-import {
-  useStockMovementDetail,
-  type StockMovementIdSource,
-} from "@/src/features/stock-movements/hooks/useStockMovementDetail";
+import { useStockMovementDetail } from "@/src/features/stock-movements/hooks/useStockMovementDetail";
 import { MEXICO_TIME_ZONE } from "@/src/utils/mexicoTime";
-import { MOVEMENT_TYPE_CONFIG } from "../constants/movementTypes";
+import { STOCK_MOVEMENT_REPORT_TYPE_CONFIG } from "@/src/features/stock/constants/stockMovementReportTypes";
+import type { StockMovementTipo } from "../interfaces/stock-movements.interface";
 import type { StockMovementDetailItem } from "@/src/features/stock-movements/interfaces/stock-movements.interface";
 
 // ── Helpers de formato ────────────────────────────────────────────────────────
@@ -102,24 +100,18 @@ const DetalleTable = ({ items }: { items: StockMovementDetailItem[] }) => {
 // ── Componente principal del diálogo ──────────────────────────────────────────
 
 interface StockMovementDetailDialogProps {
-  /** ID del movimiento a consultar. `0` mantiene la consulta deshabilitada. */
+  /** ID del movimiento (ledger) a consultar. `0` mantiene la consulta deshabilitada. */
   movementId: number;
-  /** De dónde viene el id; por defecto, del listado de movimientos (evento). */
-  fuente?: StockMovementIdSource;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
 
 export function StockMovementDetailDialog({
   movementId,
-  fuente = "evento",
   open,
   onOpenChange,
 }: StockMovementDetailDialogProps) {
-  const { data, isLoading, isInitialError, isDefinitiveError } = useStockMovementDetail(
-    movementId,
-    fuente,
-  );
+  const { data, isLoading, isInitialError, isDefinitiveError } = useStockMovementDetail(movementId);
   // Solo la carga inicial fallida o el 404 cambian el diálogo por el error:
   // un refetch fallido conserva el detalle y avisa por toast.
   const isError = isInitialError || isDefinitiveError;
@@ -131,7 +123,7 @@ export function StockMovementDetailDialog({
     "—";
 
   const tipoCfg = data
-    ? (MOVEMENT_TYPE_CONFIG[data.tipo_movimiento] ?? null)
+    ? (STOCK_MOVEMENT_REPORT_TYPE_CONFIG[data.tipo_movimiento as StockMovementTipo] ?? null)
     : null;
 
   return (
@@ -171,8 +163,7 @@ export function StockMovementDetailDialog({
             Error al cargar el detalle del movimiento
           </p>
           <p className="text-xs text-red-500 dark:text-red-300 mt-1">
-            {/* 404: el id no existe en el kardex (p. ej. el que manda una OC
-                en `documentos`, que no es el id del evento). No es reintentable. */}
+            {/* 404: el id no existe en el ledger o no es visible. No es reintentable. */}
             {isDefinitiveError
               ? "Este movimiento no se encontró. Puedes buscarlo en Inventario → Movimientos."
               : "No se pudo cargar. Intenta nuevamente más tarde."}

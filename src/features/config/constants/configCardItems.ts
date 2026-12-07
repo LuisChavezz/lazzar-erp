@@ -6,9 +6,6 @@ import { getProductTypes } from "@/src/features/product-types/services/actions";
 import { getUsers } from "@/src/features/users/services/actions";
 import { getRoles } from "@/src/features/roles/services/actions";
 import { getWarehouses } from "@/src/features/warehouses/services/actions";
-import { getStockMovements } from "@/src/features/stock-movements/services/actions";
-import { STOCK_MOVEMENTS_QUERY_KEY } from "@/src/constants/stockQueryKeys";
-import { getTransferencias } from "@/src/features/stock-transfers/services/actions";
 import {
   BuildingIcon,
   MapPinIcon,
@@ -161,6 +158,9 @@ export const configCards: ConfigCardItem[] = [
     view: "locations",
     group: "Organización",
     adminOnly: true,
+    // La vista por defecto de `LocationList` (modo servidor, EC-1039).
+    prefetchQuery: () =>
+      import("../../locations/constants/locationsTable").then((m) => m.locationsTableDefaultQuery()),
   },
   {
     title: "Movimientos de Inventario",
@@ -169,8 +169,11 @@ export const configCards: ConfigCardItem[] = [
     view: "stock-movements",
     group: "Organización",
     adminOnly: true,
-    prefetchKey: [...STOCK_MOVEMENTS_QUERY_KEY],
-    prefetchFn: getStockMovements,
+    // La vista por defecto de `StockMovementsView` (modo servidor, EC-1039).
+    prefetchQuery: () =>
+      import("../../stock-movements/constants/stockMovementsTable").then((m) =>
+        m.stockMovementsTableDefaultQuery(),
+      ),
   },
   {
     title: "Traspasos",
@@ -179,8 +182,11 @@ export const configCards: ConfigCardItem[] = [
     view: "stock-transfers",
     group: "Organización",
     adminOnly: true,
-    prefetchKey: ["transferencias"],
-    prefetchFn: getTransferencias,
+    // La vista por defecto de `StockTransfersView` (modo servidor, EC-1039).
+    prefetchQuery: () =>
+      import("../../stock-transfers/constants/stockTransfersTable").then((m) =>
+        m.stockTransfersTableDefaultQuery(),
+      ),
   },
   {
     title: "Proveedores",

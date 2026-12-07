@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useStore } from "@tanstack/react-form";
 import { MainDialog } from "@/src/components/MainDialog";
 import { DialogHeader } from "@/src/components/DialogHeader";
@@ -20,6 +20,10 @@ import {
 } from "@/src/components/Icons";
 import { ItemPickerButton } from "@/src/components/ItemPickerButton";
 import type { FormFieldError } from "@/src/utils/getFieldError";
+import {
+  locationPlaceholder,
+  useActiveLocationOptions,
+} from "@/src/features/locations/hooks/useActiveLocations";
 import { useStockTransferForm } from "../hooks/useStockTransferForm";
 import { StockTransferProductSelectorDialog } from "./StockTransferProductSelectorDialog";
 import {
@@ -32,18 +36,6 @@ const ITEM_KIND_OPTIONS: { value: ItemKind; label: string }[] = [
   { value: "producto", label: "Producto" },
   { value: "producto_variante", label: "Variante" },
 ];
-
-/** Opciones de ubicación de un almacén concreto — misma lógica para origen y
- *  destino, parametrizada por cuál almacén y qué lista de ubicaciones activas. */
-function locationOptionsFor(
-  activeLocations: { almacen: number; id_ubicacion: number; pasillo: string; rack: string }[],
-  almacenId: number,
-) {
-  if (almacenId <= 0) return [];
-  return activeLocations
-    .filter((l) => l.almacen === almacenId)
-    .map((l) => ({ value: l.id_ubicacion, label: `P${l.pasillo} · R${l.rack}` }));
-}
 
 /** Forma mínima de un campo de `form.Field` que consumen los selectores de
  *  abajo — el binding real (con su ruta tipada) se hace en el call site. */
@@ -115,14 +107,16 @@ function WarehouseSelectField({
 }
 
 /** Selector de ubicación (Origen o Destino) de una línea: deshabilitado hasta
- *  elegir el almacén correspondiente, con el mismo texto de placeholder según
- *  haya o no ubicaciones activas en ese almacén. */
+ *  elegir el almacén correspondiente. Sus opciones son las ubicaciones ACTIVAS
+ *  de ese almacén, que el backend ya filtra (`useActiveLocationOptions`). */
 function LocationSelectField({
   label,
   field,
   almacenId,
   noWarehouseLabel,
   options,
+  isLoading,
+  isError,
   onChangeExtra,
   getError,
   errorPath,
@@ -134,6 +128,8 @@ function LocationSelectField({
   /** Placeholder cuando aún no se ha elegido `almacenId`. */
   noWarehouseLabel: string;
   options: { value: number; label: string }[];
+  isLoading: boolean;
+  isError: boolean;
   onChangeExtra: () => void;
   getError: (path: string) => FormFieldError | undefined;
   errorPath: string;
@@ -153,11 +149,14 @@ function LocationSelectField({
       error={getError(errorPath)}
     >
       <option value="0">
-        {almacenId <= 0
-          ? noWarehouseLabel
-          : options.length === 0
-            ? "Sin ubicaciones en este almacén"
-            : "Sin ubicación"}
+        {locationPlaceholder({
+          almacenId,
+          noWarehouseLabel,
+          isLoading,
+          isError,
+          count: options.length,
+          readyLabel: "Sin ubicación",
+        })}
       </option>
       {options.map((opt) => (
         <option
@@ -185,7 +184,6 @@ function StockTransferFormContent({ onClose }: { onClose: () => void }) {
     isErrorFormData,
     missingItems,
     warehouseOptions,
-    activeLocations,
     rememberItem,
     getItemOption,
     lineKeys,
@@ -227,15 +225,9 @@ function StockTransferFormContent({ onClose }: { onClose: () => void }) {
   );
 
   // ── Ubicaciones filtradas por almacén ────────────────────────────────────
-  const originLocationOptions = useMemo(
-    () => locationOptionsFor(activeLocations, almacenOrigen),
-    [activeLocations, almacenOrigen],
-  );
-
-  const destinationLocationOptions = useMemo(
-    () => locationOptionsFor(activeLocations, almacenDestino),
-    [activeLocations, almacenDestino],
-  );
+  // Una consulta por almacén elegido (`?almacen=&estatus=ACTIVO`).
+  const originLocations = useActiveLocationOptions(almacenOrigen);
+  const destinationLocations = useActiveLocationOptions(almacenDestino);
 
   // ── Handlers de almacén: al cambiar, invalidan las ubicaciones de línea ───
   const resetLineLocations = (key: "ubicacion_origen" | "ubicacion_destino") => {
@@ -601,7 +593,9 @@ function StockTransferFormContent({ onClose }: { onClose: () => void }) {
                                   field={field}
                                   almacenId={almacenOrigen}
                                   noWarehouseLabel="Selecciona almacén origen primero"
-                                  options={originLocationOptions}
+                                  options={originLocations.options}
+                                  isLoading={originLocations.isLoading}
+                                  isError={originLocations.isError}
                                   getError={getError}
                                   errorPath={`transferencia_detalle.${index}.ubicacion_origen`}
                                   onChangeExtra={() =>
@@ -622,7 +616,9 @@ function StockTransferFormContent({ onClose }: { onClose: () => void }) {
                                   field={field}
                                   almacenId={almacenDestino}
                                   noWarehouseLabel="Selecciona almacén destino primero"
-                                  options={destinationLocationOptions}
+                                  options={destinationLocations.options}
+                                  isLoading={destinationLocations.isLoading}
+                                  isError={destinationLocations.isError}
                                   getError={getError}
                                   errorPath={`transferencia_detalle.${index}.ubicacion_destino`}
                                   onChangeExtra={() =>
