@@ -69,7 +69,8 @@ export const getLocationColumns = ({
     id: "estatus",
     accessorFn: (row) => locationCoordinates(row),
     size: 200,
-    meta: { label: "Ubicación", serverSort: "pasillo", serverFilter: "estatus" },
+    // Sin `serverSort`: ordenar por pasillo ya lo hace la columna "Pasillo".
+    meta: { label: "Ubicación", serverFilter: "estatus" },
     header: ({ column }) => (
       <FilterHeader title="Ubicación" column={column} options={STATUS_OPTIONS} label="estatus" />
     ),

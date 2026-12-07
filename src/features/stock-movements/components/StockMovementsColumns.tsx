@@ -110,7 +110,9 @@ export const getStockMovementsColumns = ({
     id: "tipo",
     accessorKey: "origen_folio",
     size: 190,
-    meta: { label: "Movimiento", serverSort: "tipo_movimiento", serverFilter: "tipo" },
+    // Sin `serverSort`: la celda muestra el folio de origen, que el backend no
+    // ordena; ordenar por tipo desde aquí no era lo que se ve.
+    meta: { label: "Movimiento", serverFilter: "tipo" },
     header: ({ column }) => <FilterHeader title="Movimiento" column={column} options={TIPO_OPTIONS} label="tipo" />,
     cell: ({ row }) => {
       const movement = row.original;
