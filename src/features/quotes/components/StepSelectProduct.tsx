@@ -31,6 +31,8 @@ interface StepSelectProductProps {
   isSearching: boolean;
   hasLoadedSearch: boolean;
   isSearchError: boolean;
+  /** Rechazo 4xx de la búsqueda: se muestra su texto sin "Reintentar". */
+  searchRejection?: string;
   /** El tope dejó productos fuera: se pide afinar la búsqueda. */
   isSearchTruncated: boolean;
   onRetrySearch: () => void;
@@ -62,6 +64,7 @@ export const StepSelectProduct = memo(function StepSelectProduct({
   isSearching,
   hasLoadedSearch,
   isSearchError,
+  searchRejection,
   isSearchTruncated,
   onRetrySearch,
   selectedRowIds,
@@ -123,14 +126,20 @@ export const StepSelectProduct = memo(function StepSelectProduct({
             role="alert"
             className="rounded-xl border border-red-100 dark:border-red-500/20 bg-red-50 dark:bg-red-500/10 px-4 py-3 text-xs text-red-700 dark:text-red-300"
           >
-            No se pudieron buscar los productos.{" "}
-            <button
-              type="button"
-              onClick={onRetrySearch}
-              className="font-semibold underline cursor-pointer"
-            >
-              Reintentar
-            </button>
+            {searchRejection ? (
+              `No se pudieron buscar los productos: ${searchRejection}`
+            ) : (
+              <>
+                No se pudieron buscar los productos.{" "}
+                <button
+                  type="button"
+                  onClick={onRetrySearch}
+                  className="font-semibold underline cursor-pointer"
+                >
+                  Reintentar
+                </button>
+              </>
+            )}
           </div>
         ) : !hasLoadedSearch ? (
           <div className="flex items-center justify-center gap-2 py-8 text-sm text-slate-400">

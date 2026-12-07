@@ -18,6 +18,8 @@ import type { QuoteOnboardingProduct } from "../interfaces/quote.interface";
 import type { CatalogRow, QuoteItem } from "../types";
 import {
   buildInitialSelection,
+  quoteProductSearchRejection,
+  resolveSelection,
   searchResultRows,
   type SelectedCatalogProduct,
 } from "../utils/productSelection";
@@ -51,8 +53,11 @@ export function useProductSelection({
   );
 
   const selectedRowIds = new Set(selection.keys());
-  const selectedRows: CatalogRow[] = [...selection.values()].map((entry) => entry.row);
-  const selectedProducts: QuoteOnboardingProduct[] = [...selection.values()].flatMap((entry) =>
+  // El producto de cada elegido se resuelve en cada render: el de la partida en
+  // edición puede llegar después de montar el diálogo.
+  const resolvedSelection = resolveSelection(selection, resolvedProductsById);
+  const selectedRows: CatalogRow[] = resolvedSelection.map((entry) => entry.row);
+  const selectedProducts: QuoteOnboardingProduct[] = resolvedSelection.flatMap((entry) =>
     entry.product ? [entry.product] : []
   );
   const resultRows = searchResultRows(searchQuery.products, selectedRowIds);
@@ -109,8 +114,14 @@ export function useProductSelection({
     selectedProducts,
     searchTerm: term,
     isSearching,
-    hasLoadedSearch: searchQuery.hasLoaded,
+    // Con `keepPreviousData` la búsqueda anterior sigue a la vista (atenuada) mientras
+    // llega la nueva: `hasLoaded` no cuenta los datos de relleno, así que se suman.
+    hasLoadedSearch: searchQuery.hasLoaded || searchQuery.isPlaceholderData,
     isSearchError: searchQuery.isInitialError,
+    /** Rechazo 4xx de la búsqueda: se muestra sin "Reintentar". */
+    searchRejection: searchQuery.isInitialError
+      ? quoteProductSearchRejection(searchQuery.error)
+      : undefined,
     isSearchTruncated: searchQuery.isTruncated,
     retrySearch: () => void searchQuery.refetch(),
     openProductId,

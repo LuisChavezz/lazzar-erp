@@ -1,3 +1,6 @@
+import { isAxiosError } from "axios";
+import { isClientError } from "@/src/utils/drfWriteErrors";
+import { firstRejectionMessage } from "@/src/utils/firstDrfMessage";
 import type { QuoteOnboardingProduct } from "../interfaces/quote.interface";
 import type { CatalogRow, QuoteItem } from "../types";
 
@@ -54,6 +57,23 @@ export const buildInitialSelection = (
 };
 
 /**
+ * La selección con su producto resuelto AL RENDER: una entrada sin producto (la
+ * partida en edición, si el diálogo se abrió antes de que llegaran los productos
+ * por id) lo toma de `productsById` en cuanto está, con su fila completa
+ * (códigos, nombre). Así no se congela lo que había al montar.
+ */
+export const resolveSelection = (
+  selection: ReadonlyMap<number, SelectedCatalogProduct>,
+  productsById: ReadonlyMap<number, QuoteOnboardingProduct>,
+): SelectedCatalogProduct[] =>
+  [...selection.entries()].map(([id, entry]) => {
+    if (entry.product) return entry;
+    const product = productsById.get(id);
+    if (!product) return entry;
+    return { row: productToCatalogRow(product) ?? entry.row, product };
+  });
+
+/**
  * Resultados de la búsqueda sin los ya elegidos: los elegidos se pintan FIJOS
  * arriba, aunque la búsqueda actual ya no los incluya, para que "Continuar"
  * nunca aplique a una selección que no se ve. Conserva el orden del servidor
@@ -67,3 +87,19 @@ export const searchResultRows = (
     const row = productToCatalogRow(product);
     return row && row.isActive && !selectedIds.has(row.id) ? [row] : [];
   });
+
+/**
+ * Texto de una búsqueda que el backend RECHAZÓ (4xx definitivo: p. ej. un byte
+ * nulo da `400 {"producto_q": ...}`), con el que "Reintentar" no sirve porque
+ * repetiría la misma respuesta. `undefined` si el fallo es pasajero (red, 5xx,
+ * 408/429) y reintentar sí puede salir bien. Mismo criterio que
+ * `onboardingSearchRejection` de Compras.
+ */
+export const quoteProductSearchRejection = (error: unknown): string | undefined => {
+  if (!isClientError(error)) return undefined;
+  const data = isAxiosError(error) ? error.response?.data : undefined;
+  return (
+    firstRejectionMessage(data, ["producto_q", "producto_limit", "empresa", "detail"]) ??
+    "El servidor rechazó la búsqueda."
+  );
+};

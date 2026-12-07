@@ -852,6 +852,7 @@ export function useAddProductDialogState({
       isSearching: productSelection.isSearching,
       hasLoadedSearch: productSelection.hasLoadedSearch,
       isSearchError: productSelection.isSearchError,
+      searchRejection: productSelection.searchRejection,
       isSearchTruncated: productSelection.isSearchTruncated,
       onRetrySearch: productSelection.retrySearch,
       selectedRowIds: productSelection.selectedRowIds,
