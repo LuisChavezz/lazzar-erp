@@ -45,7 +45,7 @@ export interface LocationCreate {
   almacen: Warehouse["id_almacen"];
   pasillo: string;
   rack: string;
-  estatus: "ACTIVO" | "INACTIVO";
+  estatus: LocationStatus;
 }
 
 /** `GET /inventarios/ubicaciones/filtros/`: lo presente en las ubicaciones visibles. */
