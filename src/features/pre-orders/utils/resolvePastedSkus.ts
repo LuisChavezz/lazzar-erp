@@ -35,8 +35,17 @@ export const lookupSkusInBatches = async (
 export interface PastedSkuResolution {
   /** Renglones para la pre-orden, en el orden del texto pegado. */
   incoming: ResurtidoDraftLine[];
-  /** Lo fabricado (o sin resolver) con piezas no enteras: se queda en el cuadro. */
+  /** Lo fabricado (o repetido en el catálogo) con piezas no enteras: se queda en el cuadro. */
   sinEnteras: SkuListLine[];
+  /**
+   * SKUs que `?skus=` no encontró y con piezas no enteras: sin tipo conocido
+   * se tratan como fabricado, así que se quedan en el cuadro.
+   */
+  noEncontradosSinEnteras: SkuListLine[];
+  /** SKUs que no encontró `?skus=` y sí se agregaron (por `sku`). */
+  noEncontrados: string[];
+  /** SKUs de dos o más variantes, agregados por `sku` para que el backend lo diga. */
+  repetidos: string[];
   /** Variantes sin BOM y que no son de compra (`tipo_linea` `null`): se quedan en el cuadro. */
   sinTipo: SkuListLine[];
 }
@@ -56,6 +65,8 @@ export function resolvePastedSkus(
   lines: readonly SkuListLine[],
   lookup: Pick<ResurtidoSkuLookup, "results">,
 ): PastedSkuResolution {
+  // Se compara el SKU exacto, como `?skus=` y el alta. `parseSkuList` lo pasa a
+  // mayúsculas; hoy ninguna variante activa tiene minúsculas en su SKU (EC-1035).
   const bySku = new Map<string, { item: ResurtidoCatalogItem; variante: ResurtidoCatalogVariant }[]>();
   for (const item of lookup.results) {
     for (const variante of item.variantes) {
@@ -63,7 +74,14 @@ export function resolvePastedSkus(
     }
   }
 
-  const out: PastedSkuResolution = { incoming: [], sinEnteras: [], sinTipo: [] };
+  const out: PastedSkuResolution = {
+    incoming: [],
+    sinEnteras: [],
+    sinTipo: [],
+    noEncontradosSinEnteras: [],
+    noEncontrados: [],
+    repetidos: [],
+  };
   for (const line of lines) {
     const matches = bySku.get(line.sku) ?? [];
     const cantidad = String(line.cantidad);
@@ -92,9 +110,10 @@ export function resolvePastedSkus(
       continue;
     }
     if (!isValidResurtidoQty(cantidad, "fabricado")) {
-      out.sinEnteras.push(line);
+      (matches.length === 0 ? out.noEncontradosSinEnteras : out.sinEnteras).push(line);
       continue;
     }
+    (matches.length === 0 ? out.noEncontrados : out.repetidos).push(line.sku);
     const ref = { sku: line.sku };
     out.incoming.push({
       key: draftKey(ref),

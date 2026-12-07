@@ -108,6 +108,8 @@ test.describe("resolvePastedSkus", () => {
     expect(r.incoming).toEqual([
       { key: "s:NOPE", ref: { sku: "NOPE" }, codigo: "NOPE", nombre: "", detalle: "", unidad: "pz", tipo: "fabricado", cantidad: "4" },
     ]);
+    expect(r.noEncontrados).toEqual(["NOPE"]);
+    expect(r.repetidos).toEqual([]);
   });
 
   test("fabricado y no encontrado con piezas no enteras se quedan en el cuadro", () => {
@@ -119,7 +121,11 @@ test.describe("resolvePastedSkus", () => {
       { results: [producto(1, "Camisa", [variante(1, "F-1", "fabricado")])] },
     );
     expect(r.incoming).toEqual([]);
-    expect(r.sinEnteras.map((l) => l.sku)).toEqual(["F-1", "NOPE"]);
+    expect(r.sinEnteras.map((l) => l.sku)).toEqual(["F-1"]);
+    // No encontrado con decimales: se queda en el cuadro con su propio motivo y no
+    // cuenta como agregado.
+    expect(r.noEncontradosSinEnteras).toEqual([{ sku: "NOPE", cantidad: 1.5 }]);
+    expect(r.noEncontrados).toEqual([]);
   });
 
   test("compra entra con decimales y su unidad", () => {
@@ -147,6 +153,21 @@ test.describe("resolvePastedSkus", () => {
     });
     expect(r.incoming).toHaveLength(1);
     expect(r.incoming[0]).toMatchObject({ key: "s:DUP", ref: { sku: "DUP" }, nombre: "" });
+    expect(r.repetidos).toEqual(["DUP"]);
+    expect(r.noEncontrados).toEqual([]);
+  });
+
+  test("un SKU repetido con decimales se queda en el cuadro sin piezas enteras", () => {
+    const r = resolvePastedSkus([{ sku: "DUP", cantidad: 2.5 }], {
+      results: [
+        producto(1, "Camisa", [variante(1, "DUP", "fabricado")]),
+        producto(2, "Camisa vieja", [variante(2, "DUP", "fabricado")]),
+      ],
+    });
+    expect(r.incoming).toEqual([]);
+    expect(r.repetidos).toEqual([]);
+    expect(r.sinEnteras).toEqual([{ sku: "DUP", cantidad: 2.5 }]);
+    expect(r.noEncontradosSinEnteras).toEqual([]);
   });
 
   test("compara el SKU exacto", () => {

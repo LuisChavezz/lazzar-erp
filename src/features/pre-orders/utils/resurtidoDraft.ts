@@ -2,8 +2,8 @@ import type { PreOrderLineTipo, ResurtidoLineaBody } from "../interfaces/pre-ord
 
 /**
  * Un renglón en captura del alta de resurtido. `ref` es lo que viaja al
- * backend: variante (o su SKU, si vino pegado y no está en el catálogo
- * cargado) o producto sin variante (siempre se compra).
+ * backend: variante, su SKU (si vino pegado y `?skus=` no lo encontró o
+ * corresponde a dos variantes) o producto sin variante (siempre se compra).
  */
 export interface ResurtidoDraftLine {
   key: string;

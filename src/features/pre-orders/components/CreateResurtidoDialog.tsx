@@ -211,24 +211,36 @@ function CreateResurtidoForm({ onClose }: { onClose: () => void }) {
       setPegado(parsed.invalid.join("\n"));
       return;
     }
+    setAviso(null);
     resolver.mutate(
       parsed.lines.map((l) => l.sku),
       {
         onSuccess: (lookup) => {
-          const { incoming, sinEnteras, sinTipo } = resolvePastedSkus(parsed.lines, lookup);
+          const { incoming, sinEnteras, sinTipo, noEncontradosSinEnteras, noEncontrados, repetidos } =
+            resolvePastedSkus(parsed.lines, lookup);
           const sinPiezas = parsed.invalid.length + sinEnteras.length;
           const extra: string[] = [];
-          if (lookup.no_encontrados.length) {
-            extra.push(`${lookup.no_encontrados.length} SKU no están en el catálogo activo: se validan al enviar.`);
+          if (noEncontrados.length) {
+            extra.push(
+              `${noEncontrados.length} SKU no están en el catálogo activo: se validan al enviar y no muestran disponibilidad.`,
+            );
           }
+          if (repetidos.length) extra.push(`${repetidos.length} SKU repetidos en el catálogo: se validan al enviar.`);
           if (sinPiezas) extra.push(`${sinPiezas} renglones sin piezas válidas quedaron en el cuadro.`);
+          if (noEncontradosSinEnteras.length) {
+            extra.push(
+              `${noEncontradosSinEnteras.length} SKU no están en el catálogo activo y sus piezas no son enteras: quedaron en el cuadro; captúralas enteras o búscalos.`,
+            );
+          }
           if (sinTipo.length) {
             extra.push(
               `${sinTipo.length} SKU sin BOM y que no son de compra quedaron en el cuadro: no se pueden resurtir.`,
             );
           }
           addLines(incoming, extra);
-          setPegado([...parsed.invalid, ...sinEnteras.map(asText), ...sinTipo.map(asText)].join("\n"));
+          setPegado(
+            [...parsed.invalid, ...[...sinEnteras, ...noEncontradosSinEnteras, ...sinTipo].map(asText)].join("\n"),
+          );
         },
       },
     );
