@@ -202,8 +202,8 @@ export function parseStockTransferError(error: unknown): ParsedTransferError {
  * normalizado para que el formulario lo reparta entre el banner de "todo o
  * nada", los campos de cabecera y las líneas.
  *
- * Invalida `["transferencias"]` (la lista propia del módulo, ver
- * `useTransferencias`) y toda vista de existencias (`invalidateStockQueries`):
+ * Invalida `["transferencias"]` (la lista del módulo y sus catálogos, ver
+ * `useStockTransfersTable`) y toda vista de existencias (`invalidateStockQueries`):
  * el traspaso mueve stock entre almacenes y su `MovimientoInventario` también
  * aparece en el historial general.
  */

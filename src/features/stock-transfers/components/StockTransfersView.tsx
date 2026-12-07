@@ -3,30 +3,32 @@
 import { useState } from "react";
 import { useSession } from "next-auth/react";
 import { DataTable } from "@/src/components/DataTable";
-import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
+import { DocumentListFilters } from "@/src/components/DocumentListFilters";
 import { hasPermission } from "@/src/utils/permissions";
-import { isInitialLoadError } from "@/src/utils/isInitialLoadError";
+import { useStockTransfersFiltros, useStockTransfersTable } from "../hooks/useStockTransfersTable";
 import { StockTransferForm } from "./StockTransferForm";
 import { getStockTransfersColumns } from "./StockTransfersColumns";
 import { StockTransferDetailDialog } from "./StockTransferDetailDialog";
-import { useTransferencias } from "../hooks/useTransferencias";
 
 /**
- * Vista de Traspasos: el listado (`GET /wms/transferencias/`) más, por fila,
- * la acción "Ver Detalles" que abre `StockTransferDetailDialog`
- * (`GET /wms/transferencias/{id}/`). El id abierto vive aquí, no en la celda:
- * revertir una TR (EC-945) refresca la lista y la fila puede cambiar de página.
+ * Traspasos (Configuración, `?view=stock-transfers`) en MODO SERVIDOR
+ * (EC-1039): `GET /wms/transferencias/?vista=lista` con filtros, búsqueda,
+ * orden y página resueltos por el backend y guardados en la URL con el prefijo
+ * `tr_`. Estatus y usuario se filtran en el encabezado; almacén y fechas en la
+ * barra de arriba, con las opciones de `filtros/`.
  *
- * `DataTable` se monta SIEMPRE (no se sustituye por un skeleton/ErrorState en un
- * ternario propio): recibe `isLoading`/`isError` y alterna internamente solo su
- * ÁREA DE DATOS, dejando el toolbar —y por tanto la captura `StockTransferForm`
- * (`POST /wms/transferencias/`)— visible en su posición habitual durante la
- * carga y el error. Registrar un traspaso es independiente de leer la lista, así
- * que un `GET` lento o fallido no debe dejar al usuario sin forma de crear uno.
+ * "Ver detalle" abre `StockTransferDetailDialog` (`GET /wms/transferencias/{id}/`).
+ * El id abierto vive aquí, no en la celda: revertir una TR (EC-945) refresca la
+ * lista y la fila puede cambiar de página.
+ *
+ * `DataTable` se monta SIEMPRE: la captura (`StockTransferForm`) sigue en su
+ * toolbar durante la carga y el error de la lista.
  */
 export function StockTransfersView() {
-  const { transferencias, isLoading, isError, error, hasLoaded, refetch, isFetching } =
-    useTransferencias();
+  const table = useStockTransfersTable();
+  const filtros = useStockTransfersFiltros();
+  const { setFilter } = table;
+  const { filters } = table.state;
 
   // Registrar un traspaso exige `C-CONFIGURACION` (esta vista se alcanza desde
   // /config, cuya lectura ya exige R-CONFIGURACION). `hasPermission` ya
@@ -40,20 +42,39 @@ export function StockTransfersView() {
   const columns = getStockTransfersColumns({ onOpenDetail: setDetailId });
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
+      <DocumentListFilters
+        dates={{
+          from: filters.fecha_desde,
+          to: filters.fecha_hasta,
+          onFromChange: (value) => setFilter("fecha_desde", value),
+          onToChange: (value) => setFilter("fecha_hasta", value),
+        }}
+        tercero={{
+          name: "almacen",
+          label: "Almacén",
+          allLabel: "Todos los almacenes",
+          value: filters.almacen,
+          options: (filtros.data?.almacenes ?? []).map((a) => ({
+            value: String(a.id),
+            label: a.nombre || `Almacén #${a.id}`,
+          })),
+          isLoading: filtros.isLoading,
+          optionsError: filtros.isInitialError ? "No se pudieron cargar los almacenes." : undefined,
+          fallbackLabel: (id) => `Almacén #${id}`,
+          onChange: (id) => setFilter("almacen", id),
+        }}
+        hasActiveFilters={table.hasActiveCriteria}
+        onClear={table.clear}
+      />
       <DataTable
         columns={columns}
-        data={transferencias}
-        searchPlaceholder="Buscar folio, almacén o usuario..."
+        {...table.tableProps}
         getRowId={(row) => String(row.id)}
-        onRefetch={refetch}
-        isRefetching={isFetching}
+        searchPlaceholder="Buscar folio, almacén, usuario u observaciones..."
         emptyMessage="No hay traspasos registrados."
         actionButton={canCreate ? <StockTransferForm /> : undefined}
-        isLoading={isLoading}
-        isError={isInitialLoadError(isError, hasLoaded)}
         errorTitle="Error al cargar los traspasos"
-        errorMessage={extractErrorMessage(error, "No se pudo cargar la información.")}
         loadingAriaLabel="Cargando traspasos"
       />
       {detailId !== null && (

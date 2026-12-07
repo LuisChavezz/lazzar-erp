@@ -79,7 +79,7 @@ export interface Transferencia {
 /**
  * Renglón de `GET /wms/transferencias/` (listado, sin detalle de líneas).
  * Tenant-scoped por empresa/sucursal — el usuario solo ve traspasos de los
- * almacenes a los que tiene acceso. No paginado (bajo volumen actual).
+ * almacenes a los que tiene acceso. Paginado con `limit`/`offset` (EC-1038).
  *
  * OJO: el timestamp aquí es `fecha_creacion`, no `created_at` como en la
  * respuesta de `create()` (`Transferencia` arriba) — el backend no los
@@ -175,4 +175,14 @@ export interface TransferenciaDetalleLine {
  */
 export interface TransferenciaDetail extends TransferenciaListItem {
   transferencia_detalle: TransferenciaDetalleLine[];
+}
+
+/** Estatus de `Transferencia.TransferenciaStatus` (nucleo-erp, `wms/models.py`). */
+export const TRANSFERENCIA_STATUSES = ["PENDIENTE", "EN_PROCESO", "COMPLETADA", "CANCELADA", "FALLIDA"] as const;
+
+/** `GET /wms/transferencias/filtros/`: lo presente en los traspasos visibles. */
+export interface TransferenciasFiltros {
+  almacenes: { id: number; nombre: string | null }[];
+  usuarios: { id: number; nombre: string | null }[];
+  estatus: string[];
 }

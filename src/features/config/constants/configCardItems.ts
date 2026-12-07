@@ -6,7 +6,6 @@ import { getProductTypes } from "@/src/features/product-types/services/actions";
 import { getUsers } from "@/src/features/users/services/actions";
 import { getRoles } from "@/src/features/roles/services/actions";
 import { getWarehouses } from "@/src/features/warehouses/services/actions";
-import { getTransferencias } from "@/src/features/stock-transfers/services/actions";
 import {
   BuildingIcon,
   MapPinIcon,
@@ -180,8 +179,11 @@ export const configCards: ConfigCardItem[] = [
     view: "stock-transfers",
     group: "Organización",
     adminOnly: true,
-    prefetchKey: ["transferencias"],
-    prefetchFn: getTransferencias,
+    // La vista por defecto de `StockTransfersView` (modo servidor, EC-1039).
+    prefetchQuery: () =>
+      import("../../stock-transfers/constants/stockTransfersTable").then((m) =>
+        m.stockTransfersTableDefaultQuery(),
+      ),
   },
   {
     title: "Proveedores",

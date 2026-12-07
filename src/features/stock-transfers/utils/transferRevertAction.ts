@@ -18,7 +18,8 @@ export const revertTransferMutationKey = (transferId: number) => ["revertir-tran
 
 /**
  * Revertir una TR (EC-945). `original` y `reversa` llegan en la forma del
- * listado: la original reemplaza su fila en `["transferencias"]` y se fusiona
+ * listado: la original reemplaza su fila en cada página en caché bajo
+ * `["transferencias"]` (arreglo o `{results}`) y se fusiona
  * en su detalle (que conserva sus líneas). La reversa es una fila NUEVA: su
  * lugar en la lista lo decide el refetch.
  */
