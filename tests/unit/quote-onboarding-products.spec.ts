@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { AxiosError, AxiosHeaders } from "axios";
 import type {
   QuoteById,
   QuoteOnboardingContext,
@@ -15,9 +16,12 @@ import {
 } from "@/src/features/quotes/utils/resolvedQuoteProducts";
 import {
   buildInitialSelection,
+  quoteProductSearchRejection,
+  resolveSelection,
   searchResultRows,
 } from "@/src/features/quotes/utils/productSelection";
 import {
+  lineSizesWithoutVariantNotice,
   NO_ACTIVE_VARIANTS_SIZES_NOTICE,
   NO_COLOR_VARIANTS_SIZES_NOTICE,
   resolveCatalogLineSizes,
@@ -121,6 +125,41 @@ test.describe("selector con búsqueda en servidor", () => {
     expect(selection.get(9)?.product).toBe(p);
     expect(selection.get(9)?.row.nombre).toBe("PRODUCTO 9");
   });
+
+  test("si el producto de la partida llega DESPUÉS de montar, se resuelve al render", () => {
+    const item = { tipo: "catalogo", productoId: 9, descripcion: "X", unidad: "PZA", precio: 5 } as never;
+    // Al montar todavía no había productos por id: la fila sale de la partida.
+    const selection = buildInitialSelection(item, new Map());
+    expect(selection.get(9)?.product).toBeUndefined();
+    const p = product({ id: 9, cod_proscai: "B00009" });
+    const [entry] = resolveSelection(selection, new Map([[9, p]]));
+    expect(entry.product).toBe(p);
+    expect(entry.row.codProscai).toBe("B00009");
+    // Sin el producto todavía, la entrada queda igual.
+    expect(resolveSelection(selection, new Map())[0].product).toBeUndefined();
+  });
+
+  const axios400 = (data: unknown, status = 400) =>
+    new AxiosError("Request failed", "ERR_BAD_REQUEST", undefined, undefined, {
+      status,
+      statusText: "",
+      data,
+      headers: {},
+      config: { headers: new AxiosHeaders() },
+    });
+
+  test("un 4xx de la búsqueda trae su motivo y no se ofrece reintentar", () => {
+    expect(quoteProductSearchRejection(axios400({ producto_q: "No se permiten caracteres nulos." }))).toBe(
+      "No se permiten caracteres nulos.",
+    );
+    expect(quoteProductSearchRejection(axios400({}))).toBe("El servidor rechazó la búsqueda.");
+  });
+
+  test("un fallo pasajero (5xx, 429, red) sí se puede reintentar", () => {
+    expect(quoteProductSearchRejection(axios400({}, 500))).toBeUndefined();
+    expect(quoteProductSearchRejection(axios400({}, 429))).toBeUndefined();
+    expect(quoteProductSearchRejection(new Error("Network Error"))).toBeUndefined();
+  });
 });
 
 test.describe("tallas al editar una partida de catálogo (decisión 1)", () => {
@@ -134,9 +173,20 @@ test.describe("tallas al editar una partida de catálogo (decisión 1)", () => {
   };
 
   test("producto con variantes del color: las tallas de sus variantes, sin aviso", () => {
-    const result = resolveCatalogLineSizes(line, product({ id: 1 }), global);
+    const result = resolveCatalogLineSizes(
+      { colorId: 1, tallas: [{ tallaId: 10, nombre: "CH" }] },
+      product({ id: 1 }),
+      global,
+    );
     expect(result.sizes.map((size) => size.id)).toEqual([10, 11]);
     expect(result.notice).toBeNull();
+  });
+
+  test("una talla de la partida sin variante activa se conserva al final, con aviso", () => {
+    const result = resolveCatalogLineSizes(line, product({ id: 1 }), global);
+    expect(result.sizes.map((size) => size.id)).toEqual([10, 11, 99]);
+    expect(result.notice).toBe(lineSizesWithoutVariantNotice(["XG"]));
+    expect(result.notice).toContain("La talla XG");
   });
 
   test("producto cargado sin variantes: SOLO las tallas de la partida, con aviso, nunca las 64", () => {
@@ -158,11 +208,11 @@ test.describe("tallas al editar una partida de catálogo (decisión 1)", () => {
     expect(result.notice).toBe(NO_COLOR_VARIANTS_SIZES_NOTICE);
   });
 
-  test("producto no cargado: como antes, las guardadas en la partida o el catálogo global", () => {
+  test("producto no cargado: las guardadas en la partida (más las suyas que falten) o el catálogo global", () => {
     expect(resolveCatalogLineSizes(line, undefined, global).sizes).toHaveLength(64);
-    expect(
-      resolveCatalogLineSizes({ ...line, availableSizes: [ch] }, undefined, global).sizes,
-    ).toEqual([ch]);
+    const result = resolveCatalogLineSizes({ ...line, availableSizes: [ch] }, undefined, global);
+    expect(result.sizes).toEqual([ch, { id: 99, nombre: "XG" }]);
+    expect(result.notice).toBe(lineSizesWithoutVariantNotice(["XG"]));
   });
 });
 
