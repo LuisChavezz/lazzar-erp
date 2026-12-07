@@ -22,7 +22,7 @@ import {
 import {
   QuoteCreate,
   QuoteItem,
-  QuoteOnboardingData,
+  QuoteOnboardingContext,
   type QuotePaymentCondition,
 } from "../interfaces/quote.interface";
 import { deriveTiposServicio } from "../utils/deriveTiposServicio";
@@ -43,7 +43,8 @@ import {
 import { QUOTE_SUCURSAL_DOCUMENT } from "../utils/quoteSucursal";
 import { useCreateQuote, type QuoteValidationIssue } from "./useCreateQuote";
 import { buildMuestraDetalle } from "../utils/buildMuestraDetalle";
-import { useQuoteOnboardingData } from "./useQuoteOnboardingData";
+import { useQuoteOnboardingContext } from "./useQuoteOnboardingData";
+import { useResolvedQuoteProducts } from "./useResolvedQuoteProducts";
 import {
   isQuoteCrossRuleField,
   useQuoteCrossRules,
@@ -62,7 +63,7 @@ import { useSessionCompany } from "@/src/features/workspace/hooks/useSessionComp
 import { getSessionCompanyBlockMessage } from "@/src/features/workspace/utils/sessionCompanyMessages";
 
 type QuoteField = keyof QuoteFormValues;
-type OnboardingCustomer = QuoteOnboardingData["busqueda"]["clientes"][number];
+type OnboardingCustomer = QuoteOnboardingContext["busqueda"]["clientes"][number];
 export interface ExtraService {
   id: string;
   nombre: string;
@@ -160,12 +161,20 @@ export const createEmptyValues = (todayStr: string, userName: string): QuoteForm
   items: [],
 });
 
+/** Un alta no tiene partidas guardadas: nada que pedir por id. */
+const NO_LINE_PRODUCT_IDS: readonly number[] = [];
+
 export function useQuoteForm() {
   // Dependencias de navegación y fuentes de datos del formulario.
   const router = useRouter();
   const { data: session } = useSession();
   const { data: currencies, isLoading: isCurrenciesLoading } = useCurrencies();
-  const { data: onboardingData, isLoading: isOnboardingLoading } = useQuoteOnboardingData();
+  // Solo el contexto del onboarding (clientes, catálogos, matriz): los
+  // productos se buscan en el servidor desde el diálogo y los elegidos se
+  // guardan en `resolvedProducts` (EC-1045). Un alta no tiene partidas que
+  // pedir por id.
+  const { data: onboardingData, isLoading: isOnboardingLoading } = useQuoteOnboardingContext();
+  const resolvedProducts = useResolvedQuoteProducts(NO_LINE_PRODUCT_IDS);
   const { data: satInfo } = useSatInfo();
   // Catálogo global de tallas activas (`GET /catalogo/talla/`). NO sale del
   // onboarding: su objeto `catalogos` nunca trajo `tallas`, así que el prop
@@ -313,7 +322,7 @@ export function useQuoteForm() {
         // Procesos que la categoría de la partida no admite (CO-04 / CO-05).
         {
           matriz: onboardingData?.catalogos.matriz_compatibilidad ?? EMPTY_MATRIZ,
-          products: onboardingData?.busqueda.productos ?? [],
+          products: resolvedProducts.products,
         },
       );
       if (submitIssues.length > 0) {
@@ -1124,7 +1133,9 @@ export function useQuoteForm() {
     formasPagoOptions,
     metodosPagoOptions,
     sizes,
-    products: onboardingData?.busqueda.productos ?? [],
+    products: resolvedProducts.products,
+    productsById: resolvedProducts.productsById,
+    onProductsPicked: resolvedProducts.registerProducts,
     // Matriz prenda/proceso: qué admite cada categoría (CO-04 / CO-05).
     matrizCompatibilidad: onboardingData?.catalogos.matriz_compatibilidad ?? EMPTY_MATRIZ,
     isCustomersLoading,

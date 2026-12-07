@@ -1,122 +1,118 @@
 /**
  * useProductSelection.ts
  * Hook para gestionar la búsqueda y selección de productos dentro del diálogo.
- * - Mantiene el texto de búsqueda y la versión diferida para rendimiento.
- * - Construye las filas del catálogo a partir de los productos recibidos.
- * - Busca en nombre, descripción, código y código Proscai (`cod_proscai`,
- *   EC-1054; `codigo`, EC-1056: los dos se muestran en la fila).
- * - Mantiene el conjunto de filas seleccionadas y el producto "abierto" (detalles).
- * - Expone utilidades para alternar selección, abrir/ocultar producto y reiniciar estado.
+ *
+ * Búsqueda en SERVIDOR (EC-1045): el texto viaja debounced como `producto_q`
+ * al onboarding de cotización (`solo=productos`, hasta 50), que busca en
+ * nombre, descripción, `codigo` y `cod_proscai` (EC-1054/EC-1056). Ya no hay un
+ * catálogo completo que filtrar en el cliente.
+ *
+ * Lo elegido se guarda como objeto COMPLETO (fila + producto con variantes y
+ * categoría): los pasos siguientes y la partida lo necesitan, y la búsqueda
+ * siguiente puede no incluirlo. Se pinta FIJO arriba (`pinnedRows`), como
+ * `PurchaseOrderVariantLinesPicker`; abajo, los resultados sin los fijados.
  */
-import { useCallback, useDeferredValue, useMemo, useState } from "react";
-import type { Product } from "../../products/interfaces/product.interface";
+import { useState } from "react";
+import { useServerSearchTerm } from "@/src/hooks/useServerSearchTerm";
+import type { QuoteOnboardingProduct } from "../interfaces/quote.interface";
 import type { CatalogRow, QuoteItem } from "../types";
+import {
+  buildInitialSelection,
+  searchResultRows,
+  type SelectedCatalogProduct,
+} from "../utils/productSelection";
+import { useQuoteOnboardingProductSearch } from "./useQuoteOnboardingData";
 
-/**
- * buildSelectedRowIds
- * Construye el Set inicial de ids seleccionados a partir de un `QuoteItem` opcional.
- */
-const buildSelectedRowIds = (item?: QuoteItem | null): Set<number> =>
-  item?.productoId ? new Set([item.productoId]) : new Set<number>();
+/** Retraso de la búsqueda contra el servidor, como los demás buscadores (350 ms). */
+const SEARCH_DEBOUNCE_MS = 350;
 
 export interface UseProductSelectionParams {
-  products: Partial<Product>[];
   initialItem?: QuoteItem | null;
+  /** Productos resueltos del formulario: el de la partida en edición sale de aquí. */
+  resolvedProductsById: ReadonlyMap<number, QuoteOnboardingProduct>;
+  /** Busca solo con el diálogo abierto en la variante catálogo. */
+  searchEnabled: boolean;
 }
-/**
- * useProductSelection
- * Provee el estado y las acciones necesarias para la selección de productos
- * dentro del flujo de agregar productos. Retorna `rows`, `filteredRows`,
- * `selectedRowIds`, `openProductId` y las funciones para manipularlos.
- */
+
 export function useProductSelection({
-  products,
   initialItem,
+  resolvedProductsById,
+  searchEnabled,
 }: UseProductSelectionParams) {
   const [search, setSearch] = useState("");
-  const deferredSearch = useDeferredValue(search);
-  const [selectedRowIds, setSelectedRowIds] = useState<Set<number>>(() =>
-    buildSelectedRowIds(initialItem)
+  const { term, isDebouncing } = useServerSearchTerm(search, SEARCH_DEBOUNCE_MS);
+  const searchQuery = useQuoteOnboardingProductSearch(term, searchEnabled);
+
+  const [selection, setSelection] = useState<ReadonlyMap<number, SelectedCatalogProduct>>(() =>
+    buildInitialSelection(initialItem, resolvedProductsById)
   );
   const [openProductId, setOpenProductId] = useState<number | null>(
     initialItem?.productoId ?? null
   );
 
-  const rows = useMemo<CatalogRow[]>(() => {
-    return (products || [])
-      .map((product) => {
-        if (!product.id) return null;
-        const precio = Number(product.precio_base);
-        return {
-          id: product.id,
-          nombre: product.nombre ?? "",
-          descripcion: product.descripcion ?? "",
-          codigo: product.codigo?.trim() ?? "",
-          codProscai: product.cod_proscai?.trim() ?? "",
-          unidad: "PZA",
-          precio: Number.isFinite(precio) ? precio : 0,
-          isActive: product.activo ?? true,
-          productoId: product.id,
-        } as CatalogRow;
-      })
-      .filter((row): row is CatalogRow => Boolean(row))
-      .filter((row) => row.isActive)
-      .sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
-  }, [products]);
-
-  const filteredRows = useMemo(() => {
-    const query = deferredSearch.trim().toLowerCase();
-    if (!query) return rows;
-
-    return rows.filter((row) => {
-      const haystack = `${row.nombre} ${row.descripcion} ${row.codigo} ${row.codProscai}`.toLowerCase();
-      return haystack.includes(query);
-    });
-  }, [deferredSearch, rows]);
-
-  const selectedRows = useMemo(
-    () => rows.filter((row) => selectedRowIds.has(row.id)),
-    [rows, selectedRowIds]
+  const selectedRowIds = new Set(selection.keys());
+  const selectedRows: CatalogRow[] = [...selection.values()].map((entry) => entry.row);
+  const selectedProducts: QuoteOnboardingProduct[] = [...selection.values()].flatMap((entry) =>
+    entry.product ? [entry.product] : []
   );
+  const resultRows = searchResultRows(searchQuery.products, selectedRowIds);
 
-  const toggleRow = useCallback((row: CatalogRow) => {
-    setSelectedRowIds((prev) => {
-      const next = new Set(prev);
+  const toggleRow = (row: CatalogRow) => {
+    const product = searchQuery.products.find((candidate) => candidate.id === row.id);
+    setSelection((prev) => {
+      const next = new Map(prev);
       if (next.has(row.id)) {
         next.delete(row.id);
       } else {
-        next.add(row.id);
+        next.set(row.id, { row, product });
       }
       return next;
     });
-  }, []);
+  };
 
-  const toggleProduct = useCallback((id: number) => {
+  const toggleProduct = (id: number) => {
     setOpenProductId((prev) => (prev === id ? null : id));
-  }, []);
+  };
 
-  const openFirstSelectedProduct = useCallback(() => {
-    setOpenProductId([...selectedRowIds][0] ?? null);
-  }, [selectedRowIds]);
+  const openFirstSelectedProduct = () => {
+    setOpenProductId([...selection.keys()][0] ?? null);
+  };
 
-  const reset = useCallback((item?: QuoteItem | null) => {
+  const reset = (item?: QuoteItem | null) => {
     setSearch("");
-    setSelectedRowIds(buildSelectedRowIds(item));
+    setSelection(buildInitialSelection(item, resolvedProductsById));
     setOpenProductId(item?.productoId ?? null);
-  }, []);
+  };
 
-  const clearSelection = useCallback(() => {
-    setSelectedRowIds(new Set<number>());
+  const clearSelection = () => {
+    setSelection(new Map());
     setOpenProductId(null);
-  }, []);
+  };
+
+  // Hay una búsqueda en camino (tecleando, o la nueva llave aún sin respuesta):
+  // los resultados mostrados son de la anterior.
+  const isSearching =
+    isDebouncing ||
+    searchQuery.isPlaceholderData ||
+    (searchQuery.isFetching && !searchQuery.hasLoaded);
 
   return {
     search,
     setSearch,
-    rows,
-    filteredRows,
+    /** Elegidos, fijos arriba aunque la búsqueda actual no los incluya. */
+    pinnedRows: selectedRows,
+    /** Resultados de la búsqueda sin los elegidos, en el orden del servidor. */
+    resultRows,
     selectedRowIds,
     selectedRows,
+    /** Productos completos de lo elegido (variantes y categoría). */
+    selectedProducts,
+    searchTerm: term,
+    isSearching,
+    hasLoadedSearch: searchQuery.hasLoaded,
+    isSearchError: searchQuery.isInitialError,
+    isSearchTruncated: searchQuery.isTruncated,
+    retrySearch: () => void searchQuery.refetch(),
     openProductId,
     setOpenProductId,
     toggleRow,
