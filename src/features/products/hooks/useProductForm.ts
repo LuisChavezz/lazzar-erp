@@ -116,14 +116,15 @@ export function useProductForm({ onSuccess, product }: UseProductFormParams) {
       categoria_producto: hasCategory ? product.categoria_producto : 0,
       unidad_medida: hasUnit ? (product.unidad_medida ?? 0) : 0,
       impuesto: hasTax ? (product.impuesto ?? 0) : 0,
-      // Una clave dada de baja (404: el catálogo solo sirve activas) se vacía
-      // para que se elija otra, como antes con una ausente del catálogo.
-      sat_prodserv: savedSatProdserv.isNotFound ? 0 : (product.sat_prodserv ?? 0),
-      sat_unidad: savedSatUnit.isNotFound ? 0 : (product.sat_unidad ?? 0),
+      // Una clave dada de baja NO se vacía aquí: su 404 llega después y un
+      // cambio de `editValues` reiniciaría todo el formulario (ver
+      // `clearUnavailableSatKeys`).
+      sat_prodserv: product.sat_prodserv ?? 0,
+      sat_unidad: product.sat_unidad ?? 0,
       precio_base: parseFloat(product.precio_base) || 0,
       activo: product.activo,
     };
-  }, [categories, product, savedSatProdserv.isNotFound, savedSatUnit.isNotFound, taxes, units]);
+  }, [categories, product, taxes, units]);
 
   // Mismo criterio que el alta rápida: un catálogo que falló al cargar se
   // reporta como error, no como faltante (un error de red no significa que no
@@ -282,9 +283,26 @@ export function useProductForm({ onSuccess, product }: UseProductFormParams) {
     form.reset(editValues);
   }, [editValues, form]);
 
+  // Una clave SAT guardada dada de baja (404: el catálogo solo sirve activas)
+  // se vacía para que se elija otra. Solo ESE campo: el 404 llega cuando el
+  // usuario ya pudo teclear, y un `form.reset` borraría lo capturado.
+  const isSatProdservNotFound = savedSatProdserv.isNotFound;
+  const isSatUnitNotFound = savedSatUnit.isNotFound;
+  const clearUnavailableSatKeys = () => {
+    if (isSatProdservNotFound) form.setFieldValue("sat_prodserv", 0);
+    if (isSatUnitNotFound) form.setFieldValue("sat_unidad", 0);
+  };
+
+  // Tras el 404 y tras cada `reset` de arriba (que vuelve a poner el id guardado).
+  useEffect(() => {
+    if (isSatProdservNotFound) form.setFieldValue("sat_prodserv", 0);
+    if (isSatUnitNotFound) form.setFieldValue("sat_unidad", 0);
+  }, [isSatProdservNotFound, isSatUnitNotFound, editValues, form]);
+
   // Restablece manualmente el formulario a los valores del producto y limpia errores.
   const handleReset = () => {
     form.reset(editValues);
+    clearUnavailableSatKeys();
     setClientErrors({});
     setServerErrors({});
     setTimeout(() => {
