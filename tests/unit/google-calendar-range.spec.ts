@@ -2,11 +2,52 @@ import { expect, test } from "@playwright/test";
 import {
   GOOGLE_CALENDAR_EVENTS_KEY,
   googleCalendarEventsQueryKey,
+  GOOGLE_UPCOMING_EVENTS_KEY,
   isSameCalendarRange,
   monthGridRange,
   toCalendarEventsParams,
   toCalendarRange,
+  upcomingEventsRequestParams,
 } from "@/src/features/google/utils/calendarRange";
+
+/**
+ * EC-1042: «Próximos eventos» tiene una llave FIJA (sin `timeMin`) y arma
+ * `timeMin` al pedir, con el instante actual en hora de México, sin `timeMax`
+ * y 20 eventos (una sola página).
+ */
+test.describe("próximos eventos", () => {
+  test("la llave no lleva timeMin, solo los parámetros fijos", () => {
+    expect(GOOGLE_UPCOMING_EVENTS_KEY).toEqual([
+      "google",
+      "calendar",
+      "events",
+      "upcoming",
+      { maxResults: "20" },
+    ]);
+  });
+
+  test("la llave comparte el prefijo que invalida el alta y no choca con un rango", () => {
+    expect(GOOGLE_UPCOMING_EVENTS_KEY.slice(0, 3)).toEqual([...GOOGLE_CALENDAR_EVENTS_KEY]);
+    const range = googleCalendarEventsQueryKey(
+      toCalendarEventsParams(monthGridRange(new Date(2026, 11, 7)), 20),
+    );
+    expect(GOOGLE_UPCOMING_EVENTS_KEY).not.toEqual(range);
+  });
+
+  test("la petición sale desde el instante actual en México, sin timeMax", () => {
+    expect(upcomingEventsRequestParams(new Date("2026-12-07T23:34:56Z"))).toEqual({
+      timeMin: "2026-12-07T17:34:00-06:00",
+      maxResults: "20",
+    });
+  });
+
+  test("usa la hora de México, no la de UTC, también al cruzar la medianoche", () => {
+    // 05:30 UTC del 8 = 23:30 del 7 en México.
+    expect(upcomingEventsRequestParams(new Date("2026-12-08T05:30:00Z")).timeMin).toBe(
+      "2026-12-07T23:30:00-06:00",
+    );
+  });
+});
 
 /**
  * EC-903: el calendario de Google pide solo su rango VISIBLE. Antes, una

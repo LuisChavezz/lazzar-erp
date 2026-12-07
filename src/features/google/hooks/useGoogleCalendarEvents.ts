@@ -41,8 +41,9 @@ export const retryCalendarEvents = (failureCount: number, error: unknown): boole
 /**
  * Consulta los eventos del Google Calendar del usuario autenticado.
  *
- * Por defecto carga un rango de 2 meses atrás hasta 6 meses hacia adelante
- * (lo usa «Próximos eventos»). El calendario pasa su rango VISIBLE
+ * Por defecto carga un rango de 2 meses atrás hasta 6 meses hacia adelante.
+ * «Próximos eventos» ya no lo usa: tiene su consulta corta
+ * (`useGoogleUpcomingEvents`, EC-1042). El calendario pasa su rango VISIBLE
  * (`timeMin`/`timeMax`, ver `calendarRange.ts`), así que cada mes o día
  * navegado es una consulta propia, en caché por rango.
  * Trae TODAS las páginas del rango (`fetchAllCalendarEventPages`): con más de
