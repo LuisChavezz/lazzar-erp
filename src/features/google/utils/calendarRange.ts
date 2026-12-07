@@ -1,3 +1,5 @@
+import { getMexicoTimeHHMM, getMexicoTodayDate, toMexicoIsoDateTime } from "@/src/utils/mexicoTime";
+
 /**
  * Rango que pinta el calendario (`datesSet` de FullCalendar): `start` incluido,
  * `end` EXCLUIDO, ambos a medianoche local. Se guarda como ISO para que dos
@@ -38,6 +40,45 @@ export const GOOGLE_CALENDAR_EVENTS_KEY = ["google", "calendar", "events"] as co
 
 export const googleCalendarEventsQueryKey = (params: Record<string, string>) =>
   [...GOOGLE_CALENDAR_EVENTS_KEY, params] as const;
+
+/**
+ * Eventos que pide «Próximos eventos»: el panel muestra 5, y el margen cubre los
+ * que el backend devuelve aunque el panel los descarte (los que están en curso
+ * y los cancelados).
+ */
+export const UPCOMING_EVENTS_MAX_RESULTS = 20;
+
+/** Parámetros fijos de «Próximos eventos»: los que van en su llave. */
+export const UPCOMING_EVENTS_STATIC_PARAMS = {
+  maxResults: String(UPCOMING_EVENTS_MAX_RESULTS),
+} as const;
+
+/**
+ * Llave de «Próximos eventos»: fija, SIN `timeMin` (se resuelve al pedir), y
+ * bajo el mismo prefijo que invalida el alta de un evento.
+ */
+export const GOOGLE_UPCOMING_EVENTS_KEY = [
+  ...GOOGLE_CALENDAR_EVENTS_KEY,
+  "upcoming",
+  UPCOMING_EVENTS_STATIC_PARAMS,
+] as const;
+
+/**
+ * Parámetros de la petición de «Próximos eventos» (EC-1042), armados al PEDIR:
+ * desde el instante actual (en hora de México), sin `timeMax` y una sola
+ * página. Google filtra `timeMin` por la hora de FIN y el backend ordena por
+ * inicio (`orderBy=startTime`), así que la página trae lo que está en curso y
+ * después los siguientes, estén a la distancia que estén. Desde la medianoche,
+ * lo que ya terminó hoy llenaba la página en un día cargado.
+ */
+export const upcomingEventsRequestParams = (now: Date = new Date()): Record<string, string> => {
+  // Al minuto: lo que empezó en este minuto entra y el panel lo descarta.
+  // `toMexicoIsoDateTime` solo da `null` en una hora que no existe en México.
+  const timeMin =
+    toMexicoIsoDateTime(getMexicoTodayDate(now), getMexicoTimeHHMM(now.toISOString())) ??
+    now.toISOString();
+  return { timeMin, ...UPCOMING_EVENTS_STATIC_PARAMS };
+};
 
 /** Parámetros de la petición de un rango (por página: `maxResults`). */
 export const toCalendarEventsParams = (

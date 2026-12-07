@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import Link from "next/link";
 import { compareAsc, isAfter, parseISO } from "date-fns";
 import { GoogleCalendarIcon, ChevronRightIcon } from "@/src/components/Icons";
-import { useGoogleCalendarEvents } from "../hooks/useGoogleCalendarEvents";
+import { useGoogleUpcomingEvents } from "../hooks/useGoogleUpcomingEvents";
 import { useGoogleCalendarStore } from "../stores/google-calendar.store";
 import { EmptyUpcomingEvents } from "./EmptyUpcomingEvents";
 import { EventItem } from "./EventItem";
@@ -28,7 +28,7 @@ const SALES_CALENDAR_PATH = "/sales/calendar";
  * Ventas (`R-CRM-CALENDAR`, EC-813).
  */
 export const GoogleUpcomingEvents = ({ hideViewAll = false }: { hideViewAll?: boolean }) => {
-  const { data, isLoading, isFetching, isInitialError, refetch } = useGoogleCalendarEvents();
+  const { data, isLoading, isFetching, isInitialError, refetch } = useGoogleUpcomingEvents();
   const selectedEventId = useGoogleCalendarStore((s) => s.selectedEventId);
   const setSelectedEventId = useGoogleCalendarStore((s) => s.setSelectedEventId);
   // Mientras la sesión resuelve, el hueco del enlace (el mismo de la carga).
