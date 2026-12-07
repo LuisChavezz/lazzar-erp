@@ -522,6 +522,12 @@ export interface QuoteExtraService {
   cantidad: number;
 }
 
+/**
+ * Respuesta CRUDA de `GET /ventas/cotizaciones/onboarding/`. Solo la leen los
+ * servicios: desde EC-1045 se pide en tres formas (ver `services/actions.ts`) y
+ * cada una tiene su tipo (`QuoteOnboardingContext`, `QuoteOnboardingProductsPage`).
+ * `busqueda.productos` NUNCA es el catálogo: es lo que pidió esa llamada.
+ */
 export interface QuoteOnboardingData {
   vendedor: {
     id: number;
@@ -583,10 +589,39 @@ export interface QuoteOnboardingData {
       sat_regimen_fiscal__codigo: string;
       sat_regimen_fiscal__descripcion: string;
     }[];
-    productos: (Partial<Product> & {
-      variantes: QuoteOnboardingDataVariantProduct[];
-    })[];
+    productos: QuoteOnboardingProduct[];
+    /**
+     * `true` si el tope (`producto_limit`) dejó productos fuera (EC-1044).
+     * Llega en toda respuesta, también con `solo=productos`.
+     */
+    productos_truncado: boolean;
   }
+}
+
+/**
+ * Producto del onboarding (EC-1044): trae `codigo`, `cod_proscai`, `activo`,
+ * `categoria_producto` y SOLO sus variantes activas. Pedido por id
+ * (`producto_ids`) puede llegar inactivo (`activo: false`) o sin variantes
+ * activas (`variantes: []`); por búsqueda, siempre activo y con variantes.
+ */
+export type QuoteOnboardingProduct = Partial<Product> & {
+  variantes: QuoteOnboardingDataVariantProduct[];
+};
+
+/**
+ * El onboarding SIN productos: vendedor, catálogos, clientes y matriz. El
+ * backend no tiene un modo "solo contexto", así que se pide con
+ * `producto_limit=1` y el servicio descarta ese producto
+ * (`getQuoteOnboardingContext`).
+ */
+export type QuoteOnboardingContext = Omit<QuoteOnboardingData, "busqueda"> & {
+  busqueda: Omit<QuoteOnboardingData["busqueda"], "productos" | "productos_truncado">;
+};
+
+/** Productos de una llamada con `solo=productos` (por ids o por búsqueda). */
+export interface QuoteOnboardingProductsPage {
+  productos: QuoteOnboardingProduct[];
+  productos_truncado: boolean;
 }
 
 export interface QuoteOnboardingDataVariantProduct {
