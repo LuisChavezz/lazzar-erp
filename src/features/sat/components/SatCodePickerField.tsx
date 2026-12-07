@@ -12,6 +12,8 @@ export interface SavedSatCode {
   isLoading: boolean;
   /** La consulta falló sin haber cargado nunca (no un 404: ese vacía el campo). */
   isInitialError: boolean;
+  /** 404: la clave se dio de baja (el catálogo solo sirve activas); el formulario vacía el campo. */
+  isNotFound: boolean;
   isRetrying: boolean;
   retry: () => void;
 }
@@ -61,6 +63,8 @@ export function SatCodePickerField({
 
   // Hay una clave guardada que no se pudo leer (y no se ha elegido otra).
   const savedUnavailable = current === null && value > 0 && saved.isInitialError;
+  // La clave guardada se dio de baja y todavía no se eligió otra.
+  const savedInactive = value <= 0 && saved.isNotFound;
 
   let selectedLabel: string | null = null;
   if (current) {
@@ -93,6 +97,11 @@ export function SatCodePickerField({
             {saved.isRetrying ? "Reintentando..." : "Reintentar"}
           </button>
         </div>
+      )}
+      {savedInactive && (
+        <p role="alert" className="mt-1 ml-1 text-xs font-medium text-amber-700 dark:text-amber-400">
+          La clave guardada ya no está activa; elige otra.
+        </p>
       )}
       <MainDialog
         open={open}
