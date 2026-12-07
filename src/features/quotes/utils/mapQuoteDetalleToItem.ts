@@ -2,10 +2,8 @@ import { getVariantSizes } from "./variantSizes";
 import type {
   QuoteById,
   QuoteItem,
-  QuoteOnboardingData,
+  QuoteOnboardingProduct,
 } from "../interfaces/quote.interface";
-
-type OnboardingProduct = QuoteOnboardingData["busqueda"]["productos"][number];
 
 /**
  * Proyecta un detalle guardado (`QuoteById["detalles"]`) a la partida del
@@ -13,12 +11,12 @@ type OnboardingProduct = QuoteOnboardingData["busqueda"]["productos"][number];
  * revisión: dos copias ya divergieron una vez (una seguía tratando las muestras
  * como catálogo).
  *
- * Recibe el catálogo de productos para derivar las tallas disponibles por
- * variante.
+ * Recibe los productos resueltos por id (`useResolvedQuoteProducts`, EC-1045)
+ * para derivar las tallas disponibles por variante.
  */
 export const mapQuoteDetalleToItem = (
   detalle: QuoteById["detalles"][number],
-  products?: OnboardingProduct[]
+  productsById?: ReadonlyMap<number, QuoteOnboardingProduct>
 ): QuoteItem => {
   const primeraTalla = detalle.tallas[0];
   const llevaBordado = primeraTalla?.lleva_bordado ?? false;
@@ -51,8 +49,8 @@ export const mapQuoteDetalleToItem = (
     // producto real), queda undefined y useEditSizesDialog usará el catálogo
     // global como fallback.
     availableSizes: (() => {
-      if (esMuestra || !products?.length) return undefined;
-      const product = products.find((p) => p.id === detalle.producto);
+      if (esMuestra || detalle.producto == null) return undefined;
+      const product = productsById?.get(detalle.producto);
       if (!product?.variantes?.length) return undefined;
       const sizesList = getVariantSizes(product.variantes, detalle.color ?? null);
       return sizesList.length > 0 ? sizesList : undefined;

@@ -46,7 +46,7 @@ import { EditEmbroideryDialog } from "./EditEmbroideryDialog";
 import { EditReflectiveDialog } from "./EditReflectiveDialog";
 import { EditSizesDialog } from "./EditSizesDialog";
 import { AssignColorDialog } from "./AssignColorDialog";
-import { buildProductByIdMap, getMissingColorState } from "../utils/requiredColor";
+import { getMissingColorState } from "../utils/requiredColor";
 import { findLineProduct } from "../utils/lineProduct";
 import { QuoteLineProductCodes } from "./QuoteLineProductCodes";
 import { QuoteCreationSuccessMessage, type QuoteSuccessVariant } from "./QuoteCreationSuccessMessage";
@@ -189,6 +189,8 @@ export function QuoteFormContent({
   metodosPagoOptions,
   sizes,
   products,
+  productsById,
+  onProductsPicked,
   matrizCompatibilidad,
   isCustomersLoading,
   isCurrenciesLoading,
@@ -261,9 +263,9 @@ export function QuoteFormContent({
 }: QuoteFormContentProps) {
   // Categoría de cada partida de catálogo, para la matriz prenda/proceso.
   const productCategoryById = buildProductCategoryMap(products);
-  // Catálogo por id una vez por render: el color obligatorio (EC-641) se
-  // consulta por fila y no debe recorrer el catálogo en cada una.
-  const productsById = buildProductByIdMap(products);
+  // `productsById` (del hook): los productos resueltos de las partidas —por id
+  // y los elegidos en el buscador (EC-1045)—. El color obligatorio (EC-641), los
+  // códigos y las tallas de cada fila se leen de ahí.
   /** Lo que admite la categoría de la partida `index` (CO-04 / CO-05). */
   const rulesForIndex = (index: number | null) => {
     const item = index !== null ? watchedItems?.[index] : undefined;
@@ -1496,6 +1498,7 @@ export function QuoteFormContent({
           sizes={sizes}
           codigo={sizesEditProduct?.codigo?.trim() ?? ""}
           codProscai={sizesEditProduct?.cod_proscai?.trim() ?? ""}
+          product={sizesEditProduct}
           onSave={handleSizesEditSave}
           monedaCodigo={monedaCodigo}
         />
@@ -1540,7 +1543,8 @@ export function QuoteFormContent({
           startStep={editIndex !== null ? "sizes" : undefined}
           variant={dialogVariant}
           sizes={sizes}
-          products={products}
+          resolvedProducts={products}
+          onProductsPicked={onProductsPicked}
           companyId={muestraCompanyId}
           matrizCompatibilidad={matrizCompatibilidad}
         />
@@ -1739,8 +1743,9 @@ export function QuoteFormContent({
                             </p>
                           </div>
                         ) : colorIdError ? (
-                          // Producto fuera del catálogo: solo se marca si un 400
-                          // real del backend lo señaló (ver `requiredColor`).
+                          // Producto sin variantes activas o no cargado: solo se
+                          // marca si un 400 real del backend lo señaló, con el
+                          // mensaje de su estado (ver `requiredColor`).
                           <p className="text-[10px] max-w-32 text-rose-600 dark:text-rose-400">
                             {colorIdError.message}
                           </p>
