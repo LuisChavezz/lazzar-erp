@@ -8,7 +8,6 @@ import { FormSelect } from "@/src/components/FormSelect";
 import { FormTextarea } from "@/src/components/FormTextarea";
 import { ConfirmDialog } from "@/src/components/ConfirmDialog";
 import { FormCancelButton, FormSubmitButton } from "@/src/components/FormButtons";
-import { useProductVariants } from "@/src/features/product-variants/hooks/useProductVariants";
 import { useCompanyBranches } from "@/src/features/branches/hooks/useCompanyBranches";
 import { useSessionCompanyId } from "@/src/features/workspace/hooks/useSessionCompany";
 import { useWorkspaceStore } from "@/src/features/workspace/store/workspace.store";
@@ -18,9 +17,10 @@ import { formatQuantityValue } from "@/src/utils/formatCurrency";
 import { getMexicoTodayDate } from "@/src/utils/mexicoTime";
 import { useCreateResurtido } from "../hooks/useCreateResurtido";
 import { useDisponibilidad } from "../hooks/useDisponibilidad";
+import { useResolveResurtidoSkus } from "../hooks/useResolveResurtidoSkus";
 import { parseSkuList } from "../utils/parseSkuList";
+import { resolvePastedSkus } from "../utils/resolvePastedSkus";
 import {
-  draftKey,
   isValidResurtidoQty,
   mergeDraftLines,
   pedidosAfterSucursalChange,
@@ -120,7 +120,8 @@ function Stat({ label, value, tone = "slate" }: { label: string; value: string; 
 /**
  * "Generar pre-orden": planeación arma una pre-orden SIN pasar por un pedido
  * especial, para UNA sucursal, con prendas del catálogo que tienen BOM (se
- * fabrican). Las busca como en la cotización o pega su lista de SKUs desde
+ * fabrican) o que se compran. Las busca como en la cotización (solo con BOM)
+ * o pega su lista de SKUs desde
  * Excel; puede ligarla a uno o varios pedidos (opcional). Producción la acepta.
  */
 export function CreateResurtidoDialog({
@@ -146,11 +147,11 @@ export function CreateResurtidoDialog({
 
 function CreateResurtidoForm({ onClose }: { onClose: () => void }) {
   const router = useRouter();
-  const { productVariants } = useProductVariants();
   const { branches, isLoading: loadingBranches } = useCompanyBranches(useSessionCompanyId());
   const workspaceBranchId = useWorkspaceStore((s) => s.selectedBranch?.id);
   const pedidoSelection = usePedidoSelectionMemory();
   const create = useCreateResurtido();
+  const resolver = useResolveResurtidoSkus();
 
   const [sucursal, setSucursal] = useState(workspaceBranchId ? String(workspaceBranchId) : "");
   const [fecha, setFecha] = useState("");
@@ -162,7 +163,6 @@ function CreateResurtidoForm({ onClose }: { onClose: () => void }) {
   const [aviso, setAviso] = useState<string | null>(null);
   const [errors, setErrors] = useState<ResurtidoErrors>(NO_RESURTIDO_ERRORS);
 
-  const bySku = new Map(productVariants.map((v) => [v.sku.toUpperCase(), v]));
   const variantIds = lineas.flatMap((l) => ("variante" in l.ref ? [l.ref.variante] : []));
   const { porVariante, isFetching: loadingDisp } = useDisponibilidad(
     sucursal ? Number(sucursal) : null,
@@ -172,8 +172,12 @@ function CreateResurtidoForm({ onClose }: { onClose: () => void }) {
 
   const today = getMexicoTodayDate();
   const isPending = create.isPending;
-  const invalidas = lineas.filter((l) => !isValidResurtidoQty(l.cantidad, "fabricado"));
-  const canSubmit = Boolean(sucursal && fecha) && lineas.length > 0 && invalidas.length === 0 && !isPending;
+  // Mientras se validan los SKUs pegados, las prendas no se tocan: al llegar la
+  // respuesta se agregan sobre la lista de ese momento.
+  const resolviendo = resolver.isPending;
+  const bloqueado = isPending || resolviendo;
+  const invalidas = lineas.filter((l) => !isValidResurtidoQty(l.cantidad, l.tipo));
+  const canSubmit = Boolean(sucursal && fecha) && lineas.length > 0 && invalidas.length === 0 && !bloqueado;
   const piezas = lineas.reduce((acc, l) => acc + Number(l.cantidad || 0), 0);
   const conError = lineas.filter((l) => errors.porLinea[l.key]).length;
   const [confirmClose, setConfirmClose] = useState(false);
@@ -194,36 +198,44 @@ function CreateResurtidoForm({ onClose }: { onClose: () => void }) {
     setAviso([...partes, ...extra].join(" "));
   };
 
+  /**
+   * Valida la lista pegada con `catalogo-resurtido/?skus=` (EC-1035). Lo que
+   * no se puede agregar se queda en el cuadro con su motivo; si la consulta
+   * falla, el cuadro queda como estaba.
+   */
   const agregarPegado = () => {
     const parsed = parseSkuList(pegado);
-    const enteras = parsed.lines.filter((l) => Number.isInteger(l.cantidad));
-    const incoming = enteras.map((l): ResurtidoDraftLine => {
-      const v = bySku.get(l.sku);
-      const ref = v ? { variante: v.id } : { sku: l.sku };
-      return {
-        key: draftKey(ref),
-        ref,
-        codigo: l.sku,
-        nombre: v?.producto_nombre ?? "",
-        detalle: v ? [v.talla_nombre, v.color_nombre].filter(Boolean).join(" · ") : "",
-        unidad: "pz",
-        tipo: "fabricado",
-        cantidad: String(l.cantidad),
-      };
-    });
-    const sobrantes = [
-      ...parsed.invalid,
-      ...parsed.lines.filter((l) => !Number.isInteger(l.cantidad)).map((l) => `${l.sku}\t${l.cantidad}`),
-    ];
-    addLines(
-      incoming,
-      sobrantes.length ? [`${sobrantes.length} renglones sin piezas enteras quedaron en el cuadro.`] : [],
+    const asText = (l: { sku: string; cantidad: number }) => `${l.sku}\t${l.cantidad}`;
+    if (parsed.lines.length === 0) {
+      addLines([], parsed.invalid.length ? [`${parsed.invalid.length} renglones sin piezas válidas quedaron en el cuadro.`] : []);
+      setPegado(parsed.invalid.join("\n"));
+      return;
+    }
+    resolver.mutate(
+      parsed.lines.map((l) => l.sku),
+      {
+        onSuccess: (lookup) => {
+          const { incoming, sinEnteras, sinTipo } = resolvePastedSkus(parsed.lines, lookup);
+          const sinPiezas = parsed.invalid.length + sinEnteras.length;
+          const extra: string[] = [];
+          if (lookup.no_encontrados.length) {
+            extra.push(`${lookup.no_encontrados.length} SKU no están en el catálogo activo: se validan al enviar.`);
+          }
+          if (sinPiezas) extra.push(`${sinPiezas} renglones sin piezas válidas quedaron en el cuadro.`);
+          if (sinTipo.length) {
+            extra.push(
+              `${sinTipo.length} SKU sin BOM y que no son de compra quedaron en el cuadro: no se pueden resurtir.`,
+            );
+          }
+          addLines(incoming, extra);
+          setPegado([...parsed.invalid, ...sinEnteras.map(asText), ...sinTipo.map(asText)].join("\n"));
+        },
+      },
     );
-    setPegado(sobrantes.join("\n"));
   };
 
   const setCantidad = (key: string, value: string) =>
-    setLineas((prev) => prev.map((l) => (l.key === key ? { ...l, cantidad: sanitizeQtyInput(value, "fabricado") } : l)));
+    setLineas((prev) => prev.map((l) => (l.key === key ? { ...l, cantidad: sanitizeQtyInput(value, l.tipo) } : l)));
   const quitar = (key: string) => setLineas((prev) => prev.filter((l) => l.key !== key));
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -341,7 +353,7 @@ function CreateResurtidoForm({ onClose }: { onClose: () => void }) {
         n={3}
         done={lineas.length > 0 && invalidas.length === 0}
         title="Prendas a fabricar"
-        hint="Solo catálogo con BOM. Búscalas o pega tu lista de Excel."
+        hint="Al buscar, solo catálogo con BOM. Al pegar tu lista de Excel, también lo que se compra."
         aside={
           <div className="inline-flex shrink-0 rounded-full bg-slate-100 dark:bg-white/5 p-1" role="tablist" aria-label="Cómo agregar prendas">
             {(
@@ -369,7 +381,7 @@ function CreateResurtidoForm({ onClose }: { onClose: () => void }) {
         }
       >
         {modo === "buscar" ? (
-          <ResurtidoProductPicker disabled={isPending} onAdd={(l) => addLines(l)} />
+          <ResurtidoProductPicker disabled={bloqueado} onAdd={(l) => addLines(l)} />
         ) : (
           <div className="space-y-2">
             <FormTextarea
@@ -378,17 +390,17 @@ function CreateResurtidoForm({ onClose }: { onClose: () => void }) {
               rows={4}
               placeholder={"60001006XG\t300\n60001005XG\t150"}
               value={pegado}
-              disabled={isPending}
+              disabled={bloqueado}
               onChange={(e) => setPegado(e.target.value)}
             />
             <div className="flex justify-end">
               <button
                 type="button"
                 onClick={agregarPegado}
-                disabled={isPending || !pegado.trim()}
+                disabled={bloqueado || !pegado.trim()}
                 className="rounded-full bg-sky-600 px-4 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-sky-700 active:scale-95 transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
               >
-                Agregar a la pre-orden
+                {resolviendo ? "Validando SKUs…" : "Agregar a la pre-orden"}
               </button>
             </div>
           </div>
@@ -455,7 +467,7 @@ function CreateResurtidoForm({ onClose }: { onClose: () => void }) {
                       ...grupo.map((l) => {
                       const d = "variante" in l.ref ? porVariante.get(l.ref.variante) : undefined;
                       const err = errors.porLinea[l.key];
-                      const qtyInvalid = l.cantidad !== "" && !isValidResurtidoQty(l.cantidad, "fabricado");
+                      const qtyInvalid = l.cantidad !== "" && !isValidResurtidoQty(l.cantidad, l.tipo);
                       return (
                         <tr key={l.key} className={err ? "bg-rose-50/60 dark:bg-rose-500/5" : "hover:bg-slate-50/60 dark:hover:bg-white/[0.02]"}>
                           <td className="py-2 pl-6 pr-3 max-w-80">
@@ -474,11 +486,11 @@ function CreateResurtidoForm({ onClose }: { onClose: () => void }) {
                           <td className="px-3 py-2 text-right">
                             <input
                               type="text"
-                              inputMode="numeric"
+                              inputMode={l.tipo === "fabricado" ? "numeric" : "decimal"}
                               aria-label={`Piezas de ${l.codigo}`}
                               aria-invalid={qtyInvalid || undefined}
                               value={/^\d+$/.test(l.cantidad) ? Number(l.cantidad).toLocaleString("es-MX") : l.cantidad}
-                              disabled={isPending}
+                              disabled={bloqueado}
                               onChange={(e) => setCantidad(l.key, e.target.value)}
                               className={`w-24 rounded-lg border bg-white dark:bg-zinc-900 px-2 py-1 text-right font-semibold tabular-nums text-sm focus:outline-none focus:ring-2 focus:ring-sky-500 ${
                                 qtyInvalid ? "border-rose-400" : "border-slate-200 dark:border-white/10"
@@ -489,7 +501,7 @@ function CreateResurtidoForm({ onClose }: { onClose: () => void }) {
                             <button
                               type="button"
                               onClick={() => quitar(l.key)}
-                              disabled={isPending}
+                              disabled={bloqueado}
                               aria-label={`Quitar ${l.codigo}`}
                               className="grid h-7 w-7 place-items-center rounded-full text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10 cursor-pointer"
                             >

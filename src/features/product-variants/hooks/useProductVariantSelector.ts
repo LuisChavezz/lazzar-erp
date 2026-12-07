@@ -13,9 +13,8 @@ import type {
  * Llave de `GET /catalogo/producto-variante/selector/`. Cuelga del prefijo
  * `["product-variants"]` que ya invalidan las mutaciones de variantes (y las de
  * BOM, porque `tiene_bom` cambia con ellas), así que todas las búsquedas se
- * refrescan sin tocar esas mutaciones. El segmento `"selector"` las separa del
- * listado completo (la raíz `["product-variants"]`) y de las tablas de
- * catálogo (`["product-variants", "table", …]`). Los parámetros van normalizados: dos búsquedas iguales
+ * refrescan sin tocar esas mutaciones. El segmento `"selector"` las separa de
+ * las tablas de catálogo (`["product-variants", "table", …]`). Los parámetros van normalizados: dos búsquedas iguales
  * comparten llave.
  */
 export const productVariantSelectorQueryKey = (params: ProductVariantSelectorParams) =>

@@ -5,6 +5,7 @@ import type {
   CreateResurtidoResponse,
   VariantAvailability,
   ResurtidoCatalogItem,
+  ResurtidoSkuLookup,
   CrearOpBody,
   CrearOpResponse,
   PreOrderDetail,
@@ -123,5 +124,18 @@ export const searchResurtidoCatalog = async (params: {
     `${BASE}catalogo-resurtido/`,
     { params: { ...params, tipo: params.tipo || undefined } },
   );
+  return response.data;
+};
+
+/**
+ * Resuelve de una vez los SKUs pegados en el alta de resurtido (hasta 200 por
+ * llamada; quien llama parte la lista). Sin `tipo`, como el alta. Nunca manda
+ * `limit`: el backend calcula `no_encontrados` solo sobre la página que
+ * devuelve, y sin `limit` esa página cubre los 200 SKUs.
+ */
+export const resolveResurtidoSkus = async (skus: string[]): Promise<ResurtidoSkuLookup> => {
+  const response = await v1_api.get<ResurtidoSkuLookup>(`${BASE}catalogo-resurtido/`, {
+    params: { skus: skus.join(",") },
+  });
   return response.data;
 };

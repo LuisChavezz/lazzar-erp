@@ -336,3 +336,15 @@ export interface ResurtidoCatalogItem {
   tipo_linea: PreOrderLineTipo | null;
   variantes: ResurtidoCatalogVariant[];
 }
+
+/**
+ * `GET catalogo-resurtido/?skus=` (nucleo-erp#1674): solo los productos con
+ * esas variantes, cada uno con solo ellas. Compara el SKU exacto y exige
+ * producto activo (el alta no), así que un SKU de producto inactivo sale en
+ * `no_encontrados`. Toma hasta 200 SKUs y descarta el resto sin avisar.
+ */
+export interface ResurtidoSkuLookup {
+  count: number;
+  results: ResurtidoCatalogItem[];
+  no_encontrados: string[];
+}
