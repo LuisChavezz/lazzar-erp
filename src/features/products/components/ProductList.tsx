@@ -13,8 +13,6 @@ import ProductForm from "./ProductForm";
 import ProductOnboardingDialog from "../../product-onboarding/components/ProductOnboardingDialog";
 import { useUnitsOfMeasure } from "../../units-of-measure/hooks/useUnitsOfMeasure";
 import { useTaxes } from "../../taxes/hooks/useTaxes";
-import { useSatUnitCodes } from "../../sat-unit-codes/hooks/useSatUnitCodes";
-import { useSatProdServCodes } from "../../sat-prodserv-codes/hooks/useSatProdServCodes";
 import { useProductsTable } from "../hooks/useProductsTable";
 import { productsTable, withUrlPrefix } from "../utils/catalogListParams";
 
@@ -51,11 +49,10 @@ export default function ProductList() {
   });
 
   // Sin uso aquí: precargan los catálogos que pide el formulario de edición
-  // (`useProductForm`), como antes, cuando sus mapas vivían en `lookups`.
+  // (`useProductForm`), como antes, cuando sus mapas vivían en `lookups`. Las
+  // claves SAT ya no (EC-1041): el formulario las busca en el servidor.
   useUnitsOfMeasure();
   useTaxes();
-  useSatProdServCodes();
-  useSatUnitCodes();
 
   const handleEdit = (product: Product) => {
     setSelectedProduct(product);
@@ -115,7 +112,7 @@ export default function ProductList() {
             if (!open) setProductToDelete(null);
           }}
           title="Eliminar Producto"
-          description="¿Estás seguro de que deseas eliminar este producto? Esta acción no se puede deshacer."
+          description="¿Estás seguro de que deseas eliminar este producto? Se dará de baja: dejará de aparecer en esta lista y ya no se podrá editar. Sus pedidos, compras e inventario se conservan."
           confirmText="Eliminar"
           onConfirm={() => {
             if (productToDelete) deleteProduct(productToDelete.id);

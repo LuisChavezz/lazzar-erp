@@ -1,5 +1,6 @@
 "use client";
 
+import { useId } from "react";
 import { ChevronDownIcon } from "@/src/components/Icons";
 import type { FormFieldError } from "@/src/utils/getFieldError";
 
@@ -20,7 +21,8 @@ interface ItemPickerButtonProps {
  * de un `<select>` nativo.
  *
  * Solo pinta: el estado de apertura del diálogo y el valor elegido viven en el
- * formulario que lo usa.
+ * formulario que lo usa. El botón se nombra con la etiqueta y el valor
+ * (`aria-labelledby`), como un `<select>` con su `<label>`.
  */
 export function ItemPickerButton({
   label,
@@ -30,9 +32,11 @@ export function ItemPickerButton({
   error,
   disabled,
 }: ItemPickerButtonProps) {
+  const labelId = useId();
+  const valueId = useId();
   return (
     <div className="group/field w-full">
-      <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider ml-1 mb-1 block transition-colors group-focus-within/field:text-brand-500">
+      <label id={labelId} className="text-[11px] font-bold text-slate-400 uppercase tracking-wider ml-1 mb-1 block transition-colors group-focus-within/field:text-brand-500">
         {label}
       </label>
       <div className="relative">
@@ -40,6 +44,7 @@ export function ItemPickerButton({
           type="button"
           onClick={onClick}
           disabled={disabled}
+          aria-labelledby={`${labelId} ${valueId}`}
           className={`
             w-full text-left cursor-pointer
             bg-slate-50 dark:bg-black/20
@@ -54,6 +59,7 @@ export function ItemPickerButton({
           `}
         >
           <span
+            id={valueId}
             className={`block truncate ${
               selectedLabel ? "text-slate-900 dark:text-white" : "text-slate-400"
             }`}
