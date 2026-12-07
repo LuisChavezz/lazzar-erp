@@ -22,7 +22,7 @@ import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
 import { isNotFoundError } from "@/src/utils/drfWriteErrors";
 import { useQueryClient } from "@tanstack/react-query";
 import { useSatInfo } from "@/src/features/sat/hooks/useSatInfo";
-import { getQuoteOnboardingDataQueryOptions } from "@/src/features/quotes/hooks/useQuoteOnboardingData";
+import { getQuoteOnboardingContextQueryOptions } from "@/src/features/quotes/hooks/useQuoteOnboardingData";
 import { usePedidoDetailPage } from "../hooks/usePedidoDetail";
 import { usePedidoTrazabilidad } from "../hooks/usePedidoTrazabilidad";
 import { usePedidoDocumentos } from "../hooks/usePedidoDocumentos";
@@ -610,10 +610,12 @@ export function PedidoDetailContent({
             <Button asChild variant="primary">
               <Link
                 href={`/orders/${data.id}/edit-mesa-control`}
-                // El formulario de edición espera el onboarding de cotización
-                // (~400 KB, ninguna otra petición del detalle lo trae): se
-                // pide AL CLIC para que corra mientras llega la ruta y su chunk
-                // (EC-768). Misma llave y opciones que `useQuoteOnboardingData`,
+                // El formulario de edición espera el contexto del onboarding de
+                // cotización (clientes y catálogos, sin productos: EC-1045;
+                // ninguna otra petición del detalle lo trae): se pide AL CLIC
+                // para que corra mientras llega la ruta y su chunk (EC-768).
+                // Sus productos van por id una vez leído el pedido. Misma llave
+                // y opciones que `useQuoteOnboardingContext`,
                 // que lo encuentra fresco al montar y no lo vuelve a pedir; si
                 // ya está fresco en caché, esto no pide nada. Un clic que abre
                 // la ruta en OTRA pestaña o ventana (modificadores, botón no
@@ -621,7 +623,7 @@ export function PedidoDetailContent({
                 onClick={(event) => {
                   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
                   if (event.button !== 0) return;
-                  void queryClient.prefetchQuery(getQuoteOnboardingDataQueryOptions());
+                  void queryClient.prefetchQuery(getQuoteOnboardingContextQueryOptions());
                 }}
                 className="inline-flex items-center gap-2"
               >
