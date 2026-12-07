@@ -23,7 +23,10 @@ export const STOCK_MOVEMENT_REPORT_QUERY_KEY = ["stock-movement-report"] as cons
 /** Auxiliar de movimientos, kardex de una variante (`useMovementLedger`). */
 export const MOVEMENT_LEDGER_QUERY_KEY = ["movement-ledger"] as const;
 
-/** Historial de movimientos (`useStockMovements`). */
+/**
+ * Movimientos de inventario: prefijo de la lista, `resumen/` y `filtros/`
+ * (`useStockMovementsTable`, `useStockMovementsResumen`, `useStockMovementsFiltros`).
+ */
 export const STOCK_MOVEMENTS_QUERY_KEY = ["stockMovements"] as const;
 
 /** Detalle de un movimiento (`useStockMovementDetail`). */
