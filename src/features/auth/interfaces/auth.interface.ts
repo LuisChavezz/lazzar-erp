@@ -10,6 +10,12 @@ export interface LoginSuccessResponse {
    * verifique la identidad contra `/auth/user/` al crear la sesión NextAuth.
    */
   access?: string;
+  /**
+   * Vencimiento (ISO 8601, hora del servidor) de `access`, con el mismo
+   * `mfa_enabled = false`. Se guarda al entrar (`enterNewSession`) para que
+   * `v1_api` renueve antes de que venza (EC-1060).
+   */
+  access_expiration?: string;
 }
 
 export interface RefreshTokenResponse {

@@ -14,6 +14,7 @@ import { Button } from "@/src/components/Button";
 import { useConfirmMfa } from "../hooks/useConfirmMfa";
 import { useMfaLogin } from "../hooks/useMfaLogin";
 import { enterNewSession, POST_LOGIN_PATH } from "../utils/clientSessionState";
+import { localAccessExpiration } from "../utils/accessTokenExpiration";
 
 const OTP_LENGTH = 6;
 
@@ -57,6 +58,8 @@ export default function MfaOtpVerify({
       
       try {
         const data = await mfaLoginMutation.mutateAsync({ ephemeral_token: ephemeralToken, code: otp });
+        // Al recibirlo, no tras crear la sesión: hora local del vencimiento (EC-1060).
+        const accessExpiration = localAccessExpiration(data);
         resetDigits();
 
         /* Crear sesión de NextAuth con el token ya emitido por el backend;
@@ -76,7 +79,7 @@ export default function MfaOtpVerify({
 
         // `isCreatingSession` sigue en `true` hasta que la carga completa
         // reemplaza la página.
-        enterNewSession();
+        enterNewSession(accessExpiration);
         onSuccess?.();
 
       } catch {

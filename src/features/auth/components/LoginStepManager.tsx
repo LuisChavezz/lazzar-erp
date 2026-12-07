@@ -12,6 +12,7 @@ import {
   POST_LOGIN_PATH,
 } from "../utils/clientSessionState";
 import { stripLoginCredentialParams } from "../utils/loginUrlCredentials";
+import { localAccessExpiration } from "../utils/accessTokenExpiration";
 
 /**
  * Los pasos de MFA no forman parte de la vista inicial de credenciales: solo
@@ -117,6 +118,8 @@ export default function LoginStepManager() {
   const [ephemeralToken, setEphemeralToken] = useState<string | null>(null);
   /* token de acceso recibido en la respuesta de login cuando mfa_enabled = false */
   const [loginAccessToken, setLoginAccessToken] = useState<string | null>(null);
+  /* su vencimiento en hora local, calculado al recibirlo, para guardarlo al entrar (EC-1060) */
+  const [loginAccessExpiration, setLoginAccessExpiration] = useState<number | null>(null);
   /* true cuando el usuario llega al OTP desde un login con MFA ya activo */
   const [mfaLoginMode, setMfaLoginMode] = useState(false);
   /* true cuando se acaba de confirmar MFA por primera vez */
@@ -149,6 +152,7 @@ export default function LoginStepManager() {
   /* Llamado desde LoginForm cuando mfa_enabled = false: guarda el token de acceso para usarlo en skip */
   const handleShowMfaOptIn = (data: LoginSuccessResponse) => {
     if (data.access) setLoginAccessToken(data.access);
+    setLoginAccessExpiration(localAccessExpiration(data));
     goToStep("mfa-opt-in");
   };
 
@@ -184,7 +188,7 @@ export default function LoginStepManager() {
 
       // `isCreatingSession` sigue en `true`: el botón queda ocupado hasta que la
       // carga completa reemplaza la página.
-      enterNewSession();
+      enterNewSession(loginAccessExpiration);
     } catch {
       toast.error("Error inesperado al iniciar sesión.");
       setIsCreatingSession(false);
