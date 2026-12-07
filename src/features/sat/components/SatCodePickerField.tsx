@@ -10,6 +10,10 @@ import { satCodeLabel, type SatCodeOption } from "../interfaces/sat-code-option.
 export interface SavedSatCode {
   code: SatCodeOption | undefined;
   isLoading: boolean;
+  /** La consulta falló sin haber cargado nunca (no un 404: ese vacía el campo). */
+  isInitialError: boolean;
+  isRetrying: boolean;
+  retry: () => void;
 }
 
 interface SatCodePickerFieldProps {
@@ -34,9 +38,10 @@ interface SatCodePickerFieldProps {
  * (EC-1041), en lugar de un `<select>` con el catálogo completo.
  *
  * El formulario solo guarda el id; el texto sale de la clave que se eligió
- * aquí o, si el id es el del registro, de `saved`. Si no se puede resolver
- * (falló la consulta), se muestra el id para no dejar el campo en blanco
- * aparentando que no tiene clave.
+ * aquí o, si el id es el del registro, de `saved`. Si la consulta de la clave
+ * guardada falla, el campo lo dice y ofrece "Reintentar" en vez de quedar en
+ * blanco (aparentaría no tener clave) o mostrar el id interno (no es el código
+ * SAT). El valor del formulario sigue siendo ese id: guardar lo reenvía igual.
  */
 export function SatCodePickerField({
   label,
@@ -54,15 +59,18 @@ export function SatCodePickerField({
   const current =
     picked?.id === value ? picked : saved.code?.id === value ? saved.code : null;
 
+  // Hay una clave guardada que no se pudo leer (y no se ha elegido otra).
+  const savedUnavailable = current === null && value > 0 && saved.isInitialError;
+
   let selectedLabel: string | null = null;
   if (current) {
     selectedLabel = satCodeLabel(current);
   } else if (value > 0) {
-    selectedLabel = saved.isLoading ? "Cargando clave..." : `Clave #${value}`;
+    selectedLabel = saved.isLoading ? "Cargando clave..." : "Clave guardada";
   }
 
   return (
-    <>
+    <div className="w-full">
       <ItemPickerButton
         label={label}
         placeholder="Seleccionar..."
@@ -71,6 +79,21 @@ export function SatCodePickerField({
         error={error}
         disabled={disabled}
       />
+      {savedUnavailable && (
+        <div role="alert" className="mt-1 ml-1 flex flex-wrap items-center gap-x-2 text-xs">
+          <span className="font-medium text-amber-700 dark:text-amber-400">
+            No se pudo cargar la clave guardada. Se conserva al guardar.
+          </span>
+          <button
+            type="button"
+            onClick={saved.retry}
+            disabled={saved.isRetrying || disabled}
+            className="font-semibold text-sky-600 dark:text-sky-400 hover:underline cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:no-underline"
+          >
+            {saved.isRetrying ? "Reintentando..." : "Reintentar"}
+          </button>
+        </div>
+      )}
       <MainDialog
         open={open}
         onOpenChange={setOpen}
@@ -90,6 +113,6 @@ export function SatCodePickerField({
             onCancel: () => setOpen(false),
           })}
       </MainDialog>
-    </>
+    </div>
   );
 }

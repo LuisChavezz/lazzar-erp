@@ -25,7 +25,8 @@ interface SatCodeHooksConfig extends SatCodeCatalog {
  *   `SatCodeSelectorContent` (ver `createCatalogSelectorHooks`).
  * - `useCode(id)`: la clave YA guardada en un registro, para mostrarla sin
  *   descargar el catálogo. Sin id (`null` o `0`) no consulta. Un 404 es
- *   definitivo (`isNotFound`): la clave se dio de baja o no existe.
+ *   definitivo (`isNotFound`): la clave se dio de baja o no existe. Otro fallo
+ *   es `isInitialError`, con `retry` / `isRetrying` para el "Reintentar".
  *
  * Las llaves cuelgan de `[prefijo, "selector" | "detail", …]` y no chocan con
  * la del catálogo completo (`[prefijo]`), que sigue usando su vista en
@@ -49,7 +50,7 @@ export function createSatCodeHooks({ queryKeyPrefix, noun, ...catalog }: SatCode
 
   const useCode = (id: number | null) => {
     const enabled = id !== null && id > 0;
-    const { data, isLoading, isInitialError, isDefinitiveError } = useGuardedQuery(
+    const { data, isLoading, isFetching, isInitialError, isDefinitiveError, refetch } = useGuardedQuery(
       {
         queryKey: [queryKeyPrefix, "detail", id],
         queryFn: () => getSatCode(catalog, id as number),
@@ -63,6 +64,11 @@ export function createSatCodeHooks({ queryKeyPrefix, noun, ...catalog }: SatCode
       isLoading: enabled && isLoading,
       isInitialError: enabled && isInitialError,
       isNotFound: enabled && isDefinitiveError,
+      /** Un reintento tras `isInitialError` está en camino. */
+      isRetrying: enabled && isInitialError && isFetching,
+      retry: () => {
+        if (enabled) void refetch();
+      },
     };
   };
 
