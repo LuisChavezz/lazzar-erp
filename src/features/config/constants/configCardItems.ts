@@ -32,8 +32,6 @@ import {
 import { getSatInfo } from "../../sat/services/actions";
 import { getTaxes } from "../../taxes/services/actions";
 import { getUnitsOfMeasure } from "../../units-of-measure/services/actions";
-import { getSatProdservCodes } from "../../sat-prodserv-codes/services/actions";
-import { getSatUnitCodes } from "../../sat-unit-codes/services/actions";
 import { getSerieFolios } from "../../series-folios/services/actions";
 
 
@@ -318,8 +316,8 @@ export const configCards: ConfigCardItem[] = [
     view: "sat-prod-serv",
     group: "SAT y CFDI",
     adminOnly: true,
-    prefetchKey: ["sat-prodserv-codes"],
-    prefetchFn: getSatProdservCodes,
+    // Sin prefetch (EC-1041): el catálogo completo son 52 mil filas (5.7 MB) y
+    // se descargaba con solo pasar el cursor. Su listado en servidor es EC-1059.
   },
   {
     title: "SAT - claves de unidades",
@@ -328,8 +326,7 @@ export const configCards: ConfigCardItem[] = [
     view: "sat-unit-codes",
     group: "SAT y CFDI",
     adminOnly: true,
-    prefetchKey: ["sat-unit-codes"],
-    prefetchFn: getSatUnitCodes,
+    // Sin prefetch, como prod-serv (EC-1041): el catálogo completo al pasar el cursor.
   },
   {
     title: "Productos",
