@@ -6,6 +6,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { DataTable } from "@/src/components/DataTable";
 import { DocumentListFilters } from "@/src/components/DocumentListFilters";
 import { STOCK_MOVEMENTS_QUERY_KEY } from "@/src/constants/stockQueryKeys";
+import { useCompanyBranches } from "@/src/features/branches/hooks/useCompanyBranches";
+import { useSessionCompanyId } from "@/src/features/workspace/hooks/useSessionCompany";
 import { hasPermission } from "@/src/utils/permissions";
 import {
   useStockMovementsFiltros,
@@ -38,6 +40,16 @@ export function StockMovementsView() {
   const filtros = useStockMovementsFiltros();
   const { setFilter } = table;
   const { filters } = table.state;
+
+  // `filtros/` solo trae sucursales con movimientos. Si la de la URL no está ahí,
+  // su nombre sale del catálogo de la empresa, que solo se pide en ese caso.
+  const sucursales = filtros.data?.sucursales ?? [];
+  const sucursalSinMovimientos =
+    filters.sucursal !== undefined &&
+    filtros.data !== undefined &&
+    !sucursales.some((s) => s.id === filters.sucursal);
+  const sessionCompanyId = useSessionCompanyId();
+  const { branches } = useCompanyBranches(sucursalSinMovimientos ? sessionCompanyId : null);
 
   // Registrar un movimiento exige `C-CONFIGURACION` (esta vista se alcanza
   // desde /config, cuya lectura ya exige R-CONFIGURACION). `hasPermission` ya
@@ -89,13 +101,13 @@ export function StockMovementsView() {
             label: "Sucursal",
             allLabel: "Todas las sucursales",
             value: filters.sucursal,
-            options: (filtros.data?.sucursales ?? []).map((s) => ({
+            options: sucursales.map((s) => ({
               value: String(s.id),
               label: s.nombre || `Sucursal #${s.id}`,
             })),
             isLoading: filtros.isLoading,
             optionsError: filtros.isInitialError ? "No se pudieron cargar las sucursales." : undefined,
-            fallbackLabel: (id) => `Sucursal #${id}`,
+            fallbackLabel: (id) => branches.find((b) => b.id === id)?.nombre || `Sucursal #${id}`,
             onChange: (id) => setFilter("sucursal", id),
           }}
           hasActiveFilters={hasBarFilters}
