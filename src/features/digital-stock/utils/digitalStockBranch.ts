@@ -65,3 +65,14 @@ export const isDigitalStockDefaultView = (
     ? digitalStockSucursalId(sucursal) === undefined
     : sucursal === defaultBranchId;
 };
+
+/**
+ * Query de la URL con la sucursal por defecto escrita y TODO lo demás intacto
+ * (página, tamaño, filtros, `?from=`): la preselección no es un cambio de
+ * filtro del usuario, así que no vuelve a la página 1.
+ */
+export const withDefaultBranchQuery = (search: string, branchId: number): string => {
+  const query = new URLSearchParams(search);
+  query.set("sucursal", String(branchId));
+  return query.toString();
+};

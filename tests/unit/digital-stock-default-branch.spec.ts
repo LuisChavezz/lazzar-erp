@@ -6,6 +6,7 @@ import {
   digitalStockSucursalId,
   isDigitalStockDefaultView,
   resolveDigitalStockDefaultBranch,
+  withDefaultBranchQuery,
 } from "@/src/features/digital-stock/utils/digitalStockBranch";
 
 /** EC-1069: sucursal por defecto y filtro de variantes de Stock digital. */
@@ -88,5 +89,28 @@ test.describe("filtro de variantes en la URL", () => {
     expect(stateOf(`variantes=${ids}`).filters.variantes).toBeUndefined();
     const max = Array.from({ length: 200 }, (_, i) => i + 1).join(",");
     expect(stateOf(`variantes=${max}`).filters.variantes).toHaveLength(200);
+  });
+});
+
+test.describe("revisión de EC-1069", () => {
+  test("escribir la sucursal por defecto conserva la página y lo demás de la URL", () => {
+    expect(withDefaultBranchQuery("?page=4&solo=faltantes&from=x", 7)).toBe(
+      "page=4&solo=faltantes&from=x&sucursal=7",
+    );
+    expect(withDefaultBranchQuery("", 7)).toBe("sucursal=7");
+    const state = stateOf(withDefaultBranchQuery("?page=4&page_size=100", 7));
+    expect(state.page).toBe(4);
+    expect(state.pageSize).toBe(100);
+    expect(state.filters.sucursal).toBe(7);
+  });
+
+  test("el cuerpo de la tabla usa la misma vista por defecto: la página no cuenta como filtro", () => {
+    // `useDigitalStockTable` pasa `hasActiveCriteria: !isDefaultView` al cuerpo.
+    const view = (query: string, defaultId: number | null) => {
+      const state = stateOf(query);
+      return isDigitalStockDefaultView(state.filters, state.search, defaultId);
+    };
+    expect(view("sucursal=7&page=3", 7)).toBe(true);
+    expect(view("sucursal=7&solo=faltantes", 7)).toBe(false);
   });
 });

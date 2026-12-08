@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { useId } from "react";
 import { Button } from "@/src/components/Button";
-import { InventariosIcon } from "@/src/components/Icons";
+import { BanIcon, InventariosIcon } from "@/src/components/Icons";
 import { useRouteAccess } from "@/src/hooks/useRouteAccess";
 import type { DigitalStockModule } from "../constants/digitalStockTable";
 import { MAX_VARIANTES_POR_PETICION } from "../utils/digitalStockByVariants";
@@ -27,8 +28,9 @@ interface DigitalStockOrderLinkProps {
  * Solo se ofrece a quien puede abrir alguna de las dos pantallas (la regla del
  * proxy, `useRouteAccess`); mientras la sesión carga no se pinta, como las
  * demás acciones de la cabecera. Con más SKUs de los que el backend acepta en
- * una consulta (200) se pinta deshabilitado y lo explica, en vez de abrir el
- * pedido a medias.
+ * una consulta (200) se pinta deshabilitado con el motivo en TEXTO visible al
+ * lado (un `title` en un botón deshabilitado no se ve en Firefox), en vez de
+ * abrir el pedido a medias.
  */
 export function DigitalStockOrderLink({
   variantIds,
@@ -36,6 +38,7 @@ export function DigitalStockOrderLink({
   preferredModule,
 }: DigitalStockOrderLinkProps) {
   const { isPending, canOpen } = useRouteAccess();
+  const reasonId = useId();
   if (isPending) return null;
   const route = pickDigitalStockRoute(canOpen, preferredModule);
   if (route === null) return null;
@@ -51,14 +54,21 @@ export function DigitalStockOrderLink({
 
   if (link.kind === "over-limit") {
     return (
-      <Button
-        type="button"
-        variant="secondary"
-        disabled
-        title={`El pedido tiene ${link.count.toLocaleString("es-MX")} SKUs y el stock digital consulta hasta ${MAX_VARIANTES_POR_PETICION} a la vez.`}
-      >
-        {content}
-      </Button>
+      <span className="inline-flex flex-wrap items-center gap-2">
+        <Button type="button" variant="secondary" disabled aria-describedby={reasonId}>
+          {content}
+        </Button>
+        <span
+          id={reasonId}
+          className="flex items-start gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300"
+        >
+          <BanIcon className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span>
+            {link.count.toLocaleString("es-MX")} SKUs: el stock digital consulta hasta{" "}
+            {MAX_VARIANTES_POR_PETICION} a la vez.
+          </span>
+        </span>
+      </span>
     );
   }
 

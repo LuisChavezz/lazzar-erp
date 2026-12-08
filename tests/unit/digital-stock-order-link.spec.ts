@@ -70,7 +70,13 @@ test.describe("DigitalStockOrderLink", () => {
     const html = render(session(["R-MESACONTROL"]), orderLink(ids));
     expect(html).not.toContain("href=");
     expect(html).toContain("disabled");
-    expect(html).toContain("201 SKUs");
+    // El motivo es TEXTO visible ligado al botón, no un title (Firefox no lo
+    // muestra en un botón deshabilitado).
+    expect(html).not.toContain("title=");
+    const describedBy = html.match(/aria-describedby="([^"]+)"/)?.[1];
+    expect(describedBy).toBeTruthy();
+    expect(html).toContain(`id="${describedBy}"`);
+    expect(html).toContain("201 SKUs: el stock digital consulta hasta 200 a la vez.");
   });
 });
 

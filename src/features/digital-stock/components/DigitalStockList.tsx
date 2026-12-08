@@ -13,10 +13,7 @@ import { DigitalStockRowActionsProvider } from "../hooks/useDigitalStockRowActio
 import { getDigitalStockColumns } from "./DigitalStockColumns";
 import { DigitalStockDetailDialog } from "./DigitalStockDetailDialog";
 import { DigitalStockFilters } from "./DigitalStockFilters";
-import {
-  digitalStockSucursalId,
-  isDigitalStockDefaultView,
-} from "../utils/digitalStockBranch";
+import { digitalStockSucursalId } from "../utils/digitalStockBranch";
 
 /**
  * Origen con que los folios de pedido del detalle abren `/orders/[id]`: cada
@@ -72,13 +69,7 @@ export const DigitalStockList = ({ module }: DigitalStockListProps) => {
           branches={branches}
           isBranchesLoading={isBranchesLoading}
           defaultBranchId={table.defaultBranchId}
-          hasActiveFilters={
-            !isDigitalStockDefaultView(
-              table.state.filters,
-              table.state.search,
-              table.defaultBranchId,
-            )
-          }
+          hasActiveFilters={!table.isDefaultView}
           onClearFilters={table.clear}
         />
 
