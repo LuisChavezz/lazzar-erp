@@ -45,6 +45,8 @@ const conceptoSchema = z.object({
     id: z.number().int(),
     nombre: text,
     codigo: text,
+    // Opcional: llega desde nucleo-erp#1754; un backend anterior no lo manda.
+    cod_proscai: text.optional(),
     descripcion: text,
     unidad_medida: text,
     sat_clave_prodserv: satKey,
