@@ -4,6 +4,10 @@ import {
   OperationsQuoteActionResponse,
 } from "../interfaces/operations-quote.interface";
 import type { QuoteKpis } from "@/src/features/quotes/interfaces/quote-list.interface";
+import type {
+  ScheduledParcialidadesFilterOptions,
+  ScheduledParcialidadesPage,
+} from "../interfaces/scheduled-parcialidad.interface";
 
 
 export const getOperationsQuotes = async (): Promise<OperationsQuote[]> => {
@@ -71,3 +75,28 @@ export const rejectChangesOperationsQuote = async (
   );
   return response.data;
 };
+
+/**
+ * Una página de "Pedidos programados" (`GET /ventas/pedidos/parcialidades/`,
+ * EC-1048): una fila por parcialidad, siempre paginada (`limit` 50 por
+ * defecto, tope 500). Recibe los parámetros ya traducidos
+ * (`toScheduledParcialidadesApiParams`): el endpoint responde 400 a cualquier
+ * parámetro fuera de su lista blanca.
+ */
+export const getScheduledParcialidadesPage = async (
+  params: Record<string, string | number>,
+): Promise<ScheduledParcialidadesPage> => {
+  const response = await v1_api.get<ScheduledParcialidadesPage>("/ventas/pedidos/parcialidades/", {
+    params,
+  });
+  return response.data;
+};
+
+/** Catálogos de los filtros de encabezado (`parcialidades/opciones/`, sin parámetros). */
+export const getScheduledParcialidadesFilterOptions =
+  async (): Promise<ScheduledParcialidadesFilterOptions> => {
+    const response = await v1_api.get<ScheduledParcialidadesFilterOptions>(
+      "/ventas/pedidos/parcialidades/opciones/",
+    );
+    return response.data;
+  };

@@ -74,7 +74,7 @@ function SalesOrderList({ from, extraRefetchQueryKeys }: ListProps) {
   // `puede_ver_importes` sale de los indicadores de la página (`kpis/`, la
   // misma consulta y llave que `PedidoKpisSection`: no es otra petición).
   // Hasta que llegan, o si nunca cargan, la columna de importe no se monta
-  // (falla cerrado) y los criterios de importe de la URL se envían tal cual.
+  // y sus criterios no se envían (`showAmounts` de `usePedidosTable`).
   const puedeVerImportes = usePedidoKpis().data?.puede_ver_importes;
   const table = usePedidosTable({
     definition: salesPedidosTable,
@@ -85,7 +85,7 @@ function SalesOrderList({ from, extraRefetchQueryKeys }: ListProps) {
     puedeVerImportes,
     toastId: 'mis-pedidos-table-refetch-error',
   });
-  const showAmounts = puedeVerImportes === true;
+  const { showAmounts } = table;
   const onRefetch = useToolbarRefetch(table.tableProps.onRefetch, extraRefetchQueryKeys);
 
   // Sin `actionButton`: la confirmación tiene su propia columna (con su
@@ -110,8 +110,9 @@ function SalesOrderList({ from, extraRefetchQueryKeys }: ListProps) {
 function ProcurementOrderList({ from, extraRefetchQueryKeys }: ListProps) {
   // Esta pantalla no tiene una consulta propia que traiga
   // `puede_ver_importes`: la pide aparte (`usePedidoAmountsVisibility`).
-  // Mientras no llega, decide con las filas (el listado QUITA los importes a
-  // quien no los ve).
+  // Mientras no llega, o si falla, la columna de importe no se monta y sus
+  // criterios no se envían (`showAmounts` de `usePedidosTable`), como en Mesa
+  // de Control y Mis pedidos.
   const puedeVerImportes = usePedidoAmountsVisibility();
   const table = usePedidosTable({
     definition: procurementPedidosTable,
@@ -121,9 +122,7 @@ function ProcurementOrderList({ from, extraRefetchQueryKeys }: ListProps) {
     // EC-694/695: la vista por defecto se conserva 30 min en caché.
     cacheDefaultView: true,
   });
-  const showAmounts =
-    puedeVerImportes ??
-    table.rows.some((row) => row.gran_total !== undefined || row.subtotal !== undefined);
+  const { showAmounts } = table;
   const onRefetch = useToolbarRefetch(table.tableProps.onRefetch, extraRefetchQueryKeys);
 
   // ── Exportar ──────────────────────────────────────────────────────────────

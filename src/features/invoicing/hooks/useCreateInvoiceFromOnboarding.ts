@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
 import toast from "react-hot-toast";
-import { ORDERS_QUERY_KEY } from "@/src/features/orders/hooks/useOrders";
+import { ORDERS_QUERY_KEY } from "@/src/features/orders/constants/ordersQueryKeys";
 import { pedidoDetailQueryKey } from "@/src/features/orders/hooks/usePedidoDetail";
 import { pedidoTrazabilidadQueryKey } from "@/src/features/orders/hooks/usePedidoTrazabilidad";
 import { pedidoDocumentosQueryKey } from "@/src/features/orders/hooks/usePedidoDocumentos";

@@ -2,7 +2,7 @@ import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-q
 import toast from "react-hot-toast";
 import { cancelacionPendienteMessage } from "@/src/utils/cancelacionPendienteMessage";
 import { toastWarning } from "@/src/utils/toastWarning";
-import { ORDERS_QUERY_KEY } from "@/src/features/orders/hooks/useOrders";
+import { ORDERS_QUERY_KEY } from "@/src/features/orders/constants/ordersQueryKeys";
 import { pedidoDetailQueryKey } from "@/src/features/orders/hooks/usePedidoDetail";
 import { pedidoTrazabilidadQueryKey } from "@/src/features/orders/hooks/usePedidoTrazabilidad";
 import { pedidoDocumentosQueryKey } from "@/src/features/orders/hooks/usePedidoDocumentos";

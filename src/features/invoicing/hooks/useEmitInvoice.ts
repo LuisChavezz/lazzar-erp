@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { AxiosError } from "axios";
 import { drfFieldMessage } from "@/src/utils/firstDrfFieldMessage";
-import { ORDERS_QUERY_KEY } from "@/src/features/orders/hooks/useOrders";
+import { ORDERS_QUERY_KEY } from "@/src/features/orders/constants/ordersQueryKeys";
 import { invalidatePedidoProgress } from "@/src/features/orders/hooks/invalidatePedidoProgress";
 import { PrecheckError, useMutationLock } from "@/src/hooks/useMutationLock";
 import { emitInvoice, patchInvoice } from "../services/actions";

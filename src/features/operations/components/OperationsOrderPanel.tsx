@@ -30,8 +30,8 @@ export function OperationsOrderPanel() {
   // `useServerTable`). Los indicadores conservan la respuesta anterior mientras
   // llega la nueva (`keepPreviousData`), así que la bandera no parpadea al
   // filtrar. Hasta que se sabe, o si los indicadores nunca cargan, la columna
-  // de importe no se monta (falla cerrado) y los criterios de importe de la URL
-  // se envían tal cual (el backend los ignora a quien no los ve).
+  // de importe no se monta y sus criterios no se envían: la regla vive en
+  // `usePedidosTable` (`showAmounts`).
   const [puedeVerImportes, setPuedeVerImportes] = useState<boolean | undefined>(undefined);
   const table = usePedidosTable({
     definition: mesaPedidosTable,
@@ -44,7 +44,7 @@ export function OperationsOrderPanel() {
   const kpis = usePedidoKpisMesa(table.criteria);
   const kpisFlag = kpis.data?.puede_ver_importes;
   if (kpisFlag !== undefined && kpisFlag !== puedeVerImportes) setPuedeVerImportes(kpisFlag);
-  const showAmounts = puedeVerImportes === true;
+  const { showAmounts } = table;
   const queryClient = useQueryClient();
 
   // El estado del diálogo vive aquí, no en la celda, para que sobreviva si el

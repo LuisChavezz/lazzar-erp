@@ -17,7 +17,7 @@ import type {
   PedidoCancelResponse,
 } from "../interfaces/pedido-cancel.interface";
 import { PEDIDO_KPIS_QUERY_KEY } from "../constants/pedidoKpis";
-import { ORDERS_QUERY_KEY } from "./useOrders";
+import { ORDERS_QUERY_KEY } from "../constants/ordersQueryKeys";
 import { pedidoDetailQueryKey } from "./usePedidoDetail";
 import { pedidoMesaControlContextoQueryKey } from "./usePedidoMesaControlContexto";
 import { pedidoProgramarQueryKey } from "./usePedidoProgramarContexto";

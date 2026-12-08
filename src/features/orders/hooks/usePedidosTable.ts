@@ -18,6 +18,7 @@ import {
   getPedidoKpisMesa,
 } from "../services/actions";
 import {
+  PEDIDO_AMOUNTS_VISIBILITY_CACHE_OPTIONS,
   pedidoAmountsVisibilityQueryKey,
   pedidoFilterOptionsQueryKey,
   pedidoKpisMesaQueryKey,
@@ -27,7 +28,8 @@ import type { PedidoExportRow } from "../interfaces/pedido-list.interface";
 import {
   toPedidoKpisApiParams,
   toPedidoListApiParams,
-  withoutAmountCriteria,
+  amountsVisible,
+  definitionForAmounts,
   type PedidoVirtualFilterValues,
 } from "../utils/pedidoListParams";
 
@@ -47,9 +49,10 @@ interface UsePedidosTableOptions<P extends ServerTableFilterParams> {
   cacheDefaultView?: boolean;
   /**
    * `puede_ver_importes` del usuario, de una consulta que la pantalla ya carga.
-   * Con `false` los rangos y el orden por importe de la URL se tratan como
-   * ausentes (`withoutAmountCriteria`); `undefined` (aún no se sabe, o falló)
-   * deja la definición completa: el backend los ignoraría igual.
+   * Solo con `true` se envían los rangos y el orden por importe de la URL; con
+   * `false` o `undefined` (aún no se sabe, o falló) se tratan como ausentes
+   * (`definitionForAmounts`). El hook devuelve `showAmounts`, la MISMA
+   * decisión, para que la pantalla monte la columna de importe con ella.
    */
   puedeVerImportes?: boolean;
   /**
@@ -78,8 +81,7 @@ export const usePedidosTable = <P extends ServerTableFilterParams>({
   virtualFilterValues,
 }: UsePedidosTableOptions<P>) => {
   const scope = misPedidos ? MIS_PEDIDOS_PARAM : undefined;
-  const definition =
-    puedeVerImportes === false ? withoutAmountCriteria(fullDefinition) : fullDefinition;
+  const definition = definitionForAmounts(fullDefinition, puedeVerImportes);
   const table = useServerTable({
     definition,
     queryKey,
@@ -111,7 +113,15 @@ export const usePedidosTable = <P extends ServerTableFilterParams>({
     });
   };
 
-  return { ...table, fetchExportRows };
+  return {
+    ...table,
+    fetchExportRows,
+    /**
+     * ¿Se monta la columna (y su filtro y su orden) de importe? La misma regla
+     * que decide si se envían los criterios de importe (`amountsVisible`).
+     */
+    showAmounts: amountsVisible(puedeVerImportes),
+  };
 };
 
 /**
@@ -142,12 +152,16 @@ export const usePedidoKpisMesa = (criteria: Readonly<Record<string, string>>) =>
  * sin filtros (la regla es por usuario, EC-784). Devuelve la respuesta del
  * backend tal cual: `undefined` hasta que llega o si falla.
  *
- * Una sola vez por sesión: llave por usuario (`pedidoAmountsVisibilityQueryKey`,
- * deshabilitada hasta que la sesión trae su id) y
- * `staleTime`/`gcTime` infinitos, así que ni volver a la pantalla, ni cambiar
- * de filtros, ni las mutaciones de pedidos la vuelven a pedir (el foco de la
- * ventana tampoco: `refetchOnWindowFocus` es `false` globalmente). Si cambia el
- * rol del usuario, se refleja al recargar la página o al volver a iniciar sesión.
+ * Llave por usuario (`pedidoAmountsVisibilityQueryKey`, deshabilitada hasta
+ * que la sesión trae su id), fuera del prefijo `["orders"]` (las mutaciones de
+ * pedidos no la invalidan). `staleTime` infinito
+ * (`PEDIDO_AMOUNTS_VISIBILITY_CACHE_OPTIONS`): el permiso no cambia en la
+ * sesión, así que una respuesta no se vuelve a pedir; si cambia el rol, se
+ * refleja al recargar la página. Un fallo NO se guarda para la sesión: se
+ * reintenta (`retry` del `QueryClient`) y, sin respuesta, se vuelve a pedir al
+ * montar la pantalla otra vez (`retryOnMount`). Mientras no hay respuesta, la
+ * lista no monta la columna de importe ni envía sus criterios
+ * (`amountsVisible`).
  *
  * TODO(nucleo-erp#978): quitar esta petición cuando `opciones/`, que la
  * pantalla ya carga, traiga `puede_ver_importes`.
@@ -159,8 +173,7 @@ export const usePedidoAmountsVisibility = (): boolean | undefined => {
       queryKey: pedidoAmountsVisibilityQueryKey(userId ?? ""),
       enabled: Boolean(userId),
       queryFn: async () => (await getPedidoKpisMesa({})).puede_ver_importes,
-      staleTime: Infinity,
-      gcTime: Infinity,
+      ...PEDIDO_AMOUNTS_VISIBILITY_CACHE_OPTIONS,
     },
     // Sin toast propio: un fallo solo deja la decisión sin respuesta.
     { toastId: "pedido-amounts-visibility", silent: true },

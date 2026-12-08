@@ -47,8 +47,8 @@ export function StatusBadge({ status, config, defaultConfig }: StatusBadgeProps)
 
 /**
  * Config compartida para el flag booleano `activo` de los catálogos de
- * clientes (Customer, AccountingCustomer, OperationsCustomer): es el mismo
- * concepto en los tres, no un estatus propio de un dominio distinto, así
+ * clientes (Customer, AccountingCustomer): es el mismo concepto en
+ * ambos, no un estatus propio de un dominio distinto, así
  * que aquí sí se comparte para que no diverja entre módulos.
  */
 export const ACTIVO_INACTIVO_CFG: Record<"activo" | "inactivo", StatusBadgeConfigEntry> = {

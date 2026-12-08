@@ -220,6 +220,26 @@ export const withoutAmountCriteria = <P extends ServerTableFilterParams>(
   return stripped;
 };
 
+/**
+ * ¿Se muestran y se envían los importes? SOLO con `puede_ver_importes`
+ * confirmado en `true`. Con `false`, o mientras no se sabe (cargando o tras un
+ * fallo), la columna de importe no se monta y sus criterios no se envían: la
+ * misma respuesta decide las dos cosas, para que un rango u orden por importe
+ * de la URL nunca filtre u ordene sin un control visible (EC-1049).
+ */
+export const amountsVisible = (puedeVerImportes: boolean | undefined): boolean =>
+  puedeVerImportes === true;
+
+/**
+ * La definición que se usa según `puede_ver_importes`: completa solo si
+ * `amountsVisible`; si no, sin los criterios de importe (`withoutAmountCriteria`).
+ */
+export const definitionForAmounts = <P extends ServerTableFilterParams>(
+  definition: ServerTableDefinition<P>,
+  puedeVerImportes: boolean | undefined,
+): ServerTableDefinition<P> =>
+  amountsVisible(puedeVerImportes) ? definition : withoutAmountCriteria(definition);
+
 // Ordenar por estos campos existe en el backend (`ordering`) y coincide con lo
 // que pinta la celda (anotaciones de `PedidoListSerializer`). "Programado" NO:
 // la celda suma las parcialidades válidas (enteras positivas) y el backend
