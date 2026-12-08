@@ -92,7 +92,12 @@ export interface QuoteById {
     id: number;
     tallas: {
       id: number;
-      sku: string;
+      /**
+       * Con variante, su SKU; sin ella, el armado por códigos del producto.
+       * `null` en una línea de muestra y en un producto sin `codigo` ni
+       * `cod_proscai` (nucleo-erp#1686).
+       */
+      sku: string | null;
       /**
        * SKU de producción vinculado a la talla de una línea de MUESTRA (lo
        * espeja el pedido al vincular; ver `vincular-sku-muestra`). Opcional:
@@ -609,10 +614,10 @@ export type QuoteOnboardingProduct = Partial<Product> & {
 };
 
 /**
- * El onboarding SIN productos: vendedor, catálogos, clientes y matriz. El
- * backend no tiene un modo "solo contexto", así que se pide con
- * `producto_limit=1` y el servicio descarta ese producto
- * (`getQuoteOnboardingContext`).
+ * El onboarding SIN productos: vendedor, catálogos, clientes y matriz. Se pide
+ * con `solo=contexto` (`getQuoteOnboardingContext`): el backend responde
+ * `busqueda.productos: []` sin consultar el catálogo, y el tipo omite esas
+ * llaves para que nadie las lea.
  */
 export type QuoteOnboardingContext = Omit<QuoteOnboardingData, "busqueda"> & {
   busqueda: Omit<QuoteOnboardingData["busqueda"], "productos" | "productos_truncado">;

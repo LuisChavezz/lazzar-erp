@@ -39,7 +39,7 @@ const CUSTOMER_CHECK_TOAST_ID = "cotizar-customer-check";
  * consulta AL HACER CLIC y no al pintar el botón: así el botón no desaparece
  * sin explicación —si el cliente no está, se dice por qué; si la consulta
  * falla, se ofrece reintentar— y el detalle no lo carga solo por mostrarse.
- * Pide solo el CONTEXTO del onboarding (`producto_limit=1`, EC-1045), sin el
+ * Pide solo el CONTEXTO del onboarding (`solo=contexto`, EC-1065), sin el
  * catálogo de productos, con la MISMA consulta que la edición
  * (`getQuoteOnboardingContextQueryOptions`), que la encuentra ya en caché al
  * llegar.
