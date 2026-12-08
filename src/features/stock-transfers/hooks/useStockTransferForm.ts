@@ -21,6 +21,8 @@ import {
   useCreateStockTransfer,
   type ParsedTransferError,
 } from "./useCreateStockTransfer";
+import { useLateFieldDefault } from "@/src/hooks/useLateFieldDefault";
+import { useBranchWarehouseDefault } from "@/src/features/warehouses/hooks/useBranchWarehouseDefault";
 
 /** Opción para los selectores buscables de producto / variante. */
 export interface EntityOption {
@@ -241,6 +243,16 @@ export function useStockTransferForm({ onSuccess }: { onSuccess?: () => void } =
     [],
   );
 
+  // ─── Almacén de origen preseleccionado (EC-1069) ──────────────────────────
+  // El único almacén activo de la sucursal del workspace, si lo hay. Es solo
+  // una preselección: editable, y nunca pisa una elección del usuario. Tras un
+  // traspaso registrado o "Limpiar" el formulario vuelve a arrancar con él.
+  const branchWarehouseId = useBranchWarehouseDefault();
+  const resetValues = (): StockTransferFormValues => ({
+    ...defaultValues,
+    almacen_origen: branchWarehouseId ?? 0,
+  });
+
   const form = useForm({
     defaultValues,
     onSubmit: async ({ value }) => {
@@ -265,7 +277,7 @@ export function useStockTransferForm({ onSuccess }: { onSuccess?: () => void } =
 
       try {
         await createTransfer(buildTransferPayload(parsed.data));
-        form.reset(defaultValues);
+        form.reset(resetValues());
         setLineKeys([lineKeyCounter.current++]);
         setKnownItems({});
         setErrors({});
@@ -282,6 +294,16 @@ export function useStockTransferForm({ onSuccess }: { onSuccess?: () => void } =
   });
 
   const isPending = isSubmitting || isCreating;
+
+  // ─── Almacén de origen preseleccionado (EC-1069) ──────────────────────────
+  // Llega cuando cargan la sucursal y los almacenes: se coloca con el campo
+  // vacío, una vez, sin pisar una elección del usuario.
+  useLateFieldDefault({
+    defaultValue: branchWarehouseId,
+    empty: 0,
+    read: () => form.getFieldValue("almacen_origen"),
+    write: (id) => form.setFieldValue("almacen_origen", id, { dontUpdateMeta: true }),
+  });
 
   // ─── Líneas del detalle ───────────────────────────────────────────────────
   const addLine = () => {
@@ -308,7 +330,7 @@ export function useStockTransferForm({ onSuccess }: { onSuccess?: () => void } =
   };
 
   const handleReset = () => {
-    form.reset(defaultValues);
+    form.reset(resetValues());
     setLineKeys([lineKeyCounter.current++]);
     setKnownItems({});
     setErrors({});

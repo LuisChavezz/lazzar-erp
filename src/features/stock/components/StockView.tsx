@@ -12,6 +12,7 @@ import { SectionErrorNotice } from "@/src/components/SectionErrorNotice";
 import { plural } from "@/src/utils/plural";
 import KpiGrid, { KpiGridSkeleton, type KpiItem } from "@/src/components/KpiGrid";
 import { useWarehouses } from "@/src/features/warehouses/hooks/useWarehouses";
+import { useBranchWarehouseDefault } from "@/src/features/warehouses/hooks/useBranchWarehouseDefault";
 import { useStockPorAlmacenTable } from "../hooks/useStockPorAlmacenTable";
 import { nextStockAlmacenQuery, STOCK_ALMACEN_PARAM } from "../utils/stockAlmacenQuery";
 import { useStockPorAlmacenResumen } from "../hooks/useStockPorAlmacenResumen";
@@ -100,7 +101,17 @@ function StockStatsSection({ almacenId }: { almacenId: number | null }) {
  * (`nombre`, `estado`, `search`, `ordering`, `page`…) es de la tabla
  * (`stockPorAlmacenTable`).
  */
-export function StockView() {
+export function StockView({
+  preselectBranchWarehouse = false,
+}: {
+  /**
+   * Sin `?almacen=`, abre en el único almacén activo de la sucursal del
+   * workspace (EC-1069; ver `useBranchWarehouseDefault`). Solo una
+   * preselección: el selector sigue ofreciendo todos, y un almacén ya en la
+   * URL manda. Solo la ruta de WMS la activa.
+   */
+  preselectBranchWarehouse?: boolean;
+} = {}) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
@@ -160,6 +171,15 @@ export function StockView() {
   useEffect(() => {
     if (isAlmacenInvalid) fallBackToFirstWarehouse();
   }, [isAlmacenInvalid]);
+
+  // Preselección del almacén de la sucursal (EC-1069): solo sin almacén en la
+  // URL. Mientras se resuelve se ve el estado vacío con su selector.
+  const branchWarehouseId = useBranchWarehouseDefault();
+  const preselectId = preselectBranchWarehouse && !hasAlmacen ? branchWarehouseId : null;
+  const applyPreselection = useEffectEvent((id: number) => handleAlmacenChange(id));
+  useEffect(() => {
+    if (preselectId !== null) applyPreselection(preselectId);
+  }, [preselectId]);
 
   // ── Diálogo de información del SKU (fuera de la tabla: los encabezados se
   // remontan al ordenar o paginar) ─────────────────────────────────────────

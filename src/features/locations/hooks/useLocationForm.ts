@@ -8,6 +8,8 @@ import { LocationFormSchema, LocationFormValues } from "../schemas/location.sche
 import { useCreateLocation } from "./useCreateLocation";
 import { useUpdateLocation } from "./useUpdateLocation";
 import { useWarehouses } from "../../warehouses/hooks/useWarehouses";
+import { useBranchWarehouseDefault } from "../../warehouses/hooks/useBranchWarehouseDefault";
+import { useLateFieldDefault } from "@/src/hooks/useLateFieldDefault";
 import { Location } from "../interfaces/location.interface";
 
 interface UseLocationFormParams {
@@ -49,15 +51,21 @@ export function useLocationForm({ onSuccess, locationToEdit }: UseLocationFormPa
   // Replica estado local de carga del formulario original.
   const [isLoading, setIsLoading] = useState(false);
 
-  // Define valores base de creación.
+  // Almacén preseleccionado al crear (EC-1069): el único almacén activo de la
+  // sucursal del workspace, si lo hay. Editable; al editar manda el de la
+  // ubicación.
+  const branchWarehouseId = useBranchWarehouseDefault();
+
+  // Define valores base de creación (con el almacén preseleccionado, para que
+  // "Limpiar" y la captura siguiente arranquen con él).
   const emptyValues = useMemo<LocationFormValues>(
     () => ({
-      almacen: 0,
+      almacen: branchWarehouseId ?? 0,
       pasillo: "",
       rack: "",
       estatus: "ACTIVO",
     }),
-    []
+    [branchWarehouseId]
   );
 
   // Normaliza valores de edición para evitar almacenes no activos.
@@ -191,6 +199,15 @@ export function useLocationForm({ onSuccess, locationToEdit }: UseLocationFormPa
     }
     form.reset(editValues);
   }, [editValues, form, isEditing]);
+
+  // El almacén por defecto llega cuando cargan la sucursal y los almacenes:
+  // al crear, se coloca con el campo vacío, una vez, sin pisar una elección.
+  useLateFieldDefault({
+    defaultValue: isEditing ? null : branchWarehouseId,
+    empty: 0,
+    read: () => form.getFieldValue("almacen"),
+    write: (id) => form.setFieldValue("almacen", id, { dontUpdateMeta: true }),
+  });
 
   // Expone estado de bloqueo igual al comportamiento previo.
   const isPending = isCreating || isUpdating || isLoading;

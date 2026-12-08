@@ -1,6 +1,6 @@
 "use client";
 
-import { useForm } from "@tanstack/react-form";
+import { useForm, useStore } from "@tanstack/react-form";
 import { useEffect, useMemo, useRef, type FormEvent } from "react";
 import { useFormFieldErrors } from "@/src/hooks/useFormFieldErrors";
 import type {
@@ -14,6 +14,8 @@ import {
 import { useValidWorkspaceBranchId } from "@/src/features/workspace/hooks/useValidWorkspaceBranchId";
 import { DEFAULT_TIPO_COMPRA } from "../constants/purchaseOrderTipoCompra";
 import type { PurchaseOrderHeaderFieldErrors } from "../utils/purchaseOrderHeaderErrors";
+import { almacenUnicoDeSucursal } from "../utils/purchaseOrderDelivery";
+import { useLateFieldDefault } from "@/src/hooks/useLateFieldDefault";
 
 interface UsePurchaseOrderStep1FormParams {
   onboardingData: PurchaseOrderOnboardingData;
@@ -244,6 +246,22 @@ export function usePurchaseOrderStep1Form({
     });
     clearClientFieldError("orden_compra.sucursal");
   }, [lateDefaultSucursalId, form, clearClientFieldError]);
+
+  // ── Almacén preseleccionado (EC-1069) ──────────────────────────────────
+  // El único almacén de la sucursal ELEGIDA (el select solo ofrece los suyos).
+  // Editable: solo se coloca con el campo vacío y nunca pisa una elección del
+  // usuario ni lo capturado antes de "Volver". Al cambiar de sucursal el
+  // select deja el almacén en `0` y se vuelve a decidir para la nueva.
+  const sucursalElegida = useStore(form.store, (state) => state.values.orden_compra.sucursal);
+  useLateFieldDefault({
+    defaultValue: almacenUnicoDeSucursal(onboardingData.catalogos.almacenes, sucursalElegida),
+    empty: 0,
+    read: () => form.getFieldValue("orden_compra.almacen"),
+    write: (id) => {
+      form.setFieldValue("orden_compra.almacen", id, { dontUpdateMeta: true });
+      clearClientFieldError("orden_compra.almacen");
+    },
+  });
 
   // ── Form submit handler ────────────────────────────────────────────────
 
