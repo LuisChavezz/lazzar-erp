@@ -189,6 +189,16 @@ test.describe("tallas al editar una partida de catálogo (decisión 1)", () => {
     expect(result.notice).toContain("La talla XG");
   });
 
+  test("el aviso concuerda en singular y en plural", () => {
+    expect(lineSizesWithoutVariantNotice(["CH"])).toBe(
+      "La talla CH de esta partida ya no tiene variante activa: se conserva y puedes cambiar su cantidad o dejarla en cero.",
+    );
+    expect(lineSizesWithoutVariantNotice(["CH", "XG"])).toBe(
+      "Las tallas CH y XG de esta partida ya no tienen variante activa: se conservan y puedes cambiar sus cantidades o dejarlas en cero.",
+    );
+    expect(lineSizesWithoutVariantNotice(["CH", "M", "XG"])).toContain("Las tallas CH, M y XG ");
+  });
+
   test("producto cargado sin variantes: SOLO las tallas de la partida, con aviso, nunca las 64", () => {
     const result = resolveCatalogLineSizes(line, product({ id: 1, variantes: [] }), global);
     expect(result.sizes).toEqual([

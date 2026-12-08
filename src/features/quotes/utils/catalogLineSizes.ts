@@ -39,10 +39,13 @@ export const NO_COLOR_VARIANTS_SIZES_NOTICE =
   "El color de esta partida no tiene variantes activas: solo puedes cambiar las cantidades de las tallas que ya lleva.";
 
 /** Aviso del caso 1: tallas de la partida que se conservan sin variante activa. */
-export const lineSizesWithoutVariantNotice = (names: readonly string[]): string =>
-  `${names.length === 1 ? "La talla" : "Las tallas"} ${names.join(", ")} de esta partida ya no ${
-    names.length === 1 ? "tiene" : "tienen"
-  } variante activa: se conservan y puedes cambiar su cantidad o dejarla en cero.`;
+export const lineSizesWithoutVariantNotice = (names: readonly string[]): string => {
+  if (names.length === 1) {
+    return `La talla ${names[0]} de esta partida ya no tiene variante activa: se conserva y puedes cambiar su cantidad o dejarla en cero.`;
+  }
+  const list = `${names.slice(0, -1).join(", ")} y ${names[names.length - 1]}`;
+  return `Las tallas ${list} de esta partida ya no tienen variante activa: se conservan y puedes cambiar sus cantidades o dejarlas en cero.`;
+};
 
 /**
  * `offered` más las tallas que la partida ya lleva y no están ahí, al final y
