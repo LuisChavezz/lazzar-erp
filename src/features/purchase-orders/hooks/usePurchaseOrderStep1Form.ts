@@ -15,6 +15,7 @@ import { useValidWorkspaceBranchId } from "@/src/features/workspace/hooks/useVal
 import { DEFAULT_TIPO_COMPRA } from "../constants/purchaseOrderTipoCompra";
 import type { PurchaseOrderHeaderFieldErrors } from "../utils/purchaseOrderHeaderErrors";
 import { almacenUnicoDeSucursal } from "../utils/purchaseOrderDelivery";
+import { findLocalCurrencyId } from "@/src/features/currency/utils/currencyLookup";
 import { useLateFieldDefault } from "@/src/hooks/useLateFieldDefault";
 
 interface UsePurchaseOrderStep1FormParams {
@@ -90,8 +91,8 @@ export function usePurchaseOrderStep1Form({
   // ── Default values ──────────────────────────────────────────────────────
   // Si ya hay un encabezado capturado (regreso desde el Step 2), se siembra
   // desde él para no perder lo capturado; en la primera visita, en blanco
-  // salvo la sucursal, que arranca en la del workspace (sigue siendo
-  // editable). Sin sucursal válida queda vacía y el schema no deja avanzar
+  // salvo la sucursal, que arranca en la del workspace, y la moneda, en MXN
+  // (ambas siguen siendo editables). Sin sucursal válida queda vacía y el schema no deja avanzar
   // hasta elegir una. Si la lista de sucursales termina de cargar después de
   // montar, la coloca el efecto de más abajo.
   // `fecha_vencimiento` validada es `null` cuando no hay fecha; el input la
@@ -111,7 +112,9 @@ export function usePurchaseOrderStep1Form({
               sucursal: findDefaultSucursalId(onboardingData, workspaceBranchId),
               almacen: 0,
               proveedor: 0,
-              moneda: 0,
+              // MXN preseleccionada (EC-1069), editable; elegir proveedor la
+              // cambia a la suya (EC-689).
+              moneda: findLocalCurrencyId(onboardingData.catalogos.monedas) ?? 0,
               fecha_vencimiento: "",
               referencia: "",
               observaciones: "",

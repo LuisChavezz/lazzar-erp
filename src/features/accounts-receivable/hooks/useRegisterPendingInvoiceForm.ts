@@ -7,6 +7,8 @@ import { useFormFieldErrors } from "@/src/hooks/useFormFieldErrors";
 import { runWithSubmitLock } from "@/src/utils/actionLocks";
 import { useCustomers } from "@/src/features/customers/hooks/useCustomers";
 import { useCurrencies } from "@/src/features/currency/hooks/useCurrencies";
+import { findLocalCurrencyId } from "@/src/features/currency/utils/currencyLookup";
+import { useLateFieldDefault } from "@/src/hooks/useLateFieldDefault";
 import {
   RegisterPendingInvoiceSchema,
   type RegisterPendingInvoiceFormValues,
@@ -139,6 +141,15 @@ export function useRegisterPendingInvoiceForm({
     return null;
   };
 
+  // ─── Moneda preseleccionada (EC-1069) ────────────────────────────────────
+  // MXN, si el catálogo trae una sola activa. Editable; "Limpiar" y la
+  // captura siguiente vuelven a arrancar con ella.
+  const localCurrencyId = findLocalCurrencyId(currencies);
+  const resetValues = (): RegisterPendingInvoiceFormValues => ({
+    ...DEFAULT_VALUES,
+    moneda: localCurrencyId ?? 0,
+  });
+
   // ─── Formulario ──────────────────────────────────────────────────────────
   const form = useForm({
     defaultValues: DEFAULT_VALUES,
@@ -175,7 +186,7 @@ export function useRegisterPendingInvoiceForm({
 
         await registerInvoice(body);
 
-        form.reset(DEFAULT_VALUES);
+        form.reset(resetValues());
         clearAllErrors();
         onSuccess?.();
       } catch {
@@ -186,6 +197,16 @@ export function useRegisterPendingInvoiceForm({
 
   const isPending = isRegistering;
 
+  // El catálogo de monedas puede llegar después de montar: la moneda se coloca
+  // con el campo vacío, una vez, sin pisar una elección del usuario. Se fija
+  // directo (no por el select), así que no limpia cliente ni pedido.
+  useLateFieldDefault({
+    defaultValue: localCurrencyId,
+    empty: 0,
+    read: () => form.getFieldValue("moneda"),
+    write: (id) => form.setFieldValue("moneda", id, { dontUpdateMeta: true }),
+  });
+
   const handleFormSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     event.stopPropagation();
@@ -194,7 +215,7 @@ export function useRegisterPendingInvoiceForm({
 
   const handleReset = () => {
     if (submitLockRef.current) return;
-    form.reset(DEFAULT_VALUES);
+    form.reset(resetValues());
     clearAllErrors();
   };
 

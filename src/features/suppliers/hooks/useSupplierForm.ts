@@ -35,6 +35,8 @@ import { SupplierFormSchema, SupplierFormValues } from "../schemas/supplier.sche
 import { Supplier } from "../interfaces/supplier.interface";
 import { useSatInfo } from "../../sat/hooks/useSatInfo";
 import { useCurrencies } from "../../currency/hooks/useCurrencies";
+import { findLocalCurrencyId } from "@/src/features/currency/utils/currencyLookup";
+import { useLateFieldDefault } from "@/src/hooks/useLateFieldDefault";
 import { useSessionCompanyId } from "@/src/features/workspace/hooks/useSessionCompany";
 import { useCreateSupplier } from "./useCreateSupplier";
 import { useUpdateSupplier } from "./useUpdateSupplier";
@@ -130,6 +132,10 @@ export function useSupplierForm({ onSuccess, supplierToEdit, isRfcVerified = fal
   // Indicador de carga combinado para mostrar skeletons si es necesario.
   const isLoadingCatalogs = isSatInfoLoading || isCurrenciesLoading;
 
+  // Moneda preseleccionada al dar de alta (EC-1069): MXN si el catálogo trae
+  // una sola activa. Editable; al editar manda la del proveedor.
+  const localCurrencyId = findLocalCurrencyId(currencies);
+
   // ── Valores por defecto (modo creación) ─────────────────────────────────
   const emptyValues = useMemo<SupplierFormValues>(
     () => ({
@@ -146,9 +152,9 @@ export function useSupplierForm({ onSuccess, supplierToEdit, isRfcVerified = fal
       sat_regimen_fiscal: 0,
       sat_forma_pago: 0,
       sat_metodo_pago: 0,
-      moneda: 0,
+      moneda: localCurrencyId ?? 0,
     }),
-    []
+    [localCurrencyId]
   );
 
   // ── Valores de edición (modo edición) ───────────────────────────────────
@@ -367,6 +373,15 @@ export function useSupplierForm({ onSuccess, supplierToEdit, isRfcVerified = fal
       // 10. Notifica al componente padre (cierra el modal).
       onSuccess();
     },
+  });
+
+  // El catálogo de monedas puede llegar después de montar: en el alta, la
+  // moneda se coloca con el campo vacío, una vez, sin pisar una elección.
+  useLateFieldDefault({
+    defaultValue: isEditing ? null : localCurrencyId,
+    empty: 0,
+    read: () => form.getFieldValue("moneda"),
+    write: (id) => form.setFieldValue("moneda", id, { dontUpdateMeta: true }),
   });
 
   // ── Estado de carga del submit ──────────────────────────────────────────

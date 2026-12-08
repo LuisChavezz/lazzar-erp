@@ -7,6 +7,8 @@ import { useFormFieldErrors } from "@/src/hooks/useFormFieldErrors";
 import { runWithSubmitLock } from "@/src/utils/actionLocks";
 import { useBanks } from "@/src/features/banks/hooks/useBanks";
 import { useCurrencies } from "@/src/features/currency/hooks/useCurrencies";
+import { findLocalCurrencyId } from "@/src/features/currency/utils/currencyLookup";
+import { useLateFieldDefault } from "@/src/hooks/useLateFieldDefault";
 import {
   BankAccountFormSchema,
   type BankAccountFormField,
@@ -192,11 +194,26 @@ export function useBankAccountForm({
       : undefined,
   );
 
+  // Moneda preseleccionada en el alta (EC-1069): MXN si el catálogo trae una
+  // sola activa. Llega con el catálogo, así que se coloca con el campo vacío,
+  // una vez, sin pisar una elección. Al editar manda la de la cuenta (el
+  // backend rechaza cambiarla si ya tiene operaciones).
+  const localCurrencyId = isEditing ? null : findLocalCurrencyId(currencies);
+  useLateFieldDefault({
+    defaultValue: localCurrencyId,
+    empty: 0,
+    read: () => form.getFieldValue("moneda"),
+    write: (id) => form.setFieldValue("moneda", id, { dontUpdateMeta: true }),
+  });
+
   const isPending = isCreating || isUpdating || isSubmitting;
 
   const handleReset = () => {
     if (submitLockRef.current) return;
-    form.reset(defaultValues);
+    // En el alta, "Limpiar" vuelve a la moneda preseleccionada.
+    form.reset(
+      localCurrencyId !== null ? { ...defaultValues, moneda: localCurrencyId } : defaultValues,
+    );
     clearAllErrors();
     setTimeout(() => {
       formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
