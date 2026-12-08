@@ -19,8 +19,8 @@ export const CUSTOMERS_TABLE_KEY = ["customers"] as const;
  * - Solo búsqueda y orden: el endpoint no acepta filtros (un parámetro
  *   desconocido se ignora) y ya lista solo activos, así que la tabla no ofrece
  *   ninguno.
- * - `search`: razón social, nombre, RFC, clave, correo y teléfono (tal cual se
- *   guardó). Cada palabra se busca como subcadena y deben coincidir todas.
+ * - `search`: razón social, nombre, RFC, clave, correo, teléfono, celular (tal
+ *   cual se guardó) y contacto (nucleo-erp#1777). Cada palabra se busca como subcadena y deben coincidir todas.
  * - `ordering`: los campos de las columnas, todos en la lista blanca del
  *   backend. `fecha_ultima_compra` deja los clientes sin compras al final en
  *   ambas direcciones. El default es la primera columna (razón social), no

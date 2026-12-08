@@ -24,12 +24,13 @@ interface SectionErrorNoticeRetryProps {
 }
 
 /**
- * El aviso ámbar SIN "Reintentar": un aviso de la pantalla que no es un error
- * de carga, con su propia acción (o ninguna) en el lugar del botón.
+ * El aviso SIN "Reintentar", con su propia acción (o ninguna) en el lugar del
+ * botón: un aviso de la pantalla que no es un error de carga, o un error que
+ * reintentar no resuelve (p. ej. "Reconectar Google"). También en `inline`.
  */
 interface SectionErrorNoticeActionProps {
   action?: ReactNode;
-  variant?: "notice";
+  variant?: "notice" | "inline";
   onRetry?: never;
   isRetrying?: never;
 }
@@ -59,13 +60,17 @@ export function SectionErrorNotice({
   variant = "notice",
   className = "px-1 py-4",
 }: SectionErrorNoticeProps) {
-  if (variant === "inline" && onRetry) {
+  if (variant === "inline") {
     return (
       <div role="alert" className={`flex flex-col items-center gap-2 text-center ${className}`}>
         <p className="text-sm text-red-600 dark:text-red-400">{message}</p>
-        <Button variant="secondary" onClick={onRetry} disabled={isRetrying}>
-          {isRetrying ? "Reintentando..." : "Reintentar"}
-        </Button>
+        {onRetry ? (
+          <Button variant="secondary" onClick={onRetry} disabled={isRetrying}>
+            {isRetrying ? "Reintentando..." : "Reintentar"}
+          </Button>
+        ) : (
+          action
+        )}
       </div>
     );
   }

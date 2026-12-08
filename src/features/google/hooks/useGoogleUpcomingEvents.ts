@@ -3,6 +3,9 @@ import { GoogleEventsResponse } from "../interfaces/google.interface";
 import { googleGetCalendarEvents } from "../services/actions";
 import { GOOGLE_UPCOMING_EVENTS_KEY, upcomingEventsRequestParams } from "../utils/calendarRange";
 import { retryCalendarEvents } from "./useGoogleCalendarEvents";
+import { isGoogleReconnectRequired } from "../utils/googleReconnect";
+import { useQueryLastError } from "./useQueryLastError";
+import { useSyncGoogleStatusOnReconnect } from "./useSyncGoogleStatusOnReconnect";
 
 /**
  * Eventos de «Próximos eventos» (EC-1042): UNA petición corta, desde ahora y sin
@@ -19,6 +22,11 @@ import { retryCalendarEvents } from "./useGoogleCalendarEvents";
  * rango visible) aunque compartan pantalla: cada una pide lo que pinta.
  */
 export const useGoogleUpcomingEvents = () => {
+  // `reconnect_required` también en un refetch con eventos ya pintados: sin el
+  // toast genérico, el panel ofrece reconectar (ver `useGoogleCalendarEvents`).
+  const reconnectError = useQueryLastError(GOOGLE_UPCOMING_EVENTS_KEY);
+  const reconnectRequired = isGoogleReconnectRequired(reconnectError);
+  useSyncGoogleStatusOnReconnect(reconnectRequired ? reconnectError : null);
   const { data, isLoading, isFetching, isInitialError, refetch } =
     useGuardedQuery<GoogleEventsResponse>(
       {
@@ -36,8 +44,17 @@ export const useGoogleUpcomingEvents = () => {
       {
         toastId: "google-upcoming-events",
         errorMessage: "No se pudieron actualizar tus próximos eventos.",
+        silent: reconnectRequired,
       },
     );
 
-  return { data, isLoading, isFetching, isInitialError, refetch };
+  return {
+    data,
+    isLoading,
+    isFetching,
+    isInitialError,
+    refetch,
+    /** El error `reconnect_required` vigente (carga inicial o refetch), o `null`. */
+    reconnectError: reconnectRequired ? reconnectError : null,
+  };
 };

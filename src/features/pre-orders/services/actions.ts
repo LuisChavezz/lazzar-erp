@@ -136,11 +136,14 @@ export const getDisponibilidad = async (body: {
 
 /**
  * Buscador del alta de resurtido: por nombre, código, clave Proscai o SKU;
- * `tipo` filtra `MP`, `PT`, `COMPRAS` (separados por coma). Paginado.
+ * `tipo` filtra `MP`, `PT`, `COMPRAS` (separados por coma). `tipo_linea`
+ * deja solo los productos con al menos una variante de ese tipo, ANTES de
+ * contar y paginar (nucleo-erp#1771). Paginado.
  */
 export const searchResurtidoCatalog = async (params: {
   q: string;
   tipo?: string;
+  tipo_linea?: "fabricado" | "compra";
   limit: number;
   offset: number;
 }): Promise<{ count: number; results: ResurtidoCatalogItem[] }> => {

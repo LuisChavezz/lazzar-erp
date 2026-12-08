@@ -141,14 +141,13 @@ export const QUOTE_PRODUCT_SEARCH_LIMIT = 50;
 /**
  * Vendedor, catálogos, clientes y matriz, sin productos: `solo=contexto`
  * (nucleo-erp#1734) responde lo mismo que el modo normal con
- * `busqueda.productos: []`, sin consultar productos ni variantes. El tipo
- * omite esas dos llaves para que nadie las lea como catálogo.
+ * `busqueda.productos: []`, sin consultar productos ni variantes, e ignora los
+ * parámetros de productos (nucleo-erp#1765). El tipo omite esas dos llaves
+ * para que nadie las lea como catálogo.
  */
 export const getQuoteOnboardingContext = async (): Promise<QuoteOnboardingContext> => {
   const { data } = await v1_api.get<QuoteOnboardingContext>(QUOTE_ONBOARDING_URL, {
-    // `producto_limit=1` es una red: con #1734 se ignora bajo `solo=contexto`;
-    // un backend anterior ignora `solo` y sin el tope bajaría el catálogo completo.
-    params: { solo: "contexto", producto_limit: 1 },
+    params: { solo: "contexto" },
   });
   return data;
 };

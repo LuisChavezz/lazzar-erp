@@ -11,6 +11,8 @@ import { EventItem } from "./EventItem";
 import type { GoogleCalendarEvent } from "../interfaces/google.interface";
 import { useRouteAccess } from "@/src/hooks/useRouteAccess";
 import { SectionErrorNotice } from "@/src/components/SectionErrorNotice";
+import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
+import { GoogleReconnectButton } from "./GoogleReconnectButton";
 
 const SALES_CALENDAR_PATH = "/sales/calendar";
 
@@ -28,7 +30,7 @@ const SALES_CALENDAR_PATH = "/sales/calendar";
  * Ventas (`R-CRM-CALENDAR`, EC-813).
  */
 export const GoogleUpcomingEvents = ({ hideViewAll = false }: { hideViewAll?: boolean }) => {
-  const { data, isLoading, isFetching, isInitialError, refetch } = useGoogleUpcomingEvents();
+  const { data, isLoading, isFetching, isInitialError, refetch, reconnectError } = useGoogleUpcomingEvents();
   const selectedEventId = useGoogleCalendarStore((s) => s.selectedEventId);
   const setSelectedEventId = useGoogleCalendarStore((s) => s.setSelectedEventId);
   // Mientras la sesión resuelve, el hueco del enlace (el mismo de la carga).
@@ -92,7 +94,18 @@ export const GoogleUpcomingEvents = ({ hideViewAll = false }: { hideViewAll?: bo
         )}
       </div>
 
-      {isInitialError ? (
+      {!!reconnectError && (
+        // Acceso a Google revocado (nucleo-erp#1773), en la carga inicial o en un
+        // refetch (los eventos ya pintados siguen abajo): reintentar daría lo
+        // mismo. Dentro del calendario (`hideViewAll`) el botón es el de su aviso:
+        // aquí solo el mensaje, para no mostrar dos.
+        <SectionErrorNotice
+          variant="inline"
+          message={extractErrorMessage(reconnectError, "Vuelve a conectar tu cuenta de Google para ver tus eventos.")}
+          action={hideViewAll ? undefined : <GoogleReconnectButton />}
+        />
+      )}
+      {!!reconnectError && isInitialError ? null : isInitialError ? (
         // Sin esto, una carga fallida se leía como "no hay próximos eventos".
         <SectionErrorNotice
           variant="inline"
@@ -101,7 +114,9 @@ export const GoogleUpcomingEvents = ({ hideViewAll = false }: { hideViewAll?: bo
           isRetrying={isFetching}
         />
       ) : upcomingEvents.length === 0 ? (
-        <EmptyUpcomingEvents />
+        // Con el acceso revocado, una lista vacía es de antes: no se afirma
+        // "sin próximos eventos" junto al aviso de reconectar.
+        reconnectError ? null : <EmptyUpcomingEvents />
       ) : (
         <div className="relative pl-4 border-l border-slate-200 dark:border-slate-800 space-y-6">
           {upcomingEvents.map((event, index) => (
