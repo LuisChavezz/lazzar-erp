@@ -137,16 +137,3 @@ export function PreOrderTrackerMini({ estatus, late = false }: { estatus: PreOrd
     </div>
   );
 }
-
-/** Urgente: material tarde, regresó por consumo, o justo y aún sin material. */
-export function isUrgentPreOrder(p: {
-  estatus: PreOrderStatus;
-  semaforo?: string | null;
-  regreso?: unknown;
-}): boolean {
-  if (p.estatus === "convertida" || p.estatus === "cancelada" || p.estatus === "rechazada") return false;
-  if (p.estatus === "pendiente_aceptar") return true;
-  if (p.semaforo === "rojo") return true;
-  if (p.regreso && p.estatus === "faltan_materiales") return true;
-  return p.estatus === "lista";
-}
