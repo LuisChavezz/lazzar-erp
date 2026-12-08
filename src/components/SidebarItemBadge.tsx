@@ -1,7 +1,7 @@
 "use client";
 
 import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
-import { getPreOrderSummary } from "@/src/features/pre-orders/services/actions";
+import { usePreOrderStatusSummary } from "@/src/features/pre-orders/hooks/usePreOrders";
 import { getNeedsSummary } from "@/src/features/purchase-needs/services/actions";
 
 /** Rutas del menú lateral que muestran contadores. */
@@ -21,16 +21,11 @@ interface Count {
  */
 function useBadgeCounts(path: string): Count[] {
   const isPreOrders = path === "/manufacturing/pre-orders";
-  const pre = useGuardedQuery(
-    {
-      queryKey: ["pre-orders", "summary"],
-      queryFn: getPreOrderSummary,
-      enabled: isPreOrders,
-      staleTime: 60_000,
-      refetchOnWindowFocus: true,
-    },
-    { toastId: "pre-orders-summary-refetch-error" },
-  );
+  // `resumen-estatus/` sin filtros (EC-1047): "urgentes" es la MISMA regla y la
+  // misma entrada de caché que la pestaña Urgentes de la bandeja sin búsqueda
+  // (antes `resumen/` contaba solo el semáforo rojo), y "por validar" son las
+  // pre-órdenes en `pendiente_validar`.
+  const pre = usePreOrderStatusSummary({}, { enabled: isPreOrders, staleTime: 60_000 });
   const needs = useGuardedQuery(
     {
       queryKey: ["purchase-needs", "summary"],
@@ -45,8 +40,12 @@ function useBadgeCounts(path: string): Count[] {
     const d = pre.data;
     if (!d) return [];
     return [
-      { value: d.urgentes, tone: "red" as const, label: "urgentes" },
-      { value: d.por_validar, tone: "sky" as const, label: "por validar" },
+      { value: d.total.urgentes, tone: "red" as const, label: "urgentes" },
+      {
+        value: d.por_estatus.find((e) => e.estatus === "pendiente_validar")?.pre_ordenes ?? 0,
+        tone: "sky" as const,
+        label: "por validar",
+      },
     ].filter((c) => c.value > 0);
   }
   const n = needs.data?.pendientes ?? 0;

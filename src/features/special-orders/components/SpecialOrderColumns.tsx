@@ -5,37 +5,26 @@ import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import { FolioActionMenu } from "@/src/components/FolioActionMenu";
 import { ViewIcon } from "@/src/components/Icons";
-import {
-  getPedidoClasificacionLabel,
-  PEDIDO_CLASIFICACION_CONFIG,
-} from "@/src/features/orders/constants/pedidoStatus";
+import { getPedidoClasificacionLabel } from "@/src/features/orders/constants/pedidoStatus";
 import { toMexicoDayLocalDate } from "@/src/utils/mexicoTime";
-import type { SpecialOrderRow } from "../utils/specialOrderFilters";
-import type { HeaderFilterSpec } from "@/src/components/withHeaderFilters";
-import { optionsFromConfig } from "@/src/utils/columnFilterOptions";
 import { StatusBadge, type StatusBadgeConfigEntry } from "@/src/components/StatusBadge";
+import type { SpecialOrderListItem } from "../interfaces/special-order.interface";
 import { isAtrasadoActivo } from "../utils/specialOrderAlert";
 import { ServiciosCell } from "./ServiceOrdersTracking";
-import { EntregaCell, getSiguientePaso, OpsCell, PreOrdenCell, SiguientePasoCell, TrabajoCell } from "./SpecialOrderPriorityCells";
-
-/**
- * Columnas que dependen de campos opcionales del backend: la vista solo las
- * monta si alguna fila trae el dato (ver `SpecialOrdersView`).
- */
-export const OPTIONAL_COLUMN_FIELDS: Record<string, (order: SpecialOrderRow) => unknown> = {
-  fecha_compromiso: (o) => o.fecha_compromiso,
-  trabajo: (o) => o.prendas_total ?? o.piezas_total,
-  siguiente_paso: (o) => getSiguientePaso(o) ?? undefined,
-  ordenes_produccion: (o) => o.ordenes_produccion,
-  pre_orden: (o) => o.pre_orden,
-  ordenes_servicio: (o) => o.ordenes_servicio,
-};
+import { EntregaCell, OpsCell, PreOrdenCell, SiguientePasoCell, TrabajoCell } from "./SpecialOrderPriorityCells";
+import {
+  AtrasadoHeaderFilter,
+  ClasificacionHeaderFilter,
+  ClienteHeaderFilter,
+  MesConfirmacionHeaderFilter,
+  SiguientePasoHeaderFilter,
+} from "./SpecialOrderHeaderFilters";
 
 /**
  * "X de Y tallas" con barra: verde al completar, ámbar si falta alguna, gris
  * si ninguna tiene SKU. Debajo, cuántas ya están en catálogo.
  */
-const SkuProgressCell = ({ order }: { order: SpecialOrderRow }) => {
+const SkuProgressCell = ({ order }: { order: SpecialOrderListItem }) => {
   const total = order.tallas_total;
   const conSku = order.tallas_con_sku;
   if (total === undefined || conSku === undefined) {
@@ -111,25 +100,27 @@ export interface SpecialOrderColumnCallbacks {
 }
 
 /**
- * Columnas del listado de pedidos especiales. Fábrica para recibir el callback
- * de "Ver detalle" (mismo patrón `getXxxColumns(callbacks)` del resto).
+ * Columnas del listado de pedidos especiales en MODO SERVIDOR (EC-1047).
+ * `meta.serverSort` es el nombre de `ordering` del backend (lista blanca de
+ * EC-1063) y `meta.serverFilter` la clave del filtro (`specialOrdersTable`).
+ * Servicios y OP no ordenan: el backend no tiene nombre para ellas. Los
+ * encabezados con filtro son componentes de módulo (`SpecialOrderHeaderFilters`)
+ * que leen la pestaña y los criterios de un contexto, para no remontarse.
  *
- * Los `accessorFn` que colapsan `null` a `""` no son estética: `DataTable` usa
- * el `getColumnCanGlobalFilter` por defecto de TanStack, que decide si una
- * columna es buscable mirando SOLO la primera fila. Aquí la primera fila es
- * casi siempre un pedido sin confirmar (el servidor ordena los `null` primero),
- * así que sin el colapso la columna quedaría fuera de la búsqueda (ver
- * `CorteMangaOrderColumns`/`SharedOrderColumns`).
+ * Todas las columnas se montan SIEMPRE y pintan "—" si la fila no trae el dato:
+ * antes las de campos opcionales se montaban solo si alguna fila cargada lo
+ * traía, lo que con una página a la vez las haría aparecer y desaparecer al
+ * paginar. El backend ya manda esos campos en toda fila.
  */
 export const getSpecialOrderColumns = ({
   onViewDetail,
-}: SpecialOrderColumnCallbacks): ColumnDef<SpecialOrderRow>[] => [
+}: SpecialOrderColumnCallbacks): ColumnDef<SpecialOrderListItem>[] => [
   {
     id: "folio",
-    // El valor buscable es EXACTAMENTE el texto pintado, incluido el respaldo
-    // `Pedido #id` cuando `folio` es nulo: así la búsqueda encuentra lo que se ve.
     accessorFn: (order) => order.folio || `Pedido #${order.id}`,
-    header: "Folio",
+    // El filtro del folio es la alerta de 24 h (`atrasado`).
+    header: AtrasadoHeaderFilter,
+    meta: { label: "Folio", serverSort: "folio", serverFilter: "atrasado" },
     // El folio es el menú de acciones de la fila (con ">"): sin columna aparte
     // de "Acciones", igual que el resto de los listados de Producción.
     size: 180,
@@ -151,7 +142,8 @@ export const getSpecialOrderColumns = ({
   {
     id: "cliente_nombre",
     accessorFn: (order) => order.cliente_nombre ?? "",
-    header: "Cliente",
+    header: ClienteHeaderFilter,
+    meta: { label: "Cliente", serverSort: "cliente_nombre", serverFilter: "cliente_nombre" },
     cell: ({ row }) => (
       <span className="text-sm text-slate-700 dark:text-slate-200">
         {row.original.cliente_nombre || "—"}
@@ -160,11 +152,9 @@ export const getSpecialOrderColumns = ({
   },
   {
     id: "clasificacion",
-    // La etiqueta y no el código: es lo que se lee (y lo que ordena).
     accessorFn: (order) => getPedidoClasificacionLabel(order.clasificacion),
-    header: "Clasificación",
-    // La búsqueda es por folio y cliente; la clasificación se filtra con su chip.
-    enableGlobalFilter: false,
+    header: ClasificacionHeaderFilter,
+    meta: { label: "Clasificación", serverSort: "clasificacion", serverFilter: "clasificacion" },
     cell: ({ row }) => {
       const sinClasificacion = !row.original.clasificacion;
       return (
@@ -185,8 +175,7 @@ export const getSpecialOrderColumns = ({
     id: "fecha_compromiso",
     accessorFn: (order) => order.fecha_compromiso ?? undefined,
     header: "Entrega",
-    sortUndefined: "last",
-    enableGlobalFilter: false,
+    meta: { serverSort: "fecha_compromiso" },
     size: 150,
     cell: ({ row }) => <EntregaCell fecha={row.original.fecha_compromiso} />,
   },
@@ -195,25 +184,25 @@ export const getSpecialOrderColumns = ({
     id: "trabajo",
     accessorFn: (order) => order.piezas_total,
     header: "Trabajo",
-    meta: { label: "Trabajo" },
-    sortUndefined: "last",
-    enableGlobalFilter: false,
+    meta: { label: "Trabajo", serverSort: "piezas_total" },
     size: 190,
     cell: ({ row }) => <TrabajoCell order={row.original} />,
   },
   {
+    // Ordena por etapa del proceso (la misma regla que la celda).
     id: "siguiente_paso",
-    accessorFn: (order) => getSiguientePaso(order)?.label ?? "",
-    header: "Siguiente paso",
-    enableGlobalFilter: false,
+    accessorFn: (order) => order.id,
+    header: SiguientePasoHeaderFilter,
+    meta: { label: "Siguiente paso", serverSort: "siguiente_paso", serverFilter: "siguiente_paso" },
     size: 150,
     cell: ({ row }) => <SiguientePasoCell order={row.original} />,
   },
   {
+    // Ordena por etapa de la pre-orden; sin pre-orden, al final.
     id: "pre_orden",
     accessorFn: (order) => order.pre_orden?.estatus_display ?? "",
     header: "Pre-orden",
-    enableGlobalFilter: false,
+    meta: { serverSort: "pre_orden" },
     size: 160,
     cell: ({ row }) => <PreOrdenCell order={row.original} />,
   },
@@ -222,42 +211,34 @@ export const getSpecialOrderColumns = ({
     accessorFn: (order) =>
       Object.values(order.ordenes_servicio ?? {}).flat().map((o) => o.folio).join(" "),
     header: "Servicios",
-    enableSorting: false,
     size: 170,
     cell: ({ row }) => <ServiciosCell order={row.original} />,
   },
   {
-    // Las OP del pedido; el folio se puede buscar.
     id: "ordenes_produccion",
     accessorFn: (order) => (order.ordenes_produccion ?? []).map((op) => op.folio_op).join(" "),
     header: "OP",
-    enableSorting: false,
     size: 200,
     cell: ({ row }) => <OpsCell order={row.original} />,
   },
   {
     // Avance del alta de SKU (tallas con SKU de producción contra tallas con
-    // cantidad). Ordena por porcentaje; sin datos del backend, "—" al final.
+    // cantidad). Ordena por porcentaje; sin tallas, al final.
     id: "sku_avance",
-    accessorFn: (order) =>
-      order.tallas_total && order.tallas_con_sku !== undefined
-        ? order.tallas_con_sku / order.tallas_total
-        : undefined,
+    accessorFn: (order) => order.tallas_con_sku,
     header: "SKU",
-    meta: { label: "SKU" },
-    sortUndefined: "last",
-    enableGlobalFilter: false,
+    meta: { label: "SKU", serverSort: "sku_avance" },
     size: 170,
     cell: ({ row }) => <SkuProgressCell order={row.original} />,
   },
   {
     // Mismo formato que "Fecha confirmada" del listado de pedidos: el día de
     // México del valor (medianoche de México con offset), en cualquier zona.
+    // Se filtra por mes (`fecha_confirmacion_mes`).
     id: "fecha_confirmacion",
     accessorFn: (order) => order.fecha_confirmacion ?? "",
-    header: "Fecha confirmada",
-    // El valor crudo es un ISO: buscar en él no corresponde a nada visible.
-    enableGlobalFilter: false,
+    header: MesConfirmacionHeaderFilter,
+    meta: { label: "Fecha confirmada", serverSort: "fecha_confirmacion", serverFilter: "fecha_confirmacion_mes" },
     cell: ({ row }) => {
       const parsedDate = toMexicoDayLocalDate(row.original.fecha_confirmacion);
       return (
@@ -268,34 +249,3 @@ export const getSpecialOrderColumns = ({
     },
   },
 ];
-
-/**
- * Filtros de encabezado (estilo Excel) de esta tabla, para `withHeaderFilters`.
- * Las opciones salen del listado completo (la tabla es de modo cliente),
- * salvo las columnas `options`: ahí salen del catálogo del front, más los
- * valores de las filas que el catálogo no cubre.
- */
-export const SPECIAL_ORDER_HEADER_FILTERS: Partial<Record<string, HeaderFilterSpec<SpecialOrderRow>>> = {
-  // El folio filtra por la alerta de 24 h que lleva debajo.
-  folio: {
-    type: "boolean",
-    filterLabel: "prioridad",
-    get: isAtrasadoActivo,
-    yes: "Atrasados",
-    no: "Sin alerta",
-  },
-  cliente_nombre: { type: "distinct", get: (r) => r.cliente_nombre, searchable: true },
-  clasificacion: {
-    type: "options",
-    get: (r) => r.clasificacion,
-    options: optionsFromConfig(PEDIDO_CLASIFICACION_CONFIG),
-    label: (r) => getPedidoClasificacionLabel(r.clasificacion),
-  },
-  // Mes del día de México, como la celda (`monthFilterKey` lee un datetime en México).
-  fecha_confirmacion: {
-    type: "month",
-    get: (r) => r.fecha_confirmacion,
-    emptyLabel: "Sin confirmar",
-  },
-  siguiente_paso: { type: "distinct", get: (r) => getSiguientePaso(r)?.label ?? null },
-};

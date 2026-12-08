@@ -4,30 +4,22 @@ import type {
   CreatedReflectiveOrder,
   CreateReflectiveOrderPayload,
   ReflectiveOnboardingData,
-  ReflectiveOrder,
   ReflectiveOrderDetail,
+  ReflectiveOrderListRow,
   UpdateReflectiveOrderPayload,
 } from "../interfaces/reflective-order.interface";
+import type { PaginatedListResponse } from "@/src/utils/serverListAdapters";
 
 /**
- * Lista las órdenes de reflejante (`GET /produccion/orden-reflejante/`).
- *
- * Tenant-scoped por empresa/sucursal — el usuario solo ve las órdenes de las
- * sucursales a las que tiene acceso (mismo criterio que bordado/picking/
- * packing; fuera de alcance devuelve `200 []`). Sin parámetros de filtro ni
- * paginación: el proyecto no configura `DEFAULT_PAGINATION_CLASS`, así que el
- * backend devuelve el arreglo COMPLETO (el esquema OpenAPI lo confirma: la
- * respuesta del listado es un `array` de `OrdenReflejante`, sin envoltorio
- * `count`/`results`).
- *
- * Igual que bordado, el `queryset` ordena por `-fecha_inicio, -id`, así que el
- * arreglo llega ya en el orden de presentación (más reciente primero) y el
- * frontend no reordena nada (ver `useReflectiveOrders`).
+ * Una página del listado de órdenes de reflejante en MODO SERVIDOR
+ * (`GET /produccion/orden-reflejante/`, EC-1047): filtros, búsqueda, orden y `limit`/`offset`, con la
+ * fila ligera (`ligero=true`, sin `detalles`). Los parámetros llegan ya
+ * armados por `workOrderListRequest`.
  */
-export const getReflectiveOrders = async (): Promise<ReflectiveOrder[]> => {
-  const response = await v1_api.get<ReflectiveOrder[]>(
-    "/produccion/orden-reflejante/",
-  );
+export const getReflectiveOrdersPage = async (
+  params: Readonly<Record<string, string | number>>,
+): Promise<PaginatedListResponse<ReflectiveOrderListRow>> => {
+  const response = await v1_api.get<PaginatedListResponse<ReflectiveOrderListRow>>("/produccion/orden-reflejante/", { params });
   return response.data;
 };
 

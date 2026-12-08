@@ -7,23 +7,24 @@ import type {
   EmbroideryOnboardingData,
   EmbroideryOrder,
   EmbroideryOrderDetail,
+  EmbroideryOrderListRow,
   UpdateEmbroideryOrderPayload,
 } from "../interfaces/embroidery.interface";
+import type { PaginatedListResponse } from "@/src/utils/serverListAdapters";
 
 /**
- * Lista las órdenes de bordado (`GET /produccion/orden-bordado/`).
- *
- * Tenant-scoped por empresa/sucursal — el usuario solo ve las órdenes de las
- * sucursales a las que tiene acceso (mismo criterio que picking/packing/
- * envío; fuera de alcance devuelve `200 []`). Sin parámetros de filtro ni
- * paginación: el backend devuelve el arreglo COMPLETO.
- *
- * El `queryset` ordena por `-fecha_inicio, -id`, así que el arreglo llega ya en
- * el orden de presentación (más reciente primero) y el frontend no reordena
- * nada (ver `useEmbroideryOrders`).
+ * Una página del listado de órdenes de bordado en MODO SERVIDOR
+ * (`GET /produccion/orden-bordado/`, EC-1047): filtros, búsqueda, orden y
+ * `limit`/`offset`, con la fila ligera (`ligero=true`, sin `detalles`). Los
+ * parámetros llegan ya armados por `workOrderListRequest`.
  */
-export const getEmbroideryOrders = async (): Promise<EmbroideryOrder[]> => {
-  const response = await v1_api.get<EmbroideryOrder[]>("/produccion/orden-bordado/");
+export const getEmbroideryOrdersPage = async (
+  params: Readonly<Record<string, string | number>>,
+): Promise<PaginatedListResponse<EmbroideryOrderListRow>> => {
+  const response = await v1_api.get<PaginatedListResponse<EmbroideryOrderListRow>>(
+    "/produccion/orden-bordado/",
+    { params },
+  );
   return response.data;
 };
 

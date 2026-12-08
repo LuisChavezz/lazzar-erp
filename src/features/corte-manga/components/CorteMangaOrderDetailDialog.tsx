@@ -1,8 +1,5 @@
 "use client";
 
-import { SliceIcon } from "@/src/components/Icons";
-import { MainDialog } from "@/src/components/MainDialog";
-import { ErrorState } from "@/src/components/ErrorState";
 import { StatusBadge } from "@/src/components/StatusBadge";
 import { CancellationInfo } from "@/src/components/CancellationInfo";
 import { isWorkOrderTerminal } from "@/src/utils/workOrderStatusEdit";
@@ -66,92 +63,11 @@ const LineasTable = ({ items }: { items: CorteMangaOrderLine[] }) => {
   );
 };
 
-interface CorteMangaOrderDetailDialogProps {
-  /**
-   * La orden ya resuelta por el padre, o `null` si el id abierto no existe en
-   * la lista cargada.
-   *
-   * El disparador sigue siendo un `id` (`openOrderId` en
-   * `CorteMangaOrdersView`), para poder abrirse desde puntos que solo tienen un
-   * id a la mano —el 409 de duplicado, `orden_corte_manga_existente.id`, ver
-   * `parseCorteMangaOrderError.ts`— y no únicamente desde una fila a la vista.
-   * Pero la BÚSQUEDA vive en el padre, que ya tiene el arreglo: si se
-   * resolviera aquí con otro `useCorteMangaOrders()`, el diálogo abriría una
-   * segunda suscripción a la misma query y volvería a copiar y ordenar la lista
-   * completa en cada render, solo para localizar un renglón que el padre ya
-   * tiene.
-   *
-   * SIN fetch propio, y basta para lo que ESTE diálogo pinta. `list` y
-   * `retrieve` NO comparten serializer: `OrdenesCorteMangaViewSet.
-   * get_serializer_class` devuelve `OrdenesCorteMangaListSerializer` para el
-   * listado y `OrdenesCorteMangaRetrieveSerializer` para el detalle. El segundo
-   * es un superconjunto del primero — añade `pedido_vinculado` y devuelve los
-   * renglones completos (`corte_manga_config`/`ubicaciones`/`foto`/`notas`)—,
-   * y el esquema OpenAPI lo refleja en componentes distintos
-   * (`OrdenesCorteMangaList` vs `OrdenesCorteManga`).
-   *
-   * Nada de eso se pinta aquí: la rejilla y la tabla de 4 columnas leen solo
-   * campos que el renglón del listado SÍ trae, así que la fila en caché sigue
-   * bastando. Quien necesite los campos propios del detalle usa
-   * `getCorteMangaOrderDetail` —lo hacen `CorteMangaOrderPageContent` y
-   * `CorteMangaOrderDetailByIdDialog`, ambos vía `useCorteMangaOrderDetail`.
-   */
-  order: CorteMangaOrder | null;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}
-
-export function CorteMangaOrderDetailDialog({
-  order,
-  open,
-  onOpenChange,
-}: CorteMangaOrderDetailDialogProps) {
-  return (
-    <MainDialog
-      open={open}
-      onOpenChange={onOpenChange}
-      maxWidth="880px"
-      showCloseButton={true}
-      title={
-        <div className="flex items-center gap-2.5 pr-8">
-          <SliceIcon className="w-5 h-5 text-sky-500 shrink-0" />
-          <div>
-            <p className="text-base font-semibold leading-tight text-slate-800 dark:text-slate-100">
-              Detalle de Orden de Corte de Manga
-            </p>
-            <p className="text-xs text-slate-500 dark:text-slate-400 font-mono font-normal mt-0.5">
-              {order ? order.folio_ocm : "No disponible"}
-            </p>
-          </div>
-        </div>
-      }
-    >
-      {/*
-       * SIN fetch propio: sin llamada de red que pueda devolver un 404 real.
-       * El equivalente aquí es que el padre no haya encontrado el id en la
-       * lista — y como el listado usa el MISMO `get_queryset()` acotado por
-       * empresa/sucursal que `retrieve` (no ramifica por `self.action`), esa ausencia cubre
-       * exactamente los dos casos que el backend fusiona en un 404 real: la
-       * orden no existe, o existe pero fuera del alcance del usuario. Un solo
-       * estado genérico para ambos, igual que pide el contrato del endpoint.
-       */}
-      {!order ? (
-        <ErrorState
-          title="Orden de corte de manga no encontrada"
-          message="No existe o no tienes acceso a esta orden de corte de manga."
-        />
-      ) : (
-        <CorteMangaOrderDetailContent order={order} />
-      )}
-    </MainDialog>
-  );
-}
-
 /**
- * Cuerpo del detalle de OCM (rama con `order` presente), extraído para que el
- * diálogo original y el envoltorio por id (`CorteMangaOrderDetailByIdDialog`)
- * compartan un ÚNICO `MainDialog` y solo intercambien el contenido, sin remontar
- * el modal.
+ * Cuerpo del detalle de OCM, para el diálogo por id
+ * (`CorteMangaOrderDetailByIdDialog`), que solo intercambia el contenido sin
+ * remontar el modal. El diálogo que recibía la fila de la lista completa ya no
+ * existe (EC-1047): el 409 del alta abre el detalle por id.
  */
 export function CorteMangaOrderDetailContent({
   order,

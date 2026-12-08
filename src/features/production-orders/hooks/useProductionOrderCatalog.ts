@@ -6,7 +6,7 @@ import { getProductionOrders } from "@/src/features/production-orders/services/a
  * que `useProductionOrders` (`["production-orders"]`), pero por
  * `useGuardedQuery`: expone `isInitialError`, no el `isError` crudo.
  * `useProductionOrders` sigue sin migrar (#239) porque sus consumidores
- * (listado de OP, tablero, desglose de RH) dependen de su forma actual.
+ * (el desglose de RH; el listado de OP ya va en modo servidor, EC-1047) dependen de su forma actual.
  *
  * `enabled: false` no pide el listado: el selector lo carga solo abierto.
  */

@@ -14,13 +14,13 @@ import { SalidaMaquilaOrigenLink } from "./SalidaMaquilaOrigenLink";
 
 const columnHelper = createColumnHelper<SalidaMaquilaListItem>();
 
-/** Total de la SM; sin la clave en la respuesta, "—" y al final al ordenar. */
+/** Total de la SM; sin la clave en la respuesta, "—". */
 const totalColumn = columnHelper.accessor((row) => (row.total == null ? undefined : Number(row.total)), {
   id: "total",
   header: "Total",
   size: 130,
-  meta: { align: "right" },
-  sortUndefined: "last",
+  // Ordenar por `total` exige `R-PRODUCCION-COSTOS`, igual que verlo.
+  meta: { align: "right", serverSort: "total" },
   cell: (info) => (
     <span className="tabular-nums font-semibold">{formatAmountNoCurrency(info.getValue())}</span>
   ),
@@ -33,6 +33,7 @@ const baseColumns = (onView: (id: number) => void) =>
       id: "folio",
       header: "Folio",
       size: 220,
+      meta: { serverSort: "folio" },
       cell: ({ row }) => (
         <FolioActionMenu
           folio={salidaMaquilaFolio(row.original)}
@@ -45,11 +46,14 @@ const baseColumns = (onView: (id: number) => void) =>
       id: "origen",
       header: "Origen",
       size: 180,
+      // El backend ordena por el folio de la OP/OB/OR, el que se pinta.
+      meta: { serverSort: "origen" },
       cell: ({ row }) => <SalidaMaquilaOrigenLink salida={row.original} />,
     }),
     columnHelper.accessor("centro_confeccion_nombre", {
       header: "Maquilero",
       size: 220,
+      meta: { serverSort: "centro_confeccion_nombre" },
       cell: (info) => (
         <span className="text-sm text-slate-700 dark:text-slate-200">{info.getValue() || "—"}</span>
       ),
@@ -57,12 +61,14 @@ const baseColumns = (onView: (id: number) => void) =>
     columnHelper.accessor("fecha_envio", {
       header: "Envío",
       size: 120,
+      meta: { serverSort: "fecha_envio" },
       cell: (info) => <span className="text-sm tabular-nums">{formatShortCalendarDate(info.getValue())}</span>,
     }),
     columnHelper.accessor((row) => row.fecha_compromiso ?? "", {
       id: "fecha_compromiso",
       header: "Compromiso",
       size: 120,
+      meta: { serverSort: "fecha_compromiso" },
       cell: (info) => (
         <span className="text-sm tabular-nums">{formatShortCalendarDate(info.getValue() || null)}</span>
       ),
@@ -71,7 +77,7 @@ const baseColumns = (onView: (id: number) => void) =>
       id: "total_piezas",
       header: "Piezas",
       size: 100,
-      meta: { align: "right" },
+      meta: { align: "right", serverSort: "total_piezas" },
       cell: (info) => (
         <span className="flex flex-col items-end">
           <span className="tabular-nums">{formatQuantityValue(info.getValue())}</span>
@@ -88,6 +94,7 @@ const baseColumns = (onView: (id: number) => void) =>
       id: "recepcion_folio",
       header: "Recepción",
       size: 120,
+      meta: { serverSort: "recepcion_folio" },
       cell: (info) => (
         <span className="font-mono text-sm text-slate-700 dark:text-slate-200">{info.getValue() || "—"}</span>
       ),
@@ -95,7 +102,9 @@ const baseColumns = (onView: (id: number) => void) =>
   ] as ColumnDef<SalidaMaquilaListItem>[];
 
 /**
- * Columnas del listado de SM. El folio abre el menú; "Ver detalle" abre el diálogo.
+ * Columnas del listado de SM en MODO SERVIDOR (EC-1047): `meta.serverSort` es
+ * el nombre de `ordering` del backend. El folio abre el menú; "Ver detalle"
+ * abre el diálogo.
  * Sin `R-PRODUCCION-COSTOS` (`canSeeAmounts`) no va la columna Total: el
  * backend omite el importe y una columna de guiones solo diría que existe.
  */

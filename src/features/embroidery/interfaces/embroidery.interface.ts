@@ -7,8 +7,7 @@ import type { PedidoVinculado } from "@/src/features/orders/interfaces/pedido-vi
  * (`/produccion/orden-bordado/`).
  *
  * Es la única definición de `EmbroideryOrder`: la maqueta con
- * `@faker-js/faker` que convivía aquí ya se retiró, y el dashboard de
- * manufactura (`ManufacturingDashboard`) consume este endpoint real.
+ * `@faker-js/faker` que convivía aquí ya se retiró.
  *
  * Los nombres de campo se conservan en español, tal cual el contrato del API.
  */
@@ -222,6 +221,13 @@ export interface EmbroideryOrder extends DocumentCancellationFields {
    */
   cantidad_contratada: number;
 }
+
+/**
+ * Fila del listado en MODO SERVIDOR con `ligero=true` (EC-1046/EC-1047): la
+ * misma fila sin `detalles`, con `num_partidas` (renglones) en su lugar. El
+ * avance (`resumen_avance`) llega ya calculado.
+ */
+export type EmbroideryOrderListRow = Omit<EmbroideryOrder, "detalles"> & { num_partidas: number };
 
 // ─── Detalle por id (`GET /produccion/orden-bordado/{id}/`) ──────────────────
 

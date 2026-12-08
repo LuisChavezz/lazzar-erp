@@ -95,6 +95,9 @@ const PASO = {
   terminado: { label: "OP cerradas", cls: "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300" },
 } satisfies Record<string, Paso>;
 
+/** Etiqueta y tono de cada etapa de `siguiente_paso` (los códigos del backend), para su filtro. */
+export const SIGUIENTE_PASO_CONFIG: Readonly<Record<keyof typeof PASO, Paso>> = PASO;
+
 /**
  * Siguiente paso del pedido, derivado de lo que ya trae la fila: primero el
  * alta de SKU, luego crear la OP, luego producción. `null` si falta el dato.

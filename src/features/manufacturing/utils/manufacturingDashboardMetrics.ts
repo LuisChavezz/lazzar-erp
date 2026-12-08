@@ -1,31 +1,36 @@
-import { EMBROIDERY_STATUS_CANCELLED } from "@/src/features/embroidery/constants/embroideryStatus";
-import type { ProductionOrderListItem } from "@/src/features/production-orders/interfaces/production-order.interface";
-import type {
-  EmbroideryOrder,
-  EmbroideryOrderStatus,
-} from "@/src/features/embroidery/interfaces/embroidery.interface";
+import { EMBROIDERY_STATUS_CANCELLED, EMBROIDERY_STATUS_FINISHED } from "@/src/features/embroidery/constants/embroideryStatus";
+import { PRODUCTION_ORDER_STATUS_CODE } from "@/src/features/production-orders/constants/productionOrderStatus";
+import type { OrderStatusSummary } from "../interfaces/orderStatusSummary.interface";
 
 /**
- * Métricas del dashboard de Manufactura, como funciones puras sobre los
- * listados reales:
- *  - OP: `GET /produccion/orden-produccion/` (`ProductionOrderListItem`,
- *    `estatus_op` 1-7: 1 Pendiente, 2 Preparación, 3 En producción,
- *    4 Revisión, 5 Completado, 6 Detenido, 7 Cancelado).
- *  - OB: `GET /produccion/orden-bordado/` (`estatus_bordado` 1-8: 1-6 en
- *    curso o detenidas, 7 Finalizado, 8 Cancelado).
+ * Agrupaciones de negocio del dashboard de Producción, como funciones puras
+ * sobre el `resumen/` por estatus de cada sección (EC-1047). Son las mismas
+ * reglas que antes se aplicaban contando el listado completo; el backend solo
+ * da los conteos crudos por estatus (EC-1046).
  *
- * Ningún listado está paginado (el backend no define paginación), así que los
- * conteos por `.length` son totales reales.
+ * `por_estatus` trae todos los estatus del catálogo (con cero) más cualquier
+ * valor fuera de él que exista en los datos. Por eso cada grupo "todo menos X"
+ * se calcula restando del total: un estatus desconocido cuenta donde contaba
+ * al recorrer las filas.
  */
 
+const countOf = (summary: OrderStatusSummary, estatus: number) =>
+  summary.por_estatus
+    .filter((entry) => entry.estatus === estatus)
+    .reduce((sum, entry) => sum + entry.ordenes, 0);
+
+const countIn = (summary: OrderStatusSummary, estatuses: ReadonlySet<number>) =>
+  summary.por_estatus
+    .filter((entry) => estatuses.has(entry.estatus))
+    .reduce((sum, entry) => sum + entry.ordenes, 0);
+
 // ── Órdenes de producción ─────────────────────────────────────────────────────
+// `estatus_op` 1-7: 1 Pendiente, 2 Preparación, 3 En producción, 4 Revisión,
+// 5 Completado, 6 Detenido, 7 Cancelado.
 
 const OP_IN_PRODUCTION = 3;
-const OP_COMPLETED = 5;
-const OP_STOPPED = 6;
-const OP_CANCELLED = 7;
 /** En curso o detenidas: todo lo que no está completado ni cancelado. */
-const OP_ACTIVE: ReadonlySet<number> = new Set([1, 2, 3, 4, OP_STOPPED]);
+const OP_ACTIVE: ReadonlySet<number> = new Set([1, 2, 3, 4, PRODUCTION_ORDER_STATUS_CODE.STOPPED]);
 
 export interface ProductionOrderMetrics {
   /** Todas las OPs, canceladas incluidas: base de las distribuciones. */
@@ -36,72 +41,70 @@ export interface ProductionOrderMetrics {
   inProduction: number;
   completed: number;
   /** Detenidas (estatus 6): son las "alertas" del dashboard. */
-  stopped: ProductionOrderListItem[];
-  /** Conteo por `estatus_op`, ascendente; suma `all`. */
-  byStatus: Array<{ estatus: number; display: string; count: number }>;
-  /** Las 5 más recientes por `fecha_inicio` y luego `op_id`, descendente. */
-  recent: ProductionOrderListItem[];
+  stopped: number;
+  /**
+   * Estatus con al menos una OP, ascendente por código; suma `all`. Los de
+   * cero no se listan, igual que cuando se contaban las filas.
+   */
+  byStatus: Array<{ estatus: number; display: string | null; count: number }>;
 }
 
-export const getProductionOrderMetrics = (
-  orders: ProductionOrderListItem[],
-): ProductionOrderMetrics => {
-  const statusCounts = new Map<number, { display: string; count: number }>();
-  for (const order of orders) {
-    const entry = statusCounts.get(order.estatus_op);
-    if (entry) entry.count += 1;
-    else statusCounts.set(order.estatus_op, { display: order.estatus_op_display, count: 1 });
-  }
-
-  // Orden explícito (no el del backend): `fecha_inicio` y luego `op_id`.
-  const recent = [...orders]
-    .sort((a, b) =>
-      b.fecha_inicio === a.fecha_inicio
-        ? b.op_id - a.op_id
-        : new Date(b.fecha_inicio).getTime() - new Date(a.fecha_inicio).getTime(),
-    )
-    .slice(0, 5);
-
+export const getProductionOrderMetrics = (summary: OrderStatusSummary): ProductionOrderMetrics => {
+  const all = summary.total.ordenes;
   return {
-    all: orders.length,
-    counted: orders.filter((o) => o.estatus_op !== OP_CANCELLED).length,
-    active: orders.filter((o) => OP_ACTIVE.has(o.estatus_op)).length,
-    inProduction: orders.filter((o) => o.estatus_op === OP_IN_PRODUCTION).length,
-    completed: orders.filter((o) => o.estatus_op === OP_COMPLETED).length,
-    stopped: orders.filter((o) => o.estatus_op === OP_STOPPED),
-    byStatus: [...statusCounts.entries()]
-      .sort(([a], [b]) => a - b)
-      .map(([estatus, { display, count }]) => ({ estatus, display, count })),
-    recent,
+    all,
+    counted: all - countOf(summary, PRODUCTION_ORDER_STATUS_CODE.CANCELLED),
+    active: countIn(summary, OP_ACTIVE),
+    inProduction: countOf(summary, OP_IN_PRODUCTION),
+    completed: countOf(summary, PRODUCTION_ORDER_STATUS_CODE.COMPLETED),
+    stopped: countOf(summary, PRODUCTION_ORDER_STATUS_CODE.STOPPED),
+    byStatus: summary.por_estatus
+      .filter((entry) => entry.ordenes > 0)
+      .map((entry) => ({ estatus: entry.estatus, display: entry.estatus_display, count: entry.ordenes }))
+      .sort((a, b) => a.estatus - b.estatus),
   };
 };
 
-// ── Órdenes de bordado ────────────────────────────────────────────────────────
+// ── Tarjetas de módulo ────────────────────────────────────────────────────────
 
-const OB_STOPPED: EmbroideryOrderStatus = 6;
-const OB_FINISHED: EmbroideryOrderStatus = 7;
-/** Cancelado: fuera de TODOS los conteos de bordado. */
-const OB_CANCELLED: EmbroideryOrderStatus = EMBROIDERY_STATUS_CANCELLED;
-
-export interface EmbroideryOrderMetrics {
-  /** Sin el 8 (Cancelado). */
-  counted: number;
-  /** 1-6: en curso o detenidas. */
-  active: number;
-  /** 7 Finalizado. */
-  completed: number;
-  /** 6 Detenido. */
-  alerts: number;
+export interface ModuleCardMetrics {
+  /** Sin canceladas. */
+  total: number;
+  activas: number;
+  completas: number;
+  /** Detenidas. */
+  alertas: number;
 }
 
-export const getEmbroideryOrderMetrics = (
-  orders: EmbroideryOrder[],
-): EmbroideryOrderMetrics => {
-  const counted = orders.filter((o) => o.estatus_bordado !== OB_CANCELLED);
-  return {
-    counted: counted.length,
-    active: counted.filter((o) => o.estatus_bordado !== OB_FINISHED).length,
-    completed: counted.filter((o) => o.estatus_bordado === OB_FINISHED).length,
-    alerts: counted.filter((o) => o.estatus_bordado === OB_STOPPED).length,
-  };
+/** Tarjeta del módulo de OP: las mismas cifras que sus KPIs. */
+export const productionOrderModuleMetrics = (metrics: ProductionOrderMetrics): ModuleCardMetrics => ({
+  total: metrics.counted,
+  activas: metrics.active,
+  completas: metrics.completed,
+  alertas: metrics.stopped,
+});
+
+/**
+ * Bordado (`estatus_bordado` 1-8): sin el 8 (Cancelado) en ningún conteo;
+ * activas = todo lo vigente salvo el 7 (Finalizado), es decir 1-6 con las
+ * detenidas; alertas = 6 (Detenido).
+ */
+export const getEmbroideryModuleMetrics = (summary: OrderStatusSummary): ModuleCardMetrics => {
+  const total = summary.total.ordenes - countOf(summary, EMBROIDERY_STATUS_CANCELLED);
+  const completas = countOf(summary, EMBROIDERY_STATUS_FINISHED);
+  return { total, activas: total - completas, completas, alertas: countOf(summary, 6) };
 };
+
+const SERVICE_ORDER_ACTIVE: ReadonlySet<number> = new Set([1, 2, 3, 4]);
+
+/**
+ * Corte de Manga y Reflejante (esquema 1-7): 7 Cancelado fuera del total;
+ * activas 1-4 (sin las detenidas, a diferencia de OP y OB); completas 5;
+ * alertas 6.
+ */
+export const getServiceOrderModuleMetrics = (summary: OrderStatusSummary): ModuleCardMetrics => ({
+  total: summary.total.ordenes - countOf(summary, 7),
+  activas: countIn(summary, SERVICE_ORDER_ACTIVE),
+  completas: countOf(summary, 5),
+  alertas: countOf(summary, 6),
+});

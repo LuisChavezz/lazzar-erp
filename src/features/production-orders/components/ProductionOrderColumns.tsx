@@ -1,8 +1,12 @@
 "use client";
 
 import { createColumnHelper, type ColumnDef } from "@tanstack/react-table";
-import type { HeaderFilterSpec } from "@/src/components/withHeaderFilters";
-import { optionsFromConfig } from "@/src/utils/columnFilterOptions";
+import { createContext, useContext } from "react";
+import {
+  MonthHeaderFilter,
+  StatusHeaderFilter,
+  useWorkOrderListContext,
+} from "@/src/features/work-order-avances/components/WorkOrderHeaderFilters";
 import type { ProductionOrderListItem } from "../interfaces/production-order.interface";
 import { FolioActionMenu } from "@/src/components/FolioActionMenu";
 import type { ActionMenuItem } from "@/src/components/ActionMenu";
@@ -17,25 +21,25 @@ import {
   RutaCriticaTracker,
   VenceCell,
 } from "./ProductionOrderListCells";
-import {
-  PRODUCTION_ORDER_STATUS_CONFIG,
-  productionOrderStatusEntry,
-} from "../constants/productionOrderStatus";
+import { productionOrderStatusEntry } from "../constants/productionOrderStatus";
 import { opListPedidoRefs, pedidoRefLabel } from "../utils/opPedidos";
 import { PreOrdenLink } from "./PreOrdenLink";
 import { formatShortDate } from "@/src/utils/formatDate";
 
 const columnHelper = createColumnHelper<ProductionOrderListItem>();
 
-const FolioCell = ({
-  row,
-  onViewDetails,
-  onOpenCriticalPath,
-}: {
-  row: ProductionOrderListItem;
-  onViewDetails: (id: number) => void;
+/**
+ * Lo que el folio necesita de la lista: abrir la ruta crítica (el diálogo vive
+ * en `ProductionOrderList`). "Ver detalle" y las opciones de estatus llegan por
+ * `WorkOrderListContext`, como en OB/OR/OCM.
+ */
+export const ProductionOrderListContext = createContext<{
   onOpenCriticalPath: (row: ProductionOrderListItem) => void;
-}) => {
+}>({ onOpenCriticalPath: () => {} });
+
+const FolioCell = ({ row }: { row: ProductionOrderListItem }) => {
+  const { onViewDetails } = useWorkOrderListContext();
+  const { onOpenCriticalPath } = useContext(ProductionOrderListContext);
   const menuItems: ActionMenuItem[] = [
     {
       label: 'Ver detalle',
@@ -63,43 +67,27 @@ const FolioCell = ({
   );
 };
 
-/**
- * Columnas del listado de órdenes de producción.
- *
- * Fábrica —no un arreglo estático— para inyectar `onViewDetails`, que NAVEGA a
- * `/manufacturing/production-orders/[id]` en vez de abrir un diálogo montado
- * dentro de la celda. Mismo patrón `getXColumns(onViewDetails)` que
- * `getEmbroideryOrderColumns`/`getReflectiveOrderColumns`/
- * `getCorteMangaOrderColumns`; aquí el callback recibe `op_id` (la PK de esta
- * orden), no `id`.
- *
- * `onOpenCriticalPath` solo AVISA al listado, que es dueño del diálogo de ruta
- * crítica: montado dentro de la celda, un refetch o un cambio de página lo
- * desmontaría a media captura.
- */
-export function getProductionOrderColumns(
-  onViewDetails: (id: number) => void,
-  onOpenCriticalPath: (row: ProductionOrderListItem) => void,
-): ColumnDef<ProductionOrderListItem, unknown>[] {
-  // Una OP puede cubrir varios pedidos (`pedidos`, principal primero); sin ese
-  // campo queda el pedido único de siempre (`pedido_folio` o `Pedido #id`).
-  // Búsqueda y orden usan la lista de folios como texto.
-  const pedidoFolioOf = (row: ProductionOrderListItem) =>
-    opListPedidoRefs(row).map(pedidoRefLabel).join(', ');
+// Una OP puede cubrir varios pedidos (`pedidos`, principal primero); sin ese
+// campo queda el pedido único de siempre (`pedido_folio` o `Pedido #id`).
+const pedidoFolioOf = (row: ProductionOrderListItem) =>
+  opListPedidoRefs(row).map(pedidoRefLabel).join(', ');
 
-  return [
+/**
+ * Columnas del listado de órdenes de producción en MODO SERVIDOR (EC-1047):
+ * una constante de MÓDULO, con encabezados de módulo, para que un menú de
+ * filtro abierto no se remonte con cada render. "Ver detalle" (que NAVEGA a
+ * `/manufacturing/production-orders/[id]` con `op_id`), la ruta crítica y las
+ * opciones de estatus de la pestaña llegan por contexto
+ * (`WorkOrderListContext`, `ProductionOrderListContext`).
+ */
+export const PRODUCTION_ORDER_COLUMNS: ColumnDef<ProductionOrderListItem, unknown>[] = [
     // Folio OP: es el menú de acciones de la fila (con ">") y lleva el estatus
     // a su lado; sin columnas aparte de "Estatus" ni "Acciones".
     columnHelper.accessor('folio_op', {
-      header: 'Folio OP',
+      header: StatusHeaderFilter,
+      meta: { label: 'Folio OP', serverSort: 'folio_op', serverFilter: 'estatus_op' },
       size: 180,
-      cell: ({ row }) => (
-        <FolioCell
-          row={row.original}
-          onViewDetails={onViewDetails}
-          onOpenCriticalPath={onOpenCriticalPath}
-        />
-      ),
+      cell: ({ row }) => <FolioCell row={row.original} />,
     }),
 
     // Pedidos ligados: enlace al detalle 360° de cada uno sin abrir la OP. El
@@ -107,6 +95,8 @@ export function getProductionOrderColumns(
     columnHelper.accessor((row) => pedidoFolioOf(row), {
       id: 'pedido',
       header: 'Pedido',
+      // El backend ordena por el folio del pedido principal (o `Pedido #id`).
+      meta: { serverSort: 'pedido' },
       size: 160,
       cell: ({ row }) => {
         const refs = opListPedidoRefs(row.original);
@@ -141,6 +131,7 @@ export function getProductionOrderColumns(
     columnHelper.accessor((row) => (row.centro_confeccion === null ? 'Interno' : row.centro_confeccion?.nombre ?? ''), {
       id: 'centro_confeccion',
       header: 'Centro de confección',
+      meta: { serverSort: 'centro_confeccion' },
       size: 170,
       cell: ({ row }) => <CentroConfeccionCell order={row.original} />,
     }),
@@ -148,18 +139,16 @@ export function getProductionOrderColumns(
     columnHelper.accessor((row) => row.fecha_pedido ?? undefined, {
       id: 'fecha_pedido',
       header: 'Fecha pedido',
+      meta: { serverSort: 'fecha_pedido' },
       size: 115,
-      sortUndefined: 'last',
-      enableGlobalFilter: false,
       cell: ({ row }) => <FechaCell value={row.original.fecha_pedido} />,
     }),
 
     columnHelper.accessor((row) => row.fecha_vence ?? undefined, {
       id: 'fecha_vence',
       header: 'Vence',
+      meta: { serverSort: 'fecha_vence' },
       size: 110,
-      sortUndefined: 'last',
-      enableGlobalFilter: false,
       cell: ({ row }) => <VenceCell value={row.original.fecha_vence} />,
     }),
 
@@ -167,9 +156,7 @@ export function getProductionOrderColumns(
       id: 'cantidad_total',
       header: 'Cantidad',
       size: 100,
-      sortUndefined: 'last',
-      enableGlobalFilter: false,
-      meta: { align: 'right' },
+      meta: { align: 'right', serverSort: 'cantidad_total' },
       cell: ({ row }) => <CantidadCell value={row.original.cantidad_total} />,
     }),
 
@@ -182,16 +169,18 @@ export function getProductionOrderColumns(
       {
         id: 'ruta_critica',
         header: 'Ruta crítica',
+        // Etapas completas (0 a 5), las mismas que pinta el tracker.
+        meta: { serverSort: 'ruta_critica' },
         size: 150,
-        sortUndefined: 'last',
-        enableGlobalFilter: false,
         cell: ({ row }) => <RutaCriticaTracker order={row.original} />,
       },
     ),
 
     // Fecha inicio
     columnHelper.accessor('fecha_inicio', {
-      header: 'Fecha inicio',
+      // Mes de inicio (`?mes_inicio=`, enviado como `fecha_inicio_desde/hasta`).
+      header: MonthHeaderFilter,
+      meta: { label: 'Fecha inicio', serverSort: 'fecha_inicio', serverFilter: 'mes_inicio' },
       size: 130,
       cell: ({ getValue }) => {
         // Día de México, el mismo que el detalle de la OP (`formatShortDate`).
@@ -212,7 +201,10 @@ export function getProductionOrderColumns(
     // nula en toda orden aún no terminada.
     columnHelper.accessor((row) => row.fecha_fin ?? '', {
       id: 'fecha_fin',
-      header: 'Fecha fin',
+      // Mes de fin (`?mes_fin=`, enviado como `fecha_fin_desde/hasta`); el
+      // backend deja fuera las OP sin fecha fin. Sin opción "Sin fecha fin".
+      header: MonthHeaderFilter,
+      meta: { label: 'Fecha fin', serverSort: 'fecha_fin', serverFilter: 'mes_fin' },
       size: 130,
       cell: ({ getValue }) => {
         const val = getValue();
@@ -236,23 +228,4 @@ export function getProductionOrderColumns(
       },
     }),
 
-  ] as ColumnDef<ProductionOrderListItem, unknown>[];
-}
-
-/**
- * Filtros de encabezado (estilo Excel) de esta tabla, para `withHeaderFilters`.
- * Las opciones salen del listado completo (la tabla es de modo cliente),
- * salvo las columnas `options`: ahí salen del catálogo del front, más los
- * valores de las filas que el catálogo no cubre.
- */
-export const PRODUCTION_ORDER_HEADER_FILTERS: Partial<Record<string, HeaderFilterSpec<ProductionOrderListItem>>> = {
-  folio_op: {
-    type: "options",
-    filterLabel: "estatus",
-    get: (r) => r.estatus_op,
-    options: optionsFromConfig(PRODUCTION_ORDER_STATUS_CONFIG),
-    label: (r) => productionOrderStatusEntry(r.estatus_op, r.estatus_op_display).label,
-  },
-  fecha_inicio: { type: "month", get: (r) => r.fecha_inicio },
-  fecha_fin: { type: "month", get: (r) => r.fecha_fin, emptyLabel: "Sin fecha fin" },
-};
+] as ColumnDef<ProductionOrderListItem, unknown>[];

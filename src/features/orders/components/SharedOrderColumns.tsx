@@ -6,8 +6,8 @@ import { isOrderConfirmed } from '../utils/pedidoConfirmacion';
 
 /**
  * Helpers del estado de confirmación de un pedido (`GET /ventas/pedidos/`),
- * compartidos por las listas de Ventas (`SalesOrderColumns.tsx`) y de Pedidos
- * especiales (`specialOrderFilters.ts`). La lista de Almacén ya no lee
+ * de las listas de Ventas (`SalesOrderColumns.tsx`). Pedidos especiales ya no
+ * los usa: filtra en el servidor (EC-1047). La lista de Almacén ya no lee
  * `/ventas/pedidos/` (ver `WmsOrderColumns.tsx`).
  */
 

@@ -6,28 +6,27 @@ import { textOrDash } from "@/src/components/DetailDialogPrimitives";
 import { type ActionMenuItem } from "@/src/components/ActionMenu";
 import { FolioActionMenu } from "@/src/components/FolioActionMenu";
 import { ViewIcon } from "@/src/components/Icons";
-import { formatQuantityValue } from "@/src/utils/formatCurrency";
 import { formatShortDate } from "@/src/utils/formatDate";
 import { PEDIDO_LINK_VISIBLE_CLASS, PedidoFolioLink } from "@/src/features/orders/components/PedidoFolioLink";
-import { getWorkOrderProgressColumns, sumDetalles } from "@/src/features/work-order-avances/components/workOrderListColumns";
 import {
-  EMBROIDERY_COVERAGE_CONFIG,
-  EMBROIDERY_STATUS_CONFIG,
-  embroideryStatusEntry,
-} from "../constants/embroideryStatus";
-import type { EmbroideryOrder } from "../interfaces/embroidery.interface";
-import type { HeaderFilterSpec } from "@/src/components/withHeaderFilters";
-import { optionsFromConfig } from "@/src/utils/columnFilterOptions";
+  getWorkOrderProgressColumns,
+  WorkOrderPrendasCell,
+} from "@/src/features/work-order-avances/components/workOrderListColumns";
+import {
+  CoberturaHeaderFilter,
+  MonthHeaderFilter,
+  ObservacionesHeaderFilter,
+  StatusHeaderFilter,
+  useWorkOrderListContext,
+} from "@/src/features/work-order-avances/components/WorkOrderHeaderFilters";
+import { WORK_ORDER_MONTH_KEY } from "@/src/features/work-order-avances/constants/workOrderListTable";
+import { EMBROIDERY_COVERAGE_CONFIG, embroideryStatusEntry } from "../constants/embroideryStatus";
+import type { EmbroideryOrderListRow } from "../interfaces/embroidery.interface";
 
-const columnHelper = createColumnHelper<EmbroideryOrder>();
+const columnHelper = createColumnHelper<EmbroideryOrderListRow>();
 
-const FolioCell = ({
-  order,
-  onViewDetails,
-}: {
-  order: EmbroideryOrder;
-  onViewDetails: (id: number) => void;
-}) => {
+const FolioCell = ({ order }: { order: EmbroideryOrderListRow }) => {
+  const { onViewDetails } = useWorkOrderListContext();
   // Acción única: abre la orden en su página completa
   // (`/manufacturing/embroidery/[id]`). Antes convivían dos entradas —el
   // diálogo sobre la tabla y la página— para la MISMA orden; se dejó solo la
@@ -54,57 +53,43 @@ const FolioCell = ({
   );
 };
 
+/** Avance de bordado con la forma común (`cantidad_bordada_total` → realizada). */
+const embroideryResumen = (row: EmbroideryOrderListRow) =>
+  row.resumen_avance && {
+    cantidad_programada: row.resumen_avance.cantidad_programada,
+    cantidad_realizada_total: row.resumen_avance.cantidad_bordada_total,
+    porcentaje_avance: row.resumen_avance.porcentaje_avance,
+  };
+
 /**
- * Columnas del listado de órdenes de bordado (`GET /produccion/orden-bordado/`).
+ * Columnas del listado de órdenes de bordado en MODO SERVIDOR
+ * (`GET /produccion/orden-bordado/?ligero=true`, EC-1047). `meta.serverSort`
+ * es el nombre de `ordering` del backend (lista blanca de EC-1063) y
+ * `meta.serverFilter` la clave del filtro en la definición
+ * (`workOrderListTables`). Una columna sin `serverSort` no ordena.
  *
- * Fábrica —no un arreglo estático— porque la columna de acciones necesita su
- * callback (`onViewDetails`) DESDE `EmbroideryView`: la navegación se hace con
- * el `router` de la vista, y la acción se resuelve por `id`, no por el objeto
- * de fila. Mismo patrón `getXColumns(callback)` del resto de los listados.
+ * Fábrica: el menú del folio necesita su callback (`onViewDetails`) desde la
+ * vista, y el filtro de estatus las opciones de la pestaña vigente.
  *
- * Se omiten a propósito varios campos que sí vienen en la respuesta:
- * `empresa`/`sucursal`/`usuario_asignado` llegan como ids crudos sin nombre
- * resuelto (un número suelto no le dice nada al usuario en la TABLA; en el
- * diálogo de detalle sí se muestran, rotulados como identificador — ver
- * `EmbroideryOrderDetailDialog`); `fecha_fin` siempre es `null` y `activo`
- * siempre `true` (el queryset filtra `activo=True`), así que ninguna
- * aportaría información aquí. El contenido de `detalles` se resume en una
- * sola columna — su desglose vive en el diálogo de detalle.
- *
- * Sin anotación de tipo en el retorno (el cast va al final del arreglo) para
- * evitar el mismo error de inferencia documentado en
- * `EmbroideryOrderMockForm`: con la anotación,
- * TypeScript intenta unificar TODAS las columnas contra
- * `ColumnDef<EmbroideryOrder, unknown>` antes de inferir cada una, y revienta
- * en las columnas `accessor` con un tipo de valor propio (`string`,
- * `string | null`).
+ * La fila ligera no trae `detalles`: "Prendas" sale de `num_partidas` y de las
+ * piezas programadas del avance.
  */
-export const getEmbroideryOrderColumns = (onViewDetails: (id: number) => void) => [
+export const EMBROIDERY_ORDER_COLUMNS = [
   // El folio es el menú de acciones de la fila (con ">") y lleva el estatus a
   // su lado: sin columnas aparte de "Estatus" ni "Acciones".
   columnHelper.accessor("folio_bordado", {
-    header: "Folio",
     size: 180,
-    cell: ({ row }) => <FolioCell order={row.original} onViewDetails={onViewDetails} />,
+    meta: { label: "Folio", serverSort: "folio_bordado", serverFilter: "estatus_bordado" },
+    header: StatusHeaderFilter,
+    cell: ({ row }) => <FolioCell order={row.original} />,
   }),
-  // `accessorFn` que colapsa `null` a `""` — mismo bug de
-  // `getColumnCanGlobalFilter`/`flatRows[0]` que ya documenta
-  // `CorteMangaOrderColumns.tsx`/`ReflectiveOrderColumns.tsx`. `id` explícito
-  // conserva la visibilidad/orden de columna que guarda `DataTable`.
   columnHelper.accessor((row) => row.pedido_folio ?? "", {
     id: "pedido_folio",
     header: "Pedido",
-    // Folio del pedido clickeable: enlaza al detalle 360° en su ruta NEUTRA
-    // `/orders/[id]` (su regla en `routePermissions` se cumple con CUALQUIERA
-    // de varios códigos, entre ellos `R-PRODUCCION-OB`), con `?from=embroidery` para
-    // que su "Volver" regrese a ESTE listado y no a Mesa de Control, que un
-    // usuario solo-Producción no puede abrir. Mismo enlace que ya usa el
-    // detalle de la orden (`EmbroideryOrderDetailContent`).
-    //
-    // Sin folio el guion también enlaza (`PedidoFolioLink`): el id existe
-    // siempre. Se navega por `pedido` (la FK del listado); `pedido_vinculado`
-    // —la señal que prefiere el detalle— solo la declara el `retrieve`, no
-    // esta respuesta.
+    meta: { serverSort: "pedido_folio" },
+    // Folio del pedido clickeable al detalle 360° (`/orders/[id]`), con
+    // `?from=embroidery` para que su "Volver" regrese a este listado. Sin folio
+    // el guion también enlaza: el id existe siempre.
     cell: (info) => (
       <PedidoFolioLink
         pedidoId={info.row.original.pedido}
@@ -119,6 +104,7 @@ export const getEmbroideryOrderColumns = (onViewDetails: (id: number) => void) =
   columnHelper.accessor((row) => row.proveedor_nombre ?? "Interno", {
     id: "centro_confeccion",
     header: "Centro",
+    meta: { serverSort: "proveedor_nombre" },
     cell: ({ row }) =>
       row.original.proveedor_nombre ? (
         <span className="text-sm text-slate-700 dark:text-slate-200 line-clamp-2">
@@ -131,70 +117,38 @@ export const getEmbroideryOrderColumns = (onViewDetails: (id: number) => void) =
       ),
   }),
   // Fecha pedido, Vence, Cantidad y Avance (ver `getWorkOrderProgressColumns`).
-  ...getWorkOrderProgressColumns<EmbroideryOrder>({
+  ...getWorkOrderProgressColumns<EmbroideryOrderListRow>({
     fechaPedido: (row) => row.fecha_pedido,
     fechaVence: (row) => row.fecha_vence,
-    piezas: (row) => sumDetalles(row.detalles),
     // Bordado cuenta en `cantidad_bordada_total`.
-    resumen: (row) =>
-      row.resumen_avance && {
-        cantidad_programada: row.resumen_avance.cantidad_programada,
-        cantidad_realizada_total: row.resumen_avance.cantidad_bordada_total,
-        porcentaje_avance: row.resumen_avance.porcentaje_avance,
-      },
+    resumen: embroideryResumen,
     verbo: "bordadas",
   }),
   columnHelper.accessor("fecha_inicio", {
-    header: "Alta",
-    sortingFn: "datetime",
+    meta: { label: "Alta", serverSort: "fecha_inicio", serverFilter: WORK_ORDER_MONTH_KEY },
+    header: MonthHeaderFilter,
     cell: (info) => (
       <span className="text-sm text-slate-700 dark:text-slate-200">
         {formatShortDate(info.getValue())}
       </span>
     ),
   }),
-  // Resumen de `detalles`: cuántos renglones y cuántas piezas suman. `cantidad`
-  // es un float del backend (número, no el string decimal de inventario).
-  //
-  // Se descartan los valores no finitos con el MISMO criterio que
-  // `computeEmbroideryKpis`, que suma este mismo campo para la tarjeta "Total
-  // de Prendas": sin el filtro, un `cantidad` corrupto daría `NaN` aquí y
-  // quedaría excluido allá, y la fila y el KPI reportarían totales distintos
-  // del mismo dato.
   columnHelper.display({
     id: "detalles_resumen",
     header: "Prendas",
-    cell: ({ row }) => {
-      const { detalles } = row.original;
-      const totalPiezas = detalles.reduce(
-        (acc, linea) => (Number.isFinite(linea.cantidad) ? acc + linea.cantidad : acc),
-        0,
-      );
-      return (
-        <span className="text-sm tabular-nums text-slate-700 dark:text-slate-300">
-          {detalles.length} {detalles.length === 1 ? "línea" : "líneas"} ·{" "}
-          {formatQuantityValue(totalPiezas)} pzas
-        </span>
-      );
-    },
+    cell: ({ row }) => (
+      <WorkOrderPrendasCell
+        partidas={row.original.num_partidas}
+        piezas={embroideryResumen(row.original)?.cantidad_programada}
+      />
+    ),
   }),
-  // Cobertura de la orden sobre su pedido. El backend la calcula para la
-  // página entera (2 queries agrupadas), así que esta columna no cuesta
-  // ninguna petición extra.
-  //
-  // SOLO el badge, en una línea. Antes acompañaba al badge con la fracción
-  // ("5 / 40") y el porcentaje: en una tabla donde el resto de las celdas son
-  // de una sola línea, ese bloque de tres renglones descuadraba la altura de
-  // la fila y se leía como un fallo de maquetación. Las cifras completas no se
-  // pierden — el bloque "Cobertura del pedido" del diálogo de detalle las
-  // muestra con su porcentaje, que es donde tiene sentido leerlas con calma.
-  //
-  // Se ordena por `cobertura_completa`, el MISMO valor que se pinta: ordenar
-  // por `cantidad_cubierta` —el número que ya no se ve— dejaría las filas en
-  // un orden que el usuario no podría explicar mirando la columna.
+  // Cobertura de la orden sobre su pedido: solo el badge. Se ordena y filtra
+  // por `cobertura` (completa / parcial), el mismo valor que se pinta.
   columnHelper.accessor((row) => row.cobertura_completa, {
     id: "cobertura",
-    header: "Cobertura",
+    meta: { label: "Cobertura", serverSort: "cobertura", serverFilter: "cobertura" },
+    header: CoberturaHeaderFilter,
     cell: ({ row }) => (
       <StatusBadge
         status={String(row.original.cobertura_completa)}
@@ -202,41 +156,18 @@ export const getEmbroideryOrderColumns = (onViewDetails: (id: number) => void) =
       />
     ),
   }),
-  // Mismo `accessorFn` y mismo motivo que `pedido_folio` (ver el bloque de
-  // arriba): `observaciones` es opcional al crear la orden.
   columnHelper.accessor((row) => row.observaciones ?? "", {
     id: "observaciones",
-    header: "Observaciones",
+    meta: { label: "Observaciones", serverSort: "observaciones", serverFilter: "con_observaciones" },
+    header: ObservacionesHeaderFilter,
     cell: (info) => (
       <span
         className="block max-w-64 truncate text-sm text-slate-600 dark:text-slate-300"
-        // `||` y no `??`: el valor ausente ahora llega como `""`, y `??` NO lo
-        // atrapa — dejaría `title=""`, un tooltip vacío en vez de ninguno.
+        // `||` y no `??`: el valor ausente llega como `""`.
         title={info.getValue() || undefined}
       >
         {textOrDash(info.getValue())}
       </span>
     ),
   }),
-] as ColumnDef<EmbroideryOrder>[];
-
-/**
- * Filtros de encabezado (estilo Excel) de esta tabla, para `withHeaderFilters`.
- * Las opciones salen del listado completo (la tabla es de modo cliente),
- * salvo las columnas `options`: ahí salen del catálogo del front, más los
- * valores de las filas que el catálogo no cubre.
- */
-export const EMBROIDERYORDER_HEADER_FILTERS: Partial<Record<string, HeaderFilterSpec<EmbroideryOrder>>> = {
-  folio_bordado: {
-    type: "options",
-    filterLabel: "estatus",
-    get: (r) => r.estatus_bordado,
-    options: optionsFromConfig(EMBROIDERY_STATUS_CONFIG),
-    label: (r) => embroideryStatusEntry(r.estatus_bordado, r.estatus_bordado_display).label,
-  },
-  pedido_folio: { type: "presence", get: (r) => r.pedido_folio, con: "Con pedido", sin: "Sin pedido" },
-  cobertura: { type: "boolean", get: (r) => r.cobertura_completa, yes: "Cobertura completa", no: "Cobertura parcial" },
-  usuario_nombre: { type: "distinct", get: (r) => r.usuario_nombre },
-  fecha_inicio: { type: "month", get: (r) => r.fecha_inicio },
-  observaciones: { type: "presence", get: (r) => r.observaciones, con: "Con observaciones", sin: "Sin observaciones" },
-};
+] as ColumnDef<EmbroideryOrderListRow>[];

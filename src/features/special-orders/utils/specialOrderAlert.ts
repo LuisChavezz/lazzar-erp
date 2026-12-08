@@ -10,15 +10,3 @@ type AlertFields = Pick<SpecialOrderListItem, "activo" | "atrasado">;
  */
 export const isAtrasadoActivo = (order: AlertFields): boolean =>
   order.activo === true && order.atrasado === true;
-
-/**
- * Orden por defecto del listado: primero los atrasados activos y después el
- * resto, cada grupo en el orden en que llegó del servidor (`-fecha_confirmacion,
- * -id`). Devuelve el mismo arreglo si no hay atrasados, así no cambia la
- * referencia que recibe la tabla.
- */
-export function sortAtrasadosFirst<T extends AlertFields>(orders: T[]): T[] {
-  const atrasados = orders.filter(isAtrasadoActivo);
-  if (atrasados.length === 0) return orders;
-  return [...atrasados, ...orders.filter((order) => !isAtrasadoActivo(order))];
-}

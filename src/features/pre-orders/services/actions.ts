@@ -15,9 +15,11 @@ import type {
   PreOrderStatus,
 } from "../interfaces/pre-order.interface";
 
+import type { PaginatedListResponse } from "@/src/utils/serverListAdapters";
+
 const BASE = "/produccion/pre-ordenes/";
 
-/** Listado; acepta `pedido` y `estatus`. Sin paginación. */
+/** Listado sin paginar; acepta `pedido`, `estatus` y `origen` (lo usa la pre-orden de un pedido). */
 export const getPreOrders = async (params?: {
   pedido?: number;
   estatus?: PreOrderStatus;
@@ -62,19 +64,41 @@ export const getPreOrderHistory = async (id: number): Promise<PreOrderHistoryEve
   return response.data;
 };
 
-export interface PreOrderSummary {
-  urgentes: number;
-  por_validar: number;
-  en_compra: number;
-  listas: number;
+/** Conteo de `resumen-estatus/`: por estatus, con cuántas de cada uno son urgentes. */
+export interface PreOrderStatusSummary {
+  total: { pre_ordenes: number; urgentes: number };
+  por_estatus: Array<{
+    estatus: PreOrderStatus;
+    estatus_display: string | null;
+    pre_ordenes: number;
+    urgentes: number;
+  }>;
 }
 
-/** Contadores para el badge del menú lateral. */
-export const getPreOrderSummary = async (): Promise<PreOrderSummary> => {
-  const response = await v1_api.get<PreOrderSummary>(`${BASE}resumen/`);
+/**
+ * `GET pre-ordenes/resumen-estatus/` (EC-1046): conteos de las pestañas,
+ * urgentes incluidas, con los filtros del listado salvo `estatus` y `urgente`
+ * (solo `origen`, `pedido` y `search`; cualquier otro da 400). Lo usan la
+ * bandeja y el badge del menú lateral.
+ */
+export const getPreOrderStatusSummary = async (
+  params: Readonly<Record<string, string>> = {},
+): Promise<PreOrderStatusSummary> => {
+  const response = await v1_api.get<PreOrderStatusSummary>(`${BASE}resumen-estatus/`, { params });
   return response.data;
 };
 
+/**
+ * Una página de la bandeja en MODO SERVIDOR (EC-1047): `limit`/`offset`,
+ * búsqueda, orden y lo que pide la pestaña (`urgente` o `estatus`), ya armado
+ * por `preOrderListRequest`.
+ */
+export const getPreOrdersPage = async (
+  params: Readonly<Record<string, string | number>>,
+): Promise<PaginatedListResponse<PreOrderListItem>> => {
+  const response = await v1_api.get<PaginatedListResponse<PreOrderListItem>>(BASE, { params });
+  return response.data;
+};
 /** Alta de un resurtido de stock (sin pedido). Nace en `pendiente_validar`. */
 export const createResurtido = async (body: CreateResurtidoBody): Promise<CreateResurtidoResponse> => {
   const response = await v1_api.post<CreateResurtidoResponse>(BASE, body);

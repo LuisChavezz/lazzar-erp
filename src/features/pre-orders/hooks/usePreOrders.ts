@@ -1,6 +1,23 @@
 import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
 import { isNotFoundError } from "@/src/utils/drfWriteErrors";
-import { getPreOrder, getPreOrderHistory, getPreOrders } from "../services/actions";
+import { keepPreviousData } from "@tanstack/react-query";
+import { useServerTable } from "@/src/hooks/useServerTable";
+import { limitOffsetAdapter } from "@/src/utils/serverListAdapters";
+import {
+  getPreOrder,
+  getPreOrderHistory,
+  getPreOrders,
+  getPreOrdersPage,
+  getPreOrderStatusSummary,
+} from "../services/actions";
+import {
+  preOrderListRequest,
+  preOrdersResumenKey,
+  preOrdersTable,
+  preOrdersTableKey,
+  type PreOrderTab,
+} from "../constants/preOrdersTable";
+import type { PreOrderListItem } from "../interfaces/pre-order.interface";
 
 /**
  * La pre-orden cambia desde otras sesiones (almacén confirma, compras recibe,
@@ -8,13 +25,51 @@ import { getPreOrder, getPreOrderHistory, getPreOrders } from "../services/actio
  */
 const FRESHNESS = { staleTime: 0, refetchOnWindowFocus: true } as const;
 
-export const usePreOrders = () => {
-  const { data, hasLoaded, isLoading, isFetching, isInitialError, refetch } = useGuardedQuery(
-    { queryKey: ["pre-orders", "list"], queryFn: () => getPreOrders(), ...FRESHNESS },
-    { toastId: "pre-orders-refetch-error" },
+// A nivel de módulo: una referencia estable entre renders.
+const preOrdersAdapter = limitOffsetAdapter<PreOrderListItem>();
+
+/**
+ * Bandeja en MODO SERVIDOR (EC-1047): búsqueda, orden y página en la URL; la
+ * pestaña decide `urgente` o `estatus`. Cada pestaña tiene su llave bajo
+ * `["pre-orders"]`, así que las acciones (que invalidan ese prefijo) refrescan
+ * tabla, conteos y badge. Se relee al montar, como antes (cambia desde otras
+ * sesiones).
+ */
+export const usePreOrdersTable = (tab: PreOrderTab) =>
+  useServerTable({
+    definition: preOrdersTable,
+    queryKey: preOrdersTableKey(tab),
+    queryFn: (params) => getPreOrdersPage(preOrderListRequest(tab, params)),
+    adapter: preOrdersAdapter,
+    toastId: "pre-orders-table-refetch-error",
+    refetchErrorMessage: "No se pudieron actualizar las pre-órdenes. Se muestran los datos anteriores.",
+    loadErrorMessage: "No se pudieron cargar las pre-órdenes.",
+    refetchOnMount: "always",
+    // Como sus conteos: al volver a la pestaña, tabla y conteos se releen juntos.
+    refetchOnWindowFocus: true,
+  });
+
+/**
+ * Conteos de `resumen-estatus/` con `params` (los criterios de la tabla sin
+ * orden). Sin criterios es la MISMA entrada que lee el badge del menú lateral
+ * (`["pre-orders", "resumen-estatus", {}]`): badge y pestaña Urgentes cuentan
+ * igual.
+ */
+export const usePreOrderStatusSummary = (
+  params: Readonly<Record<string, string>>,
+  options: { enabled?: boolean; staleTime?: number } = {},
+) =>
+  useGuardedQuery(
+    {
+      queryKey: preOrdersResumenKey(params),
+      queryFn: () => getPreOrderStatusSummary(params),
+      placeholderData: keepPreviousData,
+      enabled: options.enabled ?? true,
+      staleTime: options.staleTime ?? 0,
+      refetchOnWindowFocus: true,
+    },
+    { toastId: "pre-orders-resumen-refetch-error" },
   );
-  return { preOrders: data ?? [], hasLoaded, isLoading, isFetching, isInitialError, refetch };
-};
 
 export const preOrderDetailQueryKey = (id: number | null) => ["pre-orders", "detail", id] as const;
 
