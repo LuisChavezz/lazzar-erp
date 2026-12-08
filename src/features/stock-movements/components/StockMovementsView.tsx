@@ -6,8 +6,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { DataTable } from "@/src/components/DataTable";
 import { DocumentListFilters } from "@/src/components/DocumentListFilters";
 import { STOCK_MOVEMENTS_QUERY_KEY } from "@/src/constants/stockQueryKeys";
-import { useCompanyBranches } from "@/src/features/branches/hooks/useCompanyBranches";
-import { useSessionCompanyId } from "@/src/features/workspace/hooks/useSessionCompany";
 import { hasPermission } from "@/src/utils/permissions";
 import {
   useStockMovementsFiltros,
@@ -27,8 +25,8 @@ import { StockMovementsStats } from "./StockMovementsStats";
  * criterios, así que cuentan todo el conjunto filtrado y no solo la página.
  *
  * Tipo y usuario se filtran en el encabezado (opciones de `filtros/`); almacén,
- * sucursal y fechas en la barra de arriba. `filtros/` no trae sucursales: salen
- * del catálogo de sucursales de la empresa de la sesión.
+ * sucursal y fechas en la barra de arriba, con opciones también de `filtros/`
+ * (las sucursales desde nucleo-erp#1753).
  *
  * El detalle se abre desde el menú de la fila y su estado vive aquí, nunca en
  * la celda.
@@ -38,9 +36,6 @@ export function StockMovementsView() {
   const queryClient = useQueryClient();
   const resumen = useStockMovementsResumen(table.criteria);
   const filtros = useStockMovementsFiltros();
-  const { branches, isLoading: isLoadingBranches, isInitialError: isErrorBranches } = useCompanyBranches(
-    useSessionCompanyId(),
-  );
   const { setFilter } = table;
   const { filters } = table.state;
 
@@ -94,9 +89,12 @@ export function StockMovementsView() {
             label: "Sucursal",
             allLabel: "Todas las sucursales",
             value: filters.sucursal,
-            options: branches.map((b) => ({ value: String(b.id), label: b.nombre || `Sucursal #${b.id}` })),
-            isLoading: isLoadingBranches,
-            optionsError: isErrorBranches ? "No se pudieron cargar las sucursales." : undefined,
+            options: (filtros.data?.sucursales ?? []).map((s) => ({
+              value: String(s.id),
+              label: s.nombre || `Sucursal #${s.id}`,
+            })),
+            isLoading: filtros.isLoading,
+            optionsError: filtros.isInitialError ? "No se pudieron cargar las sucursales." : undefined,
             fallbackLabel: (id) => `Sucursal #${id}`,
             onChange: (id) => setFilter("sucursal", id),
           }}
