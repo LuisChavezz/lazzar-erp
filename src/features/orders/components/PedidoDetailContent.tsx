@@ -91,6 +91,8 @@ import { OrderHistorySheet } from "./OrderHistorySheet";
 import { OrderMainSheet } from "./OrderMainSheet";
 import { OrderProgressSheet } from "./OrderProgressSheet";
 import { OrderRecompraAction } from "./OrderRecompraAction";
+import { DigitalStockOrderLink } from "@/src/features/digital-stock/components/DigitalStockOrderLink";
+import { digitalStockModuleForOrigin } from "@/src/features/digital-stock/utils/digitalStockOrderLink";
 import { PedidoCancelDialog, type PedidoCancelTarget } from "./PedidoCancelDialog";
 import { PedidoLiberarDialog } from "./PedidoLiberarDialog";
 import { PedidoRetenerDialog } from "./PedidoRetenerDialog";
@@ -669,6 +671,16 @@ export function PedidoDetailContent({
               Cancelar pedido
             </Button>
           )}
+          {/* Existencias por orden (EC-1069): stock digital de los SKUs del
+              pedido en su sucursal. Solo con acceso a alguna de las dos
+              pantallas de stock digital. */}
+          <DigitalStockOrderLink
+            variantIds={data.detalles.flatMap((linea) =>
+              isSampleLine(linea) ? [] : linea.tallas.map((talla) => talla.variante),
+            )}
+            sucursalId={data.sucursal}
+            preferredModule={digitalStockModuleForOrigin(from)}
+          />
           {/* En las tres hojas y en todo estatus legible (EC-856). */}
           <PedidoPdfButton pedido={data} />
         </div>
