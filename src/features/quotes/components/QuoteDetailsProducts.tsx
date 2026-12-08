@@ -48,6 +48,16 @@ const tallaVariante = (
 
 const STOCK_TH = "px-3 py-2 text-right font-semibold whitespace-nowrap";
 const STOCK_TD = "px-3 py-2 text-right whitespace-nowrap";
+/**
+ * Alcance visible de las columnas de stock digital (EC-1069): son de TODA la
+ * empresa (decisión de EC-978), no de la sucursal de la cotización. Antes solo
+ * lo decía el `title`, que no se ve sin pasar el cursor.
+ */
+const EMPRESA_SCOPE = (
+  <span className="block text-[10px] font-normal text-slate-400 dark:text-slate-500">
+    toda la empresa
+  </span>
+);
 
 const plural = (n: number, singular: string, pluralForm: string) =>
   `${n.toLocaleString("es-MX")} ${n === 1 ? singular : pluralForm}`;
@@ -303,12 +313,14 @@ export const QuoteDetailsProducts = ({
                               title="Stock digital de toda la empresa: existencia ALM-00 menos lo comprometido por pedidos."
                             >
                               Disponible hoy
+                              {EMPRESA_SCOPE}
                             </th>
                             <th
                               className={STOCK_TH}
                               title="Stock digital de toda la empresa: existencia ALM-00 + en producción + en compra − comprometido. En rojo: faltante."
                             >
                               Disponible digital
+                              {EMPRESA_SCOPE}
                             </th>
                           </>
                         )}
