@@ -7,7 +7,7 @@ import { PedidosIcon } from "@/src/components/Icons";
 import { Button } from "@/src/components/Button";
 import { ConfirmDialog } from "@/src/components/ConfirmDialog";
 import { useCreateAndOpenQuote } from "@/src/features/quotes/hooks/useCreateAndOpenQuote";
-import { getQuoteOnboardingDataQueryOptions } from "@/src/features/quotes/hooks/useQuoteOnboardingData";
+import { getQuoteOnboardingContextQueryOptions } from "@/src/features/quotes/hooks/useQuoteOnboardingData";
 import {
   cotizarOpportunityMutationKey,
   useCotizarOpportunity,
@@ -38,9 +38,10 @@ const CUSTOMER_CHECK_TOAST_ID = "cotizar-customer-check";
  * usuario puede cotizar); con un cliente que no está ahí abriría en blanco. Se
  * consulta AL HACER CLIC y no al pintar el botón: así el botón no desaparece
  * sin explicación —si el cliente no está, se dice por qué; si la consulta
- * falla, se ofrece reintentar— y el detalle no carga ese catálogo (~370 KB)
- * solo por mostrarse. Usa la MISMA consulta que la edición
- * (`getQuoteOnboardingDataQueryOptions`), que la encuentra ya en caché al
+ * falla, se ofrece reintentar— y el detalle no lo carga solo por mostrarse.
+ * Pide solo el CONTEXTO del onboarding (`producto_limit=1`, EC-1045), sin el
+ * catálogo de productos, con la MISMA consulta que la edición
+ * (`getQuoteOnboardingContextQueryOptions`), que la encuentra ya en caché al
  * llegar.
  */
 export function OpportunityCotizarAction({
@@ -69,7 +70,7 @@ export function OpportunityCotizarAction({
   const checkCustomerAndOpen = async () => {
     setIsCheckingCustomer(true);
     try {
-      const onboarding = await queryClient.fetchQuery(getQuoteOnboardingDataQueryOptions());
+      const onboarding = await queryClient.fetchQuery(getQuoteOnboardingContextQueryOptions());
       const isQuotable = onboarding.busqueda.clientes.some(
         (customer) => String(customer.id) === String(opportunity.cliente)
       );

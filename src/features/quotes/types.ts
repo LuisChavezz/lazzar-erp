@@ -154,7 +154,17 @@ export interface AddProductDialogProps {
   /** Variante de captura. Por defecto `catalogo` (flujo original). */
   variant?: AddProductVariant;
   sizes: Size[];
-  products: ProductWithColors[];
+  /**
+   * Productos resueltos del formulario (`useResolvedQuoteProducts`, EC-1045):
+   * los de sus partidas y los ya elegidos. NO es el catálogo: el selector busca
+   * en el servidor. De aquí sale el producto de la partida en edición.
+   */
+  resolvedProducts: ProductWithColors[];
+  /**
+   * Recibe los productos completos de lo elegido al confirmar, para que el
+   * formulario los sume a sus productos resueltos (categoría, color, códigos).
+   */
+  onProductsPicked?: (products: ProductWithColors[]) => void;
   /**
    * Empresa bajo la que se guarda el documento. La variante muestra ofrece solo
    * las categorías de producto de esa empresa. Sin ella no se filtra.

@@ -32,6 +32,8 @@ import { useReflectiveState } from "./useReflectiveState";
 import { useSizesState } from "./useSizesState";
 import { useMuestraCategorySizes } from "./useMuestraCategorySizes";
 import { reflectiveInventoryCapError } from "../utils/reflectiveInventoryCap";
+import { mergeResolvedProducts } from "../utils/resolvedQuoteProducts";
+import { resolveCatalogLineSizes } from "../utils/catalogLineSizes";
 import {
   getMuestraSizesBlock,
   getSettledDraftIds,
@@ -108,7 +110,8 @@ export function useAddProductDialogState({
   startStep,
   variant = "catalogo",
   sizes,
-  products,
+  resolvedProducts,
+  onProductsPicked,
   companyId,
   matrizCompatibilidad = EMPTY_MATRIZ,
   firstPartidaNumber,
@@ -238,7 +241,20 @@ export function useAddProductDialogState({
   // Estado editable por el usuario — se inicializa desde initialItem y se resetea al cerrar el diálogo
   const [hasSleevecut, setHasSleevecut] = useState(Boolean(initialItem?.lleva_corte_manga));
 
-  const productSelection = useProductSelection({ products, initialItem });
+  // Productos resueltos del formulario, por id: el de la partida en edición.
+  const resolvedProductsById = mergeResolvedProducts(resolvedProducts, []);
+  const productSelection = useProductSelection({
+    initialItem,
+    resolvedProductsById,
+    searchEnabled: open && !isMuestra,
+  });
+  // Lo que el diálogo conoce de cada producto: los resueltos del formulario más
+  // los elegidos en el buscador, completos (EC-1045). Ya no hay catálogo.
+  const { selectedProducts } = productSelection;
+  const products = useMemo(
+    () => [...mergeResolvedProducts(resolvedProducts, selectedProducts).values()],
+    [resolvedProducts, selectedProducts]
+  );
 
   // ─── Matriz prenda/proceso (CO-04 / CO-05) ────────────────────────────────
   //
@@ -386,8 +402,19 @@ export function useAddProductDialogState({
       const selectedColorId = colorsState.selectedColorPerProduct[row.id];
       const byColor = productSizesByProductAndColor[row.id];
       if (!byColor) {
-        // Sin variantes → catálogo global de tallas como fallback
+        // Producto no cargado → catálogo global de tallas, como siempre.
         map[row.id] = sizes;
+        continue;
+      }
+      if (Object.keys(byColor).length === 0) {
+        // Producto cargado SIN variantes activas (EC-1045): solo las tallas que
+        // ya lleva la partida en edición, nunca el catálogo global.
+        const lineItem = initialItem?.productoId === row.id ? initialItem : null;
+        map[row.id] = resolveCatalogLineSizes(
+          { colorId: lineItem?.colorId, tallas: lineItem?.tallas },
+          { variantes: [] },
+          sizes
+        ).sizes;
         continue;
       }
       if (selectedColorId != null) {
@@ -408,7 +435,7 @@ export function useAddProductDialogState({
       }
     }
     return map;
-  }, [effectiveSelectedRows, colorsState.selectedColorPerProduct, productSizesByProductAndColor, sizes, isMuestra, muestraSizesByDraft]);
+  }, [effectiveSelectedRows, colorsState.selectedColorPerProduct, productSizesByProductAndColor, sizes, isMuestra, muestraSizesByDraft, initialItem]);
 
   // Filas de muestra sin tallas que capturar (su lista aún no está lista, o su
   // categoría no tiene ninguna), para `StepSizes` y para frenar el guardado.
@@ -694,6 +721,7 @@ export function useAddProductDialogState({
         reflejantes,
       };
 
+      onProductsPicked?.(productSelection.selectedProducts);
       onUpdateItem(item);
       handleOpenChange(false);
       return;
@@ -729,6 +757,10 @@ export function useAddProductDialogState({
       };
     });
 
+    // Los productos de las partidas nuevas entran a los productos resueltos del
+    // formulario ANTES que las partidas: su categoría, color y códigos se leen
+    // de ahí (EC-1045).
+    onProductsPicked?.(productSelection.selectedProducts);
     if (onAddItems) {
       onAddItems(itemsToAdd);
     } else if (onAddItem) {
@@ -753,8 +785,10 @@ export function useAddProductDialogState({
     onAddItem,
     onAddItems,
     onUpdateItem,
+    onProductsPicked,
     productColorsById,
     productSelection.selectedRows,
+    productSelection.selectedProducts,
     reflectiveState,
     sizes,
     sizesPerProduct,
@@ -812,8 +846,15 @@ export function useAddProductDialogState({
     selectStepProps: {
       search: productSelection.search,
       onSearchChange: (value: string) => productSelection.setSearch(value),
-      rows: productSelection.rows,
-      filteredRows: productSelection.filteredRows,
+      pinnedRows: productSelection.pinnedRows,
+      resultRows: productSelection.resultRows,
+      searchTerm: productSelection.searchTerm,
+      isSearching: productSelection.isSearching,
+      hasLoadedSearch: productSelection.hasLoadedSearch,
+      isSearchError: productSelection.isSearchError,
+      searchRejection: productSelection.searchRejection,
+      isSearchTruncated: productSelection.isSearchTruncated,
+      onRetrySearch: productSelection.retrySearch,
       selectedRowIds: productSelection.selectedRowIds,
       onToggleRow: productSelection.toggleRow,
       hasEmbroidery: embroideryState.hasEmbroidery,

@@ -24,13 +24,16 @@ import {
   type QuoteById,
   type QuoteCreate,
   type QuoteItem,
-  type QuoteOnboardingData,
+  type QuoteOnboardingContext,
+  type QuoteOnboardingProduct,
   type QuotePaymentCondition,
 } from "../interfaces/quote.interface";
 import { deriveTiposServicio } from "../utils/deriveTiposServicio";
 import { TIPO_PEDIDO } from "../../orders/constants/pedidoStatus";
 import { IVA_TASA_FIJA } from "../constants/iva";
-import { useQuoteOnboardingData } from "./useQuoteOnboardingData";
+import { useQuoteOnboardingContext } from "./useQuoteOnboardingData";
+import { useResolvedQuoteProducts } from "./useResolvedQuoteProducts";
+import { lineProductIds } from "../utils/resolvedQuoteProducts";
 import { useValidWorkspaceBranchId } from "../../workspace/hooks/useValidWorkspaceBranchId";
 import {
   getSinSucursalMessage,
@@ -89,7 +92,7 @@ const PAYMENT_CONDITION_OPTIONS: { value: QuotePaymentCondition; label: string }
 const DEFAULT_USO_CFDI_VALUE = "G03";
 const DEFAULT_USO_CFDI_LABEL = "G03 - Gastos en general";
 
-type OnboardingCustomer = QuoteOnboardingData["busqueda"]["clientes"][number];
+type OnboardingCustomer = QuoteOnboardingContext["busqueda"]["clientes"][number];
 
 // ─── Utilidades de mapeo ───────────────────────────────────────────────────────
 
@@ -104,8 +107,6 @@ const reverseMapCondicionPago = (quote: QuoteById): QuotePaymentCondition => {
   return "100_anticipo";
 };
 
-// Tipo alias para los productos del catálogo de onboarding
-type OnboardingProduct = QuoteOnboardingData["busqueda"]["productos"][number];
 
 // Construye los valores iniciales del formulario a partir de una cotización existente
 const mapQuoteByIdToFormValues = (
@@ -114,7 +115,7 @@ const mapQuoteByIdToFormValues = (
   userName: string,
   customer?: OnboardingCustomer,
   regimenesFiscales?: { value: string; label: string }[],
-  products?: OnboardingProduct[]
+  productsById?: ReadonlyMap<number, QuoteOnboardingProduct>
 ): QuoteFormValues => {
   const oc = quote.oc ?? "";
   const docRelacionado = `cotización-oc${oc.trim()}`;
@@ -192,7 +193,7 @@ const mapQuoteByIdToFormValues = (
     // IVA es fijo y así el resumen muestra desde el inicio lo que se guardará.
     iva: IVA_TASA_FIJA,
     moneda: quote.moneda || 0,
-    items: (quote.detalles ?? []).map((d) => mapQuoteDetalleToItem(d, products)),
+    items: (quote.detalles ?? []).map((d) => mapQuoteDetalleToItem(d, productsById)),
   };
 };
 
@@ -206,7 +207,15 @@ export function useQuoteEditForm(quoteId: number) {
   const router = useRouter();
   const { data: session } = useSession();
   const { data: currencies, isLoading: isCurrenciesLoading } = useCurrencies();
-  const { data: onboardingData, isLoading: isOnboardingLoading } = useQuoteOnboardingData();
+  // Contexto del onboarding (clientes, catálogos), en paralelo con la
+  // cotización; sus productos, por id, en cuanto llegan sus partidas (EC-1045).
+  const {
+    data: onboardingData,
+    isLoading: isContextLoading,
+    isFetching: isContextFetching,
+    isInitialError: isContextError,
+    refetch: refetchContext,
+  } = useQuoteOnboardingContext();
   const { data: satInfo } = useSatInfo();
   const { sizes, isLoading: isSizesLoading, isInitialError: isErrorSizes } = useSizes();
   // Respaldo de la sucursal solo para una cotización que no la trae (ver
@@ -231,6 +240,9 @@ export function useQuoteEditForm(quoteId: number) {
     // formulario se llena una sola vez y una relectura no lo toca.
     refetchErrorMessage: QUOTE_EDIT_REFETCH_ERROR_MESSAGE,
   });
+  const resolvedProducts = useResolvedQuoteProducts(lineProductIds(quoteData?.detalles));
+  const { loadedProductsById } = resolvedProducts;
+  const isOnboardingLoading = isContextLoading || resolvedProducts.isLoading;
   const isEditableQuoteStatus = canEditQuote(quoteData?.estatus);
   /* 404/403: denegaciones DEFINITIVAS del backend — la cotización no existe
    * (404) o el backend autenticó la petición y la denegó explícitamente (403).
@@ -307,7 +319,9 @@ export function useQuoteEditForm(quoteId: number) {
   // Valores derivados de la cotización cargada para usarlos como defaultValues.
   // Depende de onboardingData para hidratar los campos de facturación desde el cliente.
   const initialFormValues = useMemo(() => {
-    if (!quoteData || !onboardingData || shouldRedirectToQuotesList) return null;
+    if (!quoteData || !onboardingData || !loadedProductsById || shouldRedirectToQuotesList) {
+      return null;
+    }
     const matchedCustomer = onboardingData.busqueda.clientes.find(
       (c) => c.id === quoteData.cliente
     );
@@ -317,9 +331,9 @@ export function useQuoteEditForm(quoteId: number) {
       userName,
       matchedCustomer,
       onboardingData.catalogos.regimenes_fiscales,
-      onboardingData.busqueda.productos
+      loadedProductsById
     );
-  }, [quoteData, todayStr, userName, onboardingData, shouldRedirectToQuotesList]);
+  }, [quoteData, todayStr, userName, onboardingData, loadedProductsById, shouldRedirectToQuotesList]);
 
   // Redirige inmediatamente si la cotización no es editable para evitar acceso directo por URL.
   useEffect(() => {
@@ -431,7 +445,7 @@ export function useQuoteEditForm(quoteId: number) {
         // Procesos que la categoría de la partida no admite (CO-04 / CO-05).
         {
           matriz: onboardingData?.catalogos.matriz_compatibilidad ?? EMPTY_MATRIZ,
-          products: onboardingData?.busqueda.productos ?? [],
+          products: resolvedProducts.products,
         },
       );
       if (submitIssues.length > 0) {
@@ -1189,7 +1203,12 @@ export function useQuoteEditForm(quoteId: number) {
     /* Estado de fallo técnico de la consulta de la cotización — consumido por
      * QuoteEditForm (no por QuoteFormContent) para renderizar el estado de
      * error con reintento en lugar del formulario. */
-    quoteLoadFailed,
+    quoteLoadFailed:
+      quoteLoadFailed || isContextError || resolvedProducts.isInitialError,
+    /* La cotización sí cargó y lo que falló es el onboarding (clientes,
+     * catálogos o los productos de sus partidas): el wrapper lo dice así. */
+    onboardingLoadFailed:
+      !quoteLoadFailed && (isContextError || resolvedProducts.isInitialError),
     /* Empresa bajo la que se guarda la cotización: acota las categorías que
      * ofrece el alta de muestras (QuoteEditForm la pasa a QuoteFormContent). */
     quoteCompanyId: quoteData?.empresa,
@@ -1201,8 +1220,13 @@ export function useQuoteEditForm(quoteId: number) {
         branchId: workspaceBranchId,
         isLoading: isWorkspaceBranchLoading,
       }),
-    isQuoteRetrying: isQuoteFetching,
-    retryQuoteLoad: refetchQuote,
+    // El reintento puede ser de la cotización, del contexto o de sus productos.
+    isQuoteRetrying: isQuoteFetching || isContextFetching || resolvedProducts.isFetching,
+    retryQuoteLoad: () => {
+      if (quoteLoadFailed) void refetchQuote();
+      if (isContextError) void refetchContext();
+      if (resolvedProducts.isInitialError) void resolvedProducts.refetch();
+    },
     /* Solo de lectura, para el badge de la cabecera (QuoteEditForm). No entra
      * al formulario ni al payload: la edición conserva `recompra` porque nunca
      * lo envía. */
@@ -1230,7 +1254,9 @@ export function useQuoteEditForm(quoteId: number) {
     formasPagoOptions,
     metodosPagoOptions,
     sizes,
-    products: onboardingData?.busqueda.productos ?? [],
+    products: resolvedProducts.products,
+    productsById: resolvedProducts.productsById,
+    onProductsPicked: resolvedProducts.registerProducts,
     // Matriz prenda/proceso: qué admite cada categoría (CO-04 / CO-05).
     matrizCompatibilidad: onboardingData?.catalogos.matriz_compatibilidad ?? EMPTY_MATRIZ,
     isCustomersLoading,

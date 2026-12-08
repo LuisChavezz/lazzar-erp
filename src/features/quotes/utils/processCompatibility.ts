@@ -168,7 +168,7 @@ interface ProductWithCategory {
   categoria_producto?: number | null;
 }
 
-/** `producto.id` → `categoria_producto`, desde `busqueda.productos` del onboarding. */
+/** `producto.id` → `categoria_producto`, desde los productos resueltos del formulario (EC-1045). */
 export const buildProductCategoryMap = (
   products: readonly ProductWithCategory[],
 ): Map<number, number> => {

@@ -8,7 +8,8 @@
 import type {
   QuoteById,
   QuoteItem,
-  QuoteOnboardingData,
+  QuoteOnboardingContext,
+  QuoteOnboardingProduct,
   QuotePaymentCondition,
 } from "../interfaces/quote.interface";
 import type { QuoteFormValues } from "../schemas/quote.schema";
@@ -21,7 +22,7 @@ import { quoteCaptureDateKey } from "./quoteCaptureDate";
 import { IVA_TASA_FIJA } from "../constants/iva";
 import { ANTICIPO_MAYOR_AL_TOTAL_MESSAGE, isAnticipoMayorAlTotal } from "./quoteAmounts";
 
-type OnboardingCustomer = QuoteOnboardingData["busqueda"]["clientes"][number];
+type OnboardingCustomer = QuoteOnboardingContext["busqueda"]["clientes"][number];
 type QuoteReviewValidationInput = Omit<QuoteFormValues, "items" | "iva"> & {
   /**
    * La tasa GUARDADA, no la fija: así el schema (literal 16) detiene el envío a
@@ -52,12 +53,15 @@ export interface QuoteReviewValidationError {
  * Valida que una cotización esté completa antes de enviarla a revisión.
  *
  * @param quote - Datos completos de la cotización obtenidos del servidor.
- * @param onboardingData - Catálogos y datos auxiliares del flujo de cotización.
+ * @param onboardingData - Contexto del onboarding (clientes, catálogos, vendedor), sin productos.
+ * @param productsById - Productos de las partidas, pedidos por id (`producto_ids`,
+ *   EC-1045): llegan también inactivos o sin variantes activas.
  * @returns Lista de errores de validación. Array vacío si la cotización es válida.
  */
 export function validateQuoteForReview(
   savedQuote: QuoteById,
-  onboardingData: QuoteOnboardingData
+  onboardingData: QuoteOnboardingContext,
+  productsById: ReadonlyMap<number, QuoteOnboardingProduct>
 ): QuoteReviewValidationError[] {
   // Partidas en orden de `id`: así las numera el backend al revisar lo
   // guardado («Partida N» del tope de reflejante, «Producto N»), y su retrieve
@@ -67,7 +71,7 @@ export function validateQuoteForReview(
     ...savedQuote,
     detalles: [...(savedQuote.detalles ?? [])].sort((a, b) => a.id - b.id),
   };
-  const reviewInput = mapQuoteToReviewValidationInput(quote, onboardingData);
+  const reviewInput = mapQuoteToReviewValidationInput(quote, onboardingData, productsById);
   const schemaIssues = getSchemaValidationIssues(reviewInput);
   const schemaIssuePaths = new Set(
     schemaIssues.map((issue) => getValidationPathKey(issue.path))
@@ -76,6 +80,7 @@ export function validateQuoteForReview(
     quote,
     reviewInput,
     onboardingData,
+    productsById,
     schemaIssuePaths
   );
 
@@ -119,7 +124,7 @@ const readOptionalNumberProperty = (source: object, key: string): number => {
 
 const resolveRegimenFiscal = (
   customer: OnboardingCustomer | undefined,
-  onboardingData: QuoteOnboardingData
+  onboardingData: QuoteOnboardingContext
 ): string => {
   if (!customer) {
     return "";
@@ -134,7 +139,8 @@ const resolveRegimenFiscal = (
 
 const mapQuoteToReviewValidationInput = (
   quote: QuoteById,
-  onboardingData: QuoteOnboardingData
+  onboardingData: QuoteOnboardingContext,
+  productsById: ReadonlyMap<number, QuoteOnboardingProduct>
 ): QuoteReviewValidationInput => {
   const customer = onboardingData.busqueda.clientes.find(
     (item) => item.id === quote.cliente
@@ -199,10 +205,21 @@ const mapQuoteToReviewValidationInput = (
     iva: quote.iva ?? IVA_TASA_FIJA,
     moneda: quote.moneda || 0,
     items: (quote.detalles ?? []).map((detalle) =>
-      mapQuoteDetalleToItem(detalle, onboardingData.busqueda.productos)
+      mapQuoteDetalleToItem(detalle, productsById)
     ),
   };
 };
+
+/**
+ * Un producto sirve para enviar a revisión si se cargó, está activo y tiene
+ * alguna variante activa: exactamente los que traía el onboarding completo
+ * antes de EC-1045. Pedidos por id llegan también los demás (`activo: false`,
+ * `variantes: []`), y deben seguir fallando con "Selecciona un producto válido".
+ */
+export const isProductValidForReview = (
+  product: QuoteOnboardingProduct | undefined
+): product is QuoteOnboardingProduct =>
+  product !== undefined && product.activo !== false && product.variantes.length > 0;
 
 // ─── Validación del schema y catálogos ───────────────────────────────────────
 
@@ -242,7 +259,8 @@ const isMuestraDescripcionIssue = (
 const getCatalogValidationErrors = (
   quote: QuoteById,
   reviewInput: QuoteReviewValidationInput,
-  onboardingData: QuoteOnboardingData,
+  onboardingData: QuoteOnboardingContext,
+  productsById: ReadonlyMap<number, QuoteOnboardingProduct>,
   schemaIssuePaths: ReadonlySet<string>
 ): QuoteReviewValidationIssue[] => {
   const errors: QuoteReviewValidationIssue[] = [];
@@ -331,11 +349,14 @@ const getCatalogValidationErrors = (
       return;
     }
 
-    const product = onboardingData.busqueda.productos.find(
-      (candidate) => candidate.id === item.productoId
-    );
+    const product =
+      item.productoId != null ? productsById.get(item.productoId) : undefined;
 
-    if (!product) {
+    // Mismo criterio que antes de EC-1045, cuando el onboarding solo traía
+    // productos activos con alguna variante activa: uno inactivo, o sin
+    // variantes activas, NO es válido. Ahora esos llegan (`producto_ids` los
+    // incluye), así que se comprueba explícitamente.
+    if (!isProductValidForReview(product)) {
       pushCatalogValidationIssue(
         errors,
         schemaIssuePaths,

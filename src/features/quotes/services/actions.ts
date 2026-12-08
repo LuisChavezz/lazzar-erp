@@ -10,9 +10,16 @@ import {
   QuoteById,
   QuoteComentario,
   QuoteCreate,
+  QuoteOnboardingContext,
   QuoteOnboardingData,
+  QuoteOnboardingProduct,
+  QuoteOnboardingProductsPage,
   QuoteSubmitForReviewResponse,
 } from "../interfaces/quote.interface";
+import {
+  chunkOnboardingProductIds,
+  normalizeOnboardingProductIds,
+} from "../utils/onboardingProductIds";
 import type {
   QuoteBoard,
   QuoteFilterOptions,
@@ -121,9 +128,74 @@ export const createQuote = async (quote: QuoteCreate): Promise<QuoteCreate> => {
   return response.data;
 };
 
-export const getQuoteOnboardingData = async (): Promise<QuoteOnboardingData> => {
-  const response = await v1_api.get<QuoteOnboardingData>("/ventas/cotizaciones/onboarding/");
-  return response.data;
+// ─── Onboarding de cotización (EC-1044 / EC-1045) ─────────────────────────────
+//
+// Sin parámetros de producto el endpoint regresa el catálogo COMPLETO (~2700
+// productos, 6.6 MB). Toda llamada lleva un parámetro de producto explícito:
+// el contexto (`producto_limit=1`), productos por id o una búsqueda.
+
+const QUOTE_ONBOARDING_URL = "/ventas/cotizaciones/onboarding/";
+
+/** Tope de la búsqueda de productos del selector (EC-1045). */
+export const QUOTE_PRODUCT_SEARCH_LIMIT = 50;
+
+/**
+ * Vendedor, catálogos, clientes y matriz, sin productos. El backend no tiene un
+ * modo "solo contexto": se pide con `producto_limit=1` y ese producto se
+ * descarta aquí, para que nadie lo tome por catálogo.
+ */
+export const getQuoteOnboardingContext = async (): Promise<QuoteOnboardingContext> => {
+  const { data } = await v1_api.get<QuoteOnboardingData>(QUOTE_ONBOARDING_URL, {
+    params: { producto_limit: 1 },
+  });
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- se descartan a propósito
+  const { productos, productos_truncado, ...busqueda } = data.busqueda;
+  return { ...data, busqueda };
+};
+
+/**
+ * Los productos `ids` (los de una cotización o pedido ya guardado), incluidos
+ * los inactivos y los que no tienen variantes activas. Un id inexistente o de
+ * otra empresa simplemente no llega. Con `ids` vacío no pide nada:
+ * `producto_ids=` vacío regresaría el catálogo completo. `producto_limit=1` es
+ * una red: el backend ignora el tope con `producto_ids`.
+ */
+export const getQuoteOnboardingProductsByIds = async (
+  ids: readonly number[],
+): Promise<QuoteOnboardingProduct[]> => {
+  const normalized = normalizeOnboardingProductIds(ids);
+  if (normalized.length === 0) return [];
+  const pages = await Promise.all(
+    chunkOnboardingProductIds(normalized).map(async (chunk) => {
+      const { data } = await v1_api.get<{ busqueda: QuoteOnboardingProductsPage }>(
+        QUOTE_ONBOARDING_URL,
+        { params: { solo: "productos", producto_ids: chunk.join(","), producto_limit: 1 } },
+      );
+      return data.busqueda.productos;
+    }),
+  );
+  return pages.flat();
+};
+
+/**
+ * Búsqueda del selector: activos con variantes activas cuyo `nombre`,
+ * `descripcion`, `cod_proscai` o `codigo` contienen `q` (sin `q`, los primeros
+ * por nombre), hasta `QUOTE_PRODUCT_SEARCH_LIMIT`.
+ */
+export const searchQuoteOnboardingProducts = async (
+  q: string,
+  signal?: AbortSignal,
+): Promise<QuoteOnboardingProductsPage> => {
+  const params: Record<string, string | number> = {
+    solo: "productos",
+    producto_limit: QUOTE_PRODUCT_SEARCH_LIMIT,
+  };
+  if (q) params.producto_q = q;
+  const { data } = await v1_api.get<{ busqueda: QuoteOnboardingProductsPage }>(
+    QUOTE_ONBOARDING_URL,
+    { params, signal },
+  );
+  return data.busqueda;
 };
 
 export const updateQuote = async (cotizacion_id: number, quote: Partial<QuoteCreate>): Promise<QuoteById> => {

@@ -15,6 +15,7 @@ interface QuoteEditFormProps {
 export function QuoteEditForm({ quoteId }: QuoteEditFormProps) {
   const {
     quoteLoadFailed,
+    onboardingLoadFailed,
     isQuoteRetrying,
     retryQuoteLoad,
     isRecompra,
@@ -35,7 +36,9 @@ export function QuoteEditForm({ quoteId }: QuoteEditFormProps) {
           className="flex flex-col items-center gap-3 rounded-3xl border border-dashed border-rose-200 dark:border-rose-500/20 bg-rose-50/50 dark:bg-rose-500/5 px-6 py-10 text-center"
         >
           <p className="text-sm font-semibold text-rose-600 dark:text-rose-400">
-            No se pudo cargar la cotización.
+            {onboardingLoadFailed
+              ? "No se pudieron cargar los datos para editar la cotización."
+              : "No se pudo cargar la cotización."}
           </p>
           <p className="text-xs text-slate-500 dark:text-slate-400">
             Ocurrió un problema técnico al consultar el servidor. Intenta de nuevo.

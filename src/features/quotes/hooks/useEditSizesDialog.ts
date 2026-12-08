@@ -34,6 +34,7 @@ import {
   MUESTRA_SIZES_PENDING,
 } from '../utils/muestraCategorySizes';
 import { reflectiveInventoryCapError } from '../utils/reflectiveInventoryCap';
+import { resolveCatalogLineSizes, type CatalogLineSizesProduct } from '../utils/catalogLineSizes';
 
 const NO_RETRY = () => {};
 
@@ -58,6 +59,12 @@ export interface UseEditSizesDialogOptions {
    * (`QuoteItem` no lo trae); `""` en una muestra o si no tiene (EC-1054).
    */
   codProscai?: string;
+  /**
+   * Producto resuelto de la partida (`findLineProduct` sobre los productos
+   * resueltos, EC-1045); `undefined` en una muestra o si no se cargó. Decide
+   * las tallas que se ofrecen (`resolveCatalogLineSizes`).
+   */
+  product?: CatalogLineSizesProduct;
   /** Callback de apertura/cierre del diálogo. */
   onOpenChange: (open: boolean) => void;
 }
@@ -72,6 +79,7 @@ export function useEditSizesDialog({
   sizes,
   codigo = '',
   codProscai = '',
+  product,
   onOpenChange,
 }: UseEditSizesDialogOptions) {
   // Una MUESTRA toma las tallas de su categoría (EC-647), no `availableSizes`:
@@ -84,17 +92,21 @@ export function useEditSizesDialog({
   );
   const muestraSizes = item?.tipo === 'muestra' ? getMuestraSizes(muestraCategoryId) : null;
 
-  // Catálogo: las tallas guardadas en el item (filtradas por variante al momento
-  // de la creación). Si no existen (items guardados antes de esa mejora), cae al
-  // catálogo global.
-  const effectiveSizes: Size[] = useMemo(
+  // Catálogo (EC-1045, `resolveCatalogLineSizes`): las tallas de las variantes
+  // del producto resuelto; si se cargó SIN variantes para esta partida, solo las
+  // tallas que ya lleva, con aviso (nunca el catálogo global). Sin producto
+  // cargado, las guardadas en el item o, sin ellas, el catálogo global.
+  const catalogLineSizes = useMemo(
     () =>
-      muestraSizes
-        ? muestraSizes.sizes
-        : item?.availableSizes && item.availableSizes.length > 0
-          ? (item.availableSizes as Size[])
-          : sizes,
-    [muestraSizes, item?.availableSizes, sizes]
+      item && item.tipo !== 'muestra'
+        ? resolveCatalogLineSizes<Size>(item, product, sizes)
+        : null,
+    [item, product, sizes]
+  );
+  const sizesNotice = catalogLineSizes?.notice ?? null;
+  const effectiveSizes: Size[] = useMemo(
+    () => (muestraSizes ? muestraSizes.sizes : catalogLineSizes?.sizes ?? sizes),
+    [muestraSizes, catalogLineSizes, sizes]
   );
 
   // El `key` del componente EditSizesDialog cambia con el índice del item,
@@ -205,7 +217,7 @@ export function useEditSizesDialog({
       onSave({ ...item, tallas, cantidad: totalCantidad });
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [item, itemIndex, sizes, sizesState.validateSelectedRows, sizesState.getItemSizes, sizesState.setSizeError, selectedRow, muestraSizesStatus, incompatibleSizes]
+    [item, itemIndex, effectiveSizes, sizesState.validateSelectedRows, sizesState.getItemSizes, sizesState.setSizeError, selectedRow, muestraSizesStatus, incompatibleSizes]
   );
 
   /**
@@ -268,6 +280,8 @@ export function useEditSizesDialog({
 
   return {
     sizesStepProps,
+    /** Aviso de tallas restringidas a las de la partida (EC-1045); `null` sin él. */
+    sizesNotice,
     handleSave,
     handleOpenChange,
   };

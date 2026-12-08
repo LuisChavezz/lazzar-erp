@@ -24,11 +24,14 @@ import {
 } from "@/src/features/quotes/schemas/quote.schema";
 import type {
   QuoteItem,
-  QuoteOnboardingData,
+  QuoteOnboardingContext,
+  QuoteOnboardingProduct,
   QuotePaymentCondition,
 } from "@/src/features/quotes/interfaces/quote.interface";
 import { createEmptyValues, type ExtraService } from "@/src/features/quotes/hooks/useQuoteForm";
-import { useQuoteOnboardingData } from "@/src/features/quotes/hooks/useQuoteOnboardingData";
+import { useQuoteOnboardingContext } from "@/src/features/quotes/hooks/useQuoteOnboardingData";
+import { useResolvedQuoteProducts } from "@/src/features/quotes/hooks/useResolvedQuoteProducts";
+import { lineProductIds } from "@/src/features/quotes/utils/resolvedQuoteProducts";
 import { IVA_TASA_FIJA } from "@/src/features/quotes/constants/iva";
 import {
   isQuoteCrossRuleField,
@@ -50,7 +53,6 @@ import {
 import { scrollToFirstValidationError } from "@/src/features/quotes/utils/scrollToFirstValidationError";
 import { getVariantSizes } from "@/src/features/quotes/utils/variantSizes";
 import {
-  buildProductByIdMap,
   getMissingColorLines,
   getServerColorIssues,
   MISSING_COLOR_MESSAGE,
@@ -127,8 +129,7 @@ const DEFAULT_USO_CFDI_LABEL = "G03 - Gastos en general";
 /** Listado de Mesa de Control: destino del "Volver" y de las denegaciones. */
 const OPERATIONS_ORDERS_PATH = "/operations/orders";
 
-type OnboardingCustomer = QuoteOnboardingData["busqueda"]["clientes"][number];
-type OnboardingProduct = QuoteOnboardingData["busqueda"]["productos"][number];
+type OnboardingCustomer = QuoteOnboardingContext["busqueda"]["clientes"][number];
 
 // ─── Estrechado de las configuraciones congeladas ─────────────────────────────
 
@@ -243,7 +244,7 @@ const reverseMapCondicionPago = (pedido: PedidoDetail): QuotePaymentCondition =>
  */
 const mapLineaToQuoteItem = (
   linea: PedidoDetalleLinea,
-  products?: OnboardingProduct[],
+  productsById?: ReadonlyMap<number, QuoteOnboardingProduct>,
 ): QuoteItem => {
   const primeraTalla = linea.tallas[0];
   const llevaBordado = primeraTalla?.lleva_bordado ?? false;
@@ -294,8 +295,8 @@ const mapLineaToQuoteItem = (
     // Tallas disponibles según las variantes del producto para ese color; si no
     // hay coincidencia queda `undefined` y el diálogo cae al catálogo global.
     availableSizes: (() => {
-      if (!products?.length || linea.producto == null) return undefined;
-      const product = products.find((p) => p.id === linea.producto);
+      if (linea.producto == null) return undefined;
+      const product = productsById?.get(linea.producto);
       if (!product?.variantes?.length) return undefined;
       const sizesList = getVariantSizes(product.variantes, linea.color ?? null);
       return sizesList.length > 0 ? sizesList : undefined;
@@ -371,7 +372,7 @@ const mapPedidoDetailToFormValues = (
   userName: string,
   satRegimenes: SatRegimenFiscal[],
   customer?: OnboardingCustomer,
-  products?: OnboardingProduct[],
+  productsById?: ReadonlyMap<number, QuoteOnboardingProduct>,
 ): QuoteFormValues => {
   const oc = pedido.oc ?? "";
 
@@ -469,7 +470,7 @@ const mapPedidoDetailToFormValues = (
     // fijo y así el resumen muestra desde el inicio lo que se guardará.
     iva: IVA_TASA_FIJA,
     moneda: pedido.moneda || 0,
-    items: (pedido.detalles ?? []).map((linea) => mapLineaToQuoteItem(linea, products)),
+    items: (pedido.detalles ?? []).map((linea) => mapLineaToQuoteItem(linea, productsById)),
   };
 };
 
@@ -754,9 +755,11 @@ export function usePedidoMesaControlEditForm(pedidoId: number) {
   const { data: currencies, isLoading: isCurrenciesLoading } = useCurrencies();
   const {
     data: onboardingData,
-    isLoading: isOnboardingLoading,
-    isError: isOnboardingError,
-  } = useQuoteOnboardingData();
+    isLoading: isContextLoading,
+    isFetching: isContextFetching,
+    isInitialError: isContextError,
+    refetch: refetchContext,
+  } = useQuoteOnboardingContext();
   const { data: satInfo, isInitialError: isSatInfoError } = useSatInfo();
   // A diferencia de la edición de cotizaciones —que lee `catalogos.tallas`, un
   // campo que el backend nunca envía, y se queda con `[]`—, esta pantalla usa el
@@ -807,6 +810,14 @@ export function usePedidoMesaControlEditForm(pedidoId: number) {
   }
   const hasFreshPedido = hydrationPedido !== null;
   const pedidoData = hydrationPedido ?? undefined;
+  // Productos de las partidas, por id (EC-1045): inactivos y sin variantes
+  // activas incluidos, así que las tallas y el color se deciden con su dato
+  // real. Se piden en cuanto se fija el pedido de hidratación; el contexto
+  // salió en paralelo (o ya venía del prefetch del detalle).
+  const resolvedProducts = useResolvedQuoteProducts(lineProductIds(pedidoData?.detalles));
+  const { loadedProductsById, productsById: resolvedProductsById } = resolvedProducts;
+  const isOnboardingLoading = isContextLoading || resolvedProducts.isLoading;
+  const isOnboardingError = isContextError || resolvedProducts.isInitialError;
   const pedidoError = hasFreshPedido ? null : pedidoQueryError;
 
   /**
@@ -1000,7 +1011,7 @@ export function usePedidoMesaControlEditForm(pedidoId: number) {
   const satRegimenes = satInfo?.regimenes_fiscales;
 
   const initialFormValues = useMemo(() => {
-    if (!pedidoData || !onboardingData || !satRegimenes) return null;
+    if (!pedidoData || !onboardingData || !loadedProductsById || !satRegimenes) return null;
     if (pedidoAccessDenied || pedidoNotSyncable || pedidoAccountingHidden) return null;
     if (pedidoNotEditableStatus || contextoBloqueos) return null;
     if (pedidoNotRepresentable) return null;
@@ -1013,13 +1024,14 @@ export function usePedidoMesaControlEditForm(pedidoId: number) {
       userName,
       satRegimenes,
       matchedCustomer,
-      onboardingData.busqueda.productos,
+      loadedProductsById,
     );
   }, [
     pedidoData,
     todayStr,
     userName,
     onboardingData,
+    loadedProductsById,
     satRegimenes,
     pedidoAccessDenied,
     pedidoNotSyncable,
@@ -1169,7 +1181,7 @@ export function usePedidoMesaControlEditForm(pedidoId: number) {
     pedidoNotEditableStatus ||
     pedidoNotRepresentable ||
     Boolean(contextoBloqueos) ||
-    (isOnboardingError && !onboardingData) ||
+    isOnboardingError ||
     isSatInfoError;
   const addressesCustomerId = extraServicesInitialized
     ? selectedCustomerId
@@ -1197,10 +1209,9 @@ export function usePedidoMesaControlEditForm(pedidoId: number) {
   const submittedItemsRef = useRef<QuoteItem[]>([]);
 
   const applyServerValidationIssues = useCallback((rawIssues: QuoteValidationIssue[]) => {
-    const productsById = buildProductByIdMap(onboardingData?.busqueda.productos ?? []);
     const issues = rawIssues.flatMap((issue) =>
       issue.path === REQUIRED_COLOR_KEY
-        ? getServerColorIssues(submittedItemsRef.current, productsById)
+        ? getServerColorIssues(submittedItemsRef.current, resolvedProductsById)
         : [issue],
     );
     const nextErrors: ErrorNode = {};
@@ -1215,7 +1226,7 @@ export function usePedidoMesaControlEditForm(pedidoId: number) {
         scrollToFirstValidationError(formRef.current, issuePaths);
       });
     }
-  }, [onboardingData]);
+  }, [resolvedProductsById]);
 
   /**
    * Bloqueo aparecido DESPUÉS de abrir la pantalla: el 409 del guardado. Se
@@ -1321,7 +1332,7 @@ export function usePedidoMesaControlEditForm(pedidoId: number) {
         // Procesos que la categoría de la partida no admite (CO-04 / CO-05).
         {
           matriz: onboardingData?.catalogos.matriz_compatibilidad ?? EMPTY_MATRIZ,
-          products: onboardingData?.busqueda.productos ?? [],
+          products: resolvedProducts.products,
         },
       );
       /* Color obligatorio con variantes (EC-641): `editar-mesa-control` lo
@@ -1335,7 +1346,7 @@ export function usePedidoMesaControlEditForm(pedidoId: number) {
       submitIssues.push(
         ...getMissingColorLines(
           value.items ?? [],
-          buildProductByIdMap(onboardingData?.busqueda.productos ?? []),
+          resolvedProductsById,
         )
           .filter((line) => line.state === "assignable")
           .map((line) => ({
@@ -2134,15 +2145,25 @@ export function usePedidoMesaControlEditForm(pedidoId: number) {
     // ── Claves PROPIAS de este flujo (las consume el wrapper, no
     //    QuoteFormContent, que las ignora por no estar en su contrato) ────────
     pedido: pedidoData,
-    pedidoLoadFailed,
+    // Un fallo del onboarding (contexto o productos de las partidas) deja el
+    // formulario sin hidratar igual que uno del pedido: mismo estado y reintento.
+    pedidoLoadFailed: pedidoLoadFailed || isOnboardingError,
+    /* El pedido sí cargó y lo que falló es el onboarding (clientes, catálogos o
+     * los productos de sus partidas): el wrapper lo dice así. */
+    onboardingLoadFailed: !pedidoLoadFailed && isOnboardingError,
     pedidoNotSyncable,
     pedidoAccountingHidden,
     pedidoNotRepresentable,
     pedidoNotEditableStatus,
     lineasNoRepresentables,
     mergeCollisions,
-    isPedidoRetrying: isPedidoFetching,
-    retryPedidoLoad: refetchPedido,
+    // El reintento puede ser del pedido, del contexto o de sus productos.
+    isPedidoRetrying: isPedidoFetching || isContextFetching || resolvedProducts.isFetching,
+    retryPedidoLoad: () => {
+      if (pedidoLoadFailed) void refetchPedido();
+      if (isContextError) void refetchContext();
+      if (resolvedProducts.isInitialError) void resolvedProducts.refetch();
+    },
     contextoBloqueos: bloqueoTardio ?? contextoBloqueos,
     contextoError,
     serviciosExtrasBase,
@@ -2169,7 +2190,9 @@ export function usePedidoMesaControlEditForm(pedidoId: number) {
     formasPagoOptions,
     metodosPagoOptions,
     sizes,
-    products: onboardingData?.busqueda.productos ?? [],
+    products: resolvedProducts.products,
+    productsById: resolvedProducts.productsById,
+    onProductsPicked: resolvedProducts.registerProducts,
     // Matriz prenda/proceso: qué admite cada categoría (CO-04 / CO-05).
     matrizCompatibilidad: onboardingData?.catalogos.matriz_compatibilidad ?? EMPTY_MATRIZ,
     isCustomersLoading,
