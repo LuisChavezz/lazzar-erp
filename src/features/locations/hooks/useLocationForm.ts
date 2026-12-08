@@ -11,6 +11,7 @@ import { useWarehouses } from "../../warehouses/hooks/useWarehouses";
 import { useBranchWarehouseDefault } from "../../warehouses/hooks/useBranchWarehouseDefault";
 import { useLateFieldDefault } from "@/src/hooks/useLateFieldDefault";
 import { Location } from "../interfaces/location.interface";
+import { EMPTY_LOCATION_VALUES, locationEditValues } from "../utils/locationFormValues";
 
 interface UseLocationFormParams {
   onSuccess: () => void;
@@ -61,32 +62,18 @@ export function useLocationForm({ onSuccess, locationToEdit }: UseLocationFormPa
   // Define valores base de creación (con el almacén preseleccionado, para que
   // "Limpiar" y la captura siguiente arranquen con él).
   const emptyValues = useMemo<LocationFormValues>(
-    () => ({
-      almacen: branchWarehouseId ?? 0,
-      pasillo: "",
-      rack: "",
-      estatus: "ACTIVO",
-    }),
+    () => ({ ...EMPTY_LOCATION_VALUES, almacen: branchWarehouseId ?? 0 }),
     [branchWarehouseId]
   );
 
   // Normaliza valores de edición para evitar almacenes no activos.
-  const editValues = useMemo<LocationFormValues>(() => {
-    if (!locationToEdit) {
-      return emptyValues;
-    }
-
-    const hasWarehouse = activeWarehouses.some(
-      (warehouse) => warehouse.id_almacen === locationToEdit.almacen
-    );
-
-    return {
-      almacen: hasWarehouse ? locationToEdit.almacen : 0,
-      pasillo: locationToEdit.pasillo,
-      rack: locationToEdit.rack,
-      estatus: locationToEdit.estatus,
-    };
-  }, [activeWarehouses, emptyValues, locationToEdit]);
+  // Sin depender de `emptyValues`: esos cambian cuando se resuelve el almacén
+  // preseleccionado, y el efecto de abajo resetea el formulario de edición con
+  // cada `editValues` nuevo (borraría lo que el usuario ya escribió).
+  const editValues = useMemo<LocationFormValues>(
+    () => locationEditValues(locationToEdit, activeWarehouses),
+    [activeWarehouses, locationToEdit]
+  );
 
   // Traduce errores de mutaciones al estado de errores por campo.
   const setHookError = (field: LocationFormField, error: { message?: string }) => {

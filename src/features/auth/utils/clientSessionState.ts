@@ -8,7 +8,6 @@ import {
   registerSignOutAttempt,
 } from "./signOutLoopGuard";
 import { showSignOutFailureScreen } from "./signOutFailureScreen";
-import { clearLastWarehouses } from "@/src/features/warehouses/utils/lastWarehouseStorage";
 
 /** Clave del antiguo store de la Dirección fiscal en `localStorage` (EC-860). */
 export const LEGACY_SAT_STORAGE_KEY = "sat-storage";
@@ -18,8 +17,7 @@ export const LEGACY_SAT_STORAGE_KEY = "sat-storage";
  * el workspace persistido (sucursal elegida y nombre de la empresa), la cookie
  * `erp_workspace_id` y la clave `sat-storage` que dejó la Dirección fiscal
  * cuando solo vivía en el navegador (ahora vive en el backend, EC-860; ningún
- * código la lee ni la escribe, así que solo queda borrar la que ya existe), y
- * el último almacén usado por pantalla (`lastWarehouseStorage`, EC-1069).
+ * código la lee ni la escribe, así que solo queda borrar la que ya existe).
  * Corre, dentro de `clearSessionClientState`, en los dos cierres de sesión (`useLogout` y el 401
  * forzado de `v1_api`), al montar el login si no hay sesión
  * (`settleSignedOutClientState`, donde ya no queda nada de la sesión
@@ -31,6 +29,9 @@ export const LEGACY_SAT_STORAGE_KEY = "sat-storage";
  *
  * A propósito NO borra:
  * - `theme-storage` y `sidebar-storage`: preferencias del navegador, no datos.
+ * - `erp-last-warehouses` (EC-1069): el último almacén por pantalla sobrevive
+ *   al cierre de sesión para que el mismo usuario lo recupere; lleva su id y la
+ *   empresa, así que otro usuario lo ignora (`lastWarehouseStorage`).
  * - `nextauth.message` (localStorage): el canal entre pestañas de next-auth.
  * - La marca anti-ciclo de `sessionRecovery` (sessionStorage).
  * - La cuenta de la guarda del cierre de sesión (sessionStorage, EC-851):
@@ -63,8 +64,6 @@ export const clearUserScopedClientState = () => {
   } catch {
     // Almacenamiento bloqueado: lo reintenta el siguiente límite de sesión.
   }
-  // Va por `safeLocalStorage`: nunca lanza.
-  clearLastWarehouses();
 };
 
 /**

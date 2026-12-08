@@ -3,11 +3,15 @@ import { decideLateFieldDefault } from "@/src/utils/lateFieldDefault";
 import { almacenUnicoDeSucursal } from "@/src/features/purchase-orders/utils/purchaseOrderDelivery";
 import { pickBranchWarehouseId } from "@/src/features/reports/utils/pickBranchWarehouseId";
 import {
+  getLastWarehousesSnapshot,
   LAST_WAREHOUSE_STORAGE_KEY,
   readLastWarehouse,
   rememberLastWarehouse,
   resolveWarehouseDefault,
+  subscribeLastWarehouses,
 } from "@/src/features/warehouses/utils/lastWarehouseStorage";
+import { clearUserScopedClientState } from "@/src/features/auth/utils/clientSessionState";
+import { locationEditValues } from "@/src/features/locations/utils/locationFormValues";
 
 /**
  * EC-1069: almacén preseleccionado en traspaso (origen), movimiento de
@@ -115,7 +119,7 @@ test.describe("último almacén usado (por usuario, empresa, sucursal y pantalla
     globals.window =
       mode === "blocked"
         ? Object.defineProperty({}, "localStorage", { get: fail })
-        : { localStorage: storage };
+        : { localStorage: storage, addEventListener: () => {}, removeEventListener: () => {} };
     const originalWarn = console.warn;
     console.warn = () => {};
     try {
@@ -203,6 +207,42 @@ test.describe("último almacén usado (por usuario, empresa, sucursal y pantalla
   test("sin window (servidor) no lee ni escribe", () => {
     rememberLastWarehouse(scope, 2);
     expect(readLastWarehouse(scope)).toBeNull();
+  });
+
+  test("recordar avisa a quien lee en el render (la pantalla montada lo ve al momento)", () => {
+    const data = new Map<string, string>();
+    withStorage(data, () => {
+      let calls = 0;
+      const before = getLastWarehousesSnapshot();
+      const unsubscribe = subscribeLastWarehouses(() => calls++);
+      rememberLastWarehouse({ ...scope, screen: "stock" }, 4);
+      unsubscribe();
+      rememberLastWarehouse({ ...scope, screen: "stock" }, 5);
+      expect(calls).toBe(1);
+      const after = getLastWarehousesSnapshot();
+      expect(after).not.toBe(before);
+      expect(readLastWarehouse({ ...scope, screen: "stock" }, after)).toBe(5);
+    });
+  });
+
+  test("sobrevive al cierre de sesión: el mismo usuario lo recupera y otro no", () => {
+    const data = new Map<string, string>();
+    withStorage(data, () => {
+      rememberLastWarehouse(scope, 2);
+      // `window` falso sin `document`: la limpieza ignora lo que no puede borrar.
+      clearUserScopedClientState();
+      expect(readLastWarehouse(scope)).toBe(2);
+      expect(readLastWarehouse({ ...scope, userId: "5" })).toBeNull();
+    });
+  });
+
+  test("edición de ubicación: sus valores no dependen del almacén preseleccionado", () => {
+    const location = { id_ubicacion: 9, almacen: 1, pasillo: "A", rack: "1", estatus: "ACTIVO" } as never;
+    const activos = [{ id_almacen: 1 }, { id_almacen: 2 }];
+    expect(locationEditValues(location, activos)).toEqual({ almacen: 1, pasillo: "A", rack: "1", estatus: "ACTIVO" });
+    // Sin registro, siempre el mismo objeto: el efecto de edición no se dispara.
+    expect(locationEditValues(null, activos)).toBe(locationEditValues(undefined, []));
+    expect(locationEditValues(null, activos).almacen).toBe(0);
   });
 
   test("edición: el formulario no pide valor por defecto (null), lo recordado no se aplica", () => {

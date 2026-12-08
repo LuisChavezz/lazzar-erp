@@ -7,10 +7,11 @@ import { safeLocalStorage } from "@/src/stores/safeStorage";
  * (EC-852): un almacenamiento bloqueado, lleno o con un valor corrupto nunca
  * rompe un formulario, solo deja de recordar (y se usa la regla de respaldo).
  *
- * Es estado del USUARIO: `clearUserScopedClientState` la borra en cada límite
- * de sesión y al cambiar de empresa (EC-848), igual que la sucursal del
- * workspace. Además lleva el id del usuario: si por lo que sea sobrevive a un
- * cambio de usuario, se ignora y la primera escritura la reemplaza.
+ * Sobrevive al cierre de sesión a propósito (NO la borra
+ * `clearUserScopedClientState`): el mismo usuario recupera su almacén al volver
+ * a entrar. No se filtra a otro: lleva el id del usuario y cada entrada su
+ * empresa, así que para otro usuario se ignora y su primera escritura la
+ * reemplaza.
  */
 export const LAST_WAREHOUSE_STORAGE_KEY = "erp-last-warehouses";
 
@@ -37,11 +38,33 @@ interface StoredLastWarehouses {
 const entryKey = ({ companyId, branchId, screen }: LastWarehouseScope) =>
   `${companyId}:${branchId}:${screen}`;
 
-/** Lo guardado, o `null` si no hay, no se puede leer o no tiene la forma esperada. */
-const readStored = (): StoredLastWarehouses | null => {
+// ── Suscripción (useSyncExternalStore) ──────────────────────────────────────
+// Quien lee en el render se entera de una escritura de ESTA pestaña (aviso
+// directo) y de otra (evento `storage`).
+const listeners = new Set<() => void>();
+
+export const subscribeLastWarehouses = (listener: () => void): (() => void) => {
+  listeners.add(listener);
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === LAST_WAREHOUSE_STORAGE_KEY || event.key === null) listener();
+  };
+  if (typeof window !== "undefined") window.addEventListener("storage", onStorage);
+  return () => {
+    listeners.delete(listener);
+    if (typeof window !== "undefined") window.removeEventListener("storage", onStorage);
+  };
+};
+
+/** Texto guardado tal cual (estable entre lecturas): la instantánea de la suscripción. */
+export const getLastWarehousesSnapshot = (): string | null => {
   if (typeof window === "undefined") return null;
   const raw = safeLocalStorage.getItem(LAST_WAREHOUSE_STORAGE_KEY);
-  if (typeof raw !== "string") return null;
+  return typeof raw === "string" ? raw : null;
+};
+
+/** Lo guardado, o `null` si no hay, no se puede leer o no tiene la forma esperada. */
+const readStored = (raw: string | null = getLastWarehousesSnapshot()): StoredLastWarehouses | null => {
+  if (raw === null) return null;
   try {
     const parsed = JSON.parse(raw) as Partial<StoredLastWarehouses> | null;
     if (
@@ -58,9 +81,15 @@ const readStored = (): StoredLastWarehouses | null => {
   }
 };
 
-/** Último almacén de esa pantalla, o `null` (otro usuario, nada guardado, ilegible). */
-export const readLastWarehouse = (scope: LastWarehouseScope): number | null => {
-  const stored = readStored();
+/**
+ * Último almacén de esa pantalla, o `null` (otro usuario, nada guardado,
+ * ilegible). `raw`: la instantánea ya leída (`getLastWarehousesSnapshot`).
+ */
+export const readLastWarehouse = (
+  scope: LastWarehouseScope,
+  raw: string | null = getLastWarehousesSnapshot(),
+): number | null => {
+  const stored = readStored(raw);
   if (!stored || stored.userId !== scope.userId) return null;
   const value = stored.entries[entryKey(scope)];
   return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : null;
@@ -76,12 +105,7 @@ export const rememberLastWarehouse = (scope: LastWarehouseScope, almacenId: numb
     LAST_WAREHOUSE_STORAGE_KEY,
     JSON.stringify({ userId: scope.userId, entries: { ...entries, [entryKey(scope)]: almacenId } }),
   );
-};
-
-/** Borra lo recordado (límite de sesión o cambio de empresa). Nunca lanza. */
-export const clearLastWarehouses = (): void => {
-  if (typeof window === "undefined") return;
-  safeLocalStorage.removeItem(LAST_WAREHOUSE_STORAGE_KEY);
+  for (const listener of listeners) listener();
 };
 
 /**
