@@ -21,6 +21,8 @@ import {
   type ParsedPagoError,
 } from "./useCreatePago";
 import type { CuentaPorPagar } from "@/src/features/accounts-payable/interfaces/accounts-payable.interface";
+import { pickSingleBankAccountId } from "@/src/features/bank-accounts/utils/singleBankAccount";
+import { useLateFieldDefault } from "@/src/hooks/useLateFieldDefault";
 
 /** Siembra una línea a partir de una CxP elegida en el Paso 1. */
 export const lineFromCuentaPorPagar = (cuenta: CuentaPorPagar): PagoLineFormValues => ({
@@ -100,6 +102,8 @@ export function usePaymentForm({
       label: [c.alias, c.banco_nombre, c.moneda_codigo].filter(Boolean).join(" · "),
     }));
   const hasActiveBankAccounts = bankAccounts.some((c) => c.activo);
+  // La única cuenta activa en la moneda de las facturas, si la hay (EC-1069).
+  const singleBankAccountId = pickSingleBankAccountId(bankAccounts, monedaId);
 
   // ── Estado de UI ─────────────────────────────────────────────────────────
   // Errores de cabecera y de línea, y el banner de "todo o nada" (helper
@@ -199,6 +203,18 @@ export function usePaymentForm({
     clearError("cuenta_bancaria");
   };
 
+  // ── Cuenta preseleccionada (EC-1069) ─────────────────────────────────────
+  // Con UNA sola cuenta activa en la moneda de las facturas, se elige sola;
+  // con varias o ninguna, el usuario elige. Editable: solo con el campo vacío
+  // y una vez, así que nunca pisa una elección. La moneda es la de las CxP del
+  // Paso 1: cambiarla es regresar a ese paso, y al volver se decide de nuevo.
+  useLateFieldDefault({
+    defaultValue: singleBankAccountId,
+    empty: 0,
+    read: () => form.getFieldValue("cuenta_bancaria"),
+    write: handleCuentaChange,
+  });
+
   // ── Submit / reset ───────────────────────────────────────────────────────
   const handleFormSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -213,6 +229,8 @@ export function usePaymentForm({
     // Valores frescos: las líneas del Paso 1 con su importe original y la
     // cabecera en blanco.
     form.reset(formFromSeed(seed));
+    // "Limpiar" vuelve a la cuenta preseleccionada, si la hay.
+    if (singleBankAccountId !== null) handleCuentaChange(singleBankAccountId);
     setLineKeys(seed.cuentas.map(() => lineKeyCounter.current++));
     clearErrors();
     setServerBanner(null);

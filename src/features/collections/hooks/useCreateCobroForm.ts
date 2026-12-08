@@ -44,6 +44,8 @@ import {
   COBRO_DRAFT_INACTIVE_CLIENT_MESSAGE,
   getBlockedCatalogDraftLabels,
 } from "../utils/cobroDraft";
+import { pickSingleBankAccountId } from "@/src/features/bank-accounts/utils/singleBankAccount";
+import { useLateFieldDefault } from "@/src/hooks/useLateFieldDefault";
 
 /** Etiqueta de un cliente en el selector y en el campo una vez elegido. */
 export const customerLabel = (customer: Pick<AccountingCustomer, "razon_social" | "nombre">) =>
@@ -254,6 +256,11 @@ export function useCreateCobroForm({
       (account.activo || (draftCuentaId !== undefined && account.id === draftCuentaId)) &&
       (seedMonedaId === null || account.moneda === seedMonedaId),
   );
+  // Cuenta preseleccionada en el alta con facturas (EC-1069): la ÚNICA activa en
+  // su moneda, si la hay. Sin facturas (borrador vacío) la cuenta es la que fija
+  // la moneda, así que no hay ninguna que elegir; al editar manda la guardada.
+  const singleBankAccountId = isEdit ? null : pickSingleBankAccountId(bankAccounts, seedMonedaId);
+  const singleBankAccount = bankAccounts.find((account) => account.id === singleBankAccountId) ?? null;
   // Hay cuentas activas, pero ninguna en la moneda de las facturas del Paso 1.
   const noMatchingAccount =
     seedMonedaId !== null && activeBankAccounts.length > 0 && selectableBankAccounts.length === 0;
@@ -320,6 +327,15 @@ export function useCreateCobroForm({
           ...createEmptyCobroForm(),
           cliente: create.cliente,
           cobro_detalles: create.cuentas.map(lineFromCuentaPorCobrar),
+          // Con la cuenta preseleccionada ya cargada, se arranca (y "Limpiar"
+          // vuelve) con ella y su moneda, como si se hubiera elegido.
+          ...(singleBankAccount
+            ? {
+                cuenta_bancaria: singleBankAccount.id,
+                moneda: singleBankAccount.moneda_codigo || null,
+                moneda_id: singleBankAccount.moneda,
+              }
+            : {}),
         }
       : createEmptyCobroForm());
   const [defaultValues] = useState(initialValues);
@@ -604,6 +620,16 @@ export function useCreateCobroForm({
     clearError("tipo_cambio");
     clearLines();
   };
+
+  // La cuenta preseleccionada puede llegar después de montar (el catálogo
+  // carga): se coloca con el campo vacío, una vez, sin pisar una elección. Es
+  // de la moneda de las facturas, así que elegirla no toca las líneas.
+  useLateFieldDefault({
+    defaultValue: singleBankAccountId,
+    empty: 0,
+    read: () => form.getFieldValue("cuenta_bancaria"),
+    write: handleCuentaChange,
+  });
 
   // ── Submit / reset ────────────────────────────────────────────────────────
   const submitWith = (estatus: CobroSubmitMeta["estatus"]) => {
