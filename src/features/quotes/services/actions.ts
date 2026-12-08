@@ -146,7 +146,9 @@ export const QUOTE_PRODUCT_SEARCH_LIMIT = 50;
  */
 export const getQuoteOnboardingContext = async (): Promise<QuoteOnboardingContext> => {
   const { data } = await v1_api.get<QuoteOnboardingContext>(QUOTE_ONBOARDING_URL, {
-    params: { solo: "contexto" },
+    // `producto_limit=1` es una red: con #1734 se ignora bajo `solo=contexto`;
+    // un backend anterior ignora `solo` y sin el tope bajaría el catálogo completo.
+    params: { solo: "contexto", producto_limit: 1 },
   });
   return data;
 };
