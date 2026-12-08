@@ -3,35 +3,22 @@ import type { WorkOrderCancelResponse } from "@/src/features/work-order-cancella
 import type {
   CorteMangaOnboardingData,
   CorteMangaOrder,
+  CorteMangaOrderListRow,
   CreateCorteMangaOrderPayload,
   UpdateCorteMangaOrderPayload,
 } from "../interfaces/corte-manga-order.interface";
+import type { PaginatedListResponse } from "@/src/utils/serverListAdapters";
 
 /**
- * Lista las órdenes de corte de manga
- * (`GET /produccion/orden-corte-manga/`).
- *
- * Tenant-scoped por empresa/sucursal — el usuario solo ve las órdenes de las
- * sucursales a las que tiene acceso (mismo criterio que bordado/reflejante/
- * picking; fuera de alcance devuelve `200 []`). Sin parámetros de filtro ni
- * paginación: el proyecto no configura `DEFAULT_PAGINATION_CLASS`, así que el
- * backend devuelve el arreglo COMPLETO (el esquema OpenAPI desplegado lo
- * confirma: la respuesta del listado es un `array` de `OrdenesCorteManga`, sin
- * envoltorio `count`/`results`, y el endpoint no declara ningún `parameters`).
- *
- * Igual que bordado y reflejante, el `queryset` ordena por `-fecha_inicio,
- * -id`, así que el arreglo llega ya en el orden de presentación (más reciente
- * primero) y el frontend no reordena nada (ver `useCorteMangaOrders`).
- *
- * `list` usa `OrdenesCorteMangaListSerializer`: renglones LIGEROS
- * (`OrdenCorteMangaDetalleListSerializer`, sin
- * `corte_manga_config`/`ubicaciones`/`foto`/`notas`) y sin `pedido_vinculado`.
- * El detalle por id trae ambas cosas — ver `getCorteMangaOrderDetail`.
+ * Una página del listado de órdenes de corte de manga en MODO SERVIDOR
+ * (`GET /produccion/orden-corte-manga/`, EC-1047): filtros, búsqueda, orden y `limit`/`offset`, con la
+ * fila ligera (`ligero=true`, sin `detalles`). Los parámetros llegan ya
+ * armados por `workOrderListRequest`.
  */
-export const getCorteMangaOrders = async (): Promise<CorteMangaOrder[]> => {
-  const response = await v1_api.get<CorteMangaOrder[]>(
-    "/produccion/orden-corte-manga/",
-  );
+export const getCorteMangaOrdersPage = async (
+  params: Readonly<Record<string, string | number>>,
+): Promise<PaginatedListResponse<CorteMangaOrderListRow>> => {
+  const response = await v1_api.get<PaginatedListResponse<CorteMangaOrderListRow>>("/produccion/orden-corte-manga/", { params });
   return response.data;
 };
 

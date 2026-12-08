@@ -10,9 +10,16 @@ const SUMMARY_PATHS: Record<OrderSummarySection, string> = {
   ocm: "/produccion/orden-corte-manga/resumen/",
 };
 
-/** Conteo por estatus de la sección, sin filtros: todo lo que ve el usuario. */
-export const getOrderStatusSummary = async (section: OrderSummarySection): Promise<OrderStatusSummary> => {
-  const response = await v1_api.get<OrderStatusSummary>(SUMMARY_PATHS[section]);
+/**
+ * Conteo por estatus de la sección. Sin `params`, todo lo que ve el usuario (el
+ * dashboard); con ellos, los mismos filtros del listado salvo el de estatus
+ * (los listados de OB, OR y OCM, EC-1047). Un parámetro no soportado da 400.
+ */
+export const getOrderStatusSummary = async (
+  section: OrderSummarySection,
+  params: Readonly<Record<string, string | number>> = {},
+): Promise<OrderStatusSummary> => {
+  const response = await v1_api.get<OrderStatusSummary>(SUMMARY_PATHS[section], { params });
   return response.data;
 };
 

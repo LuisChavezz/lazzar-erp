@@ -248,6 +248,13 @@ export interface CorteMangaOrder extends WorkOrderAvanceFields, DocumentCancella
   pedido_vinculado?: PedidoVinculado | null;
 }
 
+/**
+ * Fila del listado en MODO SERVIDOR con `ligero=true` (EC-1046/EC-1047): la
+ * misma fila sin `detalles`, con `num_partidas` (renglones) en su lugar. El
+ * avance (`resumen_avance`) llega ya calculado.
+ */
+export type CorteMangaOrderListRow = Omit<CorteMangaOrder, "detalles"> & { num_partidas: number };
+
 // ─── Onboarding / alta ───────────────────────────────────────────────────────
 
 /**

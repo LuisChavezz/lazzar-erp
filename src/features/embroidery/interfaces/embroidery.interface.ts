@@ -222,6 +222,13 @@ export interface EmbroideryOrder extends DocumentCancellationFields {
   cantidad_contratada: number;
 }
 
+/**
+ * Fila del listado en MODO SERVIDOR con `ligero=true` (EC-1046/EC-1047): la
+ * misma fila sin `detalles`, con `num_partidas` (renglones) en su lugar. El
+ * avance (`resumen_avance`) llega ya calculado.
+ */
+export type EmbroideryOrderListRow = Omit<EmbroideryOrder, "detalles"> & { num_partidas: number };
+
 // ─── Detalle por id (`GET /produccion/orden-bordado/{id}/`) ──────────────────
 
 /**

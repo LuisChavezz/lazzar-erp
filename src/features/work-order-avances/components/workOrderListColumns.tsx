@@ -13,8 +13,11 @@ import type { WorkOrderResumenAvance } from "../interfaces/work-order-avance.int
 export interface WorkOrderListFields<T> {
   fechaPedido: (row: T) => string | null | undefined;
   fechaVence: (row: T) => string | null | undefined;
-  /** Piezas de la orden si el backend no manda `resumen_avance` (suma de `detalles`). */
-  piezas: (row: T) => number | undefined;
+  /**
+   * Piezas de la orden si el backend no manda `resumen_avance`. La fila ligera
+   * de los listados en modo servidor no trae `detalles`: sin esto, "—".
+   */
+  piezas?: (row: T) => number | undefined;
   resumen: (row: T) => WorkOrderResumenAvance | undefined;
   /** "bordadas", "reflejadas", "cortadas". */
   verbo: string;
@@ -64,16 +67,18 @@ function AvanceCell({ resumen, verbo }: { resumen: WorkOrderResumenAvance | unde
 /**
  * Columnas comunes de las órdenes de bordado, reflejante y corte de manga:
  * Fecha pedido, Vence, Cantidad y Avance (el equivalente a la ruta crítica de
- * una OP). Van justo después de Folio y Pedido.
+ * una OP). Van justo después de Folio y Pedido. En modo servidor ordenan por
+ * su nombre de `ordering` (`meta.serverSort`, el mismo id de la columna).
  */
 export function getWorkOrderProgressColumns<T>(fields: WorkOrderListFields<T>): ColumnDef<T, unknown>[] {
-  const piezas = (row: T) => fields.resumen(row)?.cantidad_programada ?? fields.piezas(row);
+  const piezas = (row: T) => fields.resumen(row)?.cantidad_programada ?? fields.piezas?.(row);
   return [
     {
       id: "fecha_pedido",
       accessorFn: (row) => fields.fechaPedido(row) ?? undefined,
       header: "Fecha pedido",
       size: 115,
+      meta: { serverSort: "fecha_pedido" },
       sortUndefined: "last",
       enableGlobalFilter: false,
       cell: ({ row }) => <FechaCell value={fields.fechaPedido(row.original)} />,
@@ -83,6 +88,7 @@ export function getWorkOrderProgressColumns<T>(fields: WorkOrderListFields<T>): 
       accessorFn: (row) => fields.fechaVence(row) ?? undefined,
       header: "Vence",
       size: 110,
+      meta: { serverSort: "fecha_vence" },
       sortUndefined: "last",
       enableGlobalFilter: false,
       cell: ({ row }) => <VenceCell value={fields.fechaVence(row.original)} />,
@@ -94,7 +100,7 @@ export function getWorkOrderProgressColumns<T>(fields: WorkOrderListFields<T>): 
       size: 100,
       sortUndefined: "last",
       enableGlobalFilter: false,
-      meta: { align: "right" },
+      meta: { align: "right", serverSort: "cantidad_total" },
       cell: ({ row }) => <CantidadCell value={piezas(row.original)} />,
     },
     {
@@ -102,6 +108,7 @@ export function getWorkOrderProgressColumns<T>(fields: WorkOrderListFields<T>): 
       accessorFn: (row) => fields.resumen(row)?.porcentaje_avance,
       header: "Avance",
       size: 160,
+      meta: { serverSort: "avance" },
       sortUndefined: "last",
       enableGlobalFilter: false,
       cell: ({ row }) => <AvanceCell resumen={fields.resumen(row.original)} verbo={fields.verbo} />,
@@ -112,3 +119,23 @@ export function getWorkOrderProgressColumns<T>(fields: WorkOrderListFields<T>): 
 /** Suma `cantidad` de los renglones, descartando valores no finitos. */
 export const sumDetalles = (detalles: { cantidad: number }[] | undefined) =>
   detalles?.reduce((acc, d) => acc + (Number.isFinite(d.cantidad) ? d.cantidad : 0), 0);
+
+/**
+ * "Prendas" de la fila ligera del listado (EC-1047): renglones
+ * (`num_partidas`) y piezas programadas (`resumen_avance.cantidad_programada`),
+ * sin `detalles`. Sin avance calculado, "—" en las piezas.
+ */
+export function WorkOrderPrendasCell({
+  partidas,
+  piezas,
+}: {
+  partidas: number;
+  piezas: number | undefined;
+}) {
+  return (
+    <span className="text-sm tabular-nums text-slate-700 dark:text-slate-300">
+      {partidas} {partidas === 1 ? "línea" : "líneas"} ·{" "}
+      {piezas === undefined ? "—" : formatQuantityValue(piezas)} pzas
+    </span>
+  );
+}
