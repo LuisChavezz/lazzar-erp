@@ -18,6 +18,7 @@ import {
   getPedidoKpisMesa,
 } from "../services/actions";
 import {
+  PEDIDO_AMOUNTS_VISIBILITY_CACHE_OPTIONS,
   pedidoAmountsVisibilityQueryKey,
   pedidoFilterOptionsQueryKey,
   pedidoKpisMesaQueryKey,
@@ -151,13 +152,16 @@ export const usePedidoKpisMesa = (criteria: Readonly<Record<string, string>>) =>
  * sin filtros (la regla es por usuario, EC-784). Devuelve la respuesta del
  * backend tal cual: `undefined` hasta que llega o si falla.
  *
- * Una consulta como cualquier otra: llave por usuario
- * (`pedidoAmountsVisibilityQueryKey`, deshabilitada hasta que la sesión trae su
- * id), fuera del prefijo `["orders"]` (las mutaciones de pedidos no la
- * invalidan), con el `staleTime`, `gcTime` y `retry` del `QueryClient`. Un
- * fallo NO se guarda para la sesión: se reintenta y, sin respuesta, se vuelve a
- * pedir al montar la pantalla otra vez. Mientras no hay respuesta, la lista no
- * monta la columna de importe ni envía sus criterios (`amountsVisible`).
+ * Llave por usuario (`pedidoAmountsVisibilityQueryKey`, deshabilitada hasta
+ * que la sesión trae su id), fuera del prefijo `["orders"]` (las mutaciones de
+ * pedidos no la invalidan). `staleTime` infinito
+ * (`PEDIDO_AMOUNTS_VISIBILITY_CACHE_OPTIONS`): el permiso no cambia en la
+ * sesión, así que una respuesta no se vuelve a pedir; si cambia el rol, se
+ * refleja al recargar la página. Un fallo NO se guarda para la sesión: se
+ * reintenta (`retry` del `QueryClient`) y, sin respuesta, se vuelve a pedir al
+ * montar la pantalla otra vez (`retryOnMount`). Mientras no hay respuesta, la
+ * lista no monta la columna de importe ni envía sus criterios
+ * (`amountsVisible`).
  *
  * TODO(nucleo-erp#978): quitar esta petición cuando `opciones/`, que la
  * pantalla ya carga, traiga `puede_ver_importes`.
@@ -169,6 +173,7 @@ export const usePedidoAmountsVisibility = (): boolean | undefined => {
       queryKey: pedidoAmountsVisibilityQueryKey(userId ?? ""),
       enabled: Boolean(userId),
       queryFn: async () => (await getPedidoKpisMesa({})).puede_ver_importes,
+      ...PEDIDO_AMOUNTS_VISIBILITY_CACHE_OPTIONS,
     },
     // Sin toast propio: un fallo solo deja la decisión sin respuesta.
     { toastId: "pedido-amounts-visibility", silent: true },

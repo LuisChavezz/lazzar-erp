@@ -67,6 +67,15 @@ export const pedidoAmountsVisibilityQueryKey = (userId: string) =>
   ["pedido-amounts-visibility", userId] as const;
 
 /**
+ * Caché de `usePedidoAmountsVisibility`: `staleTime` infinito porque el
+ * permiso no cambia durante la sesión (una respuesta no se vuelve a pedir). Un
+ * FALLO no se queda: sin datos, la consulta se vuelve a pedir al montar la
+ * pantalla otra vez (`retryOnMount`, por defecto `true`), como lo fija
+ * `tests/unit/pedido-amounts-visibility-cache.spec.ts`.
+ */
+export const PEDIDO_AMOUNTS_VISIBILITY_CACHE_OPTIONS = { staleTime: Infinity } as const;
+
+/**
  * Llave de una búsqueda de pedidos de un selector: bajo el prefijo (la
  * refrescan las mutaciones de pedidos) y bajo `"search"`, aparte de las listas,
  * porque trae solo una página.
