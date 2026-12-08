@@ -37,19 +37,6 @@ import type {
 } from "../interfaces/pedido-list.interface";
 
 
-/** Filtros de query string aceptados por `GET /ventas/pedidos/`. */
-export type OrdersQueryParams = Record<string, string>;
-
-/**
- * Lista de pedidos. Sin `params` devuelve todos; con `{ mis_pedidos: "true" }`
- * el backend acota a los pedidos cuya cotización de origen creó el usuario
- * autenticado (`cotizacion.vendedor`).
- */
-export const getOrders = async (params?: OrdersQueryParams): Promise<PedidoListItem[]> => {
-  const response = await v1_api.get<PedidoListItem[]>("/ventas/pedidos/", { params });
-  return response.data;
-}
-
 /**
  * Una página del listado de pedidos en MODO SERVIDOR (`useServerTable`):
  * `?limit=&offset=` (tope 500) más los filtros, búsqueda (`q`) y `ordering` ya

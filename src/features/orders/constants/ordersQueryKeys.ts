@@ -1,24 +1,32 @@
-import type { OrdersQueryParams, PedidoSearchParams } from "../services/actions";
+import type { PedidoSearchParams } from "../services/actions";
 
 /**
- * Prefijo de TODAS las consultas de `GET /ventas/pedidos/`: la lista completa
- * (`ordersQueryKey`), las búsquedas de los selectores
- * (`pedidoSearchQueryKey`) y cualquier lista paginada que cuelgue de él. Las
+ * Prefijo de TODAS las consultas de `GET /ventas/pedidos/`: las búsquedas de
+ * los selectores (`pedidoSearchQueryKey`), las listas paginadas y sus
+ * catálogos, incluidos los pedidos programados por parcialidad
+ * (`SCHEDULED_PARCIALIDADES_QUERY_KEY`). Las
  * mutaciones que cambian pedidos invalidan ESTE prefijo, nunca una llave
  * concreta, para refrescar todas las variantes a la vez.
  */
 export const ORDERS_QUERY_KEY = ["orders"] as const;
 
 /**
- * Llave de la lista COMPLETA (sin paginar) de pedidos, con sus filtros si los
- * hay. Va bajo `"full"` y no en el prefijo pelado: así ninguna búsqueda ni
- * página comparte llave con ella, y un `exact: true` sobre esta llave toca solo
- * esta variante. Para invalidar todo, `ORDERS_QUERY_KEY`.
+ * Prefijo de "Pedidos programados" (`parcialidades/`, EC-1048): la tabla en
+ * modo servidor vive en `[...prefijo, "list", params]` y sus catálogos en
+ * `scheduledParcialidadesOptionsQueryKey`. Bajo `["orders"]`: programar,
+ * cancelar o editar un pedido (que invalidan `ORDERS_QUERY_KEY`) la refrescan.
  */
-export const ordersQueryKey = (params?: OrdersQueryParams) =>
-  params
-    ? ([...ORDERS_QUERY_KEY, "full", params] as const)
-    : ([...ORDERS_QUERY_KEY, "full"] as const);
+export const SCHEDULED_PARCIALIDADES_QUERY_KEY = [...ORDERS_QUERY_KEY, "parcialidades"] as const;
+
+/**
+ * Catálogos de los filtros de encabezado de "Pedidos programados"
+ * (`parcialidades/opciones/`). Bajo el prefijo de la tabla: un pedido recién
+ * programado puede traer un cliente, destino o mes que antes no estaba.
+ */
+export const scheduledParcialidadesOptionsQueryKey = [
+  ...SCHEDULED_PARCIALIDADES_QUERY_KEY,
+  "opciones",
+] as const;
 
 /**
  * Prefijo de la tabla de "Mis pedidos" en modo servidor. Va aparte del de Mesa
@@ -60,8 +68,8 @@ export const pedidoAmountsVisibilityQueryKey = (userId: string) =>
 
 /**
  * Llave de una búsqueda de pedidos de un selector: bajo el prefijo (la
- * refrescan las mutaciones de pedidos) y bajo `"search"`, aparte de la lista
- * completa, porque trae solo una página.
+ * refrescan las mutaciones de pedidos) y bajo `"search"`, aparte de las listas,
+ * porque trae solo una página.
  */
 export const pedidoSearchQueryKey = (params: PedidoSearchParams) =>
   [...ORDERS_QUERY_KEY, "search", params] as const;

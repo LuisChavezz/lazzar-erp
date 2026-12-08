@@ -69,6 +69,10 @@ export interface CustomerListItem extends Customer {
    * ambas direcciones.
    */
   fecha_ultima_compra: string | null;
+  /** Persona de contacto (texto libre). No entra en la búsqueda del backend. */
+  contacto: string | null;
+  /** Celular; la búsqueda del backend lo incluye (EC-1048). */
+  celular: string | null;
 }
 
 /**

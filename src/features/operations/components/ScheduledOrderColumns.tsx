@@ -1,74 +1,57 @@
 "use client";
 
-import { type ColumnDef, type FilterFn, type SortingFn } from "@tanstack/react-table";
+import type { Column, ColumnDef } from "@tanstack/react-table";
 import { Popover } from "@radix-ui/themes";
-import {
-  ColumnHeaderFilter,
-  FilterHeader,
-  type ColumnFilterOption,
-} from "@/src/components/ColumnHeaderFilter";
+import { FilterHeader, type ColumnFilterOption } from "@/src/components/ColumnHeaderFilter";
 import { ChevronRightIcon } from "@/src/components/Icons";
-import {
-  ALL_FILTER_OPTION,
-  buildDistinctFilterOptions,
-  buildMonthFilterOptions,
-  matchesMonthFilter,
-  matchesRangeFilter,
-  type RangeFilterOption,
-} from "@/src/utils/columnFilterOptions";
+import { ALL_FILTER_OPTION } from "@/src/utils/columnFilterOptions";
 import { formatShortDate } from "@/src/utils/formatDate";
 import { formatOrderAmountOrDash } from "@/src/features/orders/utils/orderAmountFormat";
 import { formatPiezas } from "@/src/utils/formatWorkOrderProgramado";
 import { formatEntregaEstimada, hasMeaningfulOc } from "@/src/features/orders/utils/pedidoFormat";
 import { PedidoFolioLink } from "@/src/features/orders/components/PedidoFolioLink";
+import { PedidoRangeHeaderFilter } from "@/src/features/orders/components/PedidoHeaderFilters";
+import { SUBTOTAL_RANGE_OPTIONS } from "@/src/features/orders/utils/pedidoListParams";
 import {
   getPedidoClasificacionLabel,
   getPedidoEstatusConfig,
-  PEDIDO_ESTATUS_CONFIG,
 } from "@/src/features/orders/constants/pedidoStatus";
 import {
   getPedidoProgramacionDestinoLabel,
   PEDIDO_PROGRAMACION_DESTINOS,
-  PEDIDO_PROGRAMACION_DESTINO_LABELS,
 } from "@/src/features/orders/constants/pedidoProgramacion";
-import type { ScheduledParcialidadRow } from "../interfaces/scheduled-parcialidad.interface";
+import { useScheduledOrderFilterOptions } from "../hooks/useScheduledOrdersTable";
+import type {
+  ScheduledParcialidad,
+  ScheduledParcialidadesFilterOptions,
+} from "../interfaces/scheduled-parcialidad.interface";
+import { CANTIDAD_RANGE_OPTIONS } from "../utils/scheduledParcialidadesParams";
 
 /**
- * Columnas de "Pedidos programados" (Mesa de Control, SOLO LECTURA): UNA FILA
- * POR PARCIALIDAD (`flattenScheduledParcialidades`). Las columnas del pedido
- * (folio, cliente, estatus, entrega…) se repiten en cada parcialidad del mismo
+ * Columnas de "Pedidos programados" (Mesa de Control, SOLO LECTURA) en MODO
+ * SERVIDOR: UNA FILA POR PARCIALIDAD (`parcialidades/`). Las columnas del
+ * pedido (folio, cliente, entrega…) se repiten en cada parcialidad del mismo
  * folio; "Parcialidad", "Destino", "Cantidad" y "Comentarios" son de la fila.
+ *
+ * `meta.serverSort` es el campo de `ordering` del backend y `meta.serverFilter`
+ * la clave del filtro (lista blanca en `scheduledParcialidadesTable`). Las
+ * opciones de los filtros son FIJAS o salen de `parcialidades/opciones/`
+ * (todo el conjunto visible), nunca de las filas: la tabla solo tiene una
+ * página. La búsqueda la resuelve el backend (folio, OC, cliente, destino y
+ * comentarios).
  *
  * El folio abre directamente el detalle 360° (`PedidoFolioLink`,
  * `?from=scheduled-orders` para que el "Volver" regrese a esta lista y no a
- * "Pedidos").
- *
- * Búsqueda global: solo participan las columnas con texto que el usuario
- * teclea (folio + OC, destino, comentarios, razón social). Las que exponen un
- * código crudo, una fecha ISO, un número o milisegundos se excluyen con
- * `enableGlobalFilter: false`.
+ * "Pedidos"). El estatus del pedido va junto al folio, sin filtro: el endpoint
+ * no filtra por estatus (sirve siempre AUTORIZADA y EN PROCESO).
  */
 
-/**
- * Piezas de la parcialidad como número, o `undefined` si falta o no es
- * numérica (`cantidad` viene de un `JSONField`).
- */
-const getCantidadValue = (cantidad: unknown): number | undefined => {
-  const value =
-    typeof cantidad === "number"
-      ? cantidad
-      : typeof cantidad === "string" && cantidad.trim() !== ""
-        ? Number(cantidad)
-        : NaN;
-  return Number.isFinite(value) ? value : undefined;
-};
+const getDestinoLabel = (row: ScheduledParcialidad): string =>
+  row.destino ? getPedidoProgramacionDestinoLabel(row.destino) : "—";
 
 /** Comentario de la parcialidad, o `null` si está vacío o solo trae espacios. */
-const getComentarios = (row: ScheduledParcialidadRow): string | null =>
+const getComentarios = (row: ScheduledParcialidad): string | null =>
   row.comentarios.trim() ? row.comentarios : null;
-
-const getDestinoLabel = (row: ScheduledParcialidadRow): string =>
-  getPedidoProgramacionDestinoLabel(String(row.destino));
 
 /**
  * Comentario en una línea truncada; el clic abre el texto completo en un
@@ -107,44 +90,9 @@ function ProgramacionComentariosPopover({
   );
 }
 
-const DESTINO_FILTER_OPTIONS: ColumnFilterOption[] = [
-  { value: undefined, label: "Todos" },
-  ...PEDIDO_PROGRAMACION_DESTINOS.map((destino) => ({
-    value: destino,
-    label: PEDIDO_PROGRAMACION_DESTINO_LABELS[destino],
-  })),
-];
-
-/** Coincide la PARCIALIDAD cuyo destino es el filtrado (no el pedido completo). */
-const destinoFilterFn: FilterFn<ScheduledParcialidadRow> = (row, _columnId, filterValue) => {
-  if (!filterValue) return true;
-  return row.original.destino === filterValue;
-};
-
-/**
- * Orden de "Folio" solo por el folio (no por la cadena folio + OC del
- * accessor), con los folios vacíos al final en orden ascendente. TanStack
- * invierte el resultado en descendente, así que ahí quedan al principio.
- */
-const folioSortingFn: SortingFn<ScheduledParcialidadRow> = (rowA, rowB) => {
-  const folioA = rowA.original.folio?.trim() ?? "";
-  const folioB = rowB.original.folio?.trim() ?? "";
-  if (!folioA || !folioB) return Number(!folioA) - Number(!folioB);
-  return folioA.localeCompare(folioB, "es", { numeric: true });
-};
-
 const DASH = <span className="text-slate-400 dark:text-slate-600">—</span>;
 
 // ─── Filtros de encabezado ────────────────────────────────────────────────────
-// Toda la lista está en memoria: las opciones de cliente, clasificación y los
-// meses salen de las filas (`buildScheduledOrderFilterOptions`); cantidad e
-// importe usan rangos fijos. El estatus del pedido ya no tiene columna propia:
-// va junto al folio y se filtra desde su encabezado.
-
-const ESTATUS_FILTER_OPTIONS: ColumnFilterOption[] = [
-  ALL_FILTER_OPTION,
-  ...Object.entries(PEDIDO_ESTATUS_CONFIG).map(([value, cfg]) => ({ value, label: cfg.label })),
-];
 
 const PARCIALIDAD_FILTER_OPTIONS: ColumnFilterOption[] = [
   ALL_FILTER_OPTION,
@@ -158,99 +106,90 @@ const COMENTARIOS_FILTER_OPTIONS: ColumnFilterOption[] = [
   { value: "sin", label: "Sin comentario" },
 ];
 
-const CANTIDAD_RANGES: RangeFilterOption[] = [
-  { value: "1-50", label: "1 a 50 piezas", max: 51 },
-  { value: "51-500", label: "51 a 500 piezas", min: 51, max: 501 },
-  { value: "mas-500", label: "Más de 500 piezas", min: 501 },
-];
+type ScheduledColumn = Column<ScheduledParcialidad, unknown>;
+type ScheduledCatalog = Exclude<keyof ScheduledParcialidadesFilterOptions, "puede_ver_importes">;
 
-const IMPORTE_RANGES: RangeFilterOption[] = [
-  { value: "hasta-10k", label: "Hasta 10,000", max: 10_000 },
-  { value: "10k-100k", label: "10,000 – 100,000", min: 10_000, max: 100_000 },
-  { value: "mas-100k", label: "Más de 100,000", min: 100_000 },
-];
+const KNOWN_DESTINOS: readonly string[] = PEDIDO_PROGRAMACION_DESTINOS;
 
-const rangeOptions = (ranges: RangeFilterOption[]): ColumnFilterOption[] => [
-  ALL_FILTER_OPTION,
-  ...ranges.map(({ value, label }) => ({ value, label })),
-];
+/**
+ * Opciones de un catálogo de `opciones/`. La clasificación usa la misma
+ * etiqueta que la celda. Un destino fuera del catálogo (dato viejo) no se
+ * ofrece: el filtro `destino` solo acepta los del catálogo (otro valor
+ * responde 400).
+ */
+const catalogOptions = (
+  catalog: ScheduledCatalog,
+  data: ScheduledParcialidadesFilterOptions | undefined,
+): ColumnFilterOption[] =>
+  (data?.[catalog] ?? [])
+    .filter((option) => catalog !== "destino" || KNOWN_DESTINOS.includes(String(option.value)))
+    .map((option) => ({
+      value: String(option.value),
+      label:
+        catalog === "clasificacion"
+          ? getPedidoClasificacionLabel(String(option.value))
+          : option.label,
+    }));
 
-export interface ScheduledOrderFilterOptions {
-  clientes: ColumnFilterOption[];
-  clasificaciones: ColumnFilterOption[];
-  mesesEntrega: ColumnFilterOption[];
-  mesesProgramacion: ColumnFilterOption[];
-  meses: ColumnFilterOption[];
+/**
+ * Filtro cuyas opciones salen de `parcialidades/opciones/`. El valor es el que
+ * espera el filtro del mismo nombre: el id del cliente, el código, "AAAA-MM" o
+ * `"sin_fecha"`.
+ */
+function ScheduledCatalogHeaderFilter({
+  column,
+  title,
+  catalog,
+  label,
+  searchPlaceholder,
+}: {
+  column: ScheduledColumn;
+  title: string;
+  catalog: ScheduledCatalog;
+  label: string;
+  /** Con él, el menú lleva buscador (catálogos largos: clientes). */
+  searchPlaceholder?: string;
+}) {
+  const { data, isLoading, isInitialError } = useScheduledOrderFilterOptions();
+  return (
+    <FilterHeader
+      title={title}
+      column={column}
+      options={[ALL_FILTER_OPTION, ...catalogOptions(catalog, data)]}
+      label={label}
+      searchable={searchPlaceholder ? { placeholder: searchPlaceholder } : undefined}
+      isLoading={isLoading}
+      isError={isInitialError}
+    />
+  );
 }
 
-export function buildScheduledOrderFilterOptions(
-  rows: ScheduledParcialidadRow[],
-): ScheduledOrderFilterOptions {
-  return {
-    clientes: [
-      ALL_FILTER_OPTION,
-      ...buildDistinctFilterOptions(rows, (r) => r.cliente_razon_social),
-    ],
-    clasificaciones: [
-      ALL_FILTER_OPTION,
-      ...buildDistinctFilterOptions(
-        rows,
-        (r) => r.clasificacion,
-        (r) => getPedidoClasificacionLabel(r.clasificacion),
-      ),
-    ],
-    mesesEntrega: [
-      ALL_FILTER_OPTION,
-      ...buildMonthFilterOptions(rows.map((r) => r.fecha_entrega_min), "Sin fecha de entrega"),
-    ],
-    mesesProgramacion: [
-      ALL_FILTER_OPTION,
-      ...buildMonthFilterOptions(rows.map((r) => r.ultimaProgramacion?.fecha), "Sin guardar"),
-    ],
-    meses: [ALL_FILTER_OPTION, ...buildMonthFilterOptions(rows.map((r) => r.created_at))],
-  };
+export interface ScheduledOrderColumnsOptions {
+  /**
+   * El usuario ve importes (`puede_ver_importes` de `opciones/`). Sin él el
+   * backend quita `subtotal` e ignora su filtro y su orden: la columna no se
+   * monta (también mientras no se sabe: falla cerrado).
+   */
+  showAmounts: boolean;
 }
 
-const EMPTY_FILTER_OPTIONS: ScheduledOrderFilterOptions = {
-  clientes: [ALL_FILTER_OPTION],
-  clasificaciones: [ALL_FILTER_OPTION],
-  mesesEntrega: [ALL_FILTER_OPTION],
-  mesesProgramacion: [ALL_FILTER_OPTION],
-  meses: [ALL_FILTER_OPTION],
-};
-
-export function getScheduledOrderColumns(
-  filterOptions: ScheduledOrderFilterOptions = EMPTY_FILTER_OPTIONS,
-): ColumnDef<ScheduledParcialidadRow, unknown>[] {
-  return [
+export function getScheduledOrderColumns({
+  showAmounts,
+}: ScheduledOrderColumnsOptions): ColumnDef<ScheduledParcialidad, unknown>[] {
+  const columns: ColumnDef<ScheduledParcialidad, unknown>[] = [
     {
       id: "folio",
-      header: ({ column }) => (
-        <FilterHeader
-          title="Folio"
-          column={column}
-          options={ESTATUS_FILTER_OPTIONS}
-          label="estatus del pedido"
-        />
-      ),
-      meta: { label: "Folio" },
-      filterFn: (row, _columnId, filterValue) =>
-        !filterValue || String(row.original.estatus) === filterValue,
-      // Folio + OC: alimenta la búsqueda global con ambos (la OC no tiene
-      // columna propia). El orden NO usa esa cadena: `folioSortingFn` compara
-      // solo el folio.
-      accessorFn: (row) =>
-        [row.folio ?? "", hasMeaningfulOc(row.oc) ? row.oc : ""].join(" ").trim(),
-      sortingFn: folioSortingFn,
+      accessorKey: "folio",
+      header: "Folio",
+      meta: { label: "Folio", serverSort: "folio" },
       size: 230,
       cell: ({ row }) => {
         const parcialidad = row.original;
-        // Estatus del pedido junto al folio (antes tenía columna propia).
         const estatus = getPedidoEstatusConfig(parcialidad.estatus);
         return (
           <div className="flex items-center gap-1.5 flex-wrap">
             <PedidoFolioLink
-              pedidoId={parcialidad.pedidoId}
+              pedidoId={parcialidad.pedido_id}
               folio={parcialidad.folio}
               from="scheduled-orders"
               className="group inline-flex items-center gap-1 font-mono text-[13px] font-bold text-slate-800 dark:text-white"
@@ -279,6 +218,7 @@ export function getScheduledOrderColumns(
     },
     {
       id: "parcialidad",
+      accessorKey: "indice",
       header: ({ column }) => (
         <FilterHeader
           title="Parcialidad"
@@ -287,37 +227,23 @@ export function getScheduledOrderColumns(
           label="parcialidades"
         />
       ),
-      filterFn: (row, _columnId, filterValue) =>
-        !filterValue ||
-        (filterValue === "unica"
-          ? row.original.totalParcialidades === 1
-          : row.original.totalParcialidades > 1),
-      accessorFn: (row) => row.indice,
       // Sin orden propio: ordenar por índice mezclaría las "1 de N" de todos
       // los pedidos. Ordenar por Folio ya deja cada pedido junto y en orden.
-      enableSorting: false,
-      enableGlobalFilter: false,
-      meta: { align: "center", label: "Parcialidad" },
+      meta: { align: "center", label: "Parcialidad", serverFilter: "parcialidades" },
       size: 140,
       cell: ({ row }) => (
         <span className="text-sm tabular-nums text-slate-600 dark:text-slate-300 whitespace-nowrap">
-          {row.original.indice + 1} de {row.original.totalParcialidades}
+          {row.original.indice + 1} de {row.original.total_parcialidades}
         </span>
       ),
     },
     {
       id: "destino",
+      accessorKey: "destino",
       header: ({ column }) => (
-        <div className="flex items-center gap-1.5">
-          <span>Destino</span>
-          <ColumnHeaderFilter column={column} options={DESTINO_FILTER_OPTIONS} label="destino" />
-        </div>
+        <ScheduledCatalogHeaderFilter column={column} title="Destino" catalog="destino" label="destino" />
       ),
-      meta: { label: "Destino" },
-      // El accessor (etiqueta visible) alimenta búsqueda y orden; el filtro
-      // compara el CÓDIGO de `row.original` (`destinoFilterFn`).
-      accessorFn: getDestinoLabel,
-      filterFn: destinoFilterFn,
+      meta: { label: "Destino", serverSort: "destino", serverFilter: "destino" },
       size: 160,
       cell: ({ row }) => (
         <span className="text-sm text-slate-700 dark:text-slate-200 whitespace-nowrap">
@@ -327,25 +253,25 @@ export function getScheduledOrderColumns(
     },
     {
       id: "cantidad",
+      accessorKey: "cantidad",
       header: ({ column }) => (
-        <FilterHeader
-          title="Cantidad"
+        <PedidoRangeHeaderFilter
           column={column}
-          options={rangeOptions(CANTIDAD_RANGES)}
+          title="Cantidad"
           label="rango de cantidad"
+          options={CANTIDAD_RANGE_OPTIONS}
         />
       ),
-      filterFn: (row, _columnId, filterValue) =>
-        matchesRangeFilter(CANTIDAD_RANGES, getCantidadValue(row.original.cantidad), filterValue),
-      accessorFn: (row) => getCantidadValue(row.cantidad),
-      sortingFn: "basic",
-      sortUndefined: "last",
-      enableGlobalFilter: false,
-      meta: { align: "right", label: "Cantidad" },
+      meta: {
+        align: "right",
+        label: "Cantidad",
+        serverSort: "cantidad",
+        serverFilter: "rango_cantidad",
+      },
       size: 130,
       cell: ({ row }) => {
-        const cantidad = getCantidadValue(row.original.cantidad);
-        return cantidad === undefined ? (
+        const { cantidad } = row.original;
+        return cantidad === null ? (
           DASH
         ) : (
           <span className="tabular-nums text-sm font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap">
@@ -356,7 +282,7 @@ export function getScheduledOrderColumns(
     },
     {
       id: "comentarios",
-      meta: { label: "Comentarios" },
+      accessorKey: "comentarios",
       header: ({ column }) => (
         <FilterHeader
           title="Comentarios"
@@ -365,10 +291,7 @@ export function getScheduledOrderColumns(
           label="comentarios"
         />
       ),
-      filterFn: (row, _columnId, filterValue) =>
-        !filterValue || (filterValue === "con") === Boolean(getComentarios(row.original)),
-      accessorKey: "comentarios",
-      enableSorting: false,
+      meta: { label: "Comentarios", serverFilter: "comentarios" },
       size: 240,
       cell: ({ row }) => {
         const comentarios = getComentarios(row.original);
@@ -383,23 +306,18 @@ export function getScheduledOrderColumns(
     },
     {
       id: "razon_social",
-      // Siempre string: TanStack decide si una columna entra a la búsqueda
-      // global por el tipo de su valor en la PRIMERA fila, y un `null` ahí la
-      // dejaría fuera para todas.
-      accessorFn: (row) => row.cliente_razon_social ?? "",
-      meta: { label: "Razón social" },
-      size: 220,
+      accessorKey: "cliente_razon_social",
       header: ({ column }) => (
-        <FilterHeader
-          title="Razón social"
+        <ScheduledCatalogHeaderFilter
           column={column}
-          options={filterOptions.clientes}
+          title="Razón social"
+          catalog="cliente"
           label="razón social"
-          searchable={{ placeholder: "Buscar cliente…" }}
+          searchPlaceholder="Buscar cliente…"
         />
       ),
-      filterFn: (row, _columnId, filterValue) =>
-        !filterValue || row.original.cliente_razon_social === filterValue,
+      meta: { label: "Razón social", serverSort: "cliente", serverFilter: "cliente" },
+      size: 220,
       cell: ({ row }) => (
         <span className="block text-sm text-slate-600 dark:text-slate-300 truncate max-w-55">
           {row.original.cliente_razon_social || "—"}
@@ -408,19 +326,16 @@ export function getScheduledOrderColumns(
     },
     {
       id: "entrega",
-      meta: { label: "Entrega" },
+      accessorKey: "fecha_entrega_min",
       header: ({ column }) => (
-        <FilterHeader
-          title="Entrega"
+        <ScheduledCatalogHeaderFilter
           column={column}
-          options={filterOptions.mesesEntrega}
+          title="Entrega"
+          catalog="mes_entrega"
           label="mes de entrega"
         />
       ),
-      filterFn: (row, _columnId, filterValue) =>
-        matchesMonthFilter(row.original.fecha_entrega_min, filterValue),
-      accessorKey: "fecha_entrega_min",
-      enableGlobalFilter: false,
+      meta: { label: "Entrega", serverSort: "entrega", serverFilter: "mes_entrega" },
       // `DataTable` es `table-fixed` y la celda no recorta: sin `size` (150 por
       // defecto) el rango `nowrap` más largo, "28 may 2026 – 28 may 2026"
       // (~178px a 14px), invadía "Clasificación". 178 + 32 de padding + holgura.
@@ -437,18 +352,15 @@ export function getScheduledOrderColumns(
     {
       id: "clasificacion",
       accessorKey: "clasificacion",
-      meta: { label: "Clasificación" },
       header: ({ column }) => (
-        <FilterHeader
-          title="Clasificación"
+        <ScheduledCatalogHeaderFilter
           column={column}
-          options={filterOptions.clasificaciones}
+          title="Clasificación"
+          catalog="clasificacion"
           label="clasificación"
         />
       ),
-      filterFn: (row, _columnId, filterValue) =>
-        !filterValue || row.original.clasificacion === filterValue,
-      enableGlobalFilter: false,
+      meta: { label: "Clasificación", serverSort: "clasificacion", serverFilter: "clasificacion" },
       // Etiqueta más larga: "X - Solo para facturar" (~136px) + 32 de padding.
       size: 180,
       cell: ({ row }) => (
@@ -458,42 +370,36 @@ export function getScheduledOrderColumns(
       ),
     },
     {
+      // Dato del PEDIDO, no de la parcialidad: último guardado de la
+      // programación completa; se repite en todas sus parcialidades.
       id: "ultima_programacion",
-      // Dato del PEDIDO, no de la parcialidad: el backend re-sella fecha y
-      // usuario en todos los renglones en cada guardado.
-      // Último guardado de la programación completa del pedido; aplica a
-      // todas sus parcialidades.
+      accessorKey: "ultima_programacion",
       header: ({ column }) => (
-        <FilterHeader
-          title="Programación guardada"
+        <ScheduledCatalogHeaderFilter
           column={column}
-          options={filterOptions.mesesProgramacion}
+          title="Programación guardada"
+          catalog="mes_programacion"
           label="mes de programación"
         />
       ),
-      filterFn: (row, _columnId, filterValue) =>
-        matchesMonthFilter(row.original.ultimaProgramacion?.fecha, filterValue),
-      meta: { label: "Programación guardada" },
-      // Instante en ms (orden cronológico real, sin depender del offset del
-      // ISO); sin fecha válida → `undefined`, que `sortUndefined: "last"`
-      // manda al final en ambas direcciones.
-      accessorFn: (row) => row.ultimaProgramacion?.time,
-      sortingFn: "basic",
-      sortUndefined: "last",
-      enableGlobalFilter: false,
+      meta: {
+        label: "Programación guardada",
+        serverSort: "programacion",
+        serverFilter: "mes_programacion",
+      },
       size: 200,
       cell: ({ row }) => {
-        const ultima = row.original.ultimaProgramacion;
-        if (!ultima) return DASH;
+        const { ultima_programacion, ultima_programacion_usuario } = row.original;
+        if (!ultima_programacion) return DASH;
         return (
           <div className="flex flex-col text-sm leading-tight">
             {/* Timestamp real: sin `timeZone: "UTC"` (ver `formatShortDate`). */}
             <span className="text-slate-600 dark:text-slate-300 whitespace-nowrap">
-              {formatShortDate(ultima.fecha)}
+              {formatShortDate(ultima_programacion)}
             </span>
-            {ultima.usuario && (
+            {ultima_programacion_usuario && (
               <span className="text-xs text-slate-400 dark:text-slate-500 truncate max-w-45">
-                {ultima.usuario}
+                {ultima_programacion_usuario}
               </span>
             )}
           </div>
@@ -503,43 +409,47 @@ export function getScheduledOrderColumns(
     {
       id: "created_at",
       accessorKey: "created_at",
-      meta: { label: "Fecha" },
       header: ({ column }) => (
-        <FilterHeader title="Fecha" column={column} options={filterOptions.meses} label="mes" />
+        <ScheduledCatalogHeaderFilter column={column} title="Fecha" catalog="mes" label="mes" />
       ),
-      filterFn: (row, _columnId, filterValue) =>
-        matchesMonthFilter(row.original.created_at, filterValue),
-      enableGlobalFilter: false,
+      meta: { label: "Fecha", serverSort: "created_at", serverFilter: "mes" },
       cell: ({ row }) => (
         <span className="text-sm text-slate-500 dark:text-slate-400 whitespace-nowrap">
           {formatShortDate(row.original.created_at)}
         </span>
       ),
     },
-    {
+  ];
+
+  if (showAmounts) {
+    columns.push({
+      // Subtotal sin IVA del PEDIDO completo, no de la parcialidad: se repite
+      // en cada parcialidad.
       id: "importe_sin_iva",
       accessorKey: "subtotal",
-      // Subtotal del PEDIDO completo (sin IVA), no de la parcialidad.
-      // Importe sin IVA del pedido completo; se repite en cada parcialidad.
       header: ({ column }) => (
-        <FilterHeader
-          title="Importe del pedido"
+        <PedidoRangeHeaderFilter
           column={column}
-          options={rangeOptions(IMPORTE_RANGES)}
+          title="Importe del pedido"
           label="rango de importe"
+          options={SUBTOTAL_RANGE_OPTIONS}
           menuAlign="end"
         />
       ),
-      filterFn: (row, _columnId, filterValue) =>
-        matchesRangeFilter(IMPORTE_RANGES, row.original.subtotal, filterValue),
-      enableGlobalFilter: false,
-      meta: { align: "right", label: "Importe del pedido" },
+      meta: {
+        align: "right",
+        label: "Importe del pedido",
+        serverSort: "subtotal",
+        serverFilter: "rango_subtotal",
+      },
       size: 180,
       cell: ({ row }) => (
         <span className="tabular-nums text-sm font-semibold text-slate-700 dark:text-slate-200">
           {formatOrderAmountOrDash(row.original.subtotal)}
         </span>
       ),
-    },
-  ];
+    });
+  }
+
+  return columns;
 }

@@ -4,7 +4,8 @@ import {
   MIS_PEDIDOS_TABLE_QUERY_KEY,
   pedidoFilterOptionsQueryKey,
   pedidoKpisMesaQueryKey,
-  ordersQueryKey,
+  SCHEDULED_PARCIALIDADES_QUERY_KEY,
+  scheduledParcialidadesOptionsQueryKey,
   pedidoSearchQueryKey,
 } from "@/src/features/orders/constants/ordersQueryKeys";
 import {
@@ -89,8 +90,8 @@ test.describe("filtros de estatus por exclusión", () => {
 test.describe("llaves de pedidos", () => {
   test("todas cuelgan del prefijo `[\"orders\"]`", () => {
     for (const key of [
-      ordersQueryKey(),
-      ordersQueryKey({ mis_pedidos: "true" }),
+      SCHEDULED_PARCIALIDADES_QUERY_KEY,
+      scheduledParcialidadesOptionsQueryKey,
       pedidoSearchQueryKey(toPedidoSearchParams({ q: "" })),
       MIS_PEDIDOS_TABLE_QUERY_KEY,
       pedidoKpisMesaQueryKey({ confirmado: "true" }),
@@ -100,12 +101,16 @@ test.describe("llaves de pedidos", () => {
     }
   });
 
-  test("la lista completa va bajo `\"full\"` y una búsqueda nunca", () => {
-    expect(ordersQueryKey()).toEqual(["orders", "full"]);
-    expect(ordersQueryKey({ estatus: "3,4" })).toEqual(["orders", "full", { estatus: "3,4" }]);
+  test("una búsqueda va bajo `\"search\"`", () => {
     const search = pedidoSearchQueryKey(toPedidoSearchParams({ q: "abc" }));
     expect(search[1]).toBe("search");
-    expect(search).not.toContain("full");
+  });
+
+  test("los catálogos de pedidos programados cuelgan del prefijo de su tabla", () => {
+    expect(SCHEDULED_PARCIALIDADES_QUERY_KEY).toEqual(["orders", "parcialidades"]);
+    expect(scheduledParcialidadesOptionsQueryKey.slice(0, 2)).toEqual([
+      ...SCHEDULED_PARCIALIDADES_QUERY_KEY,
+    ]);
   });
 });
 
