@@ -12,16 +12,14 @@ import {
   WorkOrderPrendasCell,
 } from "@/src/features/work-order-avances/components/workOrderListColumns";
 import {
-  FixedHeaderFilter,
+  CoberturaHeaderFilter,
   MonthHeaderFilter,
+  ObservacionesHeaderFilter,
   OperatorHeaderFilter,
+  StatusHeaderFilter,
+  useWorkOrderListContext,
 } from "@/src/features/work-order-avances/components/WorkOrderHeaderFilters";
-import {
-  COBERTURA_OPTIONS,
-  OBSERVACIONES_OPTIONS,
-} from "@/src/features/work-order-avances/constants/workOrderFilterOptions";
 import { WORK_ORDER_MONTH_KEY } from "@/src/features/work-order-avances/constants/workOrderListTable";
-import type { ColumnFilterOption } from "@/src/components/ColumnHeaderFilter";
 import {
   REFLECTIVE_ORDER_COVERAGE_CONFIG,
   reflectiveStatusEntry,
@@ -30,13 +28,8 @@ import type { ReflectiveOrderListRow } from "../interfaces/reflective-order.inte
 
 const columnHelper = createColumnHelper<ReflectiveOrderListRow>();
 
-const FolioCell = ({
-  order,
-  onViewDetails,
-}: {
-  order: ReflectiveOrderListRow;
-  onViewDetails: (id: number) => void;
-}) => {
+const FolioCell = ({ order }: { order: ReflectiveOrderListRow }) => {
+  const { onViewDetails } = useWorkOrderListContext();
   const menuItems: ActionMenuItem[] = [
     { label: "Ver Detalles", icon: ViewIcon, onSelect: () => onViewDetails(order.id) },
   ];
@@ -62,22 +55,13 @@ const FolioCell = ({
  * ligera no trae `detalles`: "Prendas" sale de `num_partidas` y de las piezas
  * programadas del avance.
  */
-export const getReflectiveOrderColumns = ({
-  onViewDetails,
-  statusOptions,
-}: {
-  onViewDetails: (id: number) => void;
-  /** Estatus de la pestaña vigente, para el filtro del encabezado del folio. */
-  statusOptions: ColumnFilterOption[];
-}) => [
+export const REFLECTIVE_ORDER_COLUMNS = [
   // El folio es el menú de acciones de la fila y lleva el estatus a su lado.
   columnHelper.accessor("folio_reflejante", {
     size: 180,
     meta: { label: "Folio", serverSort: "folio_reflejante", serverFilter: "estatus_reflejante" },
-    header: ({ column }) => (
-      <FixedHeaderFilter column={column as never} title="Folio" label="estatus" options={statusOptions} />
-    ),
-    cell: ({ row }) => <FolioCell order={row.original} onViewDetails={onViewDetails} />,
+    header: StatusHeaderFilter,
+    cell: ({ row }) => <FolioCell order={row.original} />,
   }),
   columnHelper.accessor((row) => row.pedido_folio ?? "", {
     id: "pedido_folio",
@@ -116,9 +100,7 @@ export const getReflectiveOrderColumns = ({
   columnHelper.accessor((row) => row.cobertura_completa, {
     id: "cobertura",
     meta: { label: "Cobertura", serverSort: "cobertura", serverFilter: "cobertura" },
-    header: ({ column }) => (
-      <FixedHeaderFilter column={column as never} title="Cobertura" label="cobertura" options={COBERTURA_OPTIONS} />
-    ),
+    header: CoberturaHeaderFilter,
     cell: ({ row }) => (
       <StatusBadge
         status={String(row.original.cobertura_completa)}
@@ -129,7 +111,7 @@ export const getReflectiveOrderColumns = ({
   columnHelper.accessor((row) => row.usuario_nombre ?? "", {
     id: "usuario_nombre",
     meta: { label: "Operador", serverSort: "usuario_nombre", serverFilter: "usuario_asignado" },
-    header: ({ column }) => <OperatorHeaderFilter column={column as never} title="Operador" />,
+    header: OperatorHeaderFilter,
     cell: (info) => (
       <span className="text-sm text-slate-600 dark:text-slate-300">
         {info.getValue() || "—"}
@@ -138,7 +120,7 @@ export const getReflectiveOrderColumns = ({
   }),
   columnHelper.accessor("fecha_inicio", {
     meta: { label: "Alta", serverSort: "fecha_inicio", serverFilter: WORK_ORDER_MONTH_KEY },
-    header: ({ column }) => <MonthHeaderFilter column={column as never} title="Alta" />,
+    header: MonthHeaderFilter,
     cell: (info) => (
       <span className="text-sm text-slate-700 dark:text-slate-200">
         {formatShortDate(info.getValue())}
@@ -148,15 +130,7 @@ export const getReflectiveOrderColumns = ({
   columnHelper.accessor((row) => row.observaciones ?? "", {
     id: "observaciones",
     meta: { label: "Observaciones", serverSort: "observaciones", serverFilter: "con_observaciones" },
-    header: ({ column }) => (
-      <FixedHeaderFilter
-        column={column as never}
-        title="Observaciones"
-        label="observaciones"
-        options={OBSERVACIONES_OPTIONS}
-        menuAlign="end"
-      />
-    ),
+    header: ObservacionesHeaderFilter,
     cell: (info) => (
       <span
         className="block max-w-64 truncate text-sm text-slate-600 dark:text-slate-300"

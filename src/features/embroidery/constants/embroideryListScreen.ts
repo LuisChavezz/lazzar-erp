@@ -2,7 +2,7 @@ import { ScissorsIcon } from "@/src/components/Icons";
 import type { WorkOrderListScreen } from "@/src/features/work-order-avances/components/WorkOrderServerList";
 import { workOrderListTables } from "@/src/features/work-order-avances/constants/workOrderListTable";
 import { exportDate, exportNum } from "@/src/utils/listExport";
-import { getEmbroideryOrderColumns } from "../components/EmbroideryOrderColumns";
+import { EMBROIDERY_ORDER_COLUMNS } from "../components/EmbroideryOrderColumns";
 import type { EmbroideryOrderListRow } from "../interfaces/embroidery.interface";
 import { getEmbroideryOrdersPage } from "../services/actions";
 import { EMBROIDERY_COVERAGE_CONFIG, embroideryStatusEntry } from "./embroideryStatus";
@@ -14,7 +14,7 @@ export const EMBROIDERY_LIST_SCREEN: WorkOrderListScreen<EmbroideryOrderListRow>
   section: "ob",
   queryKey: EMBROIDERY_ORDERS_KEY,
   fetchPage: getEmbroideryOrdersPage,
-  getColumns: getEmbroideryOrderColumns,
+  columns: EMBROIDERY_ORDER_COLUMNS,
   statusOption: (code) => {
     const entry = embroideryStatusEntry(Number(code));
     return { value: code, label: entry.label ?? code, dotClassName: entry.dot };

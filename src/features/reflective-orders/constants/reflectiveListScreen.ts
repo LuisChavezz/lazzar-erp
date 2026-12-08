@@ -2,7 +2,7 @@ import { RulerIcon } from "@/src/components/Icons";
 import type { WorkOrderListScreen } from "@/src/features/work-order-avances/components/WorkOrderServerList";
 import { workOrderListTables } from "@/src/features/work-order-avances/constants/workOrderListTable";
 import { exportDate, exportNum } from "@/src/utils/listExport";
-import { getReflectiveOrderColumns } from "../components/ReflectiveOrderColumns";
+import { REFLECTIVE_ORDER_COLUMNS } from "../components/ReflectiveOrderColumns";
 import type { ReflectiveOrderListRow } from "../interfaces/reflective-order.interface";
 import { getReflectiveOrdersPage } from "../services/actions";
 import { REFLECTIVE_ORDER_COVERAGE_CONFIG, reflectiveStatusEntry } from "./reflectiveOrderStatus";
@@ -14,7 +14,7 @@ export const REFLECTIVE_LIST_SCREEN: WorkOrderListScreen<ReflectiveOrderListRow>
   section: "or",
   queryKey: REFLECTIVE_ORDERS_KEY,
   fetchPage: getReflectiveOrdersPage,
-  getColumns: getReflectiveOrderColumns,
+  columns: REFLECTIVE_ORDER_COLUMNS,
   statusOption: (code) => {
     const entry = reflectiveStatusEntry(Number(code));
     return { value: code, label: entry.label ?? code, dotClassName: entry.dot };

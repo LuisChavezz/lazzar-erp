@@ -20,7 +20,9 @@ import {
   productionOrderResumenParams,
   type ProductionOrderTab,
 } from "../constants/productionOrdersTable";
-import { getProductionOrderColumns } from "./ProductionOrderColumns";
+import { PRODUCTION_ORDER_COLUMNS, ProductionOrderListContext } from "./ProductionOrderColumns";
+import { WorkOrderListContext } from "@/src/features/work-order-avances/components/WorkOrderHeaderFilters";
+import { tabStatusCount } from "@/src/utils/tabStatusCount";
 import { useProductionOrdersSummary, useProductionOrdersTable } from "../hooks/useProductionOrdersTable";
 import type { ProductionOrderListItem } from "../interfaces/production-order.interface";
 import { opListPedidoRefs, pedidoRefLabel } from "../utils/opPedidos";
@@ -135,15 +137,14 @@ function ProductionOrdersTabTable({
     const entry = productionOrderStatusEntry(Number(code));
     return { value: code, label: entry.label, dotClassName: entry.dot };
   });
-  const columns = getProductionOrderColumns(
-    (id) => router.push(productionOrderDetailPath(id)),
-    (row) => onOpenCriticalPath({ opId: row.op_id, folio: row.folio_op, estatusOp: row.estatus_op }),
-    statusOptions,
-  );
+  // Con estatus en el encabezado, cada pestaña cuenta solo los elegidos que le
+  // pertenecen (0 si ninguno): la pestaña abierta coincide con la tabla.
   const tabCount = (key: ProductionOrderTab) =>
-    (resumen.data?.por_estatus ?? [])
-      .filter((entry) => PRODUCTION_ORDER_TAB_STATUSES[key].includes(String(entry.estatus)))
-      .reduce((sum, entry) => sum + entry.ordenes, 0);
+    tabStatusCount(
+      (resumen.data?.por_estatus ?? []).map((entry) => ({ estatus: String(entry.estatus), count: entry.ordenes })),
+      PRODUCTION_ORDER_TAB_STATUSES[key],
+      table.state.filters.estatus_op,
+    );
 
   return (
     <div className="flex flex-col gap-3">
@@ -158,8 +159,17 @@ function ProductionOrdersTabTable({
           { key: "terminadas", label: "Terminadas", count: tabCount("terminadas") },
         ]}
       />
+      <WorkOrderListContext
+        value={{ onViewDetails: (id) => router.push(productionOrderDetailPath(id)), statusOptions }}
+      >
+      <ProductionOrderListContext
+        value={{
+          onOpenCriticalPath: (row) =>
+            onOpenCriticalPath({ opId: row.op_id, folio: row.folio_op, estatusOp: row.estatus_op }),
+        }}
+      >
       <DataTable
-        columns={columns}
+        columns={PRODUCTION_ORDER_COLUMNS}
         {...table.tableProps}
         // Invalida el PREFIJO (las dos pestañas, los conteos y los demás
         // consumidores del listado) y los indicadores, que tienen llave propia:
@@ -200,6 +210,8 @@ function ProductionOrdersTabTable({
           </div>
         }
       />
+      </ProductionOrderListContext>
+      </WorkOrderListContext>
     </div>
   );
 }

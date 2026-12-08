@@ -131,7 +131,12 @@ function SalidasMaquilaTabTable({
         filters={filters}
         setFilter={table.setFilter}
         hasActiveFilters={hasActiveFilters}
-        onClearFilters={table.clear}
+        // Solo las claves de la barra: la búsqueda de la tabla se conserva.
+        onClearFilters={() => {
+          table.setFilter("origen", undefined);
+          table.setFilter("op", undefined);
+          table.setFilter("centro_confeccion", undefined);
+        }}
         opFolioFromRows={table.rows.find((s) => s.op === filters.op)?.op_folio ?? null}
         rowsLoaded={table.total !== undefined}
       />

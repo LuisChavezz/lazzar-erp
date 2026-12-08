@@ -93,6 +93,8 @@ const URLS = [
   "?mes=2026-13&cobertura=si&usuario_asignado=abc&ordering=-id&foo=bar&pedido_folio=x",
   "?ordering=pk&page_size=7&tab=otra",
   "?ordering=-proveedor_nombre&mes=1899-12",
+  // Los filtros de fecha de OP (EC-1068) no existen en OB/OR/OCM.
+  "?mes_inicio=2026-02&mes_fin=2026-03&fecha_fin_desde=2026-01-01",
 ];
 
 const adapter = limitOffsetAdapter<{ id: number }>();

@@ -20,6 +20,7 @@ import type {
   OrderSummarySection,
 } from "@/src/features/manufacturing/interfaces/orderStatusSummary.interface";
 import { formatQuantityValue } from "@/src/utils/formatCurrency";
+import { tabStatusCount } from "@/src/utils/tabStatusCount";
 import type { ListExportColumn } from "@/src/utils/listExport";
 import {
   limitOffsetAdapter,
@@ -27,6 +28,7 @@ import {
   type ServerListAdapter,
 } from "@/src/utils/serverListAdapters";
 import type { ServerTableDefinition } from "@/src/utils/serverTableParams";
+import { WorkOrderListContext } from "./WorkOrderHeaderFilters";
 import {
   WORK_ORDER_DEFAULT_TAB,
   WORK_ORDER_TABS,
@@ -46,7 +48,12 @@ export interface WorkOrderListScreen<Row> {
   /** Prefijo de la lista: alta, cancelación, avances y cambios de estatus ya lo invalidan. */
   queryKey: readonly [string];
   fetchPage: (params: Readonly<Record<string, string | number>>) => Promise<PaginatedListResponse<Row>>;
-  getColumns: (args: { onViewDetails: (id: number) => void; statusOptions: ColumnFilterOption[] }) => ColumnDef<Row>[];
+  /**
+   * Columnas: una constante de MÓDULO, con encabezados de módulo
+   * (`WorkOrderHeaderFilters`). Lo que depende de la vista (detalle, estatus de
+   * la pestaña) lo leen de `WorkOrderListContext`.
+   */
+  columns: ColumnDef<Row>[];
   /** Opción del filtro de estatus para un código (etiqueta y punto del badge). */
   statusOption: (code: string) => ColumnFilterOption;
   exportColumns: readonly ListExportColumn<Row>[];
@@ -116,11 +123,6 @@ function WorkOrderStats({
 // paginan con `limit`/`offset` y responden `{ count, next, previous, results }`).
 const workOrderAdapter = limitOffsetAdapter<{ id: number }>();
 
-/** Órdenes de la pestaña según el resumen: la suma de sus estatus. */
-const tabCount = (summary: OrderStatusSummary | undefined, statuses: readonly string[]) =>
-  (summary?.por_estatus ?? [])
-    .filter((entry) => statuses.includes(String(entry.estatus)))
-    .reduce((sum, entry) => sum + entry.ordenes, 0);
 
 /**
  * Listado de OB, OR u OCM en MODO SERVIDOR (EC-1047): pestaña en `?tab=`,
@@ -207,8 +209,16 @@ function WorkOrderTabTable<Row extends { id: number }>({
   });
 
   const statusOptions = config.tabStatuses[tab].map(screen.statusOption);
-  const columns = screen.getColumns({ onViewDetails, statusOptions });
   const summary = resumen.data;
+  // Con estatus en el encabezado, cada pestaña cuenta solo los elegidos que le
+  // pertenecen (0 si ninguno): así la pestaña abierta coincide con la tabla.
+  const selectedStatuses = table.state.filters[config.statusParam] as string[] | undefined;
+  const countOf = (key: WorkOrderTab) =>
+    tabStatusCount(
+      (summary?.por_estatus ?? []).map((entry) => ({ estatus: String(entry.estatus), count: entry.ordenes })),
+      config.tabStatuses[key],
+      selectedStatuses,
+    );
 
   return (
     <div className="space-y-6">
@@ -237,12 +247,13 @@ function WorkOrderTabTable<Row extends { id: number }>({
         isReady={resumen.hasLoaded}
         isUnavailable={resumen.isInitialError}
         tabs={[
-          { key: "curso", label: "En curso", count: tabCount(summary, config.tabStatuses.curso) },
-          { key: "terminadas", label: "Terminadas", count: tabCount(summary, config.tabStatuses.terminadas) },
+          { key: "curso", label: "En curso", count: countOf("curso") },
+          { key: "terminadas", label: "Terminadas", count: countOf("terminadas") },
         ]}
       />
+      <WorkOrderListContext value={{ onViewDetails, statusOptions }}>
       <DataTable
-        columns={columns}
+        columns={screen.columns}
         {...table.tableProps}
         // Invalida el PREFIJO: las dos pestañas, el resumen (también el del
         // dashboard) y la lista vuelven a leerse juntos.
@@ -265,6 +276,7 @@ function WorkOrderTabTable<Row extends { id: number }>({
         errorTitle={texts.errorTitle}
         loadingAriaLabel={`Cargando ${texts.subject}`}
       />
+      </WorkOrderListContext>
     </div>
   );
 }

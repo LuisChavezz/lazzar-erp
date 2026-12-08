@@ -1,4 +1,5 @@
-import { csvEnumParam, defineServerTable } from "@/src/utils/serverTableParams";
+import { monthToDateRange } from "@/src/features/work-order-avances/constants/workOrderListTable";
+import { csvEnumParam, defineServerTable, monthParam } from "@/src/utils/serverTableParams";
 
 /**
  * Listado de órdenes de producción en MODO SERVIDOR (EC-1047, sobre EC-1063).
@@ -13,9 +14,17 @@ import { csvEnumParam, defineServerTable } from "@/src/utils/serverTableParams";
  *   suyo), con su desempate fijo (`-pk`). `op_id` no está en la lista.
  * - **Conteos**: `resumen/` con los criterios salvo `estatus_op` y el orden.
  *
- * Sin filtro por mes de "Fecha inicio" ni de "Fecha fin": el backend solo
- * filtra fechas sobre la entrega estimada (`fecha_desde`/`fecha_hasta`).
+ * - **Meses** de "Fecha inicio" y "Fecha fin" (`?mes_inicio=`, `?mes_fin=` en
+ *   la URL, `AAAA-MM`) se envían como `fecha_inicio_desde/hasta` y
+ *   `fecha_fin_desde/hasta` (día local de México, inclusivo; EC-1068), también
+ *   al `resumen/`. El backend deja fuera las OP sin fecha fin con un filtro de
+ *   fin; no hay opción "Sin fecha fin".
  */
+
+export const PRODUCTION_ORDER_MONTH_FILTERS = {
+  mes_inicio: ["fecha_inicio_desde", "fecha_inicio_hasta"],
+  mes_fin: ["fecha_fin_desde", "fecha_fin_hasta"],
+} as const;
 
 export const PRODUCTION_ORDER_TABS = ["curso", "terminadas"] as const;
 export type ProductionOrderTab = (typeof PRODUCTION_ORDER_TABS)[number];
@@ -42,7 +51,11 @@ export const PRODUCTION_ORDER_ORDERING_FIELDS = [
 
 const tabDefinition = (tab: ProductionOrderTab) =>
   defineServerTable({
-    filters: { estatus_op: csvEnumParam(PRODUCTION_ORDER_TAB_STATUSES[tab]) },
+    filters: {
+      estatus_op: csvEnumParam(PRODUCTION_ORDER_TAB_STATUSES[tab]),
+      mes_inicio: monthParam,
+      mes_fin: monthParam,
+    },
     search: { param: "search" },
     ordering: { fields: PRODUCTION_ORDER_ORDERING_FIELDS, default: "-fecha_inicio" },
   });
@@ -53,18 +66,36 @@ export const PRODUCTION_ORDERS_TABLES = {
   terminadas: tabDefinition("terminadas"),
 } as const;
 
-/** Petición del listado: la de la tabla con los estatus de la pestaña si el encabezado no filtra uno. */
+/** Criterios con los meses de la URL ya traducidos a los rangos del endpoint. */
+const withMonthRanges = (criteria: Readonly<Record<string, string | number>>) => {
+  const out: Record<string, string | number> = {};
+  for (const [key, value] of Object.entries(criteria)) {
+    const range = PRODUCTION_ORDER_MONTH_FILTERS[key as keyof typeof PRODUCTION_ORDER_MONTH_FILTERS];
+    if (!range) {
+      out[key] = value;
+      continue;
+    }
+    const { desde, hasta } = monthToDateRange(String(value));
+    out[range[0]] = desde;
+    out[range[1]] = hasta;
+  }
+  return out;
+};
+
+/** Petición del listado: la de la tabla con los meses traducidos y los estatus de la pestaña si el encabezado no filtra uno. */
 export const productionOrderListRequest = (
   tab: ProductionOrderTab,
   request: Readonly<Record<string, string | number>>,
 ): Record<string, string | number> => ({
-  ...request,
+  ...withMonthRanges(request),
   estatus_op: request.estatus_op ?? PRODUCTION_ORDER_TAB_STATUSES[tab].join(","),
 });
 
-/** Parámetros de `resumen/`: los criterios sin estatus ni orden. */
+/** Parámetros de `resumen/`: los criterios sin estatus ni orden, con los meses traducidos. */
 export const productionOrderResumenParams = (criteria: Readonly<Record<string, string>>) =>
-  Object.fromEntries(Object.entries(criteria).filter(([key]) => key !== "estatus_op" && key !== "ordering"));
+  withMonthRanges(
+    Object.fromEntries(Object.entries(criteria).filter(([key]) => key !== "estatus_op" && key !== "ordering")),
+  );
 
 /**
  * Llaves de la tabla bajo `["production-orders"]`: las invalidaciones de ese

@@ -13,27 +13,20 @@ import {
   WorkOrderPrendasCell,
 } from "@/src/features/work-order-avances/components/workOrderListColumns";
 import {
-  FixedHeaderFilter,
+  CoberturaHeaderFilter,
   MonthHeaderFilter,
+  ObservacionesHeaderFilter,
+  StatusHeaderFilter,
+  useWorkOrderListContext,
 } from "@/src/features/work-order-avances/components/WorkOrderHeaderFilters";
-import {
-  COBERTURA_OPTIONS,
-  OBSERVACIONES_OPTIONS,
-} from "@/src/features/work-order-avances/constants/workOrderFilterOptions";
 import { WORK_ORDER_MONTH_KEY } from "@/src/features/work-order-avances/constants/workOrderListTable";
-import type { ColumnFilterOption } from "@/src/components/ColumnHeaderFilter";
 import { EMBROIDERY_COVERAGE_CONFIG, embroideryStatusEntry } from "../constants/embroideryStatus";
 import type { EmbroideryOrderListRow } from "../interfaces/embroidery.interface";
 
 const columnHelper = createColumnHelper<EmbroideryOrderListRow>();
 
-const FolioCell = ({
-  order,
-  onViewDetails,
-}: {
-  order: EmbroideryOrderListRow;
-  onViewDetails: (id: number) => void;
-}) => {
+const FolioCell = ({ order }: { order: EmbroideryOrderListRow }) => {
+  const { onViewDetails } = useWorkOrderListContext();
   // Acción única: abre la orden en su página completa
   // (`/manufacturing/embroidery/[id]`). Antes convivían dos entradas —el
   // diálogo sobre la tabla y la página— para la MISMA orden; se dejó solo la
@@ -81,23 +74,14 @@ const embroideryResumen = (row: EmbroideryOrderListRow) =>
  * La fila ligera no trae `detalles`: "Prendas" sale de `num_partidas` y de las
  * piezas programadas del avance.
  */
-export const getEmbroideryOrderColumns = ({
-  onViewDetails,
-  statusOptions,
-}: {
-  onViewDetails: (id: number) => void;
-  /** Estatus de la pestaña vigente, para el filtro del encabezado del folio. */
-  statusOptions: ColumnFilterOption[];
-}) => [
+export const EMBROIDERY_ORDER_COLUMNS = [
   // El folio es el menú de acciones de la fila (con ">") y lleva el estatus a
   // su lado: sin columnas aparte de "Estatus" ni "Acciones".
   columnHelper.accessor("folio_bordado", {
     size: 180,
     meta: { label: "Folio", serverSort: "folio_bordado", serverFilter: "estatus_bordado" },
-    header: ({ column }) => (
-      <FixedHeaderFilter column={column as never} title="Folio" label="estatus" options={statusOptions} />
-    ),
-    cell: ({ row }) => <FolioCell order={row.original} onViewDetails={onViewDetails} />,
+    header: StatusHeaderFilter,
+    cell: ({ row }) => <FolioCell order={row.original} />,
   }),
   columnHelper.accessor((row) => row.pedido_folio ?? "", {
     id: "pedido_folio",
@@ -142,7 +126,7 @@ export const getEmbroideryOrderColumns = ({
   }),
   columnHelper.accessor("fecha_inicio", {
     meta: { label: "Alta", serverSort: "fecha_inicio", serverFilter: WORK_ORDER_MONTH_KEY },
-    header: ({ column }) => <MonthHeaderFilter column={column as never} title="Alta" />,
+    header: MonthHeaderFilter,
     cell: (info) => (
       <span className="text-sm text-slate-700 dark:text-slate-200">
         {formatShortDate(info.getValue())}
@@ -164,9 +148,7 @@ export const getEmbroideryOrderColumns = ({
   columnHelper.accessor((row) => row.cobertura_completa, {
     id: "cobertura",
     meta: { label: "Cobertura", serverSort: "cobertura", serverFilter: "cobertura" },
-    header: ({ column }) => (
-      <FixedHeaderFilter column={column as never} title="Cobertura" label="cobertura" options={COBERTURA_OPTIONS} />
-    ),
+    header: CoberturaHeaderFilter,
     cell: ({ row }) => (
       <StatusBadge
         status={String(row.original.cobertura_completa)}
@@ -177,15 +159,7 @@ export const getEmbroideryOrderColumns = ({
   columnHelper.accessor((row) => row.observaciones ?? "", {
     id: "observaciones",
     meta: { label: "Observaciones", serverSort: "observaciones", serverFilter: "con_observaciones" },
-    header: ({ column }) => (
-      <FixedHeaderFilter
-        column={column as never}
-        title="Observaciones"
-        label="observaciones"
-        options={OBSERVACIONES_OPTIONS}
-        menuAlign="end"
-      />
-    ),
+    header: ObservacionesHeaderFilter,
     cell: (info) => (
       <span
         className="block max-w-64 truncate text-sm text-slate-600 dark:text-slate-300"

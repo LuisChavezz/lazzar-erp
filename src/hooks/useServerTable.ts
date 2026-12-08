@@ -80,6 +80,13 @@ interface UseServerTableOptions<
    */
   refetchOnMount?: "always";
   /**
+   * `true` relee la página vigente al volver a la pestaña del navegador, para
+   * listas que cambian desde otras sesiones y conviven con un resumen que
+   * también se relee al enfocar (pre-órdenes, pedidos especiales). Por defecto,
+   * el comportamiento del `QueryClient` (no relee).
+   */
+  refetchOnWindowFocus?: boolean;
+  /**
    * `true` conserva en caché `LIST_QUERY_GC_TIME` (30 min) SOLO la consulta de
    * la vista por defecto (página 1, tamaño de página por defecto, sin filtros,
    * sin búsqueda y con el orden por defecto): lo mismo que EC-694/695 cacheaban,
@@ -183,6 +190,7 @@ export function useServerTable<
   disabledMessage = "Aún no se ha hecho la consulta.",
   searchDebounceMs = 300,
   refetchOnMount,
+  refetchOnWindowFocus,
   cacheDefaultView = false,
   errorMessageFor,
   canonicalUrl,
@@ -465,6 +473,7 @@ export function useServerTable<
       },
       enabled,
       ...(refetchOnMount ? { refetchOnMount } : {}),
+      ...(refetchOnWindowFocus ? { refetchOnWindowFocus, staleTime: 0 } : {}),
       // Solo si se pidió y solo en la vista por defecto: un `gcTime: undefined`
       // explícito pisaría el global.
       ...(cacheDefaultView && isDefaultView ? { gcTime: LIST_QUERY_GC_TIME } : {}),

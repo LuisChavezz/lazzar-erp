@@ -2,7 +2,7 @@ import { SliceIcon } from "@/src/components/Icons";
 import type { WorkOrderListScreen } from "@/src/features/work-order-avances/components/WorkOrderServerList";
 import { workOrderListTables } from "@/src/features/work-order-avances/constants/workOrderListTable";
 import { exportDate, exportNum } from "@/src/utils/listExport";
-import { getCorteMangaOrderColumns } from "../components/CorteMangaOrderColumns";
+import { CORTE_MANGA_ORDER_COLUMNS } from "../components/CorteMangaOrderColumns";
 import type { CorteMangaOrderListRow } from "../interfaces/corte-manga-order.interface";
 import { getCorteMangaOrdersPage } from "../services/actions";
 import { corteMangaStatusEntry } from "./corteMangaOrderStatus";
@@ -14,7 +14,7 @@ export const CORTE_MANGA_LIST_SCREEN: WorkOrderListScreen<CorteMangaOrderListRow
   section: "ocm",
   queryKey: CORTE_MANGA_ORDERS_KEY,
   fetchPage: getCorteMangaOrdersPage,
-  getColumns: getCorteMangaOrderColumns,
+  columns: CORTE_MANGA_ORDER_COLUMNS,
   statusOption: (code) => {
     const entry = corteMangaStatusEntry(Number(code));
     return { value: code, label: entry.label ?? code, dotClassName: entry.dot };

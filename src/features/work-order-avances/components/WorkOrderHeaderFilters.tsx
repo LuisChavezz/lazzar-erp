@@ -1,42 +1,88 @@
 "use client";
 
-import type { Column } from "@tanstack/react-table";
+import { createContext, useContext } from "react";
+import type { HeaderContext } from "@tanstack/react-table";
 import { FilterHeader, useColumnServerFilter, type ColumnFilterOption } from "@/src/components/ColumnHeaderFilter";
 import { useClientNow } from "@/src/hooks/useClientNow";
 import { useCompanyBranches } from "@/src/features/branches/hooks/useCompanyBranches";
 import { useSessionCompanyId } from "@/src/features/workspace/hooks/useSessionCompany";
-import { useUsers } from "@/src/features/users/hooks/useUsers";
-import type { User } from "@/src/features/users/interfaces/user.interface";
+import { useUserCatalog } from "@/src/features/users/hooks/useUserCatalog";
 import { ALL_FILTER_OPTION, buildMonthFilterOptions } from "@/src/utils/columnFilterOptions";
 import { getMexicoTodayDate } from "@/src/utils/mexicoTime";
+import { COBERTURA_OPTIONS, OBSERVACIONES_OPTIONS } from "../constants/workOrderFilterOptions";
 
 /**
- * Filtros de encabezado de los listados de OB, OR y OCM en MODO SERVIDOR
+ * Filtros de encabezado de los listados en MODO SERVIDOR de Producción
  * (EC-1047). Cada uno se liga a su filtro de servidor por `meta.serverFilter`
- * de la columna; las opciones salen de un catálogo o de una lista fija, nunca
- * de las filas (la tabla solo tiene una página). Son componentes de MÓDULO:
- * `flexRender` los monta como componentes y una función nueva por render
- * remontaría el menú.
+ * de la columna y toma su título de `meta.label`; las opciones salen de un
+ * catálogo o de una lista fija, nunca de las filas (la tabla solo tiene una
+ * página).
+ *
+ * Son componentes de MÓDULO que se ponen tal cual en `header`: `flexRender` los
+ * monta como componentes, y una función nueva por render (una flecha dentro de
+ * la fábrica de columnas) remontaría el menú abierto y perdería lo tecleado.
+ * Lo que depende de la pestaña (las opciones de estatus) llega por
+ * `WorkOrderListContext`.
  */
 
-type AnyColumn = Column<never, unknown>;
+// Los encabezados sirven a filas de distintos tipos: no leen la fila.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type AnyHeader = HeaderContext<any, unknown>;
 
-/** Opciones fijas (estatus de la pestaña, con / sin). */
-export function FixedHeaderFilter({
-  column,
-  title,
-  label,
-  options,
-  menuAlign,
-}: {
-  column: AnyColumn;
-  title: string;
-  label: string;
-  options: ColumnFilterOption[];
-  menuAlign?: "start" | "end";
-}) {
+/**
+ * Lo que las columnas leen de la vista que las monta: el destino de "Ver
+ * detalles" y las opciones de estatus de la pestaña vigente. Así las
+ * definiciones de columnas son constantes de módulo.
+ */
+export interface WorkOrderListContextValue {
+  onViewDetails: (id: number) => void;
+  statusOptions: ColumnFilterOption[];
+}
+
+export const WorkOrderListContext = createContext<WorkOrderListContextValue>({
+  onViewDetails: () => {},
+  statusOptions: [],
+});
+
+export const useWorkOrderListContext = () => useContext(WorkOrderListContext);
+
+const titleOf = ({ column }: AnyHeader) => column.columnDef.meta?.label ?? column.id;
+
+/** Estatus: uno de los de la pestaña vigente (`WorkOrderListContext`). */
+export function StatusHeaderFilter(header: AnyHeader) {
+  const { statusOptions } = useWorkOrderListContext();
   return (
-    <FilterHeader title={title} column={column} options={[ALL_FILTER_OPTION, ...options]} label={label} menuAlign={menuAlign} />
+    <FilterHeader
+      title={titleOf(header)}
+      column={header.column}
+      options={[ALL_FILTER_OPTION, ...statusOptions]}
+      label="estatus"
+    />
+  );
+}
+
+/** Cobertura completa / parcial (`cobertura`, OB y OR). */
+export function CoberturaHeaderFilter(header: AnyHeader) {
+  return (
+    <FilterHeader
+      title={titleOf(header)}
+      column={header.column}
+      options={[ALL_FILTER_OPTION, ...COBERTURA_OPTIONS]}
+      label="cobertura"
+    />
+  );
+}
+
+/** Con / sin observaciones (`con_observaciones`). */
+export function ObservacionesHeaderFilter(header: AnyHeader) {
+  return (
+    <FilterHeader
+      title={titleOf(header)}
+      column={header.column}
+      options={[ALL_FILTER_OPTION, ...OBSERVACIONES_OPTIONS]}
+      label="observaciones"
+      menuAlign="end"
+    />
   );
 }
 
@@ -61,35 +107,37 @@ export const workOrderMonthKeys = (now: number | null, active: string | undefine
   return keys;
 };
 
-/** Mes de alta (`?mes=AAAA-MM`). */
-export function MonthHeaderFilter({ column, title }: { column: AnyColumn; title: string }) {
+/** Mes (`AAAA-MM`) de una fecha: alta, inicio, fin o confirmación, según la columna. */
+export function MonthHeaderFilter(header: AnyHeader) {
   const now = useClientNow();
-  const { value } = useColumnServerFilter(column);
+  const { value } = useColumnServerFilter(header.column);
   // `buildMonthFilterOptions` lee fechas: el día 1 de cada mes da su etiqueta.
   const options = buildMonthFilterOptions(workOrderMonthKeys(now, value).map((key) => `${key}-01`));
-  return <FilterHeader title={title} column={column} options={[ALL_FILTER_OPTION, ...options]} label="mes" />;
+  return (
+    <FilterHeader
+      title={titleOf(header)}
+      column={header.column}
+      options={[ALL_FILTER_OPTION, ...options]}
+      label="mes"
+    />
+  );
 }
 
-/** Nombre del usuario con el criterio del backend (`usuario_nombre`): nombre completo o email. */
-const userLabel = (user: User): string => {
-  const fullName = `${user.first_name ?? ""} ${user.last_name ?? ""}`.trim();
-  return fullName !== "" ? fullName : user.email;
-};
-
 /**
- * Operador (`usuario_asignado`), con el catálogo de usuarios de la empresa
- * (`GET /usuarios/`, solo autenticado). Incluye los inactivos: una orden vieja
- * puede seguir asignada a uno.
+ * Operador (`usuario_asignado`), con `GET /usuarios/catalogo/`: lo puede leer
+ * cualquier usuario autenticado (el listado `GET /usuarios/` exige permiso de
+ * Usuarios y le daría 403 a Producción). Solo trae usuarios ACTIVOS: un
+ * operador dado de baja que siga en la URL se conserva como opción elegida.
  */
-export function OperatorHeaderFilter({ column, title }: { column: AnyColumn; title: string }) {
-  const { data, isLoading, isInitialError } = useUsers();
-  const options = (data ?? [])
-    .map((user) => ({ value: String(user.id), label: userLabel(user) }))
+export function OperatorHeaderFilter(header: AnyHeader) {
+  const { users, isLoading, isInitialError } = useUserCatalog(useSessionCompanyId());
+  const options = users
+    .map((user) => ({ value: String(user.id), label: user.nombre_completo }))
     .sort((a, b) => a.label.localeCompare(b.label, "es"));
   return (
     <FilterHeader
-      title={title}
-      column={column}
+      title={titleOf(header)}
+      column={header.column}
       options={[ALL_FILTER_OPTION, ...options]}
       label="operador"
       searchable={{ placeholder: "Buscar operador…" }}
@@ -100,15 +148,15 @@ export function OperatorHeaderFilter({ column, title }: { column: AnyColumn; tit
 }
 
 /** Sucursal (`sucursal`), con las sucursales del usuario en la empresa de la sesión. */
-export function BranchHeaderFilter({ column, title }: { column: AnyColumn; title: string }) {
+export function BranchHeaderFilter(header: AnyHeader) {
   const { branches, isLoading, isInitialError } = useCompanyBranches(useSessionCompanyId());
   const options = branches
     .map((branch) => ({ value: String(branch.id), label: branch.nombre }))
     .sort((a, b) => a.label.localeCompare(b.label, "es"));
   return (
     <FilterHeader
-      title={title}
-      column={column}
+      title={titleOf(header)}
+      column={header.column}
       options={[ALL_FILTER_OPTION, ...options]}
       label="sucursal"
       isLoading={isLoading}

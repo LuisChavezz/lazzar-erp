@@ -45,6 +45,8 @@ export const usePreOrdersTable = (tab: PreOrderTab) =>
     refetchErrorMessage: "No se pudieron actualizar las pre-órdenes. Se muestran los datos anteriores.",
     loadErrorMessage: "No se pudieron cargar las pre-órdenes.",
     refetchOnMount: "always",
+    // Como sus conteos: al volver a la pestaña, tabla y conteos se releen juntos.
+    refetchOnWindowFocus: true,
   });
 
 /**

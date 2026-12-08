@@ -15,8 +15,10 @@ import { readServerTableState, serverTableRequest } from "@/src/utils/serverTabl
  */
 
 // Listas blancas del backend (`produccion/api/views.py`, `OrdenProduccionViewSet`).
-const LIST_PARAMS = ["estatus_op", "sucursal", "pedido", "fecha_desde", "fecha_hasta", "kpi", "search", "ordering", "page", "page_size"];
-const RESUMEN_PARAMS = ["sucursal", "pedido", "fecha_desde", "fecha_hasta", "kpi", "search"];
+// EC-1068: fechas de inicio y fin, solo en OP (listado y `resumen/`).
+const OP_DATE_PARAMS = ["fecha_inicio_desde", "fecha_inicio_hasta", "fecha_fin_desde", "fecha_fin_hasta"];
+const LIST_PARAMS = ["estatus_op", "sucursal", "pedido", "fecha_desde", "fecha_hasta", "kpi", "search", "ordering", "page", "page_size", ...OP_DATE_PARAMS];
+const RESUMEN_PARAMS = ["sucursal", "pedido", "fecha_desde", "fecha_hasta", "kpi", "search", ...OP_DATE_PARAMS];
 const ORDERING = [
   "folio_op",
   "pedido",
@@ -39,6 +41,8 @@ const URLS = [
   "?estatus_op=5&ordering=fecha_fin",
   "?estatus_op=9&ordering=-op_id&limit=5&foo=1&fecha_inicio=2026-01",
   "?ordering=pk&page_size=500",
+  "?mes_inicio=2026-02&mes_fin=2026-11&search=OP",
+  "?mes_inicio=2026-13&mes_fin=abc&fecha_fin_desde=2026-01-01",
 ];
 
 const adapter = pageNumberAdapter<{ op_id: number }>();
@@ -71,4 +75,20 @@ test("la pestaña decide los estatus; por defecto -fecha_inicio con page/page_si
     estatus_op: "1,2,3,4,6",
   });
   expect(productionOrderListRequest("terminadas", { estatus_op: "7" })).toEqual({ estatus_op: "7" });
+});
+
+test("los meses de inicio y fin viajan como rangos del mes, al listado y al resumen", () => {
+  const request = productionOrderListRequest("curso", { mes_inicio: "2026-02", mes_fin: "2026-11", page: 1, page_size: 20 });
+  expect(request).toMatchObject({
+    fecha_inicio_desde: "2026-02-01",
+    fecha_inicio_hasta: "2026-02-28",
+    fecha_fin_desde: "2026-11-01",
+    fecha_fin_hasta: "2026-11-30",
+  });
+  expect(request).not.toHaveProperty("mes_inicio");
+  expect(request).not.toHaveProperty("mes_fin");
+  expect(productionOrderResumenParams({ mes_fin: "2026-11", estatus_op: "5", ordering: "folio_op" })).toEqual({
+    fecha_fin_desde: "2026-11-01",
+    fecha_fin_hasta: "2026-11-30",
+  });
 });

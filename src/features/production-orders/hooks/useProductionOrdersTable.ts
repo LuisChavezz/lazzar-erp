@@ -33,7 +33,7 @@ export const useProductionOrdersTable = (tab: ProductionOrderTab) =>
   });
 
 /** Conteos de las pestañas (`resumen/` de OP) con los criterios de la tabla. */
-export const useProductionOrdersSummary = (params: Readonly<Record<string, string>>) =>
+export const useProductionOrdersSummary = (params: Readonly<Record<string, string | number>>) =>
   useGuardedQuery(
     {
       queryKey: ["production-orders", "resumen", params],

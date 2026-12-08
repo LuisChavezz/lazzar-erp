@@ -61,10 +61,8 @@ export function SiguientePasoHeaderFilter({ column }: Header) {
   );
 }
 
-/** Mes de confirmación (`fecha_confirmacion_mes`). */
-export function MesConfirmacionHeaderFilter({ column }: Header) {
-  return <MonthHeaderFilter column={column as never} title="Fecha confirmada" />;
-}
+/** Mes de confirmación (`fecha_confirmacion_mes`); el título sale de `meta.label`. */
+export const MesConfirmacionHeaderFilter = MonthHeaderFilter;
 
 /**
  * Cliente (`cliente_nombre`, igualdad exacta): las opciones salen de

@@ -12,28 +12,21 @@ import {
   WorkOrderPrendasCell,
 } from "@/src/features/work-order-avances/components/workOrderListColumns";
 import {
-  FixedHeaderFilter,
-  MonthHeaderFilter,
-  OperatorHeaderFilter,
   BranchHeaderFilter,
+  MonthHeaderFilter,
+  ObservacionesHeaderFilter,
+  OperatorHeaderFilter,
+  StatusHeaderFilter,
+  useWorkOrderListContext,
 } from "@/src/features/work-order-avances/components/WorkOrderHeaderFilters";
-import {
-  OBSERVACIONES_OPTIONS,
-} from "@/src/features/work-order-avances/constants/workOrderFilterOptions";
 import { WORK_ORDER_MONTH_KEY } from "@/src/features/work-order-avances/constants/workOrderListTable";
-import type { ColumnFilterOption } from "@/src/components/ColumnHeaderFilter";
 import { corteMangaStatusEntry } from "../constants/corteMangaOrderStatus";
 import type { CorteMangaOrderListRow } from "../interfaces/corte-manga-order.interface";
 
 const columnHelper = createColumnHelper<CorteMangaOrderListRow>();
 
-const FolioCell = ({
-  order,
-  onViewDetails,
-}: {
-  order: CorteMangaOrderListRow;
-  onViewDetails: (id: number) => void;
-}) => {
+const FolioCell = ({ order }: { order: CorteMangaOrderListRow }) => {
+  const { onViewDetails } = useWorkOrderListContext();
   const menuItems: ActionMenuItem[] = [
     { label: "Ver Detalles", icon: ViewIcon, onSelect: () => onViewDetails(order.id) },
   ];
@@ -59,22 +52,13 @@ const FolioCell = ({
  * ligera no trae `detalles`: "Prendas" sale de `num_partidas` y de las piezas
  * programadas del avance.
  */
-export const getCorteMangaOrderColumns = ({
-  onViewDetails,
-  statusOptions,
-}: {
-  onViewDetails: (id: number) => void;
-  /** Estatus de la pestaña vigente, para el filtro del encabezado del folio. */
-  statusOptions: ColumnFilterOption[];
-}) => [
+export const CORTE_MANGA_ORDER_COLUMNS = [
   // El folio es el menú de acciones de la fila y lleva el estatus a su lado.
   columnHelper.accessor("folio_ocm", {
     size: 180,
     meta: { label: "Folio", serverSort: "folio_ocm", serverFilter: "estatus_corte" },
-    header: ({ column }) => (
-      <FixedHeaderFilter column={column as never} title="Folio" label="estatus" options={statusOptions} />
-    ),
-    cell: ({ row }) => <FolioCell order={row.original} onViewDetails={onViewDetails} />,
+    header: StatusHeaderFilter,
+    cell: ({ row }) => <FolioCell order={row.original} />,
   }),
   columnHelper.accessor((row) => row.pedido_folio ?? "", {
     id: "pedido_folio",
@@ -110,7 +94,7 @@ export const getCorteMangaOrderColumns = ({
   }),
   columnHelper.accessor("sucursal_nombre", {
     meta: { label: "Sucursal", serverSort: "sucursal_nombre", serverFilter: "sucursal" },
-    header: ({ column }) => <BranchHeaderFilter column={column as never} title="Sucursal" />,
+    header: BranchHeaderFilter,
     cell: (info) => (
       <span className="text-sm text-slate-600 dark:text-slate-300">
         {info.getValue() || "—"}
@@ -120,7 +104,7 @@ export const getCorteMangaOrderColumns = ({
   columnHelper.accessor((row) => row.usuario_nombre ?? "", {
     id: "usuario_nombre",
     meta: { label: "Operador", serverSort: "usuario_nombre", serverFilter: "usuario_asignado" },
-    header: ({ column }) => <OperatorHeaderFilter column={column as never} title="Operador" />,
+    header: OperatorHeaderFilter,
     cell: (info) => (
       <span className="text-sm text-slate-600 dark:text-slate-300">
         {info.getValue() || "—"}
@@ -129,7 +113,7 @@ export const getCorteMangaOrderColumns = ({
   }),
   columnHelper.accessor("fecha_inicio", {
     meta: { label: "Alta", serverSort: "fecha_inicio", serverFilter: WORK_ORDER_MONTH_KEY },
-    header: ({ column }) => <MonthHeaderFilter column={column as never} title="Alta" />,
+    header: MonthHeaderFilter,
     cell: (info) => (
       <span className="text-sm text-slate-700 dark:text-slate-200">
         {formatShortDate(info.getValue())}
@@ -139,15 +123,7 @@ export const getCorteMangaOrderColumns = ({
   columnHelper.accessor((row) => row.observaciones ?? "", {
     id: "observaciones",
     meta: { label: "Observaciones", serverSort: "observaciones", serverFilter: "con_observaciones" },
-    header: ({ column }) => (
-      <FixedHeaderFilter
-        column={column as never}
-        title="Observaciones"
-        label="observaciones"
-        options={OBSERVACIONES_OPTIONS}
-        menuAlign="end"
-      />
-    ),
+    header: ObservacionesHeaderFilter,
     cell: (info) => (
       <span
         className="block max-w-64 truncate text-sm text-slate-600 dark:text-slate-300"

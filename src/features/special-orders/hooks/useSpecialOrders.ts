@@ -49,6 +49,8 @@ export const useSpecialOrdersTable = (tab: SpecialOrderTab) =>
     refetchErrorMessage: "No se pudieron actualizar los pedidos especiales. Se muestran los datos anteriores.",
     loadErrorMessage: "No se pudieron cargar los pedidos especiales.",
     refetchOnMount: "always",
+    // Como sus conteos: al volver a la pestaña, tabla y conteos se releen juntos.
+    refetchOnWindowFocus: true,
   });
 
 /** Conteos de las pestañas y atrasados (`resumen/`) con los criterios de la tabla. */
