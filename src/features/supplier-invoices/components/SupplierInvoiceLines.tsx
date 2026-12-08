@@ -7,6 +7,7 @@ import { Button } from "@/src/components/Button";
 import { FormInput } from "@/src/components/FormInput";
 import { EmptyLines, LineItemsTable, SectionTitle } from "@/src/components/DetailDialogPrimitives";
 import { formatMoneyValueOrDash, formatQuantityValue } from "@/src/utils/formatCurrency";
+import { productCodesText, productCodesTitle } from "@/src/utils/productCodes";
 import type {
   FacturaProveedor,
   FacturaProveedorRegistro,
@@ -39,13 +40,19 @@ const CAMPO_LABEL: Record<AjusteCampo, string> = {
 const th = "px-3 py-2 font-medium";
 const tdNum = "px-3 py-2 text-right tabular-nums text-slate-600 dark:text-slate-300";
 
-/** Producto del renglón (o la descripción de maquila) y su código. */
+/** Producto del renglón (o la descripción de maquila) y sus códigos (`codigo` y `cod_proscai`). */
 function LineaProducto({ linea }: { linea: FacturaProveedor["factura_proveedor_detalles"][number] }) {
+  const codes = productCodesText(linea.producto_codigo, linea.producto_cod_proscai);
   return (
     <td className="px-3 py-2 text-xs text-slate-700 dark:text-slate-200">
       <span className="block font-medium">{facturaLineaProducto(linea)}</span>
-      {linea.producto_codigo && (
-        <span className="block font-mono text-[11px] text-slate-400">{linea.producto_codigo}</span>
+      {codes && (
+        <span
+          className="block font-mono text-[11px] text-slate-400"
+          title={productCodesTitle(linea.producto_codigo, linea.producto_cod_proscai)}
+        >
+          {codes}
+        </span>
       )}
     </td>
   );

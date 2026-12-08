@@ -437,6 +437,21 @@ test.describe("PDF de la factura de proveedor", () => {
     );
     expect(sinCodigo.headers[0]).toBe("Producto");
   });
+
+  test("el código Proscai sale solo (catálogo oficial) o junto al código (EC-1065)", () => {
+    const codigoDe = (linea: Partial<FacturaProveedorDetalle>) =>
+      read(
+        SupplierInvoicePdfDocument({
+          factura: facturaProveedor({ factura_proveedor_detalles: [fpLinea(linea)] }),
+          company: COMPANY,
+        }),
+        "RENGLONES",
+      ).cells[0].Código;
+    expect(codigoDe({ producto_codigo: null, producto_cod_proscai: "B00066" })).toBe("B00066");
+    expect(codigoDe({ producto_cod_proscai: "1596" })).toBe("TP-001 · 1596");
+    // El mismo código en los dos campos no se repite.
+    expect(codigoDe({ producto_cod_proscai: "tp-001" })).toBe("TP-001");
+  });
 });
 
 // ── Cobro ─────────────────────────────────────────────────────────────────────

@@ -74,6 +74,11 @@ export interface FacturaProveedorDetalle {
    */
   producto_nombre?: string | null;
   producto_codigo?: string | null;
+  /**
+   * Código Proscai del producto (nucleo-erp#1754), en las mismas respuestas que
+   * `producto_codigo`: identifica al catálogo oficial, cuyo `codigo` es `null`.
+   */
+  producto_cod_proscai?: string | null;
 }
 
 /**
