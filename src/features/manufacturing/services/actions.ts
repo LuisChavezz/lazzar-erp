@@ -26,8 +26,9 @@ export const getOrderStatusSummary = async (
 /**
  * Una página del listado de OPs. Con `page`/`page_size` el backend pagina
  * (`{ count, next, previous, results }`, máximo 200 por página); el orden es
- * el suyo por omisión, `-fecha_inicio, -op_id`. `estatus_op` admite un solo
- * valor.
+ * el suyo por omisión, `-fecha_inicio, -op_id`. Lo usan el dashboard y el
+ * listado de OP en modo servidor (EC-1047); `estatus_op` admite varios valores
+ * separados por coma y nada fuera de la lista blanca del backend (EC-1063).
  */
 export const getProductionOrdersPage = async (
   params: Record<string, string | number>,

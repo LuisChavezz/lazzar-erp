@@ -1,8 +1,8 @@
 "use client";
 
 import { createColumnHelper, type ColumnDef } from "@tanstack/react-table";
-import type { HeaderFilterSpec } from "@/src/components/withHeaderFilters";
-import { optionsFromConfig } from "@/src/utils/columnFilterOptions";
+import { FilterHeader, type ColumnFilterOption } from "@/src/components/ColumnHeaderFilter";
+import { ALL_FILTER_OPTION } from "@/src/utils/columnFilterOptions";
 import type { ProductionOrderListItem } from "../interfaces/production-order.interface";
 import { FolioActionMenu } from "@/src/components/FolioActionMenu";
 import type { ActionMenuItem } from "@/src/components/ActionMenu";
@@ -17,10 +17,7 @@ import {
   RutaCriticaTracker,
   VenceCell,
 } from "./ProductionOrderListCells";
-import {
-  PRODUCTION_ORDER_STATUS_CONFIG,
-  productionOrderStatusEntry,
-} from "../constants/productionOrderStatus";
+import { productionOrderStatusEntry } from "../constants/productionOrderStatus";
 import { opListPedidoRefs, pedidoRefLabel } from "../utils/opPedidos";
 import { PreOrdenLink } from "./PreOrdenLink";
 import { formatShortDate } from "@/src/utils/formatDate";
@@ -80,6 +77,8 @@ const FolioCell = ({
 export function getProductionOrderColumns(
   onViewDetails: (id: number) => void,
   onOpenCriticalPath: (row: ProductionOrderListItem) => void,
+  /** Estatus de la pestaña vigente, para el filtro del encabezado del folio. */
+  statusOptions: ColumnFilterOption[],
 ): ColumnDef<ProductionOrderListItem, unknown>[] {
   // Una OP puede cubrir varios pedidos (`pedidos`, principal primero); sin ese
   // campo queda el pedido único de siempre (`pedido_folio` o `Pedido #id`).
@@ -91,7 +90,15 @@ export function getProductionOrderColumns(
     // Folio OP: es el menú de acciones de la fila (con ">") y lleva el estatus
     // a su lado; sin columnas aparte de "Estatus" ni "Acciones".
     columnHelper.accessor('folio_op', {
-      header: 'Folio OP',
+      header: ({ column }) => (
+        <FilterHeader
+          title="Folio OP"
+          column={column}
+          options={[ALL_FILTER_OPTION, ...statusOptions]}
+          label="estatus"
+        />
+      ),
+      meta: { label: 'Folio OP', serverSort: 'folio_op', serverFilter: 'estatus_op' },
       size: 180,
       cell: ({ row }) => (
         <FolioCell
@@ -107,6 +114,8 @@ export function getProductionOrderColumns(
     columnHelper.accessor((row) => pedidoFolioOf(row), {
       id: 'pedido',
       header: 'Pedido',
+      // El backend ordena por el folio del pedido principal (o `Pedido #id`).
+      meta: { serverSort: 'pedido' },
       size: 160,
       cell: ({ row }) => {
         const refs = opListPedidoRefs(row.original);
@@ -141,6 +150,7 @@ export function getProductionOrderColumns(
     columnHelper.accessor((row) => (row.centro_confeccion === null ? 'Interno' : row.centro_confeccion?.nombre ?? ''), {
       id: 'centro_confeccion',
       header: 'Centro de confección',
+      meta: { serverSort: 'centro_confeccion' },
       size: 170,
       cell: ({ row }) => <CentroConfeccionCell order={row.original} />,
     }),
@@ -148,18 +158,16 @@ export function getProductionOrderColumns(
     columnHelper.accessor((row) => row.fecha_pedido ?? undefined, {
       id: 'fecha_pedido',
       header: 'Fecha pedido',
+      meta: { serverSort: 'fecha_pedido' },
       size: 115,
-      sortUndefined: 'last',
-      enableGlobalFilter: false,
       cell: ({ row }) => <FechaCell value={row.original.fecha_pedido} />,
     }),
 
     columnHelper.accessor((row) => row.fecha_vence ?? undefined, {
       id: 'fecha_vence',
       header: 'Vence',
+      meta: { serverSort: 'fecha_vence' },
       size: 110,
-      sortUndefined: 'last',
-      enableGlobalFilter: false,
       cell: ({ row }) => <VenceCell value={row.original.fecha_vence} />,
     }),
 
@@ -167,9 +175,7 @@ export function getProductionOrderColumns(
       id: 'cantidad_total',
       header: 'Cantidad',
       size: 100,
-      sortUndefined: 'last',
-      enableGlobalFilter: false,
-      meta: { align: 'right' },
+      meta: { align: 'right', serverSort: 'cantidad_total' },
       cell: ({ row }) => <CantidadCell value={row.original.cantidad_total} />,
     }),
 
@@ -182,9 +188,9 @@ export function getProductionOrderColumns(
       {
         id: 'ruta_critica',
         header: 'Ruta crítica',
+        // Etapas completas (0 a 5), las mismas que pinta el tracker.
+        meta: { serverSort: 'ruta_critica' },
         size: 150,
-        sortUndefined: 'last',
-        enableGlobalFilter: false,
         cell: ({ row }) => <RutaCriticaTracker order={row.original} />,
       },
     ),
@@ -192,6 +198,7 @@ export function getProductionOrderColumns(
     // Fecha inicio
     columnHelper.accessor('fecha_inicio', {
       header: 'Fecha inicio',
+      meta: { serverSort: 'fecha_inicio' },
       size: 130,
       cell: ({ getValue }) => {
         // Día de México, el mismo que el detalle de la OP (`formatShortDate`).
@@ -213,6 +220,7 @@ export function getProductionOrderColumns(
     columnHelper.accessor((row) => row.fecha_fin ?? '', {
       id: 'fecha_fin',
       header: 'Fecha fin',
+      meta: { serverSort: 'fecha_fin' },
       size: 130,
       cell: ({ getValue }) => {
         const val = getValue();
@@ -238,21 +246,3 @@ export function getProductionOrderColumns(
 
   ] as ColumnDef<ProductionOrderListItem, unknown>[];
 }
-
-/**
- * Filtros de encabezado (estilo Excel) de esta tabla, para `withHeaderFilters`.
- * Las opciones salen del listado completo (la tabla es de modo cliente),
- * salvo las columnas `options`: ahí salen del catálogo del front, más los
- * valores de las filas que el catálogo no cubre.
- */
-export const PRODUCTION_ORDER_HEADER_FILTERS: Partial<Record<string, HeaderFilterSpec<ProductionOrderListItem>>> = {
-  folio_op: {
-    type: "options",
-    filterLabel: "estatus",
-    get: (r) => r.estatus_op,
-    options: optionsFromConfig(PRODUCTION_ORDER_STATUS_CONFIG),
-    label: (r) => productionOrderStatusEntry(r.estatus_op, r.estatus_op_display).label,
-  },
-  fecha_inicio: { type: "month", get: (r) => r.fecha_inicio },
-  fecha_fin: { type: "month", get: (r) => r.fecha_fin, emptyLabel: "Sin fecha fin" },
-};
