@@ -1,125 +1,136 @@
 "use client";
 
-import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { DataTable } from "@/src/components/DataTable";
-import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
-import { isInitialLoadError } from "@/src/utils/isInitialLoadError";
-import { useSpecialOrders } from "../hooks/useSpecialOrders";
+import { ListExportButtons } from "@/src/components/ListExportButtons";
+import { ListTabs } from "@/src/components/ListTabs";
+import { useListExport } from "@/src/hooks/useListExport";
+import { useUrlListTab } from "@/src/hooks/useUrlListTab";
+import { getPedidoClasificacionLabel } from "@/src/features/orders/constants/pedidoStatus";
+import { exportDate } from "@/src/utils/listExport";
+import { useSpecialOrdersSummary, useSpecialOrdersTable } from "../hooks/useSpecialOrders";
 import {
-  getSpecialOrderColumns,
-  OPTIONAL_COLUMN_FIELDS,
-  SPECIAL_ORDER_HEADER_FILTERS,
-} from "./SpecialOrderColumns";
-import { withHeaderFilters } from "@/src/components/withHeaderFilters";
-import type { SpecialOrderRow } from "../utils/specialOrderFilters";
-import { sortAtrasadosFirst } from "../utils/specialOrderAlert";
+  SPECIAL_ORDER_DEFAULT_TAB,
+  SPECIAL_ORDER_TABS,
+  SPECIAL_ORDERS_KEY,
+  specialOrderResumenParams,
+  type SpecialOrderTab,
+} from "../constants/specialOrdersTable";
+import type { SpecialOrderListItem } from "../interfaces/special-order.interface";
+import { isAtrasadoActivo } from "../utils/specialOrderAlert";
+import { getSpecialOrderColumns } from "./SpecialOrderColumns";
+import { SpecialOrdersTableContext } from "./SpecialOrderHeaderFilters";
+import { getSiguientePaso } from "./SpecialOrderPriorityCells";
 
-type Vista = "proceso" | "completos";
-
-/** Completo = todas sus tallas con cantidad ya tienen SKU de producción. */
-const isCompleto = (order: SpecialOrderRow) =>
-  order.tallas_total !== undefined &&
-  order.tallas_total > 0 &&
-  (order.tallas_con_sku ?? 0) >= order.tallas_total;
+const EXPORT_COLUMNS = [
+  { header: "Folio", weight: 1.1, text: (o: SpecialOrderListItem) => o.folio || `Pedido #${o.id}` },
+  { header: "Alerta", weight: 0.7, text: (o: SpecialOrderListItem) => (isAtrasadoActivo(o) ? "Atrasado" : "") },
+  { header: "Cliente", weight: 1.5, text: (o: SpecialOrderListItem) => o.cliente_nombre ?? "" },
+  { header: "Clasificación", weight: 1, text: (o: SpecialOrderListItem) => getPedidoClasificacionLabel(o.clasificacion) },
+  { header: "Entrega", weight: 0.9, text: (o: SpecialOrderListItem) => exportDate(o.fecha_compromiso) },
+  { header: "Piezas", weight: 0.6, text: (o: SpecialOrderListItem) => String(o.piezas_total ?? "") },
+  { header: "Siguiente paso", weight: 1, text: (o: SpecialOrderListItem) => getSiguientePaso(o)?.label ?? "" },
+  { header: "Pre-orden", weight: 1, text: (o: SpecialOrderListItem) => o.pre_orden?.estatus_display ?? "" },
+  {
+    header: "SKU",
+    weight: 0.7,
+    text: (o: SpecialOrderListItem) =>
+      o.tallas_total !== undefined && o.tallas_con_sku !== undefined ? `${o.tallas_con_sku}/${o.tallas_total}` : "",
+  },
+  { header: "Fecha confirmada", weight: 0.9, text: (o: SpecialOrderListItem) => exportDate(o.fecha_confirmacion) },
+];
 
 /**
  * Vista de "Fabricación especial" (solo lectura): pedidos con al menos una línea
  * de muestra, para que Producción vea qué hay que fabricar fuera de catálogo.
  *
- * Mismo armazón que `CorteMangaOrdersView`: `DataTable` montada SIEMPRE (el
- * toolbar sigue visible durante la carga y el error), error de cuerpo solo en la
- * carga inicial, y "Ver detalle" que NAVEGA a
- * `/manufacturing/special-orders/[id]`. Sin KPIs ni exportación.
- *
- * Orden por defecto: los atrasados activos (alerta de 24 h) primero y, dentro
- * de cada grupo, el del servidor (sin confirmar primero). Los filtros de
- * encabezado solo filtran en memoria lo ya cargado.
+ * MODO SERVIDOR (EC-1047): pestaña en `?tab=` (`completo`), filtros de
+ * encabezado, búsqueda, orden y página en la URL; la página la envuelve en
+ * `<Suspense>`. Por defecto los atrasados primero (`-atrasado`). Los conteos
+ * de las pestañas y de atrasados salen de `resumen/` con los mismos criterios.
+ * "Ver detalle" NAVEGA a `/manufacturing/special-orders/[id]`.
  */
 export function SpecialOrdersView() {
-  const { orders, isLoading, isError, error, hasLoaded, refetch, isFetching } =
-    useSpecialOrders();
+  const [tab, setTab] = useUrlListTab({ tabs: SPECIAL_ORDER_TABS, defaultTab: SPECIAL_ORDER_DEFAULT_TAB });
+  return <SpecialOrdersTabTable key={tab} tab={tab} onTabChange={setTab} />;
+}
+
+function SpecialOrdersTabTable({
+  tab,
+  onTabChange,
+}: {
+  tab: SpecialOrderTab;
+  onTabChange: (tab: SpecialOrderTab) => void;
+}) {
   const router = useRouter();
-
-  const [vista, setVista] = useState<Vista>("proceso");
-  const completos = orders.filter(isCompleto);
-  const enProceso = orders.filter((order) => !isCompleto(order));
-  const rows = sortAtrasadosFirst(vista === "completos" ? completos : enProceso);
-
-  const showError = isInitialLoadError(isError, hasLoaded);
-  // Una columna de campo opcional solo se monta si el backend ya lo manda.
+  const queryClient = useQueryClient();
+  const table = useSpecialOrdersTable(tab);
+  const resumen = useSpecialOrdersSummary(specialOrderResumenParams(table.criteria));
+  const { exportCsv, exportPdf } = useListExport({
+    getRows: table.fetchAllRows,
+    columns: EXPORT_COLUMNS,
+    title: "Fabricación especial",
+    fileName: "fabricacion-especial",
+    brand: "ERP LAZZAR · Producción",
+    summary: (rows) => `${rows.length} pedido${rows.length === 1 ? "" : "s"}`,
+  });
   const columns = getSpecialOrderColumns({
     onViewDetail: (id) => router.push(`/manufacturing/special-orders/${id}`),
-  }).filter((column) => {
-    const read = column.id ? OPTIONAL_COLUMN_FIELDS[column.id] : undefined;
-    return !read || orders.some((order) => read(order) !== undefined);
   });
+  const atrasados = resumen.data?.atrasados ?? 0;
 
   return (
     <div className="h-full flex flex-col min-h-0 gap-3">
-      {/* En proceso / Completos: los terminados no estorban, pero siguen a un clic. */}
-      <div
-        role="tablist"
-        aria-label="Vista de fabricación especial"
-        className="inline-flex self-start rounded-full border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 p-1"
-      >
-        {(
-          [
-            { key: "proceso", label: "En proceso", count: enProceso.length },
-            { key: "completos", label: "Completos", count: completos.length },
-          ] as const
-        ).map((tab) => {
-          const active = vista === tab.key;
-          return (
-            <button
-              key={tab.key}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => setVista(tab.key)}
-              className={`inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-sm font-semibold transition-colors cursor-pointer ${
-                active
-                  ? "bg-white dark:bg-zinc-800 text-sky-700 dark:text-sky-300 shadow-sm"
-                  : "text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
-              }`}
-            >
-              {tab.label}
-              <span
-                className={`rounded-full px-2 py-0.5 text-[11px] tabular-nums ${
-                  active
-                    ? "bg-sky-50 dark:bg-sky-500/10 text-sky-700 dark:text-sky-300"
-                    : "bg-slate-200/70 dark:bg-white/10 text-slate-500 dark:text-slate-400"
-                }`}
-              >
-                {hasLoaded ? tab.count : "…"}
-              </span>
-            </button>
-          );
-        })}
+      <div className="flex flex-wrap items-center gap-3">
+        {/* En proceso / Completos: los terminados no estorban, pero siguen a un clic. */}
+        <ListTabs
+          ariaLabel="Vista de fabricación especial"
+          value={tab}
+          onChange={onTabChange}
+          isReady={resumen.hasLoaded}
+          isUnavailable={resumen.isInitialError}
+          tabs={[
+            { key: "proceso", label: "En proceso", count: resumen.data?.en_proceso ?? 0 },
+            { key: "completos", label: "Completos", count: resumen.data?.completos ?? 0 },
+          ]}
+        />
+        {/* Atrasados de las dos pestañas con los filtros vigentes (alerta de 24 h). */}
+        {resumen.hasLoaded && atrasados > 0 && (
+          <span className="rounded-full bg-red-50 dark:bg-red-500/10 px-3 py-1 text-xs font-semibold text-red-700 dark:text-red-400 tabular-nums">
+            {atrasados} {atrasados === 1 ? "atrasado" : "atrasados"}
+          </span>
+        )}
       </div>
 
       <div className="flex-1 min-h-0">
-      <DataTable
-        columns={withHeaderFilters(columns, rows, SPECIAL_ORDER_HEADER_FILTERS)}
-        data={rows}
-        paginationResetKey={vista}
-        getRowId={(row) => String(row.id)}
-        searchPlaceholder="Buscar por folio o cliente..."
-        fillHeight
-        onRefetch={refetch}
-        isRefetching={isFetching}
-        emptyMessage={
-          vista === "completos"
-            ? "Aún no hay pedidos con todos sus SKU generados."
-            : "No hay pedidos de fabricación especial por atender."
-        }
-        isLoading={isLoading}
-        isError={showError}
-        errorTitle="Error al cargar los pedidos especiales"
-        errorMessage={extractErrorMessage(error, "No se pudo cargar la información.")}
-        onErrorRetry={refetch}
-        loadingAriaLabel="Cargando pedidos especiales"
-      />
+        <SpecialOrdersTableContext value={{ tab, criteria: table.criteria }}>
+          <DataTable
+            columns={columns}
+            {...table.tableProps}
+            // Invalida el PREFIJO: las dos pestañas, los conteos y los clientes.
+            onRefetch={() => queryClient.invalidateQueries({ queryKey: SPECIAL_ORDERS_KEY })}
+            getRowId={(row) => String(row.id)}
+            searchPlaceholder="Buscar por folio, cliente, OB/OR/OCM u OP..."
+            fillHeight
+            actionButton={
+              <ListExportButtons
+                subject="pedidos especiales"
+                onExcel={() => void exportCsv()}
+                onPdf={() => void exportPdf()}
+                // Sin una primera respuesta (cargando o con error) no hay qué exportar.
+                disabled={table.total === undefined || table.tableProps.isError}
+              />
+            }
+            emptyMessage={
+              tab === "completos"
+                ? "Aún no hay pedidos con todos sus SKU generados."
+                : "No hay pedidos de fabricación especial por atender."
+            }
+            errorTitle="Error al cargar los pedidos especiales"
+            loadingAriaLabel="Cargando pedidos especiales"
+          />
+        </SpecialOrdersTableContext>
       </div>
     </div>
   );

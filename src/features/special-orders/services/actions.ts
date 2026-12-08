@@ -7,17 +7,52 @@ import type {
   SpecialOrderListItem,
 } from "../interfaces/special-order.interface";
 import { buildAltaCatalogoPayload } from "../utils/catalogAlta";
+import type { PaginatedListResponse } from "@/src/utils/serverListAdapters";
 
 /**
- * Lista los pedidos especiales (`GET /produccion/pedidos-especiales/`).
- *
- * Solo lectura, sin parámetros ni paginación: el backend devuelve el arreglo
- * completo, acotado por la empresa del usuario (sin filtro por sucursal ni
- * restricción de rol), ya ordenado por `-fecha_confirmacion, -id`.
+ * Una página de pedidos especiales en MODO SERVIDOR
+ * (`GET /produccion/pedidos-especiales/`, EC-1047): filtros, búsqueda, orden,
+ * `completo` de la pestaña y `limit`/`offset`, ya armados por
+ * `specialOrderListRequest`. Acotado por la empresa del usuario.
  */
-export const getSpecialOrders = async (): Promise<SpecialOrderListItem[]> => {
-  const response = await v1_api.get<SpecialOrderListItem[]>(
+export const getSpecialOrdersPage = async (
+  params: Readonly<Record<string, string | number>>,
+): Promise<PaginatedListResponse<SpecialOrderListItem>> => {
+  const response = await v1_api.get<PaginatedListResponse<SpecialOrderListItem>>(
     "/produccion/pedidos-especiales/",
+    { params },
+  );
+  return response.data;
+};
+
+/** `resumen/` (EC-1046) con los filtros del listado salvo `completo`. */
+export interface SpecialOrdersSummary {
+  pedidos: number;
+  en_proceso: number;
+  completos: number;
+  atrasados: number;
+}
+
+export const getSpecialOrdersSummary = async (
+  params: Readonly<Record<string, string>>,
+): Promise<SpecialOrdersSummary> => {
+  const response = await v1_api.get<SpecialOrdersSummary>("/produccion/pedidos-especiales/resumen/", {
+    params,
+  });
+  return response.data;
+};
+
+/**
+ * `clientes/` (EC-1063): nombres de cliente distintos con los mismos filtros del
+ * listado salvo el propio cliente, buscados por nombre (`search`) y con tope;
+ * `truncado` dice si hay más.
+ */
+export const getSpecialOrderClientes = async (
+  params: Readonly<Record<string, string | number>>,
+): Promise<{ clientes: string[]; truncado: boolean }> => {
+  const response = await v1_api.get<{ clientes: string[]; truncado: boolean }>(
+    "/produccion/pedidos-especiales/clientes/",
+    { params },
   );
   return response.data;
 };
