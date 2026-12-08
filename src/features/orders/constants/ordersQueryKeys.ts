@@ -58,10 +58,10 @@ export const pedidoFilterOptionsQueryKey = (misPedidos: boolean) =>
  * No depende de los filtros de la tabla y va FUERA del prefijo `["orders"]`:
  * es una regla por usuario que no cambia con las mutaciones de pedidos, así
  * que invalidar `["orders"]` no debe volver a pedirla. Lleva el id del usuario
- * de la sesión porque la consulta no caduca: si en la misma pestaña entra otro
- * usuario sin recargar la página (la sesión se cerró en otra pestaña y el login
- * navega con `router.push`), la caché sobrevive y no debe reutilizar la
- * bandera del anterior.
+ * de la sesión: si en la misma pestaña entra otro usuario sin recargar la
+ * página (la sesión se cerró en otra pestaña y el login navega con
+ * `router.push`), la caché sobrevive y no debe reutilizar la bandera del
+ * anterior.
  */
 export const pedidoAmountsVisibilityQueryKey = (userId: string) =>
   ["pedido-amounts-visibility", userId] as const;

@@ -29,17 +29,14 @@ export function OperationsOrderPanel() {
   // cuanto llega (el patrón de "ajustar estado al cambiar una entrada", como en
   // `useServerTable`). Los indicadores conservan la respuesta anterior mientras
   // llega la nueva (`keepPreviousData`), así que la bandera no parpadea al
-  // filtrar. Una sola regla para la columna y para los criterios: solo con
-  // `true`. Hasta que se sabe, o si los indicadores nunca cargan, la columna de
-  // importe no se monta (falla cerrado) y el rango y el orden por importe de la
-  // URL no se envían (`withoutAmountCriteria`), para que no filtren ni ordenen
-  // sin un control visible. Igual que "Pedidos programados" (EC-1049).
+  // filtrar. Hasta que se sabe, o si los indicadores nunca cargan, la columna
+  // de importe no se monta y sus criterios no se envían: la regla vive en
+  // `usePedidosTable` (`showAmounts`).
   const [puedeVerImportes, setPuedeVerImportes] = useState<boolean | undefined>(undefined);
-  const showAmounts = puedeVerImportes === true;
   const table = usePedidosTable({
     definition: mesaPedidosTable,
     queryKey: ORDERS_QUERY_KEY,
-    puedeVerImportes: showAmounts,
+    puedeVerImportes,
     toastId: 'mesa-pedidos-table-refetch-error',
     // EC-694/695: la vista por defecto se conserva 30 min en caché.
     cacheDefaultView: true,
@@ -47,6 +44,7 @@ export function OperationsOrderPanel() {
   const kpis = usePedidoKpisMesa(table.criteria);
   const kpisFlag = kpis.data?.puede_ver_importes;
   if (kpisFlag !== undefined && kpisFlag !== puedeVerImportes) setPuedeVerImportes(kpisFlag);
+  const { showAmounts } = table;
   const queryClient = useQueryClient();
 
   // El estado del diálogo vive aquí, no en la celda, para que sobreviva si el

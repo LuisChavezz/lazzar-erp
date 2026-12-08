@@ -9,8 +9,8 @@ import {
 import { PEDIDO_CLASIFICACIONES } from "@/src/features/orders/constants/pedidoStatus";
 import { PEDIDO_PROGRAMACION_DESTINOS } from "@/src/features/orders/constants/pedidoProgramacion";
 import {
+  definitionForAmounts,
   SUBTOTAL_RANGE_OPTIONS,
-  withoutAmountCriteria,
   type PedidoRangeOption,
 } from "@/src/features/orders/utils/pedidoListParams";
 
@@ -93,13 +93,12 @@ export const scheduledParcialidadesTable = defineServerTable({
 /**
  * La definición según `puede_ver_importes`: completa SOLO con `true`. Con
  * `false` o `undefined` (aún no se sabe, o `opciones/` falló) el rango y el
- * orden por importe de la URL se tratan como ausentes (`withoutAmountCriteria`):
- * sin la columna de importe montada no deben filtrar ni ordenar a escondidas.
+ * orden por importe de la URL se tratan como ausentes: sin la columna de importe
+ * montada no deben filtrar ni ordenar a escondidas. Misma regla que las listas
+ * de pedidos (`definitionForAmounts`).
  */
 export const scheduledParcialidadesDefinition = (puedeVerImportes: boolean | undefined) =>
-  puedeVerImportes === true
-    ? scheduledParcialidadesTable
-    : withoutAmountCriteria(scheduledParcialidadesTable);
+  definitionForAmounts(scheduledParcialidadesTable, puedeVerImportes);
 
 /**
  * Parámetros de la tabla → parámetros del endpoint: cada `rango_*` se sustituye

@@ -1,6 +1,12 @@
 import { expect, test } from "@playwright/test";
-import { readServerTableState, toServerTableCriteria } from "@/src/utils/serverTableParams";
 import {
+  readServerTableState,
+  toServerTableCriteria,
+  type ServerTableDefinition,
+} from "@/src/utils/serverTableParams";
+import {
+  amountsVisible,
+  definitionForAmounts,
   GRAN_TOTAL_RANGE_OPTIONS,
   mesaPedidosTable,
   PIEZAS_RANGE_OPTIONS,
@@ -296,4 +302,39 @@ test.describe("búsqueda de OC del selector de facturas de proveedor", () => {
     });
     expect(toPurchaseOrderSearchParams({ search: "OC-1" })).toEqual({ search: "OC-1", limit: 50 });
   });
+});
+
+test.describe("criterios de importe según puede_ver_importes (EC-1049)", () => {
+  const AMOUNT_PARAM = /^(subtotal|gran_total)_(min|max)$/;
+  const AMOUNT_ORDER = /^-?(subtotal|gran_total)$/;
+  // `rangeFilter`: la lista tiene filtro por rango de importe (Mis pedidos solo
+  // ordena por importe).
+  const lists: { name: string; definition: ServerTableDefinition; ordering: string; rangeFilter: boolean }[] = [
+    { name: "Mesa de Control", definition: mesaPedidosTable, ordering: "-subtotal", rangeFilter: true },
+    { name: "Compras", definition: procurementPedidosTable, ordering: "-gran_total", rangeFilter: true },
+    { name: "Mis pedidos", definition: salesPedidosTable, ordering: "-subtotal", rangeFilter: false },
+  ];
+  const requestOf = (definition: ServerTableDefinition, query: string) =>
+    toPedidoListApiParams(toServerTableCriteria(definition, stateOf(definition, query)));
+
+  for (const { name, definition, ordering, rangeFilter } of lists) {
+    const query = `rango_subtotal=10k-100k&rango_gran_total=mas-100k&ordering=${ordering}`;
+
+    for (const flag of [false, undefined]) {
+      test(`${name}: con ${flag} no envía importes ni ordena por importe`, () => {
+        const params = requestOf(definitionForAmounts(definition, flag), query);
+        expect(Object.keys(params).filter((key) => AMOUNT_PARAM.test(key))).toEqual([]);
+        expect(String(params.ordering ?? "").split(",").some((f) => AMOUNT_ORDER.test(f))).toBe(false);
+        expect(amountsVisible(flag)).toBe(false);
+      });
+    }
+
+    test(`${name}: con true envía sus criterios de importe tal cual`, () => {
+      const params = requestOf(definitionForAmounts(definition, true), query);
+      expect(Object.keys(params).some((key) => AMOUNT_PARAM.test(key))).toBe(rangeFilter);
+      expect(String(params.ordering).split(",")[0]).toBe(ordering);
+      expect(params).toEqual(requestOf(definition, query));
+      expect(amountsVisible(true)).toBe(true);
+    });
+  }
 });
