@@ -20,6 +20,12 @@ import type { OrderSummarySection } from "../interfaces/orderStatusSummary.inter
  * GATING: cada hook se llama solo desde un componente que se monta con el
  * permiso de lectura de su sección (`R-PRODUCCION-OP`, `-OB`, `-OR`, `-CM`),
  * el mismo que pide el backend: sin permiso no sale la petición.
+ *
+ * `refetchOnMount: "always"`: estas llaves ya no son las de los listados, así
+ * que el "Actualizar" de una lista (un `refetch()` de su llave exacta) no las
+ * toca. Sin esto, al volver de la lista el dashboard enseñaría cifras de hasta
+ * `staleTime` atrás que contradicen lo que se acaba de ver. Son respuestas de
+ * ~1 KB, como los KPIs de OP y el embudo de oportunidades.
  */
 
 const SECTION_LIST_PREFIX: Record<OrderSummarySection, string> = {
@@ -45,6 +51,7 @@ export const useOrderStatusSummary = (section: OrderSummarySection) =>
     {
       queryKey: orderStatusSummaryKey(section),
       queryFn: () => getOrderStatusSummary(section),
+      refetchOnMount: "always",
     },
     {
       toastId: `manufacturing-dashboard-${section}-resumen-refetch-error`,
@@ -68,6 +75,7 @@ export const useRecentProductionOrders = () =>
       queryKey: [...DASHBOARD_OPS_PREFIX, "recientes"],
       queryFn: async (): Promise<ProductionOrderListItem[]> =>
         (await getProductionOrdersPage({ page: 1, page_size: RECENT_PRODUCTION_ORDERS })).results,
+      refetchOnMount: "always",
     },
     {
       toastId: "manufacturing-dashboard-recent-ops-refetch-error",
@@ -80,9 +88,10 @@ const OP_MAX_PAGE_SIZE = 200;
 
 /**
  * TODAS las OPs detenidas (`estatus_op=6`), las "alertas" del panel lateral,
- * en el orden del listado. Recorre las páginas que hagan falta. El panel que
- * lo llama solo se monta si el resumen dice que hay alguna, como antes el panel
- * solo aparecía con detenidas.
+ * en el orden del listado. Recorre las páginas que hagan falta. Se pide en
+ * paralelo con los resúmenes (solo con `R-PRODUCCION-OP`), y el panel se pinta
+ * solo si trae filas: así nunca sale vacío aunque el `resumen/` y esta lista
+ * se hayan leído en momentos distintos.
  */
 export const useStoppedProductionOrders = () =>
   useGuardedQuery(
@@ -95,6 +104,7 @@ export const useStoppedProductionOrders = () =>
           criteria: { estatus_op: String(PRODUCTION_ORDER_STATUS_CODE.STOPPED) },
           pageSize: OP_MAX_PAGE_SIZE,
         }),
+      refetchOnMount: "always",
     },
     {
       toastId: "manufacturing-dashboard-stopped-ops-refetch-error",

@@ -17,15 +17,7 @@ import type { EmbroideryOrder } from "../interfaces/embroidery.interface";
  * `sort` que antes vivía aquí replicaba exactamente esa misma clave mientras el
  * `queryset` no llevaba `order_by`, así que quedó redundante.
  */
-export const useEmbroideryOrders = ({
-  /**
-   * Avisar por toast cuando un refetch falla teniendo datos en caché. Se apaga
-   * desde consumidores que NO son la pantalla de bordado (p. ej. el dashboard
-   * de manufactura, donde bordado es una tarjeta entre varias): ahí el toast
-   * llegaría sin contexto de a qué módulo pertenece.
-   */
-  notifyOnRefetchError = true,
-}: { notifyOnRefetchError?: boolean } = {}) => {
+export const useEmbroideryOrders = () => {
   const query = useQuery<EmbroideryOrder[]>({
     queryKey: ["embroidery-orders"],
     queryFn: getEmbroideryOrders,
@@ -35,9 +27,7 @@ export const useEmbroideryOrders = ({
 
   const { hasLoaded } = useHasLoadedQuery({
     data: query.data,
-    // `false` deja el efecto del toast sin disparar, conservando el cálculo de
-    // `hasLoaded` (que solo depende de `data`).
-    isError: notifyOnRefetchError && query.isError,
+    isError: query.isError,
     errorUpdatedAt: query.errorUpdatedAt,
     toastId: "embroidery-orders-refetch-error",
   });

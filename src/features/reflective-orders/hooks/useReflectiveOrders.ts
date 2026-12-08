@@ -11,12 +11,6 @@ import type { ReflectiveOrder } from "../interfaces/reflective-order.interface";
  * refetch fallido con datos en caché (toast + conservar la tabla). Mismo patrón
  * que `useEmbroideryOrders`.
  *
- * Sin la opción `notifyOnRefetchError` que sí tiene `useEmbroideryOrders`: ahí
- * existe porque el dashboard de manufactura consume el mismo hook y el toast
- * llegaría sin contexto de módulo. Reflejante tiene un único consumidor (su
- * propia pantalla), así que el parámetro sería un grado de libertad que nadie
- * usa; se agrega si aparece un segundo consumidor.
- *
  * ORDEN: lo resuelve el backend, que devuelve el listado ya ordenado por
  * `-fecha_inicio, -id` (más reciente primero, con `-id` como desempate
  * estable). El hook conserva ese orden tal cual y no reordena en cliente: el

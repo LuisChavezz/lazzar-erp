@@ -7,8 +7,7 @@ import type { PedidoVinculado } from "@/src/features/orders/interfaces/pedido-vi
  * (`/produccion/orden-bordado/`).
  *
  * Es la única definición de `EmbroideryOrder`: la maqueta con
- * `@faker-js/faker` que convivía aquí ya se retiró, y el dashboard de
- * manufactura (`ManufacturingDashboard`) consume este endpoint real.
+ * `@faker-js/faker` que convivía aquí ya se retiró.
  *
  * Los nombres de campo se conservan en español, tal cual el contrato del API.
  */

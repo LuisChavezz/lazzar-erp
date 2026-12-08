@@ -52,6 +52,7 @@ function KpiCard({
   badge,
   badgeCls,
   href,
+  unavailable = false,
 }: {
   label: string;
   value: number | string;
@@ -65,8 +66,17 @@ function KpiCard({
   badgeCls?: string;
   /** Lista a la que lleva la tarjeta; toda la tarjeta es el enlace. */
   href?: string;
+  /**
+   * Sin cifras (cargando o error): el pie dice "—" en vez de un porcentaje,
+   * que se leería como dato real junto a un valor "—".
+   */
+  unavailable?: boolean;
 }) {
-  const pct = typeof progress === "number" ? Math.max(0, Math.min(100, progress)) : 100;
+  const pct = unavailable
+    ? 0
+    : typeof progress === "number"
+      ? Math.max(0, Math.min(100, progress))
+      : 100;
   const Wrapper = href ? Link : "div";
 
   // Diseño compacto en una fila: insignia del ícono a la izquierda y, a su
@@ -114,7 +124,7 @@ function KpiCard({
         </div>
         <span className="shrink-0 text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
           {sub ? `${sub} · ` : ""}
-          {Math.round(pct)}%
+          {unavailable ? "—" : `${Math.round(pct)}%`}
         </span>
       </div>
     </Wrapper>
@@ -401,9 +411,16 @@ function SeeAllLink({ children }: { children: ReactNode }) {
   );
 }
 
-/** Panel "Órdenes en alerta": todas las OPs detenidas. Se monta solo si el resumen dice que hay. */
+/**
+ * Panel "Órdenes en alerta": todas las OPs detenidas. Su consulta sale en
+ * paralelo con los resúmenes y el panel se pinta solo si trae filas (como
+ * antes, sin detenidas no hay panel). Mientras carga no se pinta nada; si
+ * falla, el panel aparece solo con "Reintentar".
+ */
 function StoppedOrdersPanel() {
   const stopped = sourceState(useStoppedProductionOrders());
+  if (stopped.status === "loading") return null;
+  if (stopped.status === "ready" && (stopped.data?.length ?? 0) === 0) return null;
   return (
     <div className="rounded-xl bg-white dark:bg-black border border-red-200 dark:border-red-500/20 p-4 shadow-sm">
       <div className="flex items-center gap-2 mb-3">
@@ -413,7 +430,7 @@ function StoppedOrdersPanel() {
           <p className="text-[11px] text-slate-500 dark:text-slate-400">Órdenes detenidas</p>
         </div>
       </div>
-      {stopped.status === "error" ? (
+      {stopped.status === "error" || !stopped.data ? (
         <SectionErrorNotice
           variant="inline"
           className="py-2"
@@ -421,8 +438,6 @@ function StoppedOrdersPanel() {
           onRetry={stopped.retry}
           isRetrying={stopped.isRetrying}
         />
-      ) : stopped.status === "loading" || !stopped.data ? (
-        <p className="py-2.5 text-xs text-slate-400" aria-busy="true">—</p>
       ) : (
         <>
           <div>
@@ -568,6 +583,7 @@ function DashboardContent({
           <KpiCard
             label="OPs Activas"
             href={opHref}
+            unavailable={opUnavailable}
             value={fmt(opMetrics?.active ?? 0, opUnavailable)}
             sub="Órdenes en curso"
             icon={ProduccionIcon}
@@ -581,6 +597,7 @@ function DashboardContent({
           <KpiCard
             label="En Producción"
             href={opHref}
+            unavailable={opUnavailable}
             value={fmt(opMetrics?.inProduction ?? 0, opUnavailable)}
             sub="Órdenes en piso"
             icon={FactoryIcon}
@@ -592,6 +609,7 @@ function DashboardContent({
           <KpiCard
             label="Alertas"
             href={opHref}
+            unavailable={opUnavailable}
             value={fmt(stoppedCount, opUnavailable)}
             sub="detenidas"
             icon={ExclamationTriangleIcon}
@@ -603,6 +621,7 @@ function DashboardContent({
           <KpiCard
             label="Completadas"
             href={opHref}
+            unavailable={opUnavailable}
             value={fmt(opMetrics?.completed ?? 0, opUnavailable)}
             icon={CheckCircleIcon}
             iconBg="bg-emerald-50 dark:bg-emerald-500/10"
@@ -711,8 +730,7 @@ function DashboardContent({
         {/* Panel derecho (1/3): alertas + recientes (OP) */}
         {op && (
           <div className="space-y-4">
-            {/* Solo con detenidas, como antes: el resumen dice si las hay. */}
-            {stoppedCount > 0 && <StoppedOrdersPanel />}
+            <StoppedOrdersPanel />
             <RecentOrdersPanel />
           </div>
         )}
