@@ -51,14 +51,16 @@ export function ResurtidoProductPicker({
   const enabled = q.length >= 2;
   const { data, isFetching, isInitialError } = useGuardedQuery(
     {
-      queryKey: ["resurtido-catalogo", q, "PT", offset],
-      queryFn: () => searchResurtidoCatalog({ q, tipo: "PT", limit: PAGE, offset }),
+      queryKey: ["resurtido-catalogo", q, "PT", "fabricado", offset],
+      queryFn: () => searchResurtidoCatalog({ q, tipo: "PT", tipo_linea: "fabricado", limit: PAGE, offset }),
       enabled,
       staleTime: 60_000,
       placeholderData: keepPreviousData,
     },
     { toastId: "resurtido-catalogo-refetch-error" },
   );
+  // El backend ya filtra por `tipo_linea=fabricado` (nucleo-erp#1771); el filtro
+  // por variante se queda como red de seguridad.
   const results = (data?.results ?? []).filter((item) => fabricables(item).length > 0);
   const count = data?.count ?? 0;
 

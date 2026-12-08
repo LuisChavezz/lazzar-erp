@@ -9,6 +9,9 @@ import {
   fetchAllCalendarEventPages,
 } from "../utils/fetchAllCalendarEventPages";
 import { googleCalendarEventsQueryKey, toCalendarEventsParams } from "../utils/calendarRange";
+import { isGoogleReconnectRequired } from "../utils/googleReconnect";
+import { useQueryLastError } from "./useQueryLastError";
+import { useSyncGoogleStatusOnReconnect } from "./useSyncGoogleStatusOnReconnect";
 
 interface UseGoogleCalendarEventsOptions {
   /** Inicio del rango de tiempo en formato ISO 8601. Por defecto: 2 meses atrás. */
@@ -32,11 +35,15 @@ interface UseGoogleCalendarEventsOptions {
 
 /**
  * `retry` de los eventos: un error de paginación (demasiadas páginas, token
- * repetido) es determinista, y reintentarlo solo repetiría toda la cadena. El
- * resto sigue al global (`defaultQueryRetry`, que no reintenta un timeout).
+ * repetido) es determinista, y reintentarlo solo repetiría toda la cadena.
+ * Tampoco se reintenta el `400` con `reconnect_required` (acceso a Google
+ * revocado, nucleo-erp#1773): solo reconectar lo resuelve. El resto sigue al
+ * global (`defaultQueryRetry`, que no reintenta un timeout).
  */
 export const retryCalendarEvents = (failureCount: number, error: unknown): boolean =>
-  !(error instanceof CalendarEventsPaginationError) && defaultQueryRetry(failureCount, error);
+  !(error instanceof CalendarEventsPaginationError) &&
+  !isGoogleReconnectRequired(error) &&
+  defaultQueryRetry(failureCount, error);
 
 /**
  * Consulta los eventos del Google Calendar del usuario autenticado.
@@ -80,13 +87,21 @@ export const useGoogleCalendarEvents = ({
     [timeMin, timeMax, maxResults, defaultTimeMin, defaultTimeMax],
   );
 
+  const queryKey = googleCalendarEventsQueryKey(params);
+  // Acceso a Google revocado (`reconnect_required`, nucleo-erp#1773), en la
+  // carga inicial o en un refetch con eventos ya pintados: la pantalla ofrece
+  // "Reconectar Google" y el toast genérico de refetch fallido se calla.
+  const reconnectError = useQueryLastError(queryKey);
+  const reconnectRequired = isGoogleReconnectRequired(reconnectError);
+  useSyncGoogleStatusOnReconnect(reconnectRequired ? reconnectError : null);
+
   // `useGuardedQuery`: un refetch fallido conserva los eventos ya pintados y
   // avisa por toast; solo una carga inicial fallida es `isInitialError`, que
   // la pantalla muestra como error con "Reintentar" (antes, un calendario vacío).
   const { data, isLoading, isFetching, isPlaceholderData, isInitialError, error, refetch } =
     useGuardedQuery<GoogleEventsResponse>(
       {
-        queryKey: googleCalendarEventsQueryKey(params),
+        queryKey,
         placeholderData: keepPreviousRange ? keepPreviousData : undefined,
         queryFn: ({ signal }) =>
           fetchAllCalendarEventPages(
@@ -100,8 +115,19 @@ export const useGoogleCalendarEvents = ({
       {
         toastId: "google-calendar-events",
         errorMessage: "No se pudo actualizar el calendario.",
+        silent: reconnectRequired,
       },
     );
 
-  return { data, isLoading, isFetching, isPlaceholderData, isInitialError, error, refetch };
+  return {
+    data,
+    isLoading,
+    isFetching,
+    isPlaceholderData,
+    isInitialError,
+    error,
+    refetch,
+    /** El error `reconnect_required` vigente (carga inicial o refetch), o `null`. */
+    reconnectError: reconnectRequired ? reconnectError : null,
+  };
 };

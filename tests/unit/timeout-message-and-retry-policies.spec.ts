@@ -125,7 +125,7 @@ const policies: Array<{
   { name: "retryUnlessNotFound (desglose, retrieve fresco, ruta crítica)", retry: retryUnlessNotFound, retries: 1, rejected: [withStatus(404)], retried: [network(), withStatus(500), withStatus(403)] },
   { name: "retryUnlessDefinitiveRejection", retry: retryUnlessDefinitiveRejection, retries: 1, rejected: [withStatus(400), withStatus(403), withStatus(404)], retried: [network(), withStatus(408), withStatus(500)] },
   { name: "retryDocumentAuditQuery", retry: retryDocumentAuditQuery, retries: 1, rejected: [withStatus(400), new ZodError([])], retried: [network(), withStatus(404), withStatus(500)] },
-  { name: "retryCalendarEvents", retry: retryCalendarEvents, retries: 1, rejected: [new CalendarEventsPaginationError("demasiadas páginas")], retried: [network(), withStatus(500)] },
+  { name: "retryCalendarEvents", retry: retryCalendarEvents, retries: 1, rejected: [new CalendarEventsPaginationError("demasiadas páginas"), withStatus(400, { ok: false, error: "Google rechazó el acceso.", reconnect_required: true })], retried: [network(), withStatus(500), withStatus(502), withStatus(400, { ok: false, error: "Parámetro inválido." })] },
   { name: "retryMovementLedger", retry: retryMovementLedger, retries: 1, rejected: [withStatus(400), withStatus(403), withStatus(404), withStatus(409)], retried: [network(), withStatus(500)] },
   { name: "retryPedidoPdfCatalog", retry: retryPedidoPdfCatalog, retries: 2, rejected: [], retried: [network(), withStatus(500), new Error("fallo fuera de HTTP")] },
   { name: "retryQuoteDocumentCatalog", retry: retryQuoteDocumentCatalog, retries: 2, rejected: [], retried: [network(), withStatus(500), new Error("fallo fuera de HTTP")] },

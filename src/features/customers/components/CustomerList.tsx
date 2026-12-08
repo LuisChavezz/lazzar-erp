@@ -229,7 +229,7 @@ export const CustomerList = () => {
         {...table.tableProps}
         // Identidad de la fila por registro, no por posición en la página.
         getRowId={(row) => String(row.id)}
-        searchPlaceholder="Buscar por razón social, nombre, RFC, correo o teléfono..."
+        searchPlaceholder="Buscar por razón social, nombre, RFC, contacto, correo o teléfono..."
         emptyMessage="Aún no hay clientes registrados"
         errorTitle="Error al cargar los clientes"
         loadingAriaLabel="Cargando clientes"

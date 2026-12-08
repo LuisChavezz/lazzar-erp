@@ -28,7 +28,7 @@ export const OperationsCustomerList = () => {
           getRowId={(row) => String(row.id)}
           fillHeight
           fillHeightBodyClassName={MESA_CONTROL_LIST.body}
-          searchPlaceholder="Buscar por nombre, RFC, correo o teléfono…"
+          searchPlaceholder="Buscar por nombre, RFC, contacto, correo o teléfono…"
           emptyMessage="No hay clientes."
           errorTitle="Error al cargar los clientes"
           loadingAriaLabel="Cargando clientes"
