@@ -17,6 +17,7 @@ export const CXP_EXPORT_COLUMNS: ListExportColumn<CuentaPorPagarRow>[] = [
   { header: "Vencimiento", weight: 0.9, text: (r) => exportDate(r.fecha_vencimiento) },
   { header: "Situación", weight: 1, text: getCxpVencimientoSituacion },
   { header: "Subtotal", weight: 1, text: (r) => exportAmount(r.subtotal) },
+  { header: "Descuento", weight: 1, text: (r) => exportAmount(r.descuento) },
   { header: "IVA", weight: 0.9, text: (r) => exportAmount(r.impuestos) },
   { header: "Total", weight: 1, text: (r) => exportAmount(r.total) },
   { header: "Saldo", weight: 1, text: (r) => exportAmount(r.saldo) },

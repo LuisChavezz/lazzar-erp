@@ -3,7 +3,11 @@
 import Link from "next/link";
 import { ColumnDef, createColumnHelper } from "@tanstack/react-table";
 import { type ActionMenuItem } from "@/src/components/ActionMenu";
-import { amountColumn } from "@/src/components/amountColumn";
+import {
+  COMPACT_AMOUNT_SIZES,
+  compactAmountColumn,
+  type CompactAmountField,
+} from "@/src/components/amountColumn";
 import { FolioActionMenu } from "@/src/components/FolioActionMenu";
 import { FINANCE_WRITE_PERMISSION_REASON } from "@/src/constants/financePermissions";
 import { financeWriteBlock } from "@/src/utils/financeWrite";
@@ -90,13 +94,24 @@ const columnHelper = createColumnHelper<CuentaPorPagarRow>();
 const FACTURA_TEXT_CLASS =
   "whitespace-nowrap font-mono text-xs font-semibold text-slate-600 dark:text-slate-300";
 
-/** Importe de la CxP en la moneda de su factura (`moneda_codigo`). */
+/**
+ * Ancho (px) de cada importe: los de CxC (`COMPACT_AMOUNT_SIZES`, EC-1028).
+ * Sumados a los demás (Proveedor cede lo que falta) dan 1217px, el ancho del
+ * contenedor a 1440 px.
+ */
+export const CXP_AMOUNT_SIZES = COMPACT_AMOUNT_SIZES;
+
+/**
+ * Importe de la CxP en la moneda de su factura (`moneda_codigo`), con el molde
+ * de CxC (EC-1028): con Descuento, para que las columnas quepan a 1440 px los
+ * importes van compactos y truncan con `title` (`compactAmountColumn`).
+ */
 const cxpAmountColumn = (
-  field: "subtotal" | "impuestos" | "total" | "saldo",
+  field: CompactAmountField,
   header: string,
   strong = false,
-) =>
-  amountColumn<CuentaPorPagarRow>({
+): ColumnDef<CuentaPorPagarRow, string> =>
+  compactAmountColumn<CuentaPorPagarRow>({
     id: field,
     header,
     getAmount: (row) => row[field],
@@ -117,6 +132,11 @@ const cxpAmountColumn = (
  * Toda columna con `accessorFn` sobre un campo nullable lo colapsa a `""`: la
  * búsqueda global decide si una columna es filtrable mirando el valor de la
  * primera fila, y un `null` ahí la dejaría fuera.
+ *
+ * Los importes van como los manda el backend: `subtotal`, `descuento` e
+ * `impuestos` son los de la factura de proveedor, `total` y `saldo` los de la
+ * CxP (`total = subtotal - descuento + impuestos`). El descuento va en
+ * positivo, como llega, entre Subtotal e IVA (como en CxC).
  */
 export const getColumns = () =>
   [
@@ -177,7 +197,9 @@ export const getColumns = () =>
     columnHelper.accessor((row) => getProveedorLabel(row), {
       id: "proveedor_nombre",
       header: "Proveedor",
-      size: 160,
+      // Cede 7px a los importes (`CXP_AMOUNT_SIZES`) para que las visibles
+      // sumen 1217px; trunca con `title`.
+      size: 153,
       cell: (info) => (
         <span
           className="block truncate text-[13px] font-medium text-slate-700 dark:text-slate-200"
@@ -189,7 +211,7 @@ export const getColumns = () =>
     }),
     // La de su factura de proveedor (nucleo-erp#1634), tras el proveedor como en
     // Pagos (EC-866). «—» solo si la factura es de otra empresa. Oculta de
-    // inicio, como en Pólizas: visible, las columnas pasarían de 1170 a 1290px y
+    // inicio, como en Pólizas: visible, las columnas pasarían de 1217 a 1337px y
     // no cabrían en el contenedor a 1440px (1217px, ver CxC). Se muestra desde
     // el selector de columnas, con su filtro.
     { ...createSucursalColumn<CuentaPorPagarRow>({ size: 120 }), meta: { hiddenByDefault: true } },
@@ -229,6 +251,7 @@ export const getColumns = () =>
       },
     }),
     cxpAmountColumn("subtotal", "Subtotal"),
+    cxpAmountColumn("descuento", "Descuento"),
     cxpAmountColumn("impuestos", "IVA"),
     cxpAmountColumn("total", "Total", true),
     cxpAmountColumn("saldo", "Saldo"),

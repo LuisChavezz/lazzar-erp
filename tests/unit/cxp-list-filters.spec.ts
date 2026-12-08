@@ -7,6 +7,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { v1_api } from "@/src/api/v1.api";
 import { withHeaderFilters } from "@/src/components/withHeaderFilters";
 import {
+  CXP_AMOUNT_SIZES,
   getAccountsPayableHeaderFilters,
   getColumns,
 } from "@/src/features/accounts-payable/components/AccountsPayableColumns";
@@ -48,6 +49,7 @@ const raw = (overrides: Partial<CuentaPorPagar> = {}): CuentaPorPagar => ({
   total_pagado: "0.00",
   tiene_pagos: false,
   subtotal: "549.00",
+  descuento: "0.00",
   impuestos: "87.84",
   responsable: 5,
   responsable_nombre: "Ana Ruiz",
@@ -70,6 +72,7 @@ const sparse = cuenta({
   fecha_vencimiento: null,
   estatus: "Cancelada",
   subtotal: null,
+  descuento: null,
   impuestos: null,
   responsable: null,
   responsable_nombre: null,
@@ -145,6 +148,7 @@ test.describe("columnas", () => {
       "proveedor_nombre",
       "fecha_vencimiento",
       "subtotal",
+      "descuento",
       "impuestos",
       "total",
       "saldo",
@@ -271,8 +275,31 @@ test.describe("columnas", () => {
   test("sin responsable (maquila, sin OC) se ve «—»; sin importes, también", () => {
     expect(renderCell("responsable_nombre", sparse)).toContain("—");
     expect(renderCell("subtotal", sparse)).toContain("—");
+    expect(renderCell("descuento", sparse)).toContain("—");
     expect(renderCell("impuestos", sparse)).toContain("—");
     expect(renderCell("subtotal", cuenta({ subtotal: "0.00" }))).toContain("0.00");
+    expect(renderCell("descuento", cuenta())).toContain("0.00");
+  });
+
+  test("con descuento, Subtotal − Descuento + IVA da el Total que manda el backend", () => {
+    const row = cuenta({ subtotal: "600.00", descuento: "50.00", impuestos: "86.84" });
+    expect(renderCell("subtotal", row)).toContain("600.00");
+    expect(renderCell("descuento", row)).toContain("50.00");
+    expect(renderCell("impuestos", row)).toContain("86.84");
+    expect(renderCell("total", row)).toContain("636.84");
+  });
+
+  test("solo los importes llevan relleno compacto, con su ancho; las visibles suman 1217px", () => {
+    const columns = getColumns();
+    const compact = Object.fromEntries(
+      columns.filter((c) => c.meta?.compactPadding).map((c) => [idOf(c), c.size]),
+    );
+    expect(compact).toEqual(CXP_AMOUNT_SIZES);
+    // 1217px: el contenedor de la tabla a 1440 px (EC-1008, EC-1028).
+    const visibleWidth = columns
+      .filter((c) => !c.meta?.hiddenByDefault)
+      .reduce((sum, c) => sum + (c.size ?? 0), 0);
+    expect(visibleWidth).toBe(1217);
   });
 });
 
@@ -291,14 +318,17 @@ test.describe("exportación", () => {
       "Vencimiento",
       "Situación",
       "Subtotal",
+      "Descuento",
       "IVA",
       "Total",
       "Saldo",
       "Moneda",
       "Responsable",
     ]);
-    // Con descuento, subtotal + IVA no da el total: cada uno sale tal cual.
-    expect(exported(cuenta({ subtotal: "600.00", impuestos: "86.84", saldo: "16.00" }))).toEqual({
+    // Con descuento, cada importe sale tal cual: 600 − 50 + 86.84 = 636.84.
+    expect(
+      exported(cuenta({ subtotal: "600.00", descuento: "50.00", impuestos: "86.84", saldo: "16.00" })),
+    ).toEqual({
       Fecha: "14 oct 2026",
       Factura: "TEST-FOL-190",
       Estatus: "Pendiente",
@@ -308,6 +338,7 @@ test.describe("exportación", () => {
       Vencimiento: "15 nov 2026",
       Situación: "5 días vencida",
       Subtotal: "600",
+      Descuento: "50",
       IVA: "86.84",
       Total: "636.84",
       Saldo: "16",
@@ -324,6 +355,7 @@ test.describe("exportación", () => {
       Vencimiento: "",
       Situación: "",
       Subtotal: "",
+      Descuento: "",
       IVA: "",
       Moneda: "",
       Responsable: "",
