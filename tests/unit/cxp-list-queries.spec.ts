@@ -101,7 +101,7 @@ const HARNESS = `
       proveedor_nombre: proveedor === 7 ? "ANA" : "BETO", factura_proveedor_folio: "F-" + id,
       moneda_id: 1, moneda_codigo: "MXN", fecha_emision: "2026-11-01", fecha_vencimiento: "2026-12-31",
       total: "116.00", saldo: "116.00", estatus: "Pendiente", total_pagado: "0.00", tiene_pagos: false,
-      subtotal: "100.00", impuestos: "16.00", responsable: 5, responsable_nombre: "Ana Ruiz",
+      subtotal: "100.00", descuento: "0.00", impuestos: "16.00", responsable: 5, responsable_nombre: "Ana Ruiz",
       fecha_ultimo_pago: null, observaciones: null, created_at: null, updated_at: "2026-11-01T10:00:00Z"
     }, values);
   };
@@ -253,6 +253,26 @@ test.describe("detalle de la cuenta", () => {
     await chooseAction(page, 1, "Ver detalle");
     await expect(dialogs(page)).toContainText("Detalle de la Cuenta por Pagar");
     await expect.poll(async () => (await harness(page)).details).toEqual([1]);
+  });
+
+  test("muestra Subtotal, Descuento, IVA y Total del backend, y «—» sin descuento", async ({ page }) => {
+    await open(page);
+    await setValues(page, 1, { subtotal: "600.00", descuento: "50.00", impuestos: "86.84", total: "636.84" });
+    await chooseAction(page, 1, "Ver detalle");
+    const importes =
+      /Subtotal\D*([\d,.]+)\s*Descuento\D*([\d,.]+)\s*IVA\D*([\d,.]+)\s*Total\D*([\d,.]+)/;
+    await expect(dialogs(page)).toContainText(importes);
+    const [, subtotal, descuento, iva, total] = ((await dialogs(page).textContent()) ?? "")
+      .match(importes)!
+      .map((value) => Number(value.replaceAll(",", "")));
+    expect([subtotal, descuento, iva, total]).toEqual([600, 50, 86.84, 636.84]);
+    expect(subtotal - descuento + iva).toBeCloseTo(total, 2);
+
+    await page.keyboard.press("Escape");
+    await expect(dialogs(page)).toHaveCount(0);
+    await setValues(page, 2, { subtotal: null, descuento: null, impuestos: null });
+    await chooseAction(page, 2, "Ver detalle");
+    await expect(dialogs(page)).toContainText(/Subtotal\s*—\s*Descuento\s*—\s*IVA\s*—/);
   });
 
   test("sigue abierto si su lectura falla por otra causa que un 404", async ({ page }) => {

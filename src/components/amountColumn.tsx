@@ -1,4 +1,4 @@
-import type { ColumnDef } from "@tanstack/react-table";
+import { flexRender, type ColumnDef } from "@tanstack/react-table";
 import { formatMoneyValueOrDash, parseAmountOrNull } from "@/src/utils/formatCurrency";
 
 type AmountValue = string | number | null | undefined;
@@ -64,3 +64,49 @@ export const amountColumn = <T,>({
     </span>
   ),
 });
+
+export type CompactAmountField = "subtotal" | "descuento" | "impuestos" | "total" | "saldo";
+
+/**
+ * Ancho (px) de cada importe de las tablas de CxC y CxP (EC-1028, EC-1075),
+ * medido con la fuente real a 1440 px: el mayor de siete dígitos (81px, 88px
+ * en negritas en Total) y de su encabezado ordenado (etiqueta + 20px;
+ * "DESCUENTO" ≈ 97px), más 16px de relleno compacto.
+ */
+export const COMPACT_AMOUNT_SIZES: Record<CompactAmountField, number> = {
+  subtotal: 102,
+  descuento: 114,
+  impuestos: 97,
+  total: 104,
+  saldo: 97,
+};
+
+/**
+ * `amountColumn` para tablas anchas (CxC, CxP): relleno compacto
+ * (`meta.compactPadding`, 8px por lado) y el ancho de `COMPACT_AMOUNT_SIZES`
+ * según su `id`. Lo que aun así no quepa (un código de moneda sin símbolo,
+ * "XTS 999,999.99", u ocho dígitos) se trunca con "…" y el importe completo en
+ * `title`, en vez de invadir la celda de al lado: la tabla es `table-fixed` y
+ * el `<td>` no recorta.
+ */
+export const compactAmountColumn = <T,>(
+  options: AmountColumnOptions<T> & { id: CompactAmountField },
+): ColumnDef<T, string> => {
+  const column = amountColumn<T>(options);
+  return {
+    ...column,
+    size: COMPACT_AMOUNT_SIZES[options.id],
+    meta: { ...column.meta, compactPadding: true },
+    cell: (context) => {
+      const text = formatMoneyValueOrDash(
+        parseAmountOrNull(options.getAmount(context.row.original)),
+        options.getCurrency(context.row.original) || null,
+      );
+      return (
+        <span className="block truncate" title={text}>
+          {flexRender(column.cell, context)}
+        </span>
+      );
+    },
+  };
+};

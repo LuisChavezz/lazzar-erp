@@ -77,6 +77,12 @@ export interface CuentaPorPagar {
    * `subtotal + impuestos` no da el `total`, así que nunca se deriva uno de otro.
    */
   subtotal: string | null;
+  /**
+   * `factura_proveedor.descuento` (nucleo-erp#1766), decimal en string; `"0.00"`
+   * sin descuento. Mismo `null` que `subtotal`. `subtotal` va antes del
+   * descuento y `total` ya lo resta: `total = subtotal - descuento + impuestos`.
+   */
+  descuento: string | null;
   /** `factura_proveedor.impuestos`: el IVA (EC-1014). Mismo `null` que `subtotal`. */
   impuestos: string | null;
   /**
@@ -102,7 +108,7 @@ export interface CuentaPorPagar {
  */
 export type CuentaPorPagarEscritura = Omit<
   CuentaPorPagar,
-  "subtotal" | "impuestos" | "responsable" | "responsable_nombre"
+  "subtotal" | "descuento" | "impuestos" | "responsable" | "responsable_nombre"
 >;
 
 /**
@@ -141,7 +147,7 @@ export interface CuentaPorPagarQueryParams {
   responsable?: number;
   /**
    * Un solo valor: el backend no admite "Pendiente O Parcial" en una llamada.
-   * No se valida: un valor desconocido responde 200 con la lista vacía.
+   * Se valida desde nucleo-erp#1601: un valor fuera del catálogo responde 400.
    */
   estatus?: CxPEstatus;
   /** `true` → solo cuentas con `saldo > 0` que no estén `Cancelada`. */

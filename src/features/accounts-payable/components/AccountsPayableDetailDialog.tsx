@@ -46,8 +46,9 @@ export function AccountsPayableDetailDialog({
   open,
   onOpenChange,
 }: AccountsPayableDetailDialogProps) {
-  // `subtotal` e `impuestos` llegan en `null` si la factura es de otra empresa:
-  // "—", nunca un cero que no existe.
+  // `subtotal`, `descuento` e `impuestos` llegan en `null` si la factura es de
+  // otra empresa: "—", nunca un cero que no existe. Van tal cual los manda el
+  // backend (`total = subtotal - descuento + impuestos`); no se recalculan.
   const money = (value: string | null) =>
     formatMoneyValueOrDash(value, cuenta.moneda_codigo);
   const vencida = isCuentaPorPagarVencida(cuenta, today);
@@ -84,6 +85,9 @@ export function AccountsPayableDetailDialog({
           </InfoTile>
           <InfoTile label="Subtotal">
             <span className="tabular-nums">{money(cuenta.subtotal)}</span>
+          </InfoTile>
+          <InfoTile label="Descuento">
+            <span className="tabular-nums">{money(cuenta.descuento)}</span>
           </InfoTile>
           <InfoTile label="IVA">
             <span className="tabular-nums">{money(cuenta.impuestos)}</span>

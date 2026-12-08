@@ -1,16 +1,19 @@
 "use client";
 
-import { ColumnDef, createColumnHelper, flexRender } from "@tanstack/react-table";
+import { ColumnDef, createColumnHelper } from "@tanstack/react-table";
 import { AccessibleLink } from "@/src/components/AccessibleLink";
 import { type ActionMenuItem } from "@/src/components/ActionMenu";
-import { amountColumn } from "@/src/components/amountColumn";
+import {
+  COMPACT_AMOUNT_SIZES,
+  compactAmountColumn,
+  type CompactAmountField,
+} from "@/src/components/amountColumn";
 import { FolioActionMenu } from "@/src/components/FolioActionMenu";
 import { ViewIcon } from "@/src/components/Icons";
 import { StatusBadge } from "@/src/components/StatusBadge";
 import type { HeaderFilterSpec } from "@/src/components/withHeaderFilters";
 import { createSucursalColumn, sucursalHeaderFilter } from "@/src/features/branches/components/sucursalColumn";
 import { optionsFromConfig } from "@/src/utils/columnFilterOptions";
-import { formatMoneyValueOrDash, parseAmountOrNull } from "@/src/utils/formatCurrency";
 import { formatShortCalendarDate } from "@/src/utils/formatDate";
 import { invoiceDetailHref } from "@/src/features/invoicing/constants/invoiceDetailOrigins";
 import { INVOICE_CFDI_STATE_CONFIG } from "@/src/features/invoicing/utils/invoiceCfdiState";
@@ -65,21 +68,12 @@ function AccountsReceivableFolioCell({ cuenta }: { cuenta: CuentaPorCobrarRow })
 
 const columnHelper = createColumnHelper<CuentaPorCobrarRow>();
 
-type CxcAmountField = "subtotal" | "descuento" | "impuestos" | "total" | "saldo";
-
 /**
- * Ancho (px) de cada importe, medido con la fuente real a 1440 px: el mayor de
- * siete dígitos (81px, 88px en negritas en Total) y de su encabezado ordenado,
- * más 16px de relleno compacto. Sumados a los demás (Cliente cede lo que
- * falta) dan 1217px, el ancho del contenedor a 1440 px.
+ * Ancho (px) de cada importe (`COMPACT_AMOUNT_SIZES`, compartido con CxP).
+ * Sumados a los demás (Cliente cede lo que falta) dan 1217px, el ancho del
+ * contenedor a 1440 px.
  */
-export const CXC_AMOUNT_SIZES: Record<CxcAmountField, number> = {
-  subtotal: 102,
-  descuento: 114,
-  impuestos: 97,
-  total: 104,
-  saldo: 97,
-};
+export const CXC_AMOUNT_SIZES = COMPACT_AMOUNT_SIZES;
 
 /** La factura como texto: sin acceso a Facturación o sin datos de ella. */
 const FACTURA_TEXT_CLASS =
@@ -88,44 +82,20 @@ const FACTURA_TEXT_CLASS =
 /**
  * Importe de la CxC en la moneda de su factura (`moneda_codigo`). Con
  * Descuento la tabla tiene diez columnas: para que quepan a 1440 px los
- * importes llevan relleno compacto (`meta.compactPadding`, 8px por lado) y el
- * ancho mínimo (`CXC_AMOUNT_SIZES`) para un importe de siete dígitos sin
- * cortarse ("$9,999,999.99" ≈ 81px, 88px en negritas en Total) y para su
- * encabezado con la flecha de orden (etiqueta + 20px; "DESCUENTO" ≈ 97px).
- * Lo que aun así no quepa (un código de moneda sin símbolo, "XTS 999,999.99",
- * u ocho dígitos) se trunca con "…" y el importe completo en `title`, en vez
- * de invadir la celda de al lado: la tabla es `table-fixed` y el `<td>` no
- * recorta.
+ * importes van compactos y truncan con `title` (`compactAmountColumn`).
  */
 const cxcAmountColumn = (
-  field: CxcAmountField,
+  field: CompactAmountField,
   header: string,
   strong = false,
-): ColumnDef<CuentaPorCobrarRow, string> => {
-  const column = amountColumn<CuentaPorCobrarRow>({
+): ColumnDef<CuentaPorCobrarRow, string> =>
+  compactAmountColumn<CuentaPorCobrarRow>({
     id: field,
     header,
     getAmount: (row) => row[field],
     getCurrency: (row) => row.moneda_codigo,
     strong,
   });
-  return {
-    ...column,
-    size: CXC_AMOUNT_SIZES[field],
-    meta: { ...column.meta, compactPadding: true },
-    cell: (context) => {
-      const text = formatMoneyValueOrDash(
-        parseAmountOrNull(context.row.original[field]),
-        context.row.original.moneda_codigo || null,
-      );
-      return (
-        <span className="block truncate" title={text}>
-          {flexRender(column.cell, context)}
-        </span>
-      );
-    },
-  };
-};
 
 /**
  * Columnas del listado de CxC, con el formato de Facturación (mismo molde que
