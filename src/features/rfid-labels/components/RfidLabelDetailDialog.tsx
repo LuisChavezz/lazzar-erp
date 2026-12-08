@@ -323,8 +323,8 @@ const RfidLabelPreview = ({ etiqueta }: { etiqueta: EtiquetaRFID }) => {
       <RfidLabelBarcodeGraphic barcodeValue={barcodeValue} />
 
       <p className="mt-3 text-sm font-bold text-slate-800 dark:text-white">
-        {/* Como el ZPL del backend: `codigo or cod_proscai` (catálogo oficial sin `codigo`). */}
-        COD: {textOrDash(etiqueta.codigo_producto || etiqueta.producto_cod_proscai)}
+        {/* Como el ZPL del backend: `(codigo or cod_proscai).upper()` (catálogo oficial sin `codigo`). */}
+        COD: {textOrDash((etiqueta.codigo_producto || etiqueta.producto_cod_proscai)?.toUpperCase())}
       </p>
     </div>
   );
