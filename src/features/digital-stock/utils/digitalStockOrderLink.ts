@@ -74,3 +74,25 @@ const SALES_ORIGINS: ReadonlySet<string> = new Set([
  */
 export const digitalStockModuleForOrigin = (from: string | undefined): DigitalStockModule =>
   from !== undefined && SALES_ORIGINS.has(from) ? "sales" : "operations";
+
+/**
+ * ¿Hay "Ver stock digital" que pintar para un pedido? Para pasar la acción a
+ * una cabecera SOLO cuando se va a ver (`MainDialog` cambia de disposición con
+ * cualquier `headerAction`, aunque pinte nada): con acceso confirmado
+ * (`canSee`, ya resuelta la sesión), la sucursal del pedido conocida y algún
+ * SKU de catálogo. Con más de 200 SKUs también hay algo que pintar: el botón
+ * deshabilitado con su motivo.
+ */
+export const orderDigitalStockLinkProps = ({
+  canSee,
+  sucursalId,
+  variantIds,
+}: {
+  canSee: boolean;
+  sucursalId: number | null | undefined;
+  variantIds: readonly (number | null | undefined)[];
+}): { variantIds: number[]; sucursalId: number } | null => {
+  if (!canSee || !Number.isInteger(sucursalId) || (sucursalId as number) <= 0) return null;
+  const ids = normalizeVariantIds(variantIds);
+  return ids.length > 0 ? { variantIds: ids, sucursalId: sucursalId as number } : null;
+};

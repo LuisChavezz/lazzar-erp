@@ -12,6 +12,7 @@ import { resolveDigitalStockDefaultBranch } from "@/src/features/digital-stock/u
 import {
   buildDigitalStockOrderLink,
   digitalStockModuleForOrigin,
+  orderDigitalStockLinkProps,
   pickDigitalStockRoute,
 } from "@/src/features/digital-stock/utils/digitalStockOrderLink";
 
@@ -158,5 +159,23 @@ test.describe("existencias por orden: enlace desde el pedido", () => {
         sucursalId: 1,
       }).kind,
     ).toBe("ok");
+  });
+});
+
+test.describe("Programar pedido: headerAction solo cuando hay enlace que pintar", () => {
+  test("sin acceso, sin sucursal del pedido o sin SKUs de catálogo: nada (no se pasa headerAction)", () => {
+    expect(orderDigitalStockLinkProps({ canSee: false, sucursalId: 1, variantIds: [5] })).toBeNull();
+    expect(orderDigitalStockLinkProps({ canSee: true, sucursalId: undefined, variantIds: [5] })).toBeNull();
+    expect(orderDigitalStockLinkProps({ canSee: true, sucursalId: 0, variantIds: [5] })).toBeNull();
+    expect(orderDigitalStockLinkProps({ canSee: true, sucursalId: 1, variantIds: [null, null] })).toBeNull();
+  });
+
+  test("con acceso, sucursal y SKUs: las props del enlace (también con más de 200)", () => {
+    expect(orderDigitalStockLinkProps({ canSee: true, sucursalId: 4, variantIds: [3, null, 1, 3] })).toEqual({
+      variantIds: [1, 3],
+      sucursalId: 4,
+    });
+    const ids = Array.from({ length: 201 }, (_, i) => i + 1);
+    expect(orderDigitalStockLinkProps({ canSee: true, sucursalId: 4, variantIds: ids })?.variantIds).toHaveLength(201);
   });
 });

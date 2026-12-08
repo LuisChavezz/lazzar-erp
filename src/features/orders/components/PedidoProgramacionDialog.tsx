@@ -38,10 +38,10 @@ import {
   PEDIDO_PROGRAMACION_COMENTARIOS_MAX,
 } from "../schemas/pedido-programacion.schema";
 import type { PedidoListItem } from "../interfaces/order.interface";
-import type { PedidoProgramarRenglon } from "../interfaces/pedido-programacion.interface";
 import { usePedidoDetail } from "../hooks/usePedidoDetail";
 import { DigitalStockOrderLink } from "@/src/features/digital-stock/components/DigitalStockOrderLink";
 import { useDigitalStockAccess } from "@/src/features/digital-stock/hooks/useDigitalStockAccess";
+import { orderDigitalStockLinkProps } from "@/src/features/digital-stock/utils/digitalStockOrderLink";
 import type { PedidoProgramarContexto } from "../interfaces/pedido-programacion.interface";
 
 /**
@@ -433,34 +433,6 @@ function ProgramacionSugeridaCard({
   );
 }
 
-/**
- * "Ver stock digital" del pedido (EC-1069) en la cabecera de Programar pedido.
- * Ni el listado ni `programar/` traen la sucursal del pedido, así que se lee del
- * detalle (`usePedidoDetail`, la misma llave que el detalle 360°), y solo con
- * acceso al stock digital: sin él no se pide nada. Hasta tener la sucursal (o
- * si esa lectura falla) no se ofrece: abrir sin ella preseleccionaría la
- * sucursal del workspace, que puede no ser la del pedido.
- */
-function ProgramarDigitalStockLink({
-  pedidoId,
-  renglones,
-}: {
-  pedidoId: number;
-  renglones: PedidoProgramarRenglon[];
-}) {
-  const { canSee } = useDigitalStockAccess();
-  // `0` = sin lectura (el centinela de `usePedidoDetail`).
-  const { data: pedido } = usePedidoDetail(canSee ? pedidoId : 0);
-  if (!canSee || !pedido) return null;
-  return (
-    <DigitalStockOrderLink
-      variantIds={renglones.map((renglon) => (renglon.es_muestra ? null : renglon.variante_id))}
-      sucursalId={pedido.sucursal}
-      preferredModule="operations"
-    />
-  );
-}
-
 interface PedidoProgramacionDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -487,6 +459,26 @@ export function PedidoProgramacionDialog({ open, onOpenChange, order }: PedidoPr
 
   const close = () => onOpenChange(false);
 
+  // "Ver stock digital" del pedido (EC-1069). Ni el listado ni `programar/`
+  // traen la sucursal del pedido, así que se lee del detalle (`usePedidoDetail`,
+  // la misma llave que el detalle 360°), y solo con acceso al stock digital:
+  // sin él no se pide nada (`0` es el centinela de "sin lectura"). Hasta tener
+  // la sucursal (o si esa lectura falla) no se ofrece: abrir sin ella
+  // preseleccionaría la sucursal del workspace, que puede no ser la del pedido.
+  // `headerAction` se pasa solo cuando hay algo que pintar.
+  const { canSee: canSeeDigitalStock } = useDigitalStockAccess();
+  const { data: pedidoDetalle } = usePedidoDetail(canSeeDigitalStock ? order.id : 0);
+  const stockLink =
+    isFetchedAfterMount && data
+      ? orderDigitalStockLinkProps({
+          canSee: canSeeDigitalStock,
+          sucursalId: pedidoDetalle?.sucursal,
+          variantIds: data.renglones.map((renglon) =>
+            renglon.es_muestra ? null : renglon.variante_id,
+          ),
+        })
+      : null;
+
   return (
     <MainDialog
       open={open}
@@ -494,9 +486,7 @@ export function PedidoProgramacionDialog({ open, onOpenChange, order }: PedidoPr
       maxWidth="900px"
       showCloseButton={false}
       headerAction={
-        isFetchedAfterMount && data ? (
-          <ProgramarDigitalStockLink pedidoId={order.id} renglones={data.renglones} />
-        ) : undefined
+        stockLink ? <DigitalStockOrderLink {...stockLink} preferredModule="operations" /> : undefined
       }
       title={
         <span className="flex items-center gap-2">
