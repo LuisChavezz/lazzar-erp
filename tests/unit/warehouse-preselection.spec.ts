@@ -168,16 +168,49 @@ test.describe("último almacén usado (por usuario, empresa, sucursal y pantalla
     });
   });
 
-  test("otro usuario no lo reutiliza, y al guardar el suyo se descarta lo ajeno", () => {
+  test("otro usuario no lo reutiliza, y al guardar el suyo no toca lo ajeno", () => {
     const data = new Map<string, string>();
     withStorage(data, () => {
       rememberLastWarehouse(scope, 2);
       expect(readLastWarehouse({ ...scope, userId: "5" })).toBeNull();
       rememberLastWarehouse({ ...scope, userId: "5", screen: "location" }, 3);
-      expect(readLastWarehouse(scope)).toBeNull();
+      expect(readLastWarehouse(scope)).toBe(2);
       expect(JSON.parse(data.get(LAST_WAREHOUSE_STORAGE_KEY)!)).toEqual({
-        userId: "5",
-        entries: { "1:10:location": 3 },
+        users: {
+          "4": { "1:10:purchase-order": 2 },
+          "5": { "1:10:location": 3 },
+        },
+      });
+    });
+  });
+
+  test("computadora compartida: dos usuarios alternando conservan cada uno el suyo", () => {
+    const data = new Map<string, string>();
+    withStorage(data, () => {
+      const otro = { ...scope, userId: "5" };
+      rememberLastWarehouse(scope, 1);
+      rememberLastWarehouse(otro, 2);
+      clearUserScopedClientState();
+      rememberLastWarehouse(scope, 3);
+      clearUserScopedClientState();
+      expect(readLastWarehouse(otro)).toBe(2);
+      rememberLastWarehouse(otro, 1);
+      expect(readLastWarehouse(scope)).toBe(3);
+      expect(readLastWarehouse(otro)).toBe(1);
+    });
+  });
+
+  test("datos con la forma anterior ({ userId, entries }) se leen y se migran al escribir", () => {
+    const data = new Map([
+      [LAST_WAREHOUSE_STORAGE_KEY, '{"userId":"4","entries":{"1:10:purchase-order":2}}'],
+    ]);
+    withStorage(data, () => {
+      expect(readLastWarehouse(scope)).toBe(2);
+      expect(readLastWarehouse({ ...scope, userId: "5" })).toBeNull();
+      rememberLastWarehouse({ ...scope, userId: "5" }, 3);
+      expect(readLastWarehouse(scope)).toBe(2);
+      expect(JSON.parse(data.get(LAST_WAREHOUSE_STORAGE_KEY)!)).toEqual({
+        users: { "4": { "1:10:purchase-order": 2 }, "5": { "1:10:purchase-order": 3 } },
       });
     });
   });

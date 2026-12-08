@@ -110,7 +110,7 @@ test.describe("clearUserScopedClientState y sat-storage (EC-860)", () => {
 
   test("conserva el último almacén usado por pantalla (EC-1069): es por usuario", () => {
     const items = new Map<string, string>([
-      ["erp-last-warehouses", '{"userId":"4","entries":{"1:1:location":7}}'],
+      ["erp-last-warehouses", '{"users":{"4":{"1:1:location":7},"5":{"1:1:location":8}}}'],
     ]);
     const localStorage = {
       getItem: (key: string) => items.get(key) ?? null,
@@ -118,7 +118,8 @@ test.describe("clearUserScopedClientState y sat-storage (EC-860)", () => {
       removeItem: (key: string) => void items.delete(key),
     };
     withWindow(localStorage, () => clearUserScopedClientState());
-    expect(items.has("erp-last-warehouses")).toBe(true);
+    // Las entradas de TODOS los usuarios siguen intactas.
+    expect(items.get("erp-last-warehouses")).toBe('{"users":{"4":{"1:1:location":7},"5":{"1:1:location":8}}}');
   });
 
   test("no lanza si el almacenamiento está bloqueado", () => {
