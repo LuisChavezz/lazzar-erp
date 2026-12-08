@@ -5,8 +5,8 @@ import {
   type ServerTableDefinition,
 } from "@/src/utils/serverTableParams";
 import { limitOffsetAdapter } from "@/src/utils/serverListAdapters";
-import { withoutAmountCriteria } from "@/src/features/orders/utils/pedidoListParams";
 import {
+  scheduledParcialidadesDefinition,
   scheduledParcialidadesTable,
   toScheduledParcialidadesApiParams,
 } from "@/src/features/operations/utils/scheduledParcialidadesParams";
@@ -76,15 +76,25 @@ test.describe("parámetros de pedidos programados", () => {
     expectInWhitelist(params);
   });
 
-  test("sin permiso de importes no se envía ni el rango ni el orden por importe", () => {
+  for (const puedeVerImportes of [false, undefined]) {
+    test(`con puede_ver_importes ${puedeVerImportes} no se envía ni el rango ni el orden por importe`, () => {
+      const params = requestFor(
+        scheduledParcialidadesDefinition(puedeVerImportes),
+        FULL_QUERY.replace("ordering=-cantidad", "ordering=-subtotal"),
+      );
+      expectInWhitelist(params);
+      expect(params).not.toHaveProperty("subtotal_min");
+      expect(params).not.toHaveProperty("subtotal_max");
+      expect(params.ordering).toBe("-created_at");
+    });
+  }
+
+  test("con puede_ver_importes true sí se envían", () => {
     const params = requestFor(
-      withoutAmountCriteria(scheduledParcialidadesTable),
-      `${FULL_QUERY.replace("ordering=-cantidad", "ordering=subtotal")}`,
+      scheduledParcialidadesDefinition(true),
+      FULL_QUERY.replace("ordering=-cantidad", "ordering=-subtotal"),
     );
-    expectInWhitelist(params);
-    expect(params).not.toHaveProperty("subtotal_min");
-    expect(params).not.toHaveProperty("subtotal_max");
-    expect(params.ordering).toBe("-created_at");
+    expect(params).toMatchObject({ subtotal_min: "10000", subtotal_max: "100000", ordering: "-subtotal" });
   });
 
   test("un valor inválido de la URL no se envía", () => {

@@ -53,9 +53,10 @@ export const getOperationsCustomerColumns = (): ColumnDef<CustomerListItem>[] =>
     id: "telefono",
     accessorFn: telefonoDe,
     header: "Teléfono",
-    // El backend ordena por `telefono`: una fila que solo tiene celular se
-    // ordena como si no tuviera teléfono.
-    meta: { label: "Teléfono", serverSort: "telefono" },
+    // Sin orden: la celda muestra el teléfono o, si no hay, el celular, y el
+    // backend solo ordena por `telefono` (una fila con solo celular quedaría
+    // entre las vacías).
+    meta: { label: "Teléfono" },
     cell: ({ row }) => (
       <span className="text-slate-600 dark:text-slate-300 tabular-nums">
         {telefonoDe(row.original) || "—"}

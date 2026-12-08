@@ -11,15 +11,15 @@ import { defineServerTable } from "@/src/utils/serverTableParams";
  * - `search`: razón social, nombre, RFC, clave, correo, teléfono y celular (tal
  *   cual se guardaron). NO busca por `contacto`.
  * - `ordering`: los campos de las columnas que el backend sabe ordenar.
- *   Contacto no tiene orden (no está en su lista blanca); Teléfono ordena por
- *   `telefono` aunque la celda muestre el celular cuando no hay teléfono;
- *   Ubicación ordena por `estado`. El default es la razón social, como Ventas.
+ *   Contacto no tiene orden (no está en su lista blanca); Teléfono tampoco:
+ *   la celda muestra el celular cuando no hay teléfono y el backend solo
+ *   ordena por `telefono`. Ubicación ordena por `estado`. El default es la razón social, como Ventas.
  */
 export const mesaCustomersTable = defineServerTable({
   filters: {},
   search: { param: "search" },
   ordering: {
-    fields: ["razon_social", "estado", "telefono", "correo", "fecha_ultima_compra"],
+    fields: ["razon_social", "estado", "correo", "fecha_ultima_compra"],
     default: "razon_social",
     tiebreaker: "-id",
   },

@@ -10,6 +10,8 @@ interface ScheduledOrdersTableProps {
   tableProps: ReturnType<typeof useScheduledOrdersTable>['tableProps'];
   /** ¿Se montan la columna, el filtro y el orden de importe? */
   showAmounts: boolean;
+  /** "Actualizar datos": la lista y los catálogos de los filtros juntos. */
+  onRefetch?: () => Promise<unknown>;
 }
 
 /**
@@ -18,13 +20,18 @@ interface ScheduledOrdersTableProps {
  * pedido + índice). Se monta SIEMPRE: carga, error y vacío los alterna
  * `DataTable` en su cuerpo, con el toolbar y los filtros de encabezado montados.
  */
-export function ScheduledOrdersTable({ tableProps, showAmounts }: ScheduledOrdersTableProps) {
+export function ScheduledOrdersTable({
+  tableProps,
+  showAmounts,
+  onRefetch,
+}: ScheduledOrdersTableProps) {
   const columns = getScheduledOrderColumns({ showAmounts });
 
   return (
     <DataTable
       columns={columns}
       {...tableProps}
+      onRefetch={onRefetch ?? tableProps.onRefetch}
       getRowId={(row) => row.id}
       searchPlaceholder="Folio, OC, cliente, destino…"
       fillHeight

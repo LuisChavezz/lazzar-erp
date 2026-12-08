@@ -1,5 +1,7 @@
 'use client';
 
+import { useQueryClient } from '@tanstack/react-query';
+import { scheduledParcialidadesOptionsQueryKey } from '@/src/features/orders/constants/ordersQueryKeys';
 import {
   useScheduledOrderFilterOptions,
   useScheduledOrdersTable,
@@ -20,8 +22,8 @@ const pluralize = (count: number, singular: string, plural: string) =>
  *
  * `puede_ver_importes` sale de `opciones/` (la misma consulta que alimenta los
  * filtros de encabezado). Hasta que se sabe, o si nunca carga, la columna de
- * importe no se monta (falla cerrado) y los criterios de importe de la URL se
- * envían tal cual: el endpoint los acepta y los ignora a quien no los ve.
+ * importe no se monta (falla cerrado) y los criterios de importe de la URL no
+ * se envían (`useScheduledOrdersTable`).
  */
 export function ScheduledOrdersPanel() {
   const filterOptions = useScheduledOrderFilterOptions();
@@ -31,6 +33,18 @@ export function ScheduledOrdersPanel() {
   // pedidos distintos), de la última respuesta: mientras llega una nueva se
   // conservan los anteriores, como las filas.
   const response = table.response;
+  const queryClient = useQueryClient();
+
+  // "Actualizar datos" relee la lista y los catálogos de los filtros juntos:
+  // un pedido recién programado puede traer un cliente, destino o mes nuevo.
+  const { onRefetch } = table.tableProps;
+  const handleRefetch = onRefetch
+    ? () =>
+        Promise.all([
+          onRefetch(),
+          queryClient.invalidateQueries({ queryKey: scheduledParcialidadesOptionsQueryKey }),
+        ])
+    : undefined;
 
   return (
     // Altura según la ventana (`listHeight.ts`): en pantallas altas la tabla
@@ -45,7 +59,11 @@ export function ScheduledOrdersPanel() {
         </p>
       )}
       <div className={MESA_CONTROL_LIST.region}>
-        <ScheduledOrdersTable tableProps={table.tableProps} showAmounts={puedeVerImportes === true} />
+        <ScheduledOrdersTable
+          tableProps={table.tableProps}
+          showAmounts={puedeVerImportes === true}
+          onRefetch={handleRefetch}
+        />
       </div>
     </div>
   );

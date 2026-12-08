@@ -7,7 +7,6 @@ import {
   SCHEDULED_PARCIALIDADES_QUERY_KEY,
   scheduledParcialidadesOptionsQueryKey,
 } from "@/src/features/orders/constants/ordersQueryKeys";
-import { withoutAmountCriteria } from "@/src/features/orders/utils/pedidoListParams";
 import {
   getScheduledParcialidadesFilterOptions,
   getScheduledParcialidadesPage,
@@ -17,7 +16,7 @@ import type {
   ScheduledParcialidadesPage,
 } from "../interfaces/scheduled-parcialidad.interface";
 import {
-  scheduledParcialidadesTable,
+  scheduledParcialidadesDefinition,
   toScheduledParcialidadesApiParams,
 } from "../utils/scheduledParcialidadesParams";
 
@@ -37,17 +36,15 @@ const fetchScheduledParcialidadesPage = (params: ServerTableRequest) =>
  * búsqueda, orden y página viven en la URL (`useServerTable`), así que la
  * página que lo monta lo envuelve en `<Suspense>`.
  *
- * `puedeVerImportes`: el `puede_ver_importes` de `opciones/`. Con `false` el
- * rango y el orden por importe de la URL se tratan como ausentes
- * (`withoutAmountCriteria`); `undefined` (aún no se sabe, o falló) deja la
- * definición completa: el backend los acepta y los ignora a quien no los ve.
+ * `puedeVerImportes`: el `puede_ver_importes` de `opciones/`. Solo con `true`
+ * se envían el rango y el orden por importe de la URL; con `false` o
+ * `undefined` (aún no se sabe, o `opciones/` falló) se tratan como ausentes
+ * (`scheduledParcialidadesDefinition`). Así, sin la columna de importe montada,
+ * nunca quedan filas filtradas por importe sin un control visible que lo diga.
  */
 export const useScheduledOrdersTable = (puedeVerImportes: boolean | undefined) =>
   useServerTable({
-    definition:
-      puedeVerImportes === false
-        ? withoutAmountCriteria(scheduledParcialidadesTable)
-        : scheduledParcialidadesTable,
+    definition: scheduledParcialidadesDefinition(puedeVerImportes),
     queryKey: SCHEDULED_PARCIALIDADES_QUERY_KEY,
     queryFn: fetchScheduledParcialidadesPage,
     adapter: scheduledParcialidadesAdapter,
