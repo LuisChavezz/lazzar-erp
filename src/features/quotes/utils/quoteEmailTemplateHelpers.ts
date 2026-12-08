@@ -45,9 +45,12 @@ export const getQuoteDetailSizesSummary = (detail: QuoteById["detalles"][number]
  *
  * Una línea de MUESTRA (`producto == null`) no muestra SKU, por dos motivos:
  *
- * - Su `sku` NO es un SKU. El backend lo arma con lo que haya (código de color
- *   + talla, o solo la talla: `"80240"`, `"CH"`) y nunca llega vacío, así que
- *   se ignora en vez de imprimirlo como si fuera un código de producto.
+ * - Su `sku` NO es un SKU: hoy llega `null`, y las guardadas antes pueden traer
+ *   el armado viejo (código de color + talla, o solo la talla: `"80240"`,
+ *   `"CH"`), así que se ignora en vez de imprimirlo como código de producto.
+ *
+ * En una línea de catálogo el `sku` también puede llegar `null` (producto sin
+ * `codigo` ni `cod_proscai`, nucleo-erp#1686): el `filter(Boolean)` lo descarta.
  * - Su `sku_muestra` sí es real, pero es un código interno de Producción y
  *   estos documentos van al cliente. Por eso aquí NO se cae a él, a diferencia
  *   de `QuoteDetailsProducts` (pantalla interna), que sí lo muestra.

@@ -6,6 +6,7 @@ import { ChevronRightIcon, ViewIcon } from "@/src/components/Icons";
 import { FilterHeader, type ColumnFilterOption } from "@/src/components/ColumnHeaderFilter";
 import { ALL_FILTER_OPTION, buildDistinctFilterOptions } from "@/src/utils/columnFilterOptions";
 import { formatExactQuantityValue } from "@/src/utils/formatCurrency";
+import { productCodesText, productCodesTitle } from "@/src/utils/productCodes";
 import type { InventoryPipelineRow } from "../interfaces/inventory-pipeline.interface";
 
 const columnHelper = createColumnHelper<InventoryPipelineRow>();
@@ -27,18 +28,22 @@ const CodigoCell = ({
   const menuItems: ActionMenuItem[] = [
     { label: "Ver detalle", icon: ViewIcon, onSelect: () => onViewDetails(row.productoId) },
   ];
+  // `codigo` y `cod_proscai` (el catálogo oficial no tiene `codigo`), salvo que sean el mismo.
+  const codes = productCodesText(row.codigo, row.codProscai);
+  const name = codes || row.descripcion || `#${row.productoId}`;
   return (
     <ActionMenu
       items={menuItems}
-      ariaLabel={`Acciones de ${row.codigo}`}
+      ariaLabel={`Acciones de ${name}`}
       align="start"
       trigger={
         <button
           type="button"
-          aria-label={`Ver acciones del producto ${row.codigo}`}
+          aria-label={`Ver acciones del producto ${name}`}
+          title={productCodesTitle(row.codigo, row.codProscai) || undefined}
           className="group inline-flex items-center gap-1.5 rounded-lg bg-sky-50 dark:bg-sky-500/10 px-2.5 py-1 font-mono font-bold text-sky-700 dark:text-sky-400 hover:bg-sky-100 dark:hover:bg-sky-500/20 transition-colors cursor-pointer"
         >
-          {row.codigo || "—"}
+          {codes || "—"}
           <ChevronRightIcon
             className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform"
             aria-hidden="true"
@@ -87,9 +92,11 @@ const QuantityCell = ({ value }: { value: number }) => (
  * `InventoryPipelineView` y no dentro de la celda (una celda se desmonta al
  * ordenar/paginar/filtrar). Mismo patrón que `getCorteMangaOrderColumns`.
  *
- * Búsqueda global: solo `codigo` y `descripcion`. Las columnas numéricas llevan
+ * Búsqueda global (en memoria, sobre toda la respuesta): solo los códigos
+ * (`codigo` y `cod_proscai`, en el valor de la columna "Código") y
+ * `descripcion`. Las columnas numéricas llevan
  * `enableGlobalFilter: false` —TanStack también busca en valores `number`, y
- * un "150" coincidiendo con una cantidad confundiría—. `codigo`/`descripcion`
+ * un "150" coincidiendo con una cantidad confundiría—. Códigos y `descripcion`
  * llegan siempre como `string` (el mapper colapsa `null` a `""`), así que no
  * les afecta el pitfall de la primera fila nula (ver `CorteMangaOrderColumns`).
  *
@@ -100,7 +107,11 @@ export const getInventoryPipelineColumns = (
   onViewDetails: (productoId: number) => void,
   filterOptions: { descripciones: ColumnFilterOption[] } = { descripciones: [ALL_FILTER_OPTION] },
 ) => [
-  columnHelper.accessor("codigo", {
+  // El valor de la columna es el texto que se ve (`codigo · cod_proscai`): la
+  // búsqueda global y el orden encuentran el producto por cualquiera de los dos.
+  columnHelper.accessor((row) => productCodesText(row.codigo, row.codProscai), {
+    id: "codigo",
+    meta: { label: "Código" },
     header: "Código",
     size: 130,
     cell: ({ row }) => <CodigoCell row={row.original} onViewDetails={onViewDetails} />,

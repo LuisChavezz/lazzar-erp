@@ -84,6 +84,7 @@ export const mapInventoryPipelineRow = (
   return {
     productoId: item.producto_id,
     codigo: item.codigo ?? "",
+    codProscai: item.cod_proscai ?? "",
     descripcion: item.descripcion ?? "",
     disponible,
     enOp,

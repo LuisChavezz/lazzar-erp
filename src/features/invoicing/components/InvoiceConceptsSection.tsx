@@ -1,6 +1,7 @@
 import { LayersIcon } from "@/src/components/Icons";
 import { EmptyLines } from "@/src/components/DetailDialogPrimitives";
 import { OrderChip, SheetSection } from "@/src/features/orders/components/OrderSheetPrimitives";
+import { productDisplayCodes } from "@/src/utils/productCodes";
 import { formatTasaImpuesto } from "../utils/invoiceDocumentModel";
 import type {
   InvoiceDesgloseConcepto,
@@ -59,8 +60,12 @@ export function InvoiceConceptsSection({ conceptos, money }: InvoiceConceptsSect
         <div className="space-y-4">
           {conceptos.map((concepto) => {
             const { producto } = concepto;
+            // Los dos códigos salvo que sean el mismo (`productDisplayCodes`,
+            // EC-1056), con los rótulos de `productCodesTitle`.
+            const codes = productDisplayCodes(producto.codigo, producto.cod_proscai);
             const chips = [
-              producto.codigo ? `Código ${producto.codigo}` : null,
+              codes.codigo ? `Código ${codes.codigo}` : null,
+              codes.codProscai ? `Código Proscai ${codes.codProscai}` : null,
               concepto.color?.nombre ? `Color ${concepto.color.nombre}` : null,
               producto.unidad_medida ? `Unidad ${producto.unidad_medida}` : null,
               satChip("SAT", producto.sat_clave_prodserv),

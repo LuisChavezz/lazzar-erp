@@ -11,7 +11,6 @@ import {
   QuoteComentario,
   QuoteCreate,
   QuoteOnboardingContext,
-  QuoteOnboardingData,
   QuoteOnboardingProduct,
   QuoteOnboardingProductsPage,
   QuoteSubmitForReviewResponse,
@@ -132,7 +131,7 @@ export const createQuote = async (quote: QuoteCreate): Promise<QuoteCreate> => {
 //
 // Sin parámetros de producto el endpoint regresa el catálogo COMPLETO (~2700
 // productos, 6.6 MB). Toda llamada lleva un parámetro de producto explícito:
-// el contexto (`producto_limit=1`), productos por id o una búsqueda.
+// el contexto (`solo=contexto`), productos por id o una búsqueda.
 
 const QUOTE_ONBOARDING_URL = "/ventas/cotizaciones/onboarding/";
 
@@ -140,17 +139,18 @@ const QUOTE_ONBOARDING_URL = "/ventas/cotizaciones/onboarding/";
 export const QUOTE_PRODUCT_SEARCH_LIMIT = 50;
 
 /**
- * Vendedor, catálogos, clientes y matriz, sin productos. El backend no tiene un
- * modo "solo contexto": se pide con `producto_limit=1` y ese producto se
- * descarta aquí, para que nadie lo tome por catálogo.
+ * Vendedor, catálogos, clientes y matriz, sin productos: `solo=contexto`
+ * (nucleo-erp#1734) responde lo mismo que el modo normal con
+ * `busqueda.productos: []`, sin consultar productos ni variantes. El tipo
+ * omite esas dos llaves para que nadie las lea como catálogo.
  */
 export const getQuoteOnboardingContext = async (): Promise<QuoteOnboardingContext> => {
-  const { data } = await v1_api.get<QuoteOnboardingData>(QUOTE_ONBOARDING_URL, {
-    params: { producto_limit: 1 },
+  const { data } = await v1_api.get<QuoteOnboardingContext>(QUOTE_ONBOARDING_URL, {
+    // `producto_limit=1` es una red: con #1734 se ignora bajo `solo=contexto`;
+    // un backend anterior ignora `solo` y sin el tope bajaría el catálogo completo.
+    params: { solo: "contexto", producto_limit: 1 },
   });
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- se descartan a propósito
-  const { productos, productos_truncado, ...busqueda } = data.busqueda;
-  return { ...data, busqueda };
+  return data;
 };
 
 /**

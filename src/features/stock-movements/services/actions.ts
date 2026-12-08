@@ -73,7 +73,7 @@ export const getStockMovementsResumen = async (
 };
 
 /**
- * Tipos, usuarios y almacenes con movimientos, para los filtros. SIN filtros:
+ * Tipos, usuarios, almacenes y sucursales con movimientos, para los filtros. SIN filtros:
  * el backend acota sus catálogos con los que reciba, y las opciones de un
  * filtro no deben encogerse al aplicarlo.
  */

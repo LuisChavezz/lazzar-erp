@@ -8,7 +8,8 @@
  * - Proveedor y datos de la factura: estatus, emisión, vencimiento, moneda,
  *   orden de compra y recepción de origen. Las facturas de proveedor no
  *   registran tipo de cambio ni UUID.
- * - Renglones: código del producto (solo si algún renglón lo trae), producto,
+ * - Renglones: códigos del producto (`codigo` y `cod_proscai`, solo si algún
+ *   renglón trae alguno), producto,
  *   cantidad, precio, descuento, impuesto e importe (`total` del renglón).
  * - Totales guardados (subtotal, descuento si es mayor a cero, impuestos y
  *   total) y observaciones.
@@ -38,6 +39,11 @@ import { conditionalColumn } from "./shared/documentPdfColumns";
 import type { PdfCompany } from "./shared/documentPdfModel";
 import { pdfDate, pdfMoney } from "./shared/financeDocumentPdf";
 import { facturaLineaProducto, SIN_OC_LABEL } from "@/src/features/supplier-invoices/utils/supplierInvoiceLabels";
+import { productCodesText } from "@/src/utils/productCodes";
+
+/** Códigos del renglón: `codigo` y `cod_proscai`, como `productCodesText`. */
+const lineCodes = (line: FacturaProveedorDetalle): string =>
+  productCodesText(line.producto_codigo, line.producto_cod_proscai);
 
 type SupplierInvoicePdfDocumentProps = {
   factura: FacturaProveedor;
@@ -50,11 +56,12 @@ export const SupplierInvoicePdfDocument = ({ factura, company }: SupplierInvoice
   const proveedor = factura.proveedor_nombre?.trim() || EMPTY_VALUE;
 
   const columns: PdfColumn<FacturaProveedorDetalle>[] = [
-    ...conditionalColumn(detalles, (line) => line.producto_codigo, {
+    // `codigo` y `cod_proscai` (catálogo oficial, sin `codigo`), salvo que sean el mismo.
+    ...conditionalColumn(detalles, lineCodes, {
       id: "codigo",
       header: "Código",
       flex: 1.6,
-      cell: (line) => textOrDash(line.producto_codigo),
+      cell: (line) => textOrDash(lineCodes(line)),
     }),
     {
       id: "producto",

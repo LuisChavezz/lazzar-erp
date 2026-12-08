@@ -81,3 +81,20 @@ test.describe("compras por talla", () => {
     expect(row.comprasSinTalla).toBe(0);
   });
 });
+
+/**
+ * EC-1065: el catálogo oficial llega con `codigo: null` y se identifica por
+ * `cod_proscai` (nucleo-erp#1754). La fila conserva los dos, como `string`.
+ */
+test.describe("códigos del producto", () => {
+  test("producto oficial: sin codigo, con cod_proscai", () => {
+    const row = mapInventoryPipelineRow(resultado({ codigo: null, cod_proscai: "B00066" }));
+    expect([row.codigo, row.codProscai]).toEqual(["", "B00066"]);
+  });
+
+  test("con los dos códigos y sin cod_proscai (backend anterior)", () => {
+    expect(mapInventoryPipelineRow(resultado({ cod_proscai: "A00007" })).codProscai).toBe("A00007");
+    const anterior = mapInventoryPipelineRow(resultado({}));
+    expect([anterior.codigo, anterior.codProscai]).toEqual(["2125CIE", ""]);
+  });
+});

@@ -12,6 +12,7 @@ import {
 } from "@/src/components/DetailDialogPrimitives";
 import { formatExactQuantityValue } from "@/src/utils/formatCurrency";
 import { formatLocalDate } from "@/src/utils/formatDate";
+import { productCodesText, productCodesTitle } from "@/src/utils/productCodes";
 import type {
   InventoryPipelineOrder,
   InventoryPipelineRow,
@@ -161,8 +162,11 @@ export function InventoryPipelineDetailDialog({
             <p className="text-base font-semibold leading-tight text-slate-800 dark:text-slate-100">
               {textOrDash(row.descripcion)}
             </p>
-            <p className="text-xs text-slate-500 dark:text-slate-400 font-mono font-normal mt-0.5">
-              {textOrDash(row.codigo)}
+            <p
+              className="text-xs text-slate-500 dark:text-slate-400 font-mono font-normal mt-0.5"
+              title={productCodesTitle(row.codigo, row.codProscai) || undefined}
+            >
+              {textOrDash(productCodesText(row.codigo, row.codProscai))}
             </p>
           </div>
         </div>

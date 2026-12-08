@@ -54,7 +54,7 @@ export const useStockMovementsResumen = (criteria: Record<string, string>) => {
   );
 };
 
-/** Tipos, usuarios y almacenes con movimientos (sin filtros), para los filtros de la tabla. */
+/** Tipos, usuarios, almacenes y sucursales con movimientos (sin filtros), para los filtros de la tabla. */
 export const useStockMovementsFiltros = () =>
   useGuardedQuery(
     { queryKey: [...STOCK_MOVEMENTS_QUERY_KEY, "filtros"], queryFn: getStockMovementsFiltros },

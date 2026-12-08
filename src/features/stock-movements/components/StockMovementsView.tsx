@@ -27,8 +27,8 @@ import { StockMovementsStats } from "./StockMovementsStats";
  * criterios, así que cuentan todo el conjunto filtrado y no solo la página.
  *
  * Tipo y usuario se filtran en el encabezado (opciones de `filtros/`); almacén,
- * sucursal y fechas en la barra de arriba. `filtros/` no trae sucursales: salen
- * del catálogo de sucursales de la empresa de la sesión.
+ * sucursal y fechas en la barra de arriba, con opciones también de `filtros/`
+ * (las sucursales desde nucleo-erp#1753).
  *
  * El detalle se abre desde el menú de la fila y su estado vive aquí, nunca en
  * la celda.
@@ -38,11 +38,18 @@ export function StockMovementsView() {
   const queryClient = useQueryClient();
   const resumen = useStockMovementsResumen(table.criteria);
   const filtros = useStockMovementsFiltros();
-  const { branches, isLoading: isLoadingBranches, isInitialError: isErrorBranches } = useCompanyBranches(
-    useSessionCompanyId(),
-  );
   const { setFilter } = table;
   const { filters } = table.state;
+
+  // `filtros/` solo trae sucursales con movimientos. Si la de la URL no está ahí,
+  // su nombre sale del catálogo de la empresa, que solo se pide en ese caso.
+  const sucursales = filtros.data?.sucursales ?? [];
+  const sucursalSinMovimientos =
+    filters.sucursal !== undefined &&
+    filtros.data !== undefined &&
+    !sucursales.some((s) => s.id === filters.sucursal);
+  const sessionCompanyId = useSessionCompanyId();
+  const { branches } = useCompanyBranches(sucursalSinMovimientos ? sessionCompanyId : null);
 
   // Registrar un movimiento exige `C-CONFIGURACION` (esta vista se alcanza
   // desde /config, cuya lectura ya exige R-CONFIGURACION). `hasPermission` ya
@@ -94,10 +101,13 @@ export function StockMovementsView() {
             label: "Sucursal",
             allLabel: "Todas las sucursales",
             value: filters.sucursal,
-            options: branches.map((b) => ({ value: String(b.id), label: b.nombre || `Sucursal #${b.id}` })),
-            isLoading: isLoadingBranches,
-            optionsError: isErrorBranches ? "No se pudieron cargar las sucursales." : undefined,
-            fallbackLabel: (id) => `Sucursal #${id}`,
+            options: sucursales.map((s) => ({
+              value: String(s.id),
+              label: s.nombre || `Sucursal #${s.id}`,
+            })),
+            isLoading: filtros.isLoading,
+            optionsError: filtros.isInitialError ? "No se pudieron cargar las sucursales." : undefined,
+            fallbackLabel: (id) => branches.find((b) => b.id === id)?.nombre || `Sucursal #${id}`,
             onChange: (id) => setFilter("sucursal", id),
           }}
           hasActiveFilters={hasBarFilters}

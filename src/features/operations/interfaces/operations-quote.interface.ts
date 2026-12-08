@@ -45,7 +45,8 @@ export interface OperationsQuoteSize {
   corte_manga_config: OperationsQuoteCutSleeveConfig | null;
   lleva_cambio_talla: boolean;
   cambio_talla_config: OperationsQuoteSizeChangeConfig | null;
-  sku: string;
+  /** `null` en una muestra y en un producto sin `codigo` ni `cod_proscai` (nucleo-erp#1686). */
+  sku: string | null;
   cotizacion_detalle: number;
   talla: number;
 }

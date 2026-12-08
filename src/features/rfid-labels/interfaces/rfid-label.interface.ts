@@ -57,6 +57,9 @@ export interface EtiquetaRFIDRow {
   /** Código a nivel PRODUCTO (compartido por todas sus variantes); puede ser
    *  `null` si el producto no tiene `codigo` capturado. */
   codigo_producto: string | null;
+  /** `cod_proscai` del producto (nucleo-erp#1754): el catálogo oficial no tiene
+   *  `codigo`. Opcional mientras conviva con un backend anterior. */
+  producto_cod_proscai?: string | null;
   cantidad: number;
   rfid_mode: boolean;
   printer_name: string | null;

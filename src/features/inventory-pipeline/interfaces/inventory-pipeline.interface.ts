@@ -27,7 +27,10 @@ export interface InventoryPipelineOrdenApi {
 
 export interface InventoryPipelineResultadoApi {
   producto_id: number;
-  codigo: string;
+  /** `null` en el catálogo oficial, que se identifica por `cod_proscai`. */
+  codigo: string | null;
+  /** Código Proscai (nucleo-erp#1754). Opcional mientras conviva con un backend anterior. */
+  cod_proscai?: string | null;
   descripcion: string;
   disponible_por_talla: CantidadPorTalla;
   produccion_por_talla: CantidadPorTalla;
@@ -79,7 +82,10 @@ export interface InventoryPipelineOrder {
 /** Renglón de la tabla: un producto. */
 export interface InventoryPipelineRow {
   productoId: number;
+  /** `codigo` del producto; `""` sin él (catálogo oficial). */
   codigo: string;
+  /** `cod_proscai` del producto; `""` sin él. */
+  codProscai: string;
   descripcion: string;
   disponible: number;
   /** Cantidad en OP abiertas — NO "por producir". */

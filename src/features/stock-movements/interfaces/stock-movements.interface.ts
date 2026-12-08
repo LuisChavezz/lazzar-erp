@@ -61,6 +61,8 @@ export interface StockMovementsFiltros {
   tipos: string[];
   usuarios: { id: number; nombre: string | null }[];
   almacenes: { id: number; nombre: string | null }[];
+  /** Sucursales presentes, ordenadas por nombre (nucleo-erp#1753). */
+  sucursales: { id: number; nombre: string | null }[];
 }
 
 export interface StockMovementDetailItem {

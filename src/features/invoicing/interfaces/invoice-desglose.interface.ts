@@ -69,6 +69,12 @@ export interface InvoiceDesgloseProducto {
   id: number;
   nombre: string | null;
   codigo: string | null;
+  /**
+   * Código Proscai del producto (nucleo-erp#1754): lo que identifica al
+   * catálogo oficial, cuyo `codigo` es `null` a propósito. Opcional mientras
+   * conviva con un backend anterior.
+   */
+  cod_proscai?: string | null;
   descripcion: string | null;
   unidad_medida: string | null;
   sat_clave_prodserv: InvoiceDesgloseSatKey | null;
