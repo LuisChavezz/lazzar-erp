@@ -40,6 +40,20 @@ export const almacenesDeSucursal = <T extends { sucursal_id: number | null }>(
   sucursalId ? almacenes.filter((almacen) => almacen.sucursal_id === sucursalId) : [];
 
 /**
+ * Almacén que el alta de una OC preselecciona (EC-1069): el ÚNICO de la
+ * sucursal elegida, dentro del mismo conjunto que ofrece el select
+ * (`almacenesDeSucursal`). Con varios, ninguno, o sin sucursal, `null`: no hay
+ * uno que sea "el" de la sucursal.
+ */
+export const almacenUnicoDeSucursal = (
+  almacenes: readonly { id_almacen: number; sucursal_id: number | null }[],
+  sucursalId: number | null | undefined,
+): number | null => {
+  const own = almacenesDeSucursal(almacenes, sucursalId);
+  return own.length === 1 ? own[0].id_almacen : null;
+};
+
+/**
  * Parte del body del PUT que lleva el almacén: SOLO si cambió respecto de la
  * orden cargada. El formulario usa `0` para "sin almacén", que viaja como
  * `null` (nunca `0`: el backend se salta la validación y revienta al

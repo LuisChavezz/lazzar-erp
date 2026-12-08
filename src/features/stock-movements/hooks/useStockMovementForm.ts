@@ -6,6 +6,8 @@ import { useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import type { FormFieldError } from "@/src/utils/getFieldError";
 import { useWarehouses } from "@/src/features/warehouses/hooks/useWarehouses";
+import { useBranchWarehouseDefault } from "@/src/features/warehouses/hooks/useBranchWarehouseDefault";
+import { useLateFieldDefault } from "@/src/hooks/useLateFieldDefault";
 import { useActiveLocationsTotal } from "@/src/features/locations/hooks/useActiveLocations";
 import { useProductVariantSelectorTotal } from "@/src/features/product-variants/hooks/useProductVariantSelector";
 import { getStockItems } from "@/src/features/stock/services/actions";
@@ -199,6 +201,19 @@ export function useStockMovementForm({ onSuccess }: { onSuccess?: () => void } =
     return true;
   };
 
+  // ─── Almacén preseleccionado (EC-1069) ──────────────────────────────────
+  // El único almacén activo de la sucursal del workspace, si lo hay. Es solo
+  // una preselección: editable, y nunca pisa una elección del usuario. Tras un
+  // movimiento registrado o "Limpiar" el formulario vuelve a arrancar con él.
+  // Primero el último almacén usado en esta pantalla, si sigue activo en la
+  // sucursal (EC-1069).
+  const { defaultId: branchWarehouseId, remember: rememberWarehouse } =
+    useBranchWarehouseDefault("stock-movement");
+  const resetValues = (almacen: number | null = branchWarehouseId): StockMovementFormValues => ({
+    ...defaultValues,
+    almacen_origen_id: almacen ?? 0,
+  });
+
   // ─── Formulario ─────────────────────────────────────────────────────────
   const form = useForm({
     defaultValues,
@@ -242,7 +257,8 @@ export function useStockMovementForm({ onSuccess }: { onSuccess?: () => void } =
           },
         });
 
-        form.reset(defaultValues);
+        // Se recuerda solo tras un movimiento registrado.
+        form.reset(resetValues(rememberWarehouse(value.almacen_origen_id)));
         setErrors({});
         setSelectedPedido(null);
         setPedidoError(null);
@@ -274,6 +290,15 @@ export function useStockMovementForm({ onSuccess }: { onSuccess?: () => void } =
 
   const isPending = isSubmitting || isCreating;
 
+  // El almacén llega cuando cargan la sucursal y los almacenes: se coloca con
+  // el campo vacío, una vez, sin pisar una elección del usuario.
+  useLateFieldDefault({
+    defaultValue: branchWarehouseId,
+    empty: 0,
+    read: () => form.getFieldValue("almacen_origen_id"),
+    write: (id) => form.setFieldValue("almacen_origen_id", id, { dontUpdateMeta: true }),
+  });
+
   // ─── Submit handler ─────────────────────────────────────────────────────
   const handleFormSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -283,7 +308,7 @@ export function useStockMovementForm({ onSuccess }: { onSuccess?: () => void } =
 
   // ─── Reset ──────────────────────────────────────────────────────────────
   const handleReset = () => {
-    form.reset(defaultValues);
+    form.reset(resetValues());
     setErrors({});
     setSelectedPedido(null);
     setPedidoError(null);

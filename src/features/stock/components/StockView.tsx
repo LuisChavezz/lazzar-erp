@@ -12,6 +12,7 @@ import { SectionErrorNotice } from "@/src/components/SectionErrorNotice";
 import { plural } from "@/src/utils/plural";
 import KpiGrid, { KpiGridSkeleton, type KpiItem } from "@/src/components/KpiGrid";
 import { useWarehouses } from "@/src/features/warehouses/hooks/useWarehouses";
+import { useBranchWarehouseDefault } from "@/src/features/warehouses/hooks/useBranchWarehouseDefault";
 import { useStockPorAlmacenTable } from "../hooks/useStockPorAlmacenTable";
 import { nextStockAlmacenQuery, STOCK_ALMACEN_PARAM } from "../utils/stockAlmacenQuery";
 import { useStockPorAlmacenResumen } from "../hooks/useStockPorAlmacenResumen";
@@ -100,7 +101,17 @@ function StockStatsSection({ almacenId }: { almacenId: number | null }) {
  * (`nombre`, `estado`, `search`, `ordering`, `page`…) es de la tabla
  * (`stockPorAlmacenTable`).
  */
-export function StockView() {
+export function StockView({
+  preselectBranchWarehouse = false,
+}: {
+  /**
+   * Sin `?almacen=`, abre en el único almacén activo de la sucursal del
+   * workspace (EC-1069; ver `useBranchWarehouseDefault`). Solo una
+   * preselección: el selector sigue ofreciendo todos, y un almacén ya en la
+   * URL manda. Solo la ruta de WMS la activa.
+   */
+  preselectBranchWarehouse?: boolean;
+} = {}) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
@@ -161,6 +172,23 @@ export function StockView() {
     if (isAlmacenInvalid) fallBackToFirstWarehouse();
   }, [isAlmacenInvalid]);
 
+  // Preselección del almacén de la sucursal (EC-1069): solo sin almacén en la
+  // URL. Mientras se resuelve se ve el estado vacío con su selector.
+  // Primero el último almacén elegido aquí, si sigue activo en la sucursal.
+  const { defaultId: branchWarehouseId, remember: rememberWarehouse } =
+    useBranchWarehouseDefault("stock");
+  const preselectId = preselectBranchWarehouse && !hasAlmacen ? branchWarehouseId : null;
+  const applyPreselection = useEffectEvent((id: number) => handleAlmacenChange(id));
+  useEffect(() => {
+    if (preselectId !== null) applyPreselection(preselectId);
+  }, [preselectId]);
+  // Un almacén que el USUARIO elige se recuerda para la próxima vez (solo en
+  // WMS); la preselección y el respaldo por almacén inválido no cuentan.
+  const handleUserAlmacenChange = (nextAlmacenId: number | null) => {
+    if (preselectBranchWarehouse && nextAlmacenId !== null) rememberWarehouse(nextAlmacenId);
+    handleAlmacenChange(nextAlmacenId);
+  };
+
   // ── Diálogo de información del SKU (fuera de la tabla: los encabezados se
   // remontan al ordenar o paginar) ─────────────────────────────────────────
   const [skuInfoOpen, setSkuInfoOpen] = useState(false);
@@ -169,7 +197,7 @@ export function StockView() {
   // ── Estado vacío: sin almacén seleccionado no se consulta ni se muestran
   // KPIs/tabla. El selector va embebido para elegir uno desde aquí. ─────────
   if (!hasAlmacen) {
-    return <StockEmptyState almacenId={almacenId} onSelect={handleAlmacenChange} />;
+    return <StockEmptyState almacenId={almacenId} onSelect={handleUserAlmacenChange} />;
   }
 
   return (
@@ -178,7 +206,7 @@ export function StockView() {
         {/* ── Barra de filtros (siempre visible, incluso en carga/error) ─────
             `shrink-0`: solo la tabla de abajo debe crecer. */}
         <div className="flex flex-wrap items-center gap-3 shrink-0">
-          <WarehouseFilter value={almacenId} onChange={handleAlmacenChange} />
+          <WarehouseFilter value={almacenId} onChange={handleUserAlmacenChange} />
         </div>
 
         {/* `animate-stock-reveal` da la entrada sutil al elegir un almacén; el

@@ -108,6 +108,20 @@ test.describe("clearUserScopedClientState y sat-storage (EC-860)", () => {
     expect(items.get("theme-storage")).toBe('{"state":{"theme":"dark"}}');
   });
 
+  test("conserva el último almacén usado por pantalla (EC-1069): es por usuario", () => {
+    const items = new Map<string, string>([
+      ["erp-last-warehouses", '{"users":{"4":{"1:1:location":7},"5":{"1:1:location":8}}}'],
+    ]);
+    const localStorage = {
+      getItem: (key: string) => items.get(key) ?? null,
+      setItem: (key: string, value: string) => void items.set(key, value),
+      removeItem: (key: string) => void items.delete(key),
+    };
+    withWindow(localStorage, () => clearUserScopedClientState());
+    // Las entradas de TODOS los usuarios siguen intactas.
+    expect(items.get("erp-last-warehouses")).toBe('{"users":{"4":{"1:1:location":7},"5":{"1:1:location":8}}}');
+  });
+
   test("no lanza si el almacenamiento está bloqueado", () => {
     const blocked = {
       getItem: () => {

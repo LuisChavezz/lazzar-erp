@@ -1,6 +1,6 @@
 "use client";
 
-import { useForm } from "@tanstack/react-form";
+import { useForm, useStore } from "@tanstack/react-form";
 import { useEffect, useMemo, useRef, type FormEvent } from "react";
 import { useFormFieldErrors } from "@/src/hooks/useFormFieldErrors";
 import type {
@@ -14,6 +14,11 @@ import {
 import { useValidWorkspaceBranchId } from "@/src/features/workspace/hooks/useValidWorkspaceBranchId";
 import { DEFAULT_TIPO_COMPRA } from "../constants/purchaseOrderTipoCompra";
 import type { PurchaseOrderHeaderFieldErrors } from "../utils/purchaseOrderHeaderErrors";
+import { almacenesDeSucursal, almacenUnicoDeSucursal } from "../utils/purchaseOrderDelivery";
+import { useRememberedWarehouse } from "@/src/features/warehouses/hooks/useRememberedWarehouse";
+import { resolveWarehouseDefault } from "@/src/features/warehouses/utils/lastWarehouseStorage";
+import { findLocalCurrencyId } from "@/src/features/currency/utils/currencyLookup";
+import { useLateFieldDefault } from "@/src/hooks/useLateFieldDefault";
 
 interface UsePurchaseOrderStep1FormParams {
   onboardingData: PurchaseOrderOnboardingData;
@@ -88,8 +93,8 @@ export function usePurchaseOrderStep1Form({
   // ── Default values ──────────────────────────────────────────────────────
   // Si ya hay un encabezado capturado (regreso desde el Step 2), se siembra
   // desde él para no perder lo capturado; en la primera visita, en blanco
-  // salvo la sucursal, que arranca en la del workspace (sigue siendo
-  // editable). Sin sucursal válida queda vacía y el schema no deja avanzar
+  // salvo la sucursal, que arranca en la del workspace, y la moneda, en MXN
+  // (ambas siguen siendo editables). Sin sucursal válida queda vacía y el schema no deja avanzar
   // hasta elegir una. Si la lista de sucursales termina de cargar después de
   // montar, la coloca el efecto de más abajo.
   // `fecha_vencimiento` validada es `null` cuando no hay fecha; el input la
@@ -109,7 +114,9 @@ export function usePurchaseOrderStep1Form({
               sucursal: findDefaultSucursalId(onboardingData, workspaceBranchId),
               almacen: 0,
               proveedor: 0,
-              moneda: 0,
+              // MXN preseleccionada (EC-1069), editable; elegir proveedor la
+              // cambia a la suya (EC-689).
+              moneda: findLocalCurrencyId(onboardingData.catalogos.monedas) ?? 0,
               fecha_vencimiento: "",
               referencia: "",
               observaciones: "",
@@ -244,6 +251,33 @@ export function usePurchaseOrderStep1Form({
     });
     clearClientFieldError("orden_compra.sucursal");
   }, [lateDefaultSucursalId, form, clearClientFieldError]);
+
+  // ── Almacén preseleccionado (EC-1069) ──────────────────────────────────
+  // El último almacén usado en una OC de la sucursal ELEGIDA, si sigue entre
+  // los que ofrece el select (los suyos); si no, el único de esa sucursal.
+  // Editable: solo se coloca con el campo vacío y nunca pisa una elección del
+  // usuario ni lo capturado antes de "Volver". Al cambiar de sucursal el
+  // select deja el almacén en `0` y se vuelve a decidir para la nueva.
+  const sucursalElegida = useStore(form.store, (state) => state.values.orden_compra.sucursal);
+  const { remembered: almacenRecordado } = useRememberedWarehouse(
+    "purchase-order",
+    sucursalElegida || null,
+  );
+  useLateFieldDefault({
+    defaultValue: resolveWarehouseDefault(
+      almacenRecordado,
+      almacenesDeSucursal(onboardingData.catalogos.almacenes, sucursalElegida).map(
+        (almacen) => almacen.id_almacen,
+      ),
+      almacenUnicoDeSucursal(onboardingData.catalogos.almacenes, sucursalElegida),
+    ),
+    empty: 0,
+    read: () => form.getFieldValue("orden_compra.almacen"),
+    write: (id) => {
+      form.setFieldValue("orden_compra.almacen", id, { dontUpdateMeta: true });
+      clearClientFieldError("orden_compra.almacen");
+    },
+  });
 
   // ── Form submit handler ────────────────────────────────────────────────
 

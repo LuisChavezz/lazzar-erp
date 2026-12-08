@@ -29,6 +29,9 @@ export const LEGACY_SAT_STORAGE_KEY = "sat-storage";
  *
  * A propósito NO borra:
  * - `theme-storage` y `sidebar-storage`: preferencias del navegador, no datos.
+ * - `erp-last-warehouses` (EC-1069): el último almacén por pantalla sobrevive
+ *   al cierre de sesión para que el mismo usuario lo recupere; lleva su id y la
+ *   empresa, así que otro usuario lo ignora (`lastWarehouseStorage`).
  * - `nextauth.message` (localStorage): el canal entre pestañas de next-auth.
  * - La marca anti-ciclo de `sessionRecovery` (sessionStorage).
  * - La cuenta de la guarda del cierre de sesión (sessionStorage, EC-851):

@@ -8,7 +8,10 @@ import { LocationFormSchema, LocationFormValues } from "../schemas/location.sche
 import { useCreateLocation } from "./useCreateLocation";
 import { useUpdateLocation } from "./useUpdateLocation";
 import { useWarehouses } from "../../warehouses/hooks/useWarehouses";
+import { useBranchWarehouseDefault } from "../../warehouses/hooks/useBranchWarehouseDefault";
+import { useLateFieldDefault } from "@/src/hooks/useLateFieldDefault";
 import { Location } from "../interfaces/location.interface";
+import { EMPTY_LOCATION_VALUES, locationEditValues } from "../utils/locationFormValues";
 
 interface UseLocationFormParams {
   onSuccess: () => void;
@@ -49,34 +52,28 @@ export function useLocationForm({ onSuccess, locationToEdit }: UseLocationFormPa
   // Replica estado local de carga del formulario original.
   const [isLoading, setIsLoading] = useState(false);
 
-  // Define valores base de creación.
+  // Almacén preseleccionado al crear (EC-1069): el último usado al crear una
+  // ubicación, si sigue activo en la sucursal; si no, el único almacén activo
+  // de la sucursal. Editable; al editar manda el de la ubicación (y editar no
+  // cambia lo recordado).
+  const { defaultId: branchWarehouseId, remember: rememberWarehouse } =
+    useBranchWarehouseDefault("location");
+
+  // Define valores base de creación (con el almacén preseleccionado, para que
+  // "Limpiar" y la captura siguiente arranquen con él).
   const emptyValues = useMemo<LocationFormValues>(
-    () => ({
-      almacen: 0,
-      pasillo: "",
-      rack: "",
-      estatus: "ACTIVO",
-    }),
-    []
+    () => ({ ...EMPTY_LOCATION_VALUES, almacen: branchWarehouseId ?? 0 }),
+    [branchWarehouseId]
   );
 
   // Normaliza valores de edición para evitar almacenes no activos.
-  const editValues = useMemo<LocationFormValues>(() => {
-    if (!locationToEdit) {
-      return emptyValues;
-    }
-
-    const hasWarehouse = activeWarehouses.some(
-      (warehouse) => warehouse.id_almacen === locationToEdit.almacen
-    );
-
-    return {
-      almacen: hasWarehouse ? locationToEdit.almacen : 0,
-      pasillo: locationToEdit.pasillo,
-      rack: locationToEdit.rack,
-      estatus: locationToEdit.estatus,
-    };
-  }, [activeWarehouses, emptyValues, locationToEdit]);
+  // Sin depender de `emptyValues`: esos cambian cuando se resuelve el almacén
+  // preseleccionado, y el efecto de abajo resetea el formulario de edición con
+  // cada `editValues` nuevo (borraría lo que el usuario ya escribió).
+  const editValues = useMemo<LocationFormValues>(
+    () => locationEditValues(locationToEdit, activeWarehouses),
+    [activeWarehouses, locationToEdit]
+  );
 
   // Traduce errores de mutaciones al estado de errores por campo.
   const setHookError = (field: LocationFormField, error: { message?: string }) => {
@@ -175,7 +172,8 @@ export function useLocationForm({ onSuccess, locationToEdit }: UseLocationFormPa
           form.reset(editValues);
         } else {
           await createLocation(value);
-          form.reset(emptyValues);
+          // Se recuerda solo tras un alta guardada.
+          form.reset({ ...emptyValues, almacen: rememberWarehouse(value.almacen) ?? 0 });
         }
         onSuccess();
       } finally {
@@ -191,6 +189,15 @@ export function useLocationForm({ onSuccess, locationToEdit }: UseLocationFormPa
     }
     form.reset(editValues);
   }, [editValues, form, isEditing]);
+
+  // El almacén por defecto llega cuando cargan la sucursal y los almacenes:
+  // al crear, se coloca con el campo vacío, una vez, sin pisar una elección.
+  useLateFieldDefault({
+    defaultValue: isEditing ? null : branchWarehouseId,
+    empty: 0,
+    read: () => form.getFieldValue("almacen"),
+    write: (id) => form.setFieldValue("almacen", id, { dontUpdateMeta: true }),
+  });
 
   // Expone estado de bloqueo igual al comportamiento previo.
   const isPending = isCreating || isUpdating || isLoading;

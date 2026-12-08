@@ -1010,8 +1010,12 @@ test.describe("registrar un pago", () => {
     await createDialog(page).locator("select").nth(0).selectOption("8");
     await createDialog(page).getByRole("button", { name: /F-9/ }).click();
     await createDialog(page).getByRole("button", { name: "Continuar" }).click();
+    // La única cuenta en MXN ya viene elegida (EC-1069): el error de validación
+    // sale de un importe vacío.
+    await expect(createDialog(page).locator("select").nth(0)).toHaveValue("3");
+    await createDialog(page).getByLabel("Importe a aplicar").fill("");
     await submitButton(page).click();
-    await expect(createDialog(page)).toContainText("La cuenta bancaria es requerida");
+    await expect(createDialog(page)).toContainText("El importe es requerido");
     await closeDialog(page);
     await expect(createDialog(page)).toHaveCount(0);
   });
