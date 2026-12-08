@@ -2,6 +2,12 @@ import { expect, test } from "@playwright/test";
 import { decideLateFieldDefault } from "@/src/utils/lateFieldDefault";
 import { almacenUnicoDeSucursal } from "@/src/features/purchase-orders/utils/purchaseOrderDelivery";
 import { pickBranchWarehouseId } from "@/src/features/reports/utils/pickBranchWarehouseId";
+import {
+  LAST_WAREHOUSE_STORAGE_KEY,
+  readLastWarehouse,
+  rememberLastWarehouse,
+  resolveWarehouseDefault,
+} from "@/src/features/warehouses/utils/lastWarehouseStorage";
 
 /**
  * EC-1069: almacén preseleccionado en traspaso (origen), movimiento de
@@ -87,5 +93,122 @@ test.describe("almacén de la sucursal", () => {
     expect(almacenUnicoDeSucursal(almacenes, 20)).toBeNull();
     expect(almacenUnicoDeSucursal(almacenes, 0)).toBeNull();
     expect(almacenUnicoDeSucursal(almacenes, 99)).toBeNull();
+  });
+});
+
+test.describe("último almacén usado (por usuario, empresa, sucursal y pantalla)", () => {
+  type Globals = { window?: unknown };
+  const globals = globalThis as unknown as Globals;
+  type Mode = "ok" | "blocked" | "quota";
+
+  /** Instala un `window.localStorage` falso mientras corre `run`. */
+  const withStorage = <T>(data: Map<string, string>, run: () => T, mode: Mode = "ok"): T => {
+    const previous = globals.window;
+    const fail = () => {
+      throw new DOMException("bloqueado", "SecurityError");
+    };
+    const storage = {
+      getItem: (key: string) => data.get(key) ?? null,
+      setItem: mode === "ok" ? (key: string, value: string) => void data.set(key, value) : fail,
+      removeItem: (key: string) => void data.delete(key),
+    };
+    globals.window =
+      mode === "blocked"
+        ? Object.defineProperty({}, "localStorage", { get: fail })
+        : { localStorage: storage };
+    const originalWarn = console.warn;
+    console.warn = () => {};
+    try {
+      return run();
+    } finally {
+      console.warn = originalWarn;
+      globals.window = previous;
+    }
+  };
+
+  const scope = {
+    userId: "4",
+    companyId: 1,
+    branchId: 10,
+    screen: "purchase-order",
+  } as const;
+  /** Activos de la sucursal 10 y el respaldo (ninguno: tiene varios). */
+  const activosSucursal = [1, 2, 3];
+
+  test("se aplica el recordado si sigue activo en la sucursal", () => {
+    const data = new Map<string, string>();
+    withStorage(data, () => {
+      rememberLastWarehouse(scope, 2);
+      const remembered = readLastWarehouse(scope);
+      expect(remembered).toBe(2);
+      expect(resolveWarehouseDefault(remembered, activosSucursal, null)).toBe(2);
+    });
+  });
+
+  test("un recordado que ya no es válido cae al respaldo (único de la sucursal) o a nada", () => {
+    expect(resolveWarehouseDefault(9, activosSucursal, null)).toBeNull();
+    expect(resolveWarehouseDefault(9, [5], 5)).toBe(5);
+    expect(resolveWarehouseDefault(null, [5], 5)).toBe(5);
+  });
+
+  test("cada pantalla, sucursal y empresa recuerda el suyo", () => {
+    const data = new Map<string, string>();
+    withStorage(data, () => {
+      rememberLastWarehouse(scope, 2);
+      rememberLastWarehouse({ ...scope, screen: "stock-transfer" }, 3);
+      expect(readLastWarehouse(scope)).toBe(2);
+      expect(readLastWarehouse({ ...scope, screen: "stock-transfer" })).toBe(3);
+      expect(readLastWarehouse({ ...scope, screen: "location" })).toBeNull();
+      expect(readLastWarehouse({ ...scope, branchId: 11 })).toBeNull();
+      expect(readLastWarehouse({ ...scope, companyId: 2 })).toBeNull();
+    });
+  });
+
+  test("otro usuario no lo reutiliza, y al guardar el suyo se descarta lo ajeno", () => {
+    const data = new Map<string, string>();
+    withStorage(data, () => {
+      rememberLastWarehouse(scope, 2);
+      expect(readLastWarehouse({ ...scope, userId: "5" })).toBeNull();
+      rememberLastWarehouse({ ...scope, userId: "5", screen: "location" }, 3);
+      expect(readLastWarehouse(scope)).toBeNull();
+      expect(JSON.parse(data.get(LAST_WAREHOUSE_STORAGE_KEY)!)).toEqual({
+        userId: "5",
+        entries: { "1:10:location": 3 },
+      });
+    });
+  });
+
+  test("almacenamiento bloqueado, lleno o corrupto: no lanza y no recuerda nada", () => {
+    expect(
+      withStorage(new Map(), () => {
+        rememberLastWarehouse(scope, 2);
+        return readLastWarehouse(scope);
+      }, "blocked"),
+    ).toBeNull();
+    const full = new Map<string, string>();
+    expect(
+      withStorage(full, () => {
+        rememberLastWarehouse(scope, 2);
+        return readLastWarehouse(scope);
+      }, "quota"),
+    ).toBeNull();
+    const corrupt = new Map([[LAST_WAREHOUSE_STORAGE_KEY, "{no es json"]]);
+    expect(withStorage(corrupt, () => readLastWarehouse(scope))).toBeNull();
+    const wrongShape = new Map([[LAST_WAREHOUSE_STORAGE_KEY, '{"userId":"4","entries":{"1:10:purchase-order":"x"}}']]);
+    expect(withStorage(wrongShape, () => readLastWarehouse(scope))).toBeNull();
+    // Sin recordado, el respaldo sigue funcionando.
+    expect(resolveWarehouseDefault(null, [5], 5)).toBe(5);
+  });
+
+  test("sin window (servidor) no lee ni escribe", () => {
+    rememberLastWarehouse(scope, 2);
+    expect(readLastWarehouse(scope)).toBeNull();
+  });
+
+  test("edición: el formulario no pide valor por defecto (null), lo recordado no se aplica", () => {
+    expect(decideLateFieldDefault({ defaultValue: null, appliedFor: null, current: 7, empty: 0 })).toEqual({
+      apply: false,
+      appliedFor: null,
+    });
   });
 });

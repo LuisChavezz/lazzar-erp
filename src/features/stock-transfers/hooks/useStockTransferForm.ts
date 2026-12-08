@@ -244,13 +244,15 @@ export function useStockTransferForm({ onSuccess }: { onSuccess?: () => void } =
   );
 
   // ─── Almacén de origen preseleccionado (EC-1069) ──────────────────────────
-  // El único almacén activo de la sucursal del workspace, si lo hay. Es solo
-  // una preselección: editable, y nunca pisa una elección del usuario. Tras un
+  // El último origen que el usuario usó en esta pantalla (si sigue activo en
+  // la sucursal) o, si no, el único almacén activo de la sucursal. Es solo una
+  // preselección: editable, y nunca pisa una elección del usuario. Tras un
   // traspaso registrado o "Limpiar" el formulario vuelve a arrancar con él.
-  const branchWarehouseId = useBranchWarehouseDefault();
-  const resetValues = (): StockTransferFormValues => ({
+  const { defaultId: branchWarehouseId, remember: rememberWarehouse } =
+    useBranchWarehouseDefault("stock-transfer");
+  const resetValues = (almacen: number | null = branchWarehouseId): StockTransferFormValues => ({
     ...defaultValues,
-    almacen_origen: branchWarehouseId ?? 0,
+    almacen_origen: almacen ?? 0,
   });
 
   const form = useForm({
@@ -277,7 +279,8 @@ export function useStockTransferForm({ onSuccess }: { onSuccess?: () => void } =
 
       try {
         await createTransfer(buildTransferPayload(parsed.data));
-        form.reset(resetValues());
+        // Se recuerda solo tras un traspaso registrado.
+        form.reset(resetValues(rememberWarehouse(parsed.data.almacen_origen)));
         setLineKeys([lineKeyCounter.current++]);
         setKnownItems({});
         setErrors({});

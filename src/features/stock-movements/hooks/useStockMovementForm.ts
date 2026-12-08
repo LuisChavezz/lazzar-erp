@@ -205,10 +205,13 @@ export function useStockMovementForm({ onSuccess }: { onSuccess?: () => void } =
   // El único almacén activo de la sucursal del workspace, si lo hay. Es solo
   // una preselección: editable, y nunca pisa una elección del usuario. Tras un
   // movimiento registrado o "Limpiar" el formulario vuelve a arrancar con él.
-  const branchWarehouseId = useBranchWarehouseDefault();
-  const resetValues = (): StockMovementFormValues => ({
+  // Primero el último almacén usado en esta pantalla, si sigue activo en la
+  // sucursal (EC-1069).
+  const { defaultId: branchWarehouseId, remember: rememberWarehouse } =
+    useBranchWarehouseDefault("stock-movement");
+  const resetValues = (almacen: number | null = branchWarehouseId): StockMovementFormValues => ({
     ...defaultValues,
-    almacen_origen_id: branchWarehouseId ?? 0,
+    almacen_origen_id: almacen ?? 0,
   });
 
   // ─── Formulario ─────────────────────────────────────────────────────────
@@ -254,7 +257,8 @@ export function useStockMovementForm({ onSuccess }: { onSuccess?: () => void } =
           },
         });
 
-        form.reset(resetValues());
+        // Se recuerda solo tras un movimiento registrado.
+        form.reset(resetValues(rememberWarehouse(value.almacen_origen_id)));
         setErrors({});
         setSelectedPedido(null);
         setPedidoError(null);

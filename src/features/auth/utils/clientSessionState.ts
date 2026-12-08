@@ -8,6 +8,7 @@ import {
   registerSignOutAttempt,
 } from "./signOutLoopGuard";
 import { showSignOutFailureScreen } from "./signOutFailureScreen";
+import { clearLastWarehouses } from "@/src/features/warehouses/utils/lastWarehouseStorage";
 
 /** Clave del antiguo store de la Dirección fiscal en `localStorage` (EC-860). */
 export const LEGACY_SAT_STORAGE_KEY = "sat-storage";
@@ -17,7 +18,8 @@ export const LEGACY_SAT_STORAGE_KEY = "sat-storage";
  * el workspace persistido (sucursal elegida y nombre de la empresa), la cookie
  * `erp_workspace_id` y la clave `sat-storage` que dejó la Dirección fiscal
  * cuando solo vivía en el navegador (ahora vive en el backend, EC-860; ningún
- * código la lee ni la escribe, así que solo queda borrar la que ya existe).
+ * código la lee ni la escribe, así que solo queda borrar la que ya existe), y
+ * el último almacén usado por pantalla (`lastWarehouseStorage`, EC-1069).
  * Corre, dentro de `clearSessionClientState`, en los dos cierres de sesión (`useLogout` y el 401
  * forzado de `v1_api`), al montar el login si no hay sesión
  * (`settleSignedOutClientState`, donde ya no queda nada de la sesión
@@ -61,6 +63,8 @@ export const clearUserScopedClientState = () => {
   } catch {
     // Almacenamiento bloqueado: lo reintenta el siguiente límite de sesión.
   }
+  // Va por `safeLocalStorage`: nunca lanza.
+  clearLastWarehouses();
 };
 
 /**

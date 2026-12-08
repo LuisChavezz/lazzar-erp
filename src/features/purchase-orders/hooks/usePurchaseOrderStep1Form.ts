@@ -14,7 +14,9 @@ import {
 import { useValidWorkspaceBranchId } from "@/src/features/workspace/hooks/useValidWorkspaceBranchId";
 import { DEFAULT_TIPO_COMPRA } from "../constants/purchaseOrderTipoCompra";
 import type { PurchaseOrderHeaderFieldErrors } from "../utils/purchaseOrderHeaderErrors";
-import { almacenUnicoDeSucursal } from "../utils/purchaseOrderDelivery";
+import { almacenesDeSucursal, almacenUnicoDeSucursal } from "../utils/purchaseOrderDelivery";
+import { useRememberedWarehouse } from "@/src/features/warehouses/hooks/useRememberedWarehouse";
+import { resolveWarehouseDefault } from "@/src/features/warehouses/utils/lastWarehouseStorage";
 import { findLocalCurrencyId } from "@/src/features/currency/utils/currencyLookup";
 import { useLateFieldDefault } from "@/src/hooks/useLateFieldDefault";
 
@@ -251,13 +253,24 @@ export function usePurchaseOrderStep1Form({
   }, [lateDefaultSucursalId, form, clearClientFieldError]);
 
   // ── Almacén preseleccionado (EC-1069) ──────────────────────────────────
-  // El único almacén de la sucursal ELEGIDA (el select solo ofrece los suyos).
+  // El último almacén usado en una OC de la sucursal ELEGIDA, si sigue entre
+  // los que ofrece el select (los suyos); si no, el único de esa sucursal.
   // Editable: solo se coloca con el campo vacío y nunca pisa una elección del
   // usuario ni lo capturado antes de "Volver". Al cambiar de sucursal el
   // select deja el almacén en `0` y se vuelve a decidir para la nueva.
   const sucursalElegida = useStore(form.store, (state) => state.values.orden_compra.sucursal);
+  const { remembered: almacenRecordado } = useRememberedWarehouse(
+    "purchase-order",
+    sucursalElegida || null,
+  );
   useLateFieldDefault({
-    defaultValue: almacenUnicoDeSucursal(onboardingData.catalogos.almacenes, sucursalElegida),
+    defaultValue: resolveWarehouseDefault(
+      almacenRecordado,
+      almacenesDeSucursal(onboardingData.catalogos.almacenes, sucursalElegida).map(
+        (almacen) => almacen.id_almacen,
+      ),
+      almacenUnicoDeSucursal(onboardingData.catalogos.almacenes, sucursalElegida),
+    ),
     empty: 0,
     read: () => form.getFieldValue("orden_compra.almacen"),
     write: (id) => {

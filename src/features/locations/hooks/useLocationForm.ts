@@ -51,10 +51,12 @@ export function useLocationForm({ onSuccess, locationToEdit }: UseLocationFormPa
   // Replica estado local de carga del formulario original.
   const [isLoading, setIsLoading] = useState(false);
 
-  // Almacén preseleccionado al crear (EC-1069): el único almacén activo de la
-  // sucursal del workspace, si lo hay. Editable; al editar manda el de la
-  // ubicación.
-  const branchWarehouseId = useBranchWarehouseDefault();
+  // Almacén preseleccionado al crear (EC-1069): el último usado al crear una
+  // ubicación, si sigue activo en la sucursal; si no, el único almacén activo
+  // de la sucursal. Editable; al editar manda el de la ubicación (y editar no
+  // cambia lo recordado).
+  const { defaultId: branchWarehouseId, remember: rememberWarehouse } =
+    useBranchWarehouseDefault("location");
 
   // Define valores base de creación (con el almacén preseleccionado, para que
   // "Limpiar" y la captura siguiente arranquen con él).
@@ -183,7 +185,8 @@ export function useLocationForm({ onSuccess, locationToEdit }: UseLocationFormPa
           form.reset(editValues);
         } else {
           await createLocation(value);
-          form.reset(emptyValues);
+          // Se recuerda solo tras un alta guardada.
+          form.reset({ ...emptyValues, almacen: rememberWarehouse(value.almacen) ?? 0 });
         }
         onSuccess();
       } finally {

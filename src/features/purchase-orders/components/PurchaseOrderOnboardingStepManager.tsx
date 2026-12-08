@@ -14,6 +14,7 @@ import { PurchaseOrderOnboardingStep1 } from "./PurchaseOrderOnboardingStep1";
 import { PurchaseOrderOnboardingStep2 } from "./PurchaseOrderOnboardingStep2";
 import type { PurchaseOrderHeaderFieldErrors } from "../utils/purchaseOrderHeaderErrors";
 import { usePedidoSelectionMemory } from "../hooks/usePedidoSelectionMemory";
+import { useRememberedWarehouse } from "@/src/features/warehouses/hooks/useRememberedWarehouse";
 
 interface PurchaseOrderOnboardingStepManagerProps {
   /** Called when the onboarding flow should close (e.g. after Step 2 succeeds). */
@@ -64,8 +65,22 @@ export function PurchaseOrderOnboardingStepManager({
     [],
   );
 
-  /** Called by Step 2 after a successful POST — the wizard's final step. */
-  const handleStep2Success = () => onClose?.();
+  // Último almacén de recepción usado en una OC, por sucursal (EC-1069).
+  const rememberedWarehouse = useRememberedWarehouse("purchase-order", null);
+
+  /**
+   * Called by Step 2 after a successful POST — the wizard's final step. La OC
+   * ya se creó: su almacén queda como el de la próxima OC de esa sucursal.
+   */
+  const handleStep2Success = () => {
+    if (step1Data) {
+      rememberedWarehouse.remember(
+        step1Data.orden_compra.almacen,
+        step1Data.orden_compra.sucursal,
+      );
+    }
+    onClose?.();
+  };
 
   /** El POST del encabezado se rechazó por campos: se corrigen en el Step 1. */
   const handleHeaderFieldErrors = (errors: PurchaseOrderHeaderFieldErrors) => {
