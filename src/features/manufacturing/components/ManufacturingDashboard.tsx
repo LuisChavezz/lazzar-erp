@@ -6,6 +6,7 @@ import { useSession } from "next-auth/react";
 import { hasPermission } from "@/src/utils/permissions";
 import { plural } from "@/src/utils/plural";
 import { ModuleSectionsGrid } from "@/src/components/ModuleSectionsGrid";
+import { SectionErrorNotice } from "@/src/components/SectionErrorNotice";
 import {
   ProduccionIcon,
   FactoryIcon,
@@ -18,19 +19,22 @@ import {
   TrendingUpIcon,
   ChevronRightIcon,
 } from "@/src/components/Icons";
-import { useEmbroideryOrders } from "@/src/features/embroidery/hooks/useEmbroideryOrders";
-import { useCorteMangaOrders } from "@/src/features/corte-manga/hooks/useCorteMangaOrders";
-import { useReflectiveOrders } from "@/src/features/reflective-orders/hooks/useReflectiveOrders";
-import type { EmbroideryOrder } from "@/src/features/embroidery/interfaces/embroidery.interface";
-import { useProductionOrders } from "@/src/features/production-orders/hooks/useProductionOrders";
 import type { ProductionOrderListItem } from "@/src/features/production-orders/interfaces/production-order.interface";
 import { productionOrderStatusEntry } from "@/src/features/production-orders/constants/productionOrderStatus";
 import {
-  getEmbroideryOrderMetrics,
+  getEmbroideryModuleMetrics,
   getProductionOrderMetrics,
-  type EmbroideryOrderMetrics,
+  getServiceOrderModuleMetrics,
+  productionOrderModuleMetrics,
+  type ModuleCardMetrics,
   type ProductionOrderMetrics,
 } from "../utils/manufacturingDashboardMetrics";
+import {
+  useOrderStatusSummary,
+  useRecentProductionOrders,
+  useStoppedProductionOrders,
+} from "../hooks/useManufacturingDashboardData";
+import type { OrderStatusSummary } from "../interfaces/orderStatusSummary.interface";
 import { productionOrderDetailPath } from "@/src/constants/workOrderRoutes";
 
 // ── Sub-componentes reutilizables ─────────────────────────────────────────────
@@ -117,6 +121,35 @@ function KpiCard({
   );
 }
 
+/**
+ * Estado de una fuente del dashboard. `loading` cubre también una consulta
+ * pausada (sin conexión) y `error` solo el error de carga INICIAL: un refetch
+ * fallido con datos en caché sigue `ready` con los últimos datos buenos (y su
+ * toast). Fuera de `ready` las cifras se pintan con guiones —un `0` se leería
+ * como "no hay órdenes"— y no hay enlaces: solo "Reintentar" en `error`.
+ */
+type SourceStatus = "loading" | "error" | "ready";
+
+interface SourceState<T> {
+  data: T | undefined;
+  status: SourceStatus;
+  retry: () => void;
+  isRetrying: boolean;
+}
+
+const sourceState = <T,>(query: {
+  data: T | undefined;
+  hasLoaded: boolean;
+  isInitialError: boolean;
+  isFetching: boolean;
+  refetch: () => unknown;
+}): SourceState<T> => ({
+  data: query.data,
+  status: query.hasLoaded && query.data !== undefined ? "ready" : query.isInitialError ? "error" : "loading",
+  retry: () => void query.refetch(),
+  isRetrying: query.isFetching,
+});
+
 /** Tarjeta de sub-módulo con enlace y mini-estadísticas */
 function ModuleCard({
   href,
@@ -124,46 +157,41 @@ function ModuleCard({
   iconBg,
   iconText,
   title,
-  total,
-  activas,
-  completas,
-  alertas,
-  isUnavailable = false,
+  metrics,
+  status,
+  onRetry,
+  isRetrying,
 }: {
   href: string;
   icon: React.ComponentType<React.SVGProps<SVGSVGElement>>;
   iconBg: string;
   iconText: string;
   title: string;
-  total: number;
-  activas: number;
-  completas: number;
-  alertas: number;
-  /**
-   * El módulo no pudo entregar sus cifras (cargando, o error de carga
-   * inicial). Pinta guiones en vez de ceros: un `0` aquí se lee como "no hay
-   * órdenes", que es una afirmación distinta —y falsa— frente a "no se pudo
-   * saber". Opcional y `false` por defecto, así que las tarjetas que siguen en
-   * maqueta no cambian.
-   */
-  isUnavailable?: boolean;
+  /** `null` fuera de `ready`. */
+  metrics: ModuleCardMetrics | null;
+  status: SourceStatus;
+  onRetry: () => void;
+  isRetrying: boolean;
 }) {
+  const { total = 0, activas = 0, completas = 0, alertas = 0 } = metrics ?? {};
+  const isReady = status === "ready" && metrics !== null;
   const pctCompletas = total > 0 ? Math.round((completas / total) * 100) : 0;
-  const fmt = (value: number) => (isUnavailable ? "—" : String(value));
+  const fmt = (value: number) => (isReady ? String(value) : "—");
+  const cardCls =
+    "relative flex flex-col gap-3 rounded-xl bg-white dark:bg-black border border-slate-200 dark:border-white/10 p-4 shadow-sm";
 
-  return (
-    <Link
-      href={href}
-      className="group relative flex flex-col gap-3 rounded-xl bg-white dark:bg-black border border-slate-200 dark:border-white/10 p-4 shadow-sm hover:shadow-lg hover:border-slate-300 dark:hover:border-white/20 transition-all duration-300"
-    >
+  const header = (
+    <>
       {/* Encabezado */}
       <div className="flex items-start justify-between">
         <div className={`p-2 rounded-lg ${iconBg} ${iconText} shadow-[0_0_12px_rgba(15,23,42,0.06)]`}>
           <Icon className="w-4 h-4" aria-hidden="true" />
         </div>
-        <ChevronRightIcon
-          className="w-4 h-4 text-slate-300 dark:text-slate-600 group-hover:text-slate-500 dark:group-hover:text-slate-400 group-hover:translate-x-0.5 transition-all duration-200"
-        />
+        {isReady && (
+          <ChevronRightIcon
+            className="w-4 h-4 text-slate-300 dark:text-slate-600 group-hover:text-slate-500 dark:group-hover:text-slate-400 group-hover:translate-x-0.5 transition-all duration-200"
+          />
+        )}
       </div>
 
       {/* Título + total */}
@@ -176,7 +204,26 @@ function ModuleCard({
         </span>
         <span className="text-xs text-slate-400 dark:text-slate-500 ml-1">órdenes</span>
       </div>
+    </>
+  );
 
+  if (status === "error") {
+    return (
+      <div className={cardCls}>
+        {header}
+        <SectionErrorNotice
+          variant="inline"
+          className="py-1"
+          message="No se pudieron cargar las cifras."
+          onRetry={onRetry}
+          isRetrying={isRetrying}
+        />
+      </div>
+    );
+  }
+
+  const stats = (
+    <>
       {/* Mini-estadísticas */}
       <div className="grid grid-cols-3 gap-1 text-center">
         <div className="rounded-lg bg-sky-50 dark:bg-sky-500/10 px-1 py-1.5">
@@ -187,8 +234,8 @@ function ModuleCard({
           <p className="text-sm font-bold tabular-nums text-emerald-600 dark:text-emerald-400 leading-none">{fmt(completas)}</p>
           <p className="text-[9px] text-slate-400 dark:text-slate-500 mt-0.5 font-semibold uppercase tracking-wide">Completadas</p>
         </div>
-        <div className={`rounded-lg px-1 py-1.5 ${!isUnavailable && alertas > 0 ? "bg-red-50 dark:bg-red-500/10" : "bg-slate-50 dark:bg-slate-500/10"}`}>
-          <p className={`text-sm font-bold tabular-nums leading-none ${!isUnavailable && alertas > 0 ? "text-red-600 dark:text-red-400" : "text-slate-400 dark:text-slate-500"}`}>
+        <div className={`rounded-lg px-1 py-1.5 ${isReady && alertas > 0 ? "bg-red-50 dark:bg-red-500/10" : "bg-slate-50 dark:bg-slate-500/10"}`}>
+          <p className={`text-sm font-bold tabular-nums leading-none ${isReady && alertas > 0 ? "text-red-600 dark:text-red-400" : "text-slate-400 dark:text-slate-500"}`}>
             {fmt(alertas)}
           </p>
           <p className="text-[9px] text-slate-400 dark:text-slate-500 mt-0.5 font-semibold uppercase tracking-wide">Alertas</p>
@@ -200,13 +247,32 @@ function ModuleCard({
         <div className="h-1 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
           <div
             className="h-full bg-emerald-500 rounded-full transition-all duration-700"
-            style={{ width: isUnavailable ? "0%" : `${pctCompletas}%` }}
+            style={{ width: isReady ? `${pctCompletas}%` : "0%" }}
           />
         </div>
         <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-1 font-semibold">
-          {isUnavailable ? "Sin datos disponibles" : `${pctCompletas}% completadas`}
+          {isReady ? `${pctCompletas}% completadas` : "Cargando…"}
         </p>
       </div>
+    </>
+  );
+
+  if (!isReady) {
+    return (
+      <div className={cardCls} aria-busy="true">
+        {header}
+        {stats}
+      </div>
+    );
+  }
+
+  return (
+    <Link
+      href={href}
+      className={`group ${cardCls} hover:shadow-lg hover:border-slate-300 dark:hover:border-white/20 transition-all duration-300`}
+    >
+      {header}
+      {stats}
     </Link>
   );
 }
@@ -279,107 +345,141 @@ function DistBar({
 
 // ── Datos ─────────────────────────────────────────────────────────────────────
 
-/**
- * Listado + si sus cifras se pueden mostrar. `isUnavailable` pinta guiones en
- * vez de ceros: un `0` se leería como "no hay órdenes" cuando lo cierto es "no
- * se pudo saber". Es `!hasLoaded` (`data === undefined`), que equivale a
- * `isPending || isInitialLoadError`: cubre la carga, el error de carga inicial
- * y también una consulta PAUSADA (p. ej. sin conexión), donde `isLoading` es
- * `false` aunque no haya datos. Un refetch fallido CON datos en caché no entra
- * aquí: se conservan los últimos datos buenos.
- */
-interface ListState<T> {
-  data: T[];
-  isUnavailable: boolean;
-}
+// Cada `resumen/` se consulta SOLO si el usuario tiene el permiso de lectura de
+// su sección (`R-PRODUCCION-OP`, `-OB`, `-OR`, `-CM`, el mismo que pide el
+// backend): estos componentes se montan únicamente en ese caso, así que sin
+// permiso no sale la petición. Las llaves y el refresco están en
+// `useManufacturingDashboardData`.
 
-// Cada listado se consulta SOLO si el usuario tiene el permiso de su pantalla
-// (`R-PRODUCCION-OP` / `-OB`): estos componentes se montan únicamente en ese
-// caso, así que sin permiso no sale la petición. Es el gating que permiten
-// `useProductionOrders`/`useEmbroideryOrders` sin opción `enabled`. Comparten
-// la caché (`["production-orders"]`, `["embroidery-orders"]`) con sus
-// pantallas: no hay fetch extra al venir de ellas.
-
-function WithProductionOrders({
+function WithOrderSummary({
+  section,
   children,
 }: {
-  children: (state: ListState<ProductionOrderListItem>) => ReactNode;
+  section: "op" | "ob";
+  children: (state: SourceState<OrderStatusSummary>) => ReactNode;
 }) {
-  const { data, hasLoaded } = useProductionOrders();
-  return children({ data: data ?? [], isUnavailable: !hasLoaded });
+  return children(sourceState(useOrderStatusSummary(section)));
 }
 
-function WithEmbroideryOrders({
-  children,
+/**
+ * Tarjeta de un módulo de servicio (Corte de Manga, Reflejante) con su propio
+ * `resumen/`. Solo se monta con el permiso de su sección.
+ */
+function ServiceOrderModuleCard({
+  section,
+  ...card
 }: {
-  children: (state: ListState<EmbroideryOrder>) => ReactNode;
+  section: "or" | "ocm";
+  href: string;
+  icon: React.ComponentType<React.SVGProps<SVGSVGElement>>;
+  iconBg: string;
+  iconText: string;
+  title: string;
 }) {
-  // `notifyOnRefetchError: false`: el toast de "no se pudo actualizar" de
-  // `useEmbroideryOrders` está redactado para la pantalla de bordado; aquí
-  // llegaría sin decir a qué bloque se refiere.
-  const { orders, hasLoaded } = useEmbroideryOrders({
-    notifyOnRefetchError: false,
-  });
-  return children({ data: orders, isUnavailable: !hasLoaded });
-}
-
-/**
- * Cifras de un módulo cuyos estatus siguen el esquema 1-7 compartido por Corte
- * de Manga y Reflejante: 1-4 activas, 5 completada, 6 detenida (alerta) y 7
- * cancelada, que no cuenta en el total — mismo criterio que OP y OB.
- */
-const statusModuleCounts = (estatuses: number[]) => {
-  const vigentes = estatuses.filter((estatus) => estatus !== 7);
-  return {
-    total: vigentes.length,
-    activas: vigentes.filter((estatus) => estatus >= 1 && estatus <= 4).length,
-    completas: vigentes.filter((estatus) => estatus === 5).length,
-    alertas: vigentes.filter((estatus) => estatus === 6).length,
-  };
-};
-
-/**
- * Tarjeta de Órdenes de Corte de Manga. Consulta su propio listado y solo se
- * monta con `R-PRODUCCION-CM`. El estatus se edita en la ficha de detalle;
- * su mutación invalida este listado, así que los conteos se refrescan.
- */
-function CorteMangaModuleCard() {
-  const { orders, hasLoaded } = useCorteMangaOrders();
+  const summary = sourceState(useOrderStatusSummary(section));
   return (
     <ModuleCard
-      href="/manufacturing/corte-manga"
-      icon={SliceIcon}
-      iconBg="bg-amber-50 dark:bg-amber-500/10"
-      iconText="text-amber-500"
-      title="Órdenes de Corte de Manga"
-      {...statusModuleCounts(orders.map((o) => o.estatus_corte))}
-      isUnavailable={!hasLoaded}
+      {...card}
+      metrics={summary.status === "ready" && summary.data ? getServiceOrderModuleMetrics(summary.data) : null}
+      status={summary.status}
+      onRetry={summary.retry}
+      isRetrying={summary.isRetrying}
     />
   );
 }
 
-/** Tarjeta de Órdenes de Reflejante, con `R-PRODUCCION-OR`. Mismo esquema de estatus. */
-function ReflectiveModuleCard() {
-  const { orders, hasLoaded } = useReflectiveOrders();
+/** Enlace "Ver todas…" de los paneles de OPs; solo con los datos cargados. */
+function SeeAllLink({ children }: { children: ReactNode }) {
   return (
-    <ModuleCard
-      href="/manufacturing/reflective-orders"
-      icon={RulerIcon}
-      iconBg="bg-emerald-50 dark:bg-emerald-500/10"
-      iconText="text-emerald-500"
-      title="Órdenes de Reflejante"
-      {...statusModuleCounts(orders.map((o) => o.estatus_reflejante))}
-      isUnavailable={!hasLoaded}
-    />
+    <Link
+      href="/manufacturing/production-orders"
+      className="mt-3 flex items-center gap-1 text-xs font-semibold text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 transition-colors"
+    >
+      {children}
+      <ChevronRightIcon className="w-3 h-3" />
+    </Link>
+  );
+}
+
+/** Panel "Órdenes en alerta": todas las OPs detenidas. Se monta solo si el resumen dice que hay. */
+function StoppedOrdersPanel() {
+  const stopped = sourceState(useStoppedProductionOrders());
+  return (
+    <div className="rounded-xl bg-white dark:bg-black border border-red-200 dark:border-red-500/20 p-4 shadow-sm">
+      <div className="flex items-center gap-2 mb-3">
+        <ErrorIcon className="w-4 h-4 text-red-500 shrink-0" />
+        <div>
+          <h3 className="text-sm font-bold text-slate-800 dark:text-white">Órdenes en alerta</h3>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">Órdenes detenidas</p>
+        </div>
+      </div>
+      {stopped.status === "error" ? (
+        <SectionErrorNotice
+          variant="inline"
+          className="py-2"
+          message="No se pudieron cargar las órdenes detenidas."
+          onRetry={stopped.retry}
+          isRetrying={stopped.isRetrying}
+        />
+      ) : stopped.status === "loading" || !stopped.data ? (
+        <p className="py-2.5 text-xs text-slate-400" aria-busy="true">—</p>
+      ) : (
+        <>
+          <div>
+            {stopped.data.map((o) => (
+              <OrderRow key={o.op_id} order={o} />
+            ))}
+          </div>
+          <SeeAllLink>Ver todas</SeeAllLink>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Panel "Últimas órdenes": las 5 OPs más recientes por fecha de inicio. */
+function RecentOrdersPanel() {
+  const recent = sourceState(useRecentProductionOrders());
+  return (
+    <div className="rounded-xl bg-white dark:bg-black border border-slate-200 dark:border-white/10 p-4 shadow-sm">
+      <div className="flex items-center justify-between mb-3">
+        <div>
+          <h3 className="text-sm font-bold text-slate-800 dark:text-white">Últimas órdenes</h3>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">Más recientes por fecha de inicio</p>
+        </div>
+        <TrendingUpIcon className="w-4 h-4 text-slate-300 dark:text-slate-600" />
+      </div>
+      {recent.status === "error" ? (
+        <SectionErrorNotice
+          variant="inline"
+          className="py-2"
+          message="No se pudieron cargar las últimas órdenes."
+          onRetry={recent.retry}
+          isRetrying={recent.isRetrying}
+        />
+      ) : recent.status === "loading" || !recent.data ? (
+        <p className="py-2.5 text-xs text-slate-400" aria-busy="true">—</p>
+      ) : (
+        <>
+          {recent.data.length === 0 ? (
+            <p className="py-2.5 text-xs text-slate-400">Sin órdenes</p>
+          ) : (
+            recent.data.map((o) => <OrderRow key={o.op_id} order={o} />)
+          )}
+          <SeeAllLink>Ver todas las OPs</SeeAllLink>
+        </>
+      )}
+    </div>
   );
 }
 
 // ── Componente principal ──────────────────────────────────────────────────────
 
 /**
- * Dashboard de Manufactura con datos reales de OP y OB. Cada bloque depende del
- * permiso de su pantalla: sin `R-PRODUCCION-OP` no hay ningún bloque de OP (ni
- * se consulta su listado) y las OPs no suman a los totales; lo mismo con
+ * Dashboard de Producción, con el `resumen/` por estatus de cada sección
+ * (EC-1047) en vez de los listados completos. Cada bloque depende del permiso
+ * de su sección: sin `R-PRODUCCION-OP` no hay ningún bloque de OP (ni se
+ * consulta su resumen) y las OPs no suman a los totales; lo mismo con
  * `R-PRODUCCION-OB` para bordado. Sin ninguno de los dos se muestra el índice
  * del módulo por sub-grupos (`ModuleSectionsGrid`).
  */
@@ -390,18 +490,16 @@ export function ManufacturingDashboard() {
 
   if (canViewProductionOrders && canViewEmbroideryOrders) {
     return (
-      <WithProductionOrders>
-        {(op) => (
-          <WithEmbroideryOrders>{(ob) => <DashboardContent op={op} ob={ob} />}</WithEmbroideryOrders>
-        )}
-      </WithProductionOrders>
+      <WithOrderSummary section="op">
+        {(op) => <WithOrderSummary section="ob">{(ob) => <DashboardContent op={op} ob={ob} />}</WithOrderSummary>}
+      </WithOrderSummary>
     );
   }
   if (canViewProductionOrders) {
-    return <WithProductionOrders>{(op) => <DashboardContent op={op} />}</WithProductionOrders>;
+    return <WithOrderSummary section="op">{(op) => <DashboardContent op={op} />}</WithOrderSummary>;
   }
   if (canViewEmbroideryOrders) {
-    return <WithEmbroideryOrders>{(ob) => <DashboardContent ob={ob} />}</WithEmbroideryOrders>;
+    return <WithOrderSummary section="ob">{(ob) => <DashboardContent ob={ob} />}</WithOrderSummary>;
   }
   // Sin ningún bloque visible, en vez de una página vacía: el índice del módulo
   // por sub-grupos, igual que el landing de Finanzas y Capital Humano.
@@ -416,26 +514,31 @@ function DashboardContent({
   op,
   ob,
 }: {
-  op?: ListState<ProductionOrderListItem>;
-  ob?: ListState<EmbroideryOrder>;
+  op?: SourceState<OrderStatusSummary>;
+  ob?: SourceState<OrderStatusSummary>;
 }) {
   const { data: session } = useSession();
   const canViewCorteManga = hasPermission("R-PRODUCCION-CM", session?.user);
   const canViewReflective = hasPermission("R-PRODUCCION-OR", session?.user);
-  const opMetrics: ProductionOrderMetrics | null = op ? getProductionOrderMetrics(op.data) : null;
-  const obMetrics: EmbroideryOrderMetrics | null = ob ? getEmbroideryOrderMetrics(ob.data) : null;
-  const opUnavailable = op?.isUnavailable ?? false;
-  const obUnavailable = ob?.isUnavailable ?? false;
+  const opReady = op?.status === "ready" && op.data !== undefined;
+  const obReady = ob?.status === "ready" && ob.data !== undefined;
+  const opMetrics: ProductionOrderMetrics | null = opReady && op.data ? getProductionOrderMetrics(op.data) : null;
+  const obModule: ModuleCardMetrics | null = obReady && ob.data ? getEmbroideryModuleMetrics(ob.data) : null;
+  const opModule = opMetrics ? productionOrderModuleMetrics(opMetrics) : null;
+  const opUnavailable = op !== undefined && !opReady;
 
   // Totales consolidados: solo los bloques visibles, sin canceladas (OP 7,
   // OB 8). Si alguna fuente incluida no se pudo cargar, el total no se conoce.
-  const totalsUnavailable = opUnavailable || obUnavailable;
-  const totalCounted = (opMetrics?.counted ?? 0) + (obMetrics?.counted ?? 0);
-  const totalActive = (opMetrics?.active ?? 0) + (obMetrics?.active ?? 0);
-  const totalAlerts = (opMetrics?.stopped.length ?? 0) + (obMetrics?.alerts ?? 0);
+  const totalsUnavailable = opUnavailable || (ob !== undefined && !obReady);
+  const totalCounted = (opModule?.total ?? 0) + (obModule?.total ?? 0);
+  const totalActive = (opModule?.activas ?? 0) + (obModule?.activas ?? 0);
+  const totalAlerts = (opModule?.alertas ?? 0) + (obModule?.alertas ?? 0);
 
   const fmt = (value: number, isUnavailable: boolean) => (isUnavailable ? "—" : value);
   const pctOf = (count: number, base: number) => (base > 0 ? (count / base) * 100 : 0);
+  // Fuera de `ready` las tarjetas no llevan a ningún lado (sin enlaces en carga o error).
+  const opHref = opUnavailable ? undefined : "/manufacturing/production-orders";
+  const stoppedCount = opMetrics?.stopped ?? 0;
 
   const totals = (
     <div className="grid grid-cols-3 gap-3 text-center">
@@ -460,127 +563,142 @@ function DashboardContent({
     <div className="space-y-6">
 
       {/* ── KPIs principales (OP) ────────────────────────────────────────── */}
-      {opMetrics && (
+      {op && (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           <KpiCard
             label="OPs Activas"
-            href="/manufacturing/production-orders"
-            value={fmt(opMetrics.active, opUnavailable)}
+            href={opHref}
+            value={fmt(opMetrics?.active ?? 0, opUnavailable)}
             sub="Órdenes en curso"
             icon={ProduccionIcon}
             iconBg="bg-sky-50 dark:bg-sky-500/10"
             iconText="text-sky-500"
             accentColor="text-sky-500"
-            progress={opUnavailable ? 0 : pctOf(opMetrics.active, opMetrics.counted)}
+            progress={opMetrics ? pctOf(opMetrics.active, opMetrics.counted) : 0}
             badge="Activas"
             badgeCls="text-sky-500 bg-sky-50 dark:bg-sky-500/10"
           />
           <KpiCard
             label="En Producción"
-            href="/manufacturing/production-orders"
-            value={fmt(opMetrics.inProduction, opUnavailable)}
+            href={opHref}
+            value={fmt(opMetrics?.inProduction ?? 0, opUnavailable)}
             sub="Órdenes en piso"
             icon={FactoryIcon}
             iconBg="bg-violet-50 dark:bg-violet-500/10"
             iconText="text-violet-500"
             accentColor="text-violet-500"
-            progress={opUnavailable ? 0 : pctOf(opMetrics.inProduction, opMetrics.counted)}
+            progress={opMetrics ? pctOf(opMetrics.inProduction, opMetrics.counted) : 0}
           />
           <KpiCard
             label="Alertas"
-            href="/manufacturing/production-orders"
-            value={fmt(opMetrics.stopped.length, opUnavailable)}
+            href={opHref}
+            value={fmt(stoppedCount, opUnavailable)}
             sub="detenidas"
             icon={ExclamationTriangleIcon}
-            iconBg={!opUnavailable && opMetrics.stopped.length > 0 ? "bg-red-50 dark:bg-red-500/10" : "bg-slate-50 dark:bg-slate-500/10"}
-            iconText={!opUnavailable && opMetrics.stopped.length > 0 ? "text-red-500" : "text-slate-400"}
-            accentColor={!opUnavailable && opMetrics.stopped.length > 0 ? "text-red-500" : "text-slate-400"}
-            progress={opUnavailable ? 0 : pctOf(opMetrics.stopped.length, opMetrics.counted)}
+            iconBg={stoppedCount > 0 ? "bg-red-50 dark:bg-red-500/10" : "bg-slate-50 dark:bg-slate-500/10"}
+            iconText={stoppedCount > 0 ? "text-red-500" : "text-slate-400"}
+            accentColor={stoppedCount > 0 ? "text-red-500" : "text-slate-400"}
+            progress={opMetrics ? pctOf(stoppedCount, opMetrics.counted) : 0}
           />
           <KpiCard
             label="Completadas"
-            href="/manufacturing/production-orders"
-            value={fmt(opMetrics.completed, opUnavailable)}
+            href={opHref}
+            value={fmt(opMetrics?.completed ?? 0, opUnavailable)}
             icon={CheckCircleIcon}
             iconBg="bg-emerald-50 dark:bg-emerald-500/10"
             iconText="text-emerald-500"
             accentColor="text-emerald-500"
-            progress={opUnavailable ? 0 : pctOf(opMetrics.completed, opMetrics.counted)}
+            progress={opMetrics ? pctOf(opMetrics.completed, opMetrics.counted) : 0}
           />
         </div>
       )}
 
       {/* ── Grid central: módulos (2/3) + panel de OPs (1/3) ─────────────── */}
       {/* Sin OP no hay panel derecho: los módulos ocupan todo el ancho. */}
-      <div className={`grid grid-cols-1 gap-6 items-start ${opMetrics ? "xl:grid-cols-3" : ""}`}>
+      <div className={`grid grid-cols-1 gap-6 items-start ${op ? "xl:grid-cols-3" : ""}`}>
 
         {/* Módulos de producción */}
-        <div className={`space-y-4 ${opMetrics ? "xl:col-span-2" : ""}`}>
+        <div className={`space-y-4 ${op ? "xl:col-span-2" : ""}`}>
           <div
             // Tres tarjetas, en una fila; dos o cuatro, en pares (2x2).
             className={`grid grid-cols-1 sm:grid-cols-2 gap-4 ${
-              [opMetrics, obMetrics, canViewCorteManga, canViewReflective].filter(Boolean).length === 3
+              [op, ob, canViewCorteManga, canViewReflective].filter(Boolean).length === 3
                 ? "lg:grid-cols-3"
                 : ""
             }`}
           >
-            {opMetrics && (
+            {op && (
               <ModuleCard
                 href="/manufacturing/production-orders"
                 icon={ProduccionIcon}
                 iconBg="bg-sky-50 dark:bg-sky-500/10"
                 iconText="text-sky-500"
                 title="Órdenes de Producción"
-                total={opMetrics.counted}
-                activas={opMetrics.active}
-                completas={opMetrics.completed}
-                alertas={opMetrics.stopped.length}
-                isUnavailable={opUnavailable}
+                metrics={opModule}
+                status={op.status}
+                onRetry={op.retry}
+                isRetrying={op.isRetrying}
               />
             )}
-            {obMetrics && (
+            {ob && (
               <ModuleCard
                 href="/manufacturing/embroidery"
                 icon={ScissorsIcon}
                 iconBg="bg-fuchsia-50 dark:bg-fuchsia-500/10"
                 iconText="text-fuchsia-500"
                 title="Órdenes de Bordado"
-                total={obMetrics.counted}
-                activas={obMetrics.active}
-                completas={obMetrics.completed}
-                alertas={obMetrics.alerts}
-                isUnavailable={obUnavailable}
+                metrics={obModule}
+                status={ob.status}
+                onRetry={ob.retry}
+                isRetrying={ob.isRetrying}
               />
             )}
-            {canViewCorteManga && <CorteMangaModuleCard />}
-            {canViewReflective && <ReflectiveModuleCard />}
+            {canViewCorteManga && (
+              <ServiceOrderModuleCard
+                section="ocm"
+                href="/manufacturing/corte-manga"
+                icon={SliceIcon}
+                iconBg="bg-amber-50 dark:bg-amber-500/10"
+                iconText="text-amber-500"
+                title="Órdenes de Corte de Manga"
+              />
+            )}
+            {canViewReflective && (
+              <ServiceOrderModuleCard
+                section="or"
+                href="/manufacturing/reflective-orders"
+                icon={RulerIcon}
+                iconBg="bg-emerald-50 dark:bg-emerald-500/10"
+                iconText="text-emerald-500"
+                title="Órdenes de Reflejante"
+              />
+            )}
           </div>
           {/* Distribución por estatus bajo los módulos (antes en una fila aparte):
               así la columna ancha no deja un hueco junto al panel derecho. */}
-          {opMetrics && (
+          {op && (
             <div className="rounded-xl bg-white dark:bg-black border border-slate-200 dark:border-white/10 p-5 shadow-sm">
               <div className="mb-4">
                 <h2 className="text-sm font-bold text-slate-800 dark:text-white">Distribución por estatus</h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Órdenes de Producción — {fmt(opMetrics.all, opUnavailable)}{" "}
-                  {plural(opUnavailable ? 0 : opMetrics.all, "total", "totales")}
+                  Órdenes de Producción — {fmt(opMetrics?.all ?? 0, opUnavailable)}{" "}
+                  {plural(opMetrics?.all ?? 0, "total", "totales")}
                 </p>
               </div>
               <div className="space-y-2.5">
-                {!opUnavailable &&
-                  opMetrics.byStatus.map((item) => {
-                    const status = productionOrderStatusEntry(item.estatus, item.display);
-                    return (
-                      <DistBar
-                        key={item.estatus}
-                        label={status.label}
-                        count={item.count}
-                        total={opMetrics.all}
-                        dotCls={status.dot}
-                        labelCls={status.cls}
-                      />
-                    );
-                  })}
+                {opMetrics?.byStatus.map((item) => {
+                  const status = productionOrderStatusEntry(item.estatus, item.display);
+                  return (
+                    <DistBar
+                      key={item.estatus}
+                      label={status.label}
+                      count={item.count}
+                      total={opMetrics.all}
+                      dotCls={status.dot}
+                      labelCls={status.cls}
+                    />
+                  );
+                })}
               </div>
             </div>
           )}
@@ -591,58 +709,11 @@ function DashboardContent({
         </div>
 
         {/* Panel derecho (1/3): alertas + recientes (OP) */}
-        {opMetrics && (
+        {op && (
           <div className="space-y-4">
-
-            {/* Sección de alertas */}
-            {!opUnavailable && opMetrics.stopped.length > 0 && (
-              <div className="rounded-xl bg-white dark:bg-black border border-red-200 dark:border-red-500/20 p-4 shadow-sm">
-                <div className="flex items-center gap-2 mb-3">
-                  <ErrorIcon className="w-4 h-4 text-red-500 shrink-0" />
-                  <div>
-                    <h3 className="text-sm font-bold text-slate-800 dark:text-white">Órdenes en alerta</h3>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">Órdenes detenidas</p>
-                  </div>
-                </div>
-                <div>
-                  {opMetrics.stopped.map((o) => (
-                    <OrderRow key={o.op_id} order={o} />
-                  ))}
-                </div>
-                <Link
-                  href="/manufacturing/production-orders"
-                  className="mt-3 flex items-center gap-1 text-xs font-semibold text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 transition-colors"
-                >
-                  Ver todas
-                  <ChevronRightIcon className="w-3 h-3" />
-                </Link>
-              </div>
-            )}
-
-            {/* Últimas órdenes recientes */}
-            <div className="rounded-xl bg-white dark:bg-black border border-slate-200 dark:border-white/10 p-4 shadow-sm">
-              <div className="flex items-center justify-between mb-3">
-                <div>
-                  <h3 className="text-sm font-bold text-slate-800 dark:text-white">Últimas órdenes</h3>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">Más recientes por fecha de inicio</p>
-                </div>
-                <TrendingUpIcon className="w-4 h-4 text-slate-300 dark:text-slate-600" />
-              </div>
-              {opUnavailable ? (
-                <p className="py-2.5 text-xs text-slate-400">—</p>
-              ) : opMetrics.recent.length === 0 ? (
-                <p className="py-2.5 text-xs text-slate-400">Sin órdenes</p>
-              ) : (
-                opMetrics.recent.map((o) => <OrderRow key={o.op_id} order={o} />)
-              )}
-              <Link
-                href="/manufacturing/production-orders"
-                className="mt-3 flex items-center gap-1 text-xs font-semibold text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 transition-colors"
-              >
-                Ver todas las OPs
-                <ChevronRightIcon className="w-3 h-3" />
-              </Link>
-            </div>
+            {/* Solo con detenidas, como antes: el resumen dice si las hay. */}
+            {stoppedCount > 0 && <StoppedOrdersPanel />}
+            <RecentOrdersPanel />
           </div>
         )}
       </div>
