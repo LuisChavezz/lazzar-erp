@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { FolioLink } from "@/src/components/FolioLink";
 import { ColumnDef, createColumnHelper } from "@tanstack/react-table";
 import { type ActionMenuItem } from "@/src/components/ActionMenu";
 import {
@@ -83,7 +83,7 @@ function AccountsPayableIdCell({ cuenta }: { cuenta: CuentaPorPagarRow }) {
     );
   }
 
-  return <FolioActionMenu folio={`#${cuenta.id}`} items={items} accent />;
+  return <FolioActionMenu folio={`#${cuenta.id}`} items={items} />;
 }
 
 // ── Columnas ──────────────────────────────────────────────────────────────────
@@ -165,15 +165,16 @@ export const getColumns = () =>
                   folio `null` (de otra empresa) es texto; en blanco, enlaza
                   como `Factura #N`. */}
               {canOpenFacturaProveedor(cuenta) ? (
-                <Link
+                <FolioLink
                   href={supplierInvoicesHref(cuenta.proveedor, {
                     facturaId: cuenta.factura_proveedor,
                   })}
                   title={`Ver la factura ${factura}`}
-                  className="max-w-full truncate whitespace-nowrap font-mono text-xs font-semibold text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 hover:underline transition-colors"
+                  className="max-w-full truncate whitespace-nowrap font-mono text-xs font-semibold"
+                  plainClassName="text-slate-600 dark:text-slate-300"
                 >
                   {factura}
-                </Link>
+                </FolioLink>
               ) : (
                 <span className={FACTURA_TEXT_CLASS} title={factura}>
                   {factura}

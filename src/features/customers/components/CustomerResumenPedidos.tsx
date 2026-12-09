@@ -71,15 +71,14 @@ export const CustomerResumenPedidos = ({ resumen }: { resumen: ResumenComercial 
                 <tr key={pedido.id} className="text-slate-700 dark:text-slate-200">
                   <td className="px-3 py-2">
                     {/* `?from=customers` hace que el "Volver" del detalle 360°
-                        regrese al listado de clientes. Mismo estilo de enlace a
-                        pedido que el resto de páginas de detalle
-                        (`EmbroideryOrderDetailContent`): en color desde el
-                        reposo, no solo al pasar el cursor. */}
+                        regrese al listado de clientes. El permiso de Clientes no
+                        abre `/orders`: sin acceso, `PedidoFolioLink` pinta el
+                        folio como texto. */}
                     <PedidoFolioLink
                       pedidoId={pedido.id}
                       folio={pedido.folio}
                       from="customers"
-                      className="font-mono text-sky-600 dark:text-sky-400"
+                      className="font-mono"
                     />
                   </td>
                   {/* Timestamp real: sin `timeZone: "UTC"` (ver `formatShortDate`). */}

@@ -1,7 +1,7 @@
 "use client";
 
 import { ColumnDef } from "@tanstack/react-table";
-import Link from "next/link";
+import { FolioLink } from "@/src/components/FolioLink";
 import { ChevronRightIcon } from "@/src/components/Icons";
 import { FilterHeader } from "@/src/components/ColumnHeaderFilter";
 import type { PurchaseOrderReceipt } from "../interfaces/purchase-order-receipt.interface";
@@ -19,6 +19,7 @@ import {
   RECEIPT_STATUS_CONFIG,
 } from "@/src/features/receipts/constants/receiptStatus";
 import { RECEIPT_ESTATUS_VALUES } from "../hooks/usePurchaseOrderReceiptsTable";
+import { ACTIONABLE_TEXT_CLASS } from "@/src/components/folioStyles";
 
 /**
  * Celda de la OC de origen. Enlaza al detalle de la orden solo si el usuario
@@ -39,13 +40,16 @@ const PurchaseOrderFolioCell = ({ receipt }: { receipt: PurchaseOrderReceipt }) 
   }
 
   return (
-    <Link
+    // Recepciones de OC (`R-COMPRAS-RECEP`) no implica abrir la OC
+    // (`R-COMPRAS-OC`): sin acceso, `FolioLink` pinta el folio como texto.
+    <FolioLink
       href={purchaseOrderDetailHref(receipt.orden_compra, "purchase-order-receipts")}
-      className="font-mono text-sky-600 dark:text-sky-400 hover:underline hover:text-sky-700 dark:hover:text-sky-300 transition-colors"
+      className="font-mono"
+      plainClassName="text-slate-700 dark:text-slate-200"
       title="Ver orden de compra"
     >
       {receipt.orden_compra_folio}
-    </Link>
+    </FolioLink>
   );
 };
 
@@ -77,7 +81,7 @@ const FolioCell = ({ receipt }: { receipt: PurchaseOrderReceipt }) => {
         <button
           type="button"
           onClick={() => onViewDetail(receipt)}
-          className="group inline-flex items-center gap-1 font-mono text-slate-700 dark:text-slate-200 font-semibold hover:text-sky-600 dark:hover:text-sky-400 hover:underline transition-colors cursor-pointer"
+          className={`group inline-flex items-center gap-1 font-mono font-semibold ${ACTIONABLE_TEXT_CLASS}`}
           title="Ver detalle"
         >
           {receipt.folio || "—"}

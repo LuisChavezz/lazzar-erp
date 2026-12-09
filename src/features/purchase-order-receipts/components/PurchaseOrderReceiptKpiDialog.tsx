@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { FolioLink } from "@/src/components/FolioLink";
 import { MainDialog } from "@/src/components/MainDialog";
 import { EmptyLines, LineItemsTable, textOrDash } from "@/src/components/DetailDialogPrimitives";
 import { purchaseOrderDetailHref } from "@/src/features/purchase-orders/constants/purchaseOrderDetailOrigins";
@@ -17,8 +17,7 @@ import { unitLabel } from "../utils/receiptKpiFormat";
 /** Bloques con drill-down (`recepciones_parciales` no lo tiene). */
 export type PurchaseOrderReceiptKpiDialogKind = "cumplimiento_cantidad" | "diferencia_precio" | "material_rechazado";
 
-const FOLIO_LINK_CLASS =
-  "font-mono font-medium text-slate-700 dark:text-slate-200 hover:text-sky-600 dark:hover:text-sky-400 hover:underline cursor-pointer";
+
 
 const TH_CLASS = "px-3 py-2 font-semibold";
 const TD_CLASS = "px-3 py-2 text-slate-600 dark:text-slate-300";
@@ -104,14 +103,15 @@ function FulfillmentContent({ kpi }: { kpi: PurchaseOrderReceiptKpis["cumplimien
             {/* Enlace real al detalle de la OC, cuyo "Volver" regresa a esta
                 lista. Sin folio sigue siendo clicable con `#id`, igual que los
                 indicadores de OC y `PedidoFolioLink`: el enlace solo necesita
-                `oc_id`. */}
-            <Link
+                `oc_id`. Sin permiso de OC (`R-COMPRAS-OC`), texto. */}
+            <FolioLink
               href={purchaseOrderDetailHref(row.oc_id, "purchase-order-receipts")}
-              className={FOLIO_LINK_CLASS}
+              className="font-mono font-medium"
+              plainClassName="text-slate-700 dark:text-slate-200"
               title="Ver detalle"
             >
               {row.folio || `#${row.oc_id}`}
-            </Link>
+            </FolioLink>
           </td>
           <td className={TD_CLASS}>{unitLabel(row.unidad)}</td>
           <td className={NUM_TD_CLASS}>{formatQuantityValue(row.cantidad_ordenada)}</td>
