@@ -158,7 +158,12 @@ export const getDigitalStockColumns = ({
     size: 80,
     meta: { label: "Talla", serverFilter: "talla", compactPadding: true },
     cell: ({ row }) => (
-      <span className="text-slate-500 dark:text-slate-400">{textOrDash(row.original.talla)}</span>
+      <span
+        className="block truncate text-slate-500 dark:text-slate-400"
+        title={row.original.talla ?? undefined}
+      >
+        {textOrDash(row.original.talla)}
+      </span>
     ),
   },
   quantityColumn("existencia_real", EXISTENCIA_ALM00_LABEL, { title: existenciaAlm00Hint(module) }),
