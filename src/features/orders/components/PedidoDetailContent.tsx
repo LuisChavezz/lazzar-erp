@@ -580,85 +580,90 @@ export function PedidoDetailContent({
           debajo no se lea a través. `top-3`: al quedar fija deja un hueco, así
           que esquinas y borde siguen visibles. `z-10` la deja sobre el
           contenido y debajo de diálogos y popovers (van en portal). */}
-      <div className="sticky top-3 z-10 flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-slate-200 dark:border-white/5 bg-white/90 dark:bg-zinc-900/90 backdrop-blur-md shadow-sm dark:shadow-none px-6 md:px-8 py-3">
-        {/* Navegación a la izquierda, en su propia zona (EC-1079): "Volver"
-            y el cambio de hoja no compiten con las acciones. `min-w-0
-            max-w-full`: en un teléfono el selector de hojas se desplaza dentro
-            de la barra en vez de ensancharla. */}
-        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-3">
+      <div className="sticky top-3 z-10 flex flex-col gap-3 rounded-3xl border border-slate-200 dark:border-white/5 bg-white/90 dark:bg-zinc-900/90 backdrop-blur-md shadow-sm dark:shadow-none px-6 md:px-8 py-3">
+        {/* Dos filas en la misma barra fija (EC-1079): arriba "Volver" y las
+            acciones; abajo, en su propia fila, el cambio de hoja. Así las
+            acciones caben en una línea en escritorio, sin importar lo largo
+            de la etiqueta de "Volver". */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
           {BackLink}
-          {/* Cambio de hoja: enlaces reales que conservan `from` y el resto de la query. */}
+          {/* Acciones a la derecha: a la vista las frecuentes (Recompra,
+              Descargar PDF) y la principal (Editar); las ocasionales, en "Más
+              acciones". En una pantalla angosta la fila baja de línea. */}
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            {/* Recompra: NO depende de `data.cotizacion` (el backend clona el
+                pedido mismo, tenga o no cotización de origen). */}
+            {canRecomprar && canRecomprarPedido(data.estatus) && (
+              <OrderRecompraAction pedidoId={data.id} pedidoFolio={data.folio} />
+            )}
+            {/* En las tres hojas y en todo estatus legible (EC-856). */}
+            <PedidoPdfButton pedido={data} />
+            {/* Editar por Mesa de Control. Tres condiciones, todas necesarias:
+                ser Mesa de Control (`canEditMesaControl`), tener
+                cotización de origen —sin ella el endpoint responde 400, porque su
+                contrato es editar-y-espejar— y un `estatus` editable (un pedido
+                CANCELADO no se toca). */}
+            {canEditMesaControl && data.cotizacion && canEditPedidoMesaControl(data.estatus) && (
+              <Button asChild variant="primary">
+                <Link
+                  href={`/orders/${data.id}/edit-mesa-control`}
+                  // El formulario de edición espera el contexto del onboarding de
+                  // cotización (clientes y catálogos, sin productos: EC-1045;
+                  // ninguna otra petición del detalle lo trae): se pide AL CLIC
+                  // para que corra mientras llega la ruta y su chunk (EC-768).
+                  // Sus productos van por id una vez leído el pedido. Misma llave
+                  // y opciones que `useQuoteOnboardingContext`,
+                  // que lo encuentra fresco al montar y no lo vuelve a pedir; si
+                  // ya está fresco en caché, esto no pide nada. Un clic que abre
+                  // la ruta en OTRA pestaña o ventana (modificadores, botón no
+                  // principal) no navega aquí: no se pide nada en esta pestaña.
+                  onClick={(event) => {
+                    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                    if (event.button !== 0) return;
+                    void queryClient.prefetchQuery(getQuoteOnboardingContextQueryOptions());
+                  }}
+                  className="inline-flex items-center gap-2"
+                >
+                  <EditIcon className="w-4 h-4" aria-hidden="true" />
+                  Editar
+                </Link>
+              </Button>
+            )}
+            {/* "Más acciones" (EC-1079), en este orden:
+                - Ver stock digital (EC-1069): stock digital de los SKUs del
+                  pedido en su sucursal; solo con acceso a alguna de las dos
+                  pantallas de stock digital.
+                - Retener / Liberar por Mesa de Control (nucleo-erp#1352):
+                  congela el pedido sin cancelarlo, o lo libera. Solo la que
+                  aplica.
+                - Cancelar, separada y en rojo: misma regla que Editar. Un
+                  CANCELADO legado (`activo = true`, de antes de `/cancelar/`)
+                  no lo ofrece.
+                Los diálogos siguen montados en la página (abajo): el menú solo
+                fija su estado. Sin ningún item visible no se pinta. */}
+            <PedidoMoreActionsMenu
+              variantIds={data.detalles.flatMap((linea) =>
+                isSampleLine(linea) ? [] : linea.tallas.map((talla) => talla.variante),
+              )}
+              sucursalId={data.sucursal}
+              stockModule={digitalStockModuleForOrigin(from)}
+              retencionAction={retencionAction}
+              canCancel={canEditMesaControl && data.estatus !== PEDIDO_ESTATUS.CANCELADO}
+              onRetener={() => setRetenerTarget({ id: data.id, folio: data.folio })}
+              onLiberar={() => setLiberarTarget({ id: data.id, folio: data.folio })}
+              onCancel={() => setCancelTarget({ id: data.id, folio: data.folio })}
+            />
+          </div>
+        </div>
+        {/* Cambio de hoja, en su propia fila y alineado a la izquierda: enlaces
+            reales que conservan `from` y el resto de la query. `min-w-0
+            max-w-full`: en un teléfono se desplaza dentro de la barra en vez
+            de ensancharla. */}
+        <div className="flex min-w-0 max-w-full">
           <OrderDetailSheetSelector
             sheets={sheets}
             active={sheet}
             hrefFor={(target) => buildOrderDetailSheetHref(pathname, searchParams, target)}
-          />
-        </div>
-        {/* Acciones a la derecha: a la vista las frecuentes (Recompra,
-            Descargar PDF) y la principal (Editar); las ocasionales, en "Más
-            acciones". En una pantalla angosta la barra baja de línea. */}
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-          {/* Recompra: NO depende de `data.cotizacion` (el backend clona el
-              pedido mismo, tenga o no cotización de origen). */}
-          {canRecomprar && canRecomprarPedido(data.estatus) && (
-            <OrderRecompraAction pedidoId={data.id} pedidoFolio={data.folio} />
-          )}
-          {/* En las tres hojas y en todo estatus legible (EC-856). */}
-          <PedidoPdfButton pedido={data} />
-          {/* Editar por Mesa de Control. Tres condiciones, todas necesarias:
-              ser Mesa de Control (`canEditMesaControl`), tener
-              cotización de origen —sin ella el endpoint responde 400, porque su
-              contrato es editar-y-espejar— y un `estatus` editable (un pedido
-              CANCELADO no se toca). */}
-          {canEditMesaControl && data.cotizacion && canEditPedidoMesaControl(data.estatus) && (
-            <Button asChild variant="primary">
-              <Link
-                href={`/orders/${data.id}/edit-mesa-control`}
-                // El formulario de edición espera el contexto del onboarding de
-                // cotización (clientes y catálogos, sin productos: EC-1045;
-                // ninguna otra petición del detalle lo trae): se pide AL CLIC
-                // para que corra mientras llega la ruta y su chunk (EC-768).
-                // Sus productos van por id una vez leído el pedido. Misma llave
-                // y opciones que `useQuoteOnboardingContext`,
-                // que lo encuentra fresco al montar y no lo vuelve a pedir; si
-                // ya está fresco en caché, esto no pide nada. Un clic que abre
-                // la ruta en OTRA pestaña o ventana (modificadores, botón no
-                // principal) no navega aquí: no se pide nada en esta pestaña.
-                onClick={(event) => {
-                  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-                  if (event.button !== 0) return;
-                  void queryClient.prefetchQuery(getQuoteOnboardingContextQueryOptions());
-                }}
-                className="inline-flex items-center gap-2"
-              >
-                <EditIcon className="w-4 h-4" aria-hidden="true" />
-                Editar
-              </Link>
-            </Button>
-          )}
-          {/* "Más acciones" (EC-1079), en este orden:
-              - Ver stock digital (EC-1069): stock digital de los SKUs del
-                pedido en su sucursal; solo con acceso a alguna de las dos
-                pantallas de stock digital.
-              - Retener / Liberar por Mesa de Control (nucleo-erp#1352):
-                congela el pedido sin cancelarlo, o lo libera. Solo la que
-                aplica.
-              - Cancelar, separada y en rojo: misma regla que Editar. Un
-                CANCELADO legado (`activo = true`, de antes de `/cancelar/`)
-                no lo ofrece.
-              Los diálogos siguen montados en la página (abajo): el menú solo
-              fija su estado. Sin ningún item visible no se pinta. */}
-          <PedidoMoreActionsMenu
-            variantIds={data.detalles.flatMap((linea) =>
-              isSampleLine(linea) ? [] : linea.tallas.map((talla) => talla.variante),
-            )}
-            sucursalId={data.sucursal}
-            stockModule={digitalStockModuleForOrigin(from)}
-            retencionAction={retencionAction}
-            canCancel={canEditMesaControl && data.estatus !== PEDIDO_ESTATUS.CANCELADO}
-            onRetener={() => setRetenerTarget({ id: data.id, folio: data.folio })}
-            onLiberar={() => setLiberarTarget({ id: data.id, folio: data.folio })}
-            onCancel={() => setCancelTarget({ id: data.id, folio: data.folio })}
           />
         </div>
       </div>
