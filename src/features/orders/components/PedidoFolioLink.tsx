@@ -2,19 +2,13 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { pedidoDetailHref, type PedidoDetailOrigin } from "../constants/pedidoDetailOrigins";
-
-/**
- * Estilo de un folio de pedido que debe VERSE clicable sin pasar el mouse
- * (azul + subrayado punteado). Va con `tone="accent"`.
- */
-export const PEDIDO_LINK_VISIBLE_CLASS =
-  "font-mono text-sm font-semibold text-sky-600 dark:text-sky-400 underline decoration-dotted underline-offset-4";
-
-const HOVER_CLASS = {
-  muted: "hover:text-sky-600 dark:hover:text-sky-400",
-  accent: "hover:text-sky-700 dark:hover:text-sky-300",
-} as const;
+import { ACTIONABLE_TEXT_CLASS } from "@/src/components/folioStyles";
+import { useRouteAccess } from "@/src/hooks/useRouteAccess";
+import {
+  pedidoDetailHref,
+  pedidoDetailPath,
+  type PedidoDetailOrigin,
+} from "../constants/pedidoDetailOrigins";
 
 interface PedidoFolioLinkProps {
   /** PK del pedido. Siempre presente en las filas que usan este enlace. */
@@ -24,22 +18,15 @@ interface PedidoFolioLinkProps {
   /** Origen para el "Volver" del detalle (llave de `BACK_TARGETS`). */
   from: PedidoDetailOrigin;
   /**
-   * Tipografía y color base. Por defecto, el estilo secundario de una columna
-   * "Pedido" junto al folio propio del registro; donde el folio del pedido ES
-   * el elemento principal (listados de pedidos) se pasa el suyo en negritas.
-   * El hover no se sobrescribe: es la convención de folio clicable del
-   * proyecto.
+   * Tipografía (mono, tamaño, peso), SIN color: con acceso el color es el de
+   * texto accionable (`ACTIONABLE_TEXT_CLASS`); sin él, el del contenedor o el
+   * de `plainClassName`. El proyecto no tiene tailwind-merge: un color aquí
+   * competiría con el azul.
    */
   className?: string;
-  /**
-   * Color del hover. `muted` (default) para el folio secundario de una tabla,
-   * que pasa de gris a `sky-600`; `accent` para un folio que YA se pinta en
-   * `sky-600` (el campo "Pedido" de los detalles de producción), que se oscurece
-   * a `sky-700`. Va aparte de `className` porque el proyecto no tiene
-   * tailwind-merge: un `hover:` en `className` competiría con el de aquí.
-   */
-  tone?: "muted" | "accent";
-  /** Adorno tras el folio (p. ej. el chevron de Ventas/Compras). */
+  /** Color del texto plano (sin acceso o mientras carga la sesión). */
+  plainClassName?: string;
+  /** Adorno tras el folio (p. ej. el chevron de Compras); solo con enlace. */
   children?: ReactNode;
   /**
    * Parámetros extra que el origen necesita para su "Volver" (p. ej. `factura`
@@ -49,28 +36,46 @@ interface PedidoFolioLinkProps {
 }
 
 /**
- * Folio de pedido que enlaza al detalle 360° (`/orders/[id]`). Es un `<Link>`
- * real (no un botón con `router.push`) para que clic central / Ctrl+clic abran
- * pestaña nueva y las columnas no necesiten el router. Sin folio sigue siendo
- * clicable ("—") mientras exista el id: es la única entrada al detalle en
- * varias tablas.
+ * Folio de pedido que enlaza al detalle 360° (`/orders/[id]`), en azul
+ * (EC-1071), solo si el usuario puede abrir `/orders/{id}` (`useRouteAccess`,
+ * la regla del proxy): varias pantallas que lo pintan (Recepciones, Clientes,
+ * Finanzas) se abren con permisos que `/orders` no acepta. Sin acceso es texto
+ * plano; mientras la sesión carga, atenuado y `aria-busy`.
+ *
+ * Con acceso es un `<Link>` real (no un botón con `router.push`) para que clic
+ * central / Ctrl+clic abran pestaña nueva y las columnas no necesiten el
+ * router. Sin folio sigue siendo clicable ("—") mientras exista el id: es la
+ * única entrada al detalle en varias tablas.
  */
 export function PedidoFolioLink({
   pedidoId,
   folio,
   from,
-  className = "font-mono text-sm text-slate-600 dark:text-slate-300",
-  tone = "muted",
+  className = "font-mono text-sm",
+  plainClassName = "",
   children,
   query,
 }: PedidoFolioLinkProps) {
+  const { isPending, canOpen } = useRouteAccess();
+  const text = folio || "—";
+  const plain = `${className} ${plainClassName}`.trim();
+  if (isPending) {
+    return (
+      <span className={`${plain} animate-pulse`.trim()} aria-busy="true">
+        {text}
+      </span>
+    );
+  }
+  if (!canOpen(pedidoDetailPath(pedidoId))) {
+    return <span className={plain || undefined}>{text}</span>;
+  }
   return (
     <Link
       href={pedidoDetailHref(pedidoId, from, query)}
       title="Ver detalle del pedido"
-      className={`${className} ${HOVER_CLASS[tone]} hover:underline transition-colors cursor-pointer`}
+      className={`${className} ${ACTIONABLE_TEXT_CLASS}`.trim()}
     >
-      {folio || "—"}
+      {text}
       {children}
     </Link>
   );
