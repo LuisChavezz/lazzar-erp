@@ -2,17 +2,10 @@
 
 import { BACK_ARROW_CLASS, BACK_BUTTON_CLASS } from "@/src/components/backButtonClass";
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
-import {
-  ArrowLeftIcon,
-  BanIcon,
-  CheckCircleIcon,
-  EditIcon,
-  LockIcon,
-  RefreshIcon,
-} from "@/src/components/Icons";
+import { ArrowLeftIcon, EditIcon, RefreshIcon } from "@/src/components/Icons";
 import { Button } from "@/src/components/Button";
 import { canActAsMesaControl, meetsPermissionRequirement } from "@/src/utils/permissions";
 import { MESA_CONTROL_PEDIDOS_PERMISSION } from "@/src/constants/mesaControlActionPermissions";
@@ -91,10 +84,10 @@ import { OrderHistorySheet } from "./OrderHistorySheet";
 import { OrderMainSheet } from "./OrderMainSheet";
 import { OrderProgressSheet } from "./OrderProgressSheet";
 import { OrderRecompraAction } from "./OrderRecompraAction";
-import { DigitalStockOrderLink } from "@/src/features/digital-stock/components/DigitalStockOrderLink";
 import { digitalStockModuleForOrigin } from "@/src/features/digital-stock/utils/digitalStockOrderLink";
 import { PedidoCancelDialog, type PedidoCancelTarget } from "./PedidoCancelDialog";
 import { PedidoLiberarDialog } from "./PedidoLiberarDialog";
+import { PedidoMoreActionsMenu } from "./PedidoMoreActionsMenu";
 import { PedidoRetenerDialog } from "./PedidoRetenerDialog";
 import { PedidoRetencionNotice } from "./PedidoRetencionNotice";
 import { pedidoRetencionAction } from "../utils/pedidoRetencion";
@@ -387,6 +380,17 @@ export function PedidoDetailContent({
   // Pedido cuyo diálogo de Retener / Liberar está abierto (`null` = cerrado).
   const [retenerTarget, setRetenerTarget] = useState<PedidoCancelTarget | null>(null);
   const [liberarTarget, setLiberarTarget] = useState<PedidoCancelTarget | null>(null);
+  // Botón "Más acciones". Cancelar, Retener y Liberar se abren desde un item
+  // del menú que ya no existe al cerrar su diálogo: sin esto, el foco caería
+  // en el `body`. Si el botón tampoco está (la página cambió de rama), Radix
+  // hace lo de siempre.
+  const moreActionsTriggerRef = useRef<HTMLButtonElement>(null);
+  const returnFocusToMoreActions = (event: Event) => {
+    const trigger = moreActionsTriggerRef.current;
+    if (!trigger) return;
+    event.preventDefault();
+    trigger.focus();
+  };
   // Ya cancelado, a la espera de que termine la navegación de salida: la página
   // deja de ofrecer acciones y hojas, que volverían a pedir el pedido (404).
   const [cancelled, setCancelled] = useState(false);
@@ -464,6 +468,7 @@ export function PedidoDetailContent({
     <PedidoCancelDialog
       pedido={cancelTarget}
       onClose={() => setCancelTarget(null)}
+      onCloseAutoFocus={returnFocusToMoreActions}
       onCancelled={() => {
         setCancelled(true);
         router.replace(back.href);
@@ -587,102 +592,92 @@ export function PedidoDetailContent({
           debajo no se lea a través. `top-3`: al quedar fija deja un hueco, así
           que esquinas y borde siguen visibles. `z-10` la deja sobre el
           contenido y debajo de diálogos y popovers (van en portal). */}
-      <div className="sticky top-3 z-10 flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-slate-200 dark:border-white/5 bg-white/90 dark:bg-zinc-900/90 backdrop-blur-md shadow-sm dark:shadow-none px-6 md:px-8 py-3">
-        {BackLink}
-        {/* `min-w-0 max-w-full`: en un teléfono el selector de hojas se
-            desplaza dentro de la barra en vez de ensancharla. */}
-        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
-          {/* Cambio de hoja: enlaces reales que conservan `from` y el resto de la query. */}
+      <div className="sticky top-3 z-10 flex flex-col gap-3 rounded-3xl border border-slate-200 dark:border-white/5 bg-white/90 dark:bg-zinc-900/90 backdrop-blur-md shadow-sm dark:shadow-none px-6 md:px-8 py-3">
+        {/* Dos filas en la misma barra fija (EC-1079): arriba "Volver" y las
+            acciones; abajo, en su propia fila, el cambio de hoja. Así las
+            acciones caben en una línea en escritorio, sin importar lo largo
+            de la etiqueta de "Volver". */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {BackLink}
+          {/* Acciones a la derecha: a la vista las frecuentes (Recompra,
+              Descargar PDF) y la principal (Editar); las ocasionales, en "Más
+              acciones". En una pantalla angosta la fila baja de línea. */}
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            {/* Recompra: NO depende de `data.cotizacion` (el backend clona el
+                pedido mismo, tenga o no cotización de origen). */}
+            {canRecomprar && canRecomprarPedido(data.estatus) && (
+              <OrderRecompraAction pedidoId={data.id} pedidoFolio={data.folio} />
+            )}
+            {/* En las tres hojas y en todo estatus legible (EC-856). */}
+            <PedidoPdfButton pedido={data} />
+            {/* Editar por Mesa de Control. Tres condiciones, todas necesarias:
+                ser Mesa de Control (`canEditMesaControl`), tener
+                cotización de origen —sin ella el endpoint responde 400, porque su
+                contrato es editar-y-espejar— y un `estatus` editable (un pedido
+                CANCELADO no se toca). */}
+            {canEditMesaControl && data.cotizacion && canEditPedidoMesaControl(data.estatus) && (
+              <Button asChild variant="primary">
+                <Link
+                  href={`/orders/${data.id}/edit-mesa-control`}
+                  // El formulario de edición espera el contexto del onboarding de
+                  // cotización (clientes y catálogos, sin productos: EC-1045;
+                  // ninguna otra petición del detalle lo trae): se pide AL CLIC
+                  // para que corra mientras llega la ruta y su chunk (EC-768).
+                  // Sus productos van por id una vez leído el pedido. Misma llave
+                  // y opciones que `useQuoteOnboardingContext`,
+                  // que lo encuentra fresco al montar y no lo vuelve a pedir; si
+                  // ya está fresco en caché, esto no pide nada. Un clic que abre
+                  // la ruta en OTRA pestaña o ventana (modificadores, botón no
+                  // principal) no navega aquí: no se pide nada en esta pestaña.
+                  onClick={(event) => {
+                    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                    if (event.button !== 0) return;
+                    void queryClient.prefetchQuery(getQuoteOnboardingContextQueryOptions());
+                  }}
+                  className="inline-flex items-center gap-2"
+                >
+                  <EditIcon className="w-4 h-4" aria-hidden="true" />
+                  Editar
+                </Link>
+              </Button>
+            )}
+            {/* "Más acciones" (EC-1079), en este orden:
+                - Ver stock digital (EC-1069): stock digital de los SKUs del
+                  pedido en su sucursal; solo con acceso a alguna de las dos
+                  pantallas de stock digital.
+                - Retener / Liberar por Mesa de Control (nucleo-erp#1352):
+                  congela el pedido sin cancelarlo, o lo libera. Solo la que
+                  aplica.
+                - Cancelar, separada y en rojo: misma regla que Editar. Un
+                  CANCELADO legado (`activo = true`, de antes de `/cancelar/`)
+                  no lo ofrece.
+                Los diálogos siguen montados en la página (abajo): el menú solo
+                fija su estado. Sin ningún item visible no se pinta. */}
+            <PedidoMoreActionsMenu
+              variantIds={data.detalles.flatMap((linea) =>
+                isSampleLine(linea) ? [] : linea.tallas.map((talla) => talla.variante),
+              )}
+              sucursalId={data.sucursal}
+              stockModule={digitalStockModuleForOrigin(from)}
+              retencionAction={retencionAction}
+              canCancel={canEditMesaControl && data.estatus !== PEDIDO_ESTATUS.CANCELADO}
+              onRetener={() => setRetenerTarget({ id: data.id, folio: data.folio })}
+              onLiberar={() => setLiberarTarget({ id: data.id, folio: data.folio })}
+              onCancel={() => setCancelTarget({ id: data.id, folio: data.folio })}
+              triggerRef={moreActionsTriggerRef}
+            />
+          </div>
+        </div>
+        {/* Cambio de hoja, en su propia fila y alineado a la izquierda: enlaces
+            reales que conservan `from` y el resto de la query. `min-w-0
+            max-w-full`: en un teléfono se desplaza dentro de la barra en vez
+            de ensancharla. */}
+        <div className="flex min-w-0 max-w-full">
           <OrderDetailSheetSelector
             sheets={sheets}
             active={sheet}
             hrefFor={(target) => buildOrderDetailSheetHref(pathname, searchParams, target)}
           />
-          {/* Recompra: NO depende de `data.cotizacion` (el backend clona el
-              pedido mismo, tenga o no cotización de origen). */}
-          {canRecomprar && canRecomprarPedido(data.estatus) && (
-            <OrderRecompraAction pedidoId={data.id} pedidoFolio={data.folio} />
-          )}
-          {/* Editar por Mesa de Control. Tres condiciones, todas necesarias:
-              ser Mesa de Control (`canEditMesaControl`), tener
-              cotización de origen —sin ella el endpoint responde 400, porque su
-              contrato es editar-y-espejar— y un `estatus` editable (un pedido
-              CANCELADO no se toca). */}
-          {canEditMesaControl && data.cotizacion && canEditPedidoMesaControl(data.estatus) && (
-            <Button asChild variant="primary">
-              <Link
-                href={`/orders/${data.id}/edit-mesa-control`}
-                // El formulario de edición espera el contexto del onboarding de
-                // cotización (clientes y catálogos, sin productos: EC-1045;
-                // ninguna otra petición del detalle lo trae): se pide AL CLIC
-                // para que corra mientras llega la ruta y su chunk (EC-768).
-                // Sus productos van por id una vez leído el pedido. Misma llave
-                // y opciones que `useQuoteOnboardingContext`,
-                // que lo encuentra fresco al montar y no lo vuelve a pedir; si
-                // ya está fresco en caché, esto no pide nada. Un clic que abre
-                // la ruta en OTRA pestaña o ventana (modificadores, botón no
-                // principal) no navega aquí: no se pide nada en esta pestaña.
-                onClick={(event) => {
-                  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-                  if (event.button !== 0) return;
-                  void queryClient.prefetchQuery(getQuoteOnboardingContextQueryOptions());
-                }}
-                className="inline-flex items-center gap-2"
-              >
-                <EditIcon className="w-4 h-4" aria-hidden="true" />
-                Editar
-              </Link>
-            </Button>
-          )}
-          {/* Retener / Liberar por Mesa de Control (nucleo-erp#1352): congela
-              el pedido sin cancelarlo, o lo libera. Solo la que aplica. */}
-          {retencionAction === "retener" && (
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => setRetenerTarget({ id: data.id, folio: data.folio })}
-              className="inline-flex items-center gap-2"
-            >
-              <LockIcon className="w-4 h-4" aria-hidden="true" />
-              Retener
-            </Button>
-          )}
-          {retencionAction === "liberar" && (
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => setLiberarTarget({ id: data.id, folio: data.folio })}
-              className="inline-flex items-center gap-2"
-            >
-              <CheckCircleIcon className="w-4 h-4" aria-hidden="true" />
-              Liberar
-            </Button>
-          )}
-          {/* Cancelar: misma regla que Editar. Un CANCELADO legado
-              (`activo = true`, de antes de `/cancelar/`) no lo ofrece. */}
-          {canEditMesaControl && data.estatus !== PEDIDO_ESTATUS.CANCELADO && (
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => setCancelTarget({ id: data.id, folio: data.folio })}
-              className="inline-flex items-center gap-2"
-            >
-              <BanIcon className="w-4 h-4" aria-hidden="true" />
-              Cancelar pedido
-            </Button>
-          )}
-          {/* Existencias por orden (EC-1069): stock digital de los SKUs del
-              pedido en su sucursal. Solo con acceso a alguna de las dos
-              pantallas de stock digital. */}
-          <DigitalStockOrderLink
-            variantIds={data.detalles.flatMap((linea) =>
-              isSampleLine(linea) ? [] : linea.tallas.map((talla) => talla.variante),
-            )}
-            sucursalId={data.sucursal}
-            preferredModule={digitalStockModuleForOrigin(from)}
-          />
-          {/* En las tres hojas y en todo estatus legible (EC-856). */}
-          <PedidoPdfButton pedido={data} />
         </div>
       </div>
 
@@ -744,8 +739,16 @@ export function PedidoDetailContent({
       )}
 
       {cancelDialog}
-      <PedidoRetenerDialog pedido={retenerTarget} onClose={() => setRetenerTarget(null)} />
-      <PedidoLiberarDialog pedido={liberarTarget} onClose={() => setLiberarTarget(null)} />
+      <PedidoRetenerDialog
+        pedido={retenerTarget}
+        onClose={() => setRetenerTarget(null)}
+        onCloseAutoFocus={returnFocusToMoreActions}
+      />
+      <PedidoLiberarDialog
+        pedido={liberarTarget}
+        onClose={() => setLiberarTarget(null)}
+        onCloseAutoFocus={returnFocusToMoreActions}
+      />
 
       {/* Detalle del documento (se monta solo al abrir; cada diálogo trae su
           propio detalle por id). El componente se resuelve del registro. */}

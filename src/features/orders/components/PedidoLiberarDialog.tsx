@@ -10,6 +10,11 @@ interface PedidoLiberarDialogProps {
   /** Pedido a liberar; `null` = cerrado. */
   pedido: PedidoCancelTarget | null;
   onClose: () => void;
+  /**
+   * Dónde dejar el foco al cerrar (Radix `onCloseAutoFocus`). Sin él, el de
+   * siempre: el elemento que lo abrió.
+   */
+  onCloseAutoFocus?: (event: Event) => void;
 }
 
 /**
@@ -21,7 +26,11 @@ interface PedidoLiberarDialogProps {
  * rechazo (`permiso`, `pedido` "no está retenido") o un 404; con red o 5xx
  * sigue abierto para reintentar.
  */
-export function PedidoLiberarDialog({ pedido, onClose }: PedidoLiberarDialogProps) {
+export function PedidoLiberarDialog({
+  pedido,
+  onClose,
+  onCloseAutoFocus,
+}: PedidoLiberarDialogProps) {
   const open = pedido !== null;
   const session = useDialogSession(open, pedido);
   const pedidoId = session.snapshot?.id ?? 0;
@@ -31,6 +40,7 @@ export function PedidoLiberarDialog({ pedido, onClose }: PedidoLiberarDialogProp
   return (
     <ConfirmDialog
       open={open}
+      onCloseAutoFocus={onCloseAutoFocus}
       onOpenChange={(next) => {
         if (!next && !isReleasing) onClose();
       }}

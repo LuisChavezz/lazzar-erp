@@ -19,6 +19,11 @@ interface PedidoRetenerDialogProps {
   /** Pedido a retener; `null` = cerrado. */
   pedido: PedidoCancelTarget | null;
   onClose: () => void;
+  /**
+   * Dónde dejar el foco al cerrar (Radix `onCloseAutoFocus`). Sin él, el de
+   * siempre: el elemento que lo abrió.
+   */
+  onCloseAutoFocus?: (event: Event) => void;
 }
 
 /**
@@ -34,7 +39,11 @@ interface PedidoRetenerDialogProps {
  *   toast trae el motivo;
  * - red o 5xx: se queda abierto con el motivo escrito para reintentar.
  */
-export function PedidoRetenerDialog({ pedido, onClose }: PedidoRetenerDialogProps) {
+export function PedidoRetenerDialog({
+  pedido,
+  onClose,
+  onCloseAutoFocus,
+}: PedidoRetenerDialogProps) {
   const open = pedido !== null;
   const session = useDialogSession(open, pedido);
   const pedidoId = session.snapshot?.id ?? 0;
@@ -44,6 +53,7 @@ export function PedidoRetenerDialog({ pedido, onClose }: PedidoRetenerDialogProp
   return (
     <MainDialog
       open={open}
+      onCloseAutoFocus={onCloseAutoFocus}
       onOpenChange={(next) => {
         if (!next && !isRetaining) onClose();
       }}

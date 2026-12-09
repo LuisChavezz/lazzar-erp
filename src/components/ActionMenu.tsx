@@ -1,14 +1,15 @@
 "use client";
 
-import type { ComponentType, ReactNode, SVGProps } from "react";
+import { Fragment, type ComponentType, type ReactNode, type SVGProps } from "react";
 import { DropdownMenu } from "@radix-ui/themes";
 import { useSession } from "next-auth/react";
 import { DotsVerticalIcon } from "./Icons";
-import { getVisibleActionItems } from "@/src/utils/actionMenuVisibility";
+import {
+  actionMenuItemClassName,
+  getVisibleActionItems,
+  hasSeparatorBefore,
+} from "@/src/utils/actionMenuVisibility";
 import Link from "next/link";
-
-const ITEM_CLASS =
-  "flex items-center gap-2 px-3 py-2 text-xs text-slate-600 dark:text-slate-300 rounded-lg cursor-pointer! outline-none data-highlighted:bg-slate-50 dark:data-highlighted:bg-white/5 data-highlighted:text-sky-600 dark:data-highlighted:text-sky-400 data-disabled:opacity-50 data-disabled:cursor-not-allowed transition-colors ease-in-out";
 
 export type ActionMenuItem = {
   label: string;
@@ -31,29 +32,30 @@ export type ActionMenuItem = {
    */
   description?: string;
   /**
+   * Opcional: `title` nativo del item (el tooltip del navegador), p. ej. qué
+   * abre un enlace. Para el motivo de un item deshabilitado, `description`.
+   */
+  title?: string;
+  /**
    * Opcional: tinte MUY tenue al pasar el cursor para distinguir la acción —
    * `"warning"` (ámbar, p. ej. editar) o `"danger"` (rojo, p. ej. cancelar).
    * Sin él, el resaltado de siempre.
    */
   tone?: "warning" | "danger";
+  /**
+   * Opcional: acción destructiva (p. ej. cancelar un documento). A diferencia
+   * de `tone: "danger"`, el item va en rojo SIEMPRE, no solo al pasar el
+   * cursor, con la escala `red` de Radix Themes (`color="red"` y sus tokens).
+   * Manda sobre `tone`.
+   */
+  destructive?: boolean;
+  /**
+   * Opcional: separador antes del item, p. ej. para apartar una acción
+   * destructiva de las demás. Solo se pinta si hay un item VISIBLE antes de
+   * este: nunca queda una raya al inicio del menú.
+   */
+  separatorBefore?: boolean;
 };
-
-const TONE_CLASS: Record<NonNullable<ActionMenuItem["tone"]>, string> = {
-  warning:
-    " data-highlighted:bg-amber-50! dark:data-highlighted:bg-amber-500/10! data-highlighted:text-amber-700! dark:data-highlighted:text-amber-300!",
-  danger:
-    " data-highlighted:bg-rose-50! dark:data-highlighted:bg-rose-500/10! data-highlighted:text-rose-700! dark:data-highlighted:text-rose-300!",
-};
-
-/**
- * Clases del item. Con `description` el item crece a su contenido: Radix Themes
- * fija `height: var(--base-menu-item-height)` (32px) en `.rt-BaseMenuItem`, una
- * regla sin capa que gana a las utilidades de Tailwind, así que se anula con
- * `!`. Sin descripción queda exactamente como antes.
- */
-const itemClassName = (description?: string, tone?: ActionMenuItem["tone"]) =>
-  (description ? `${ITEM_CLASS} h-auto! min-h-8 py-1.5!` : ITEM_CLASS) +
-  (tone ? TONE_CLASS[tone] : "");
 
 /** Etiqueta del item y, si la trae, su descripción debajo. */
 const ItemText = ({ label, description }: { label: string; description?: string }) =>
@@ -129,35 +131,49 @@ export const ActionMenu = ({
       >
         {visibleItems.map((item, index) => {
           const Icon = item.icon;
+          // `color="red"`: la escala de Radix del item destructivo (sus tokens
+          // `--red-*` los fija la clase). Sin `destructive`, sin `color`, como antes.
+          const color = item.destructive ? ("red" as const) : undefined;
+          const separator =
+            hasSeparatorBefore(visibleItems, index) ? (
+              <DropdownMenu.Separator className="my-1!" />
+            ) : null;
           if (item.href) {
             return (
-              <DropdownMenu.Item
-                key={index}
-                asChild
-                onSelect={() => item.onSelect?.()}
-                disabled={item.disabled}
-                className={itemClassName(item.description, item.tone)}
-              >
-                <Link href={item.href}>
-                  <Icon className="w-4 h-4" aria-hidden="true" />
-                  <ItemText label={item.label} description={item.description} />
-                </Link>
-              </DropdownMenu.Item>
+              <Fragment key={index}>
+                {separator}
+                <DropdownMenu.Item
+                  asChild
+                  color={color}
+                  onSelect={() => item.onSelect?.()}
+                  disabled={item.disabled}
+                  className={actionMenuItemClassName(item)}
+                >
+                  <Link href={item.href} title={item.title}>
+                    <Icon className="w-4 h-4" aria-hidden="true" />
+                    <ItemText label={item.label} description={item.description} />
+                  </Link>
+                </DropdownMenu.Item>
+              </Fragment>
             );
           }
           return (
-            <DropdownMenu.Item
-              key={index}
-              onSelect={(event) => {
-                if (item.keepOpenOnSelect) event.preventDefault();
-                item.onSelect?.();
-              }}
-              disabled={item.disabled}
-              className={itemClassName(item.description, item.tone)}
-            >
-              <Icon className="w-4 h-4" aria-hidden="true" />
-              <ItemText label={item.label} description={item.description} />
-            </DropdownMenu.Item>
+            <Fragment key={index}>
+              {separator}
+              <DropdownMenu.Item
+                color={color}
+                onSelect={(event) => {
+                  if (item.keepOpenOnSelect) event.preventDefault();
+                  item.onSelect?.();
+                }}
+                disabled={item.disabled}
+                title={item.title}
+                className={actionMenuItemClassName(item)}
+              >
+                <Icon className="w-4 h-4" aria-hidden="true" />
+                <ItemText label={item.label} description={item.description} />
+              </DropdownMenu.Item>
+            </Fragment>
           );
         })}
       </DropdownMenu.Content>

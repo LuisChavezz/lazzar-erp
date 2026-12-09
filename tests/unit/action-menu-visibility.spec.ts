@@ -1,6 +1,10 @@
 import { expect, test } from "@playwright/test";
 import type { ActionMenuItem } from "@/src/components/ActionMenu";
-import { getVisibleActionItems } from "@/src/utils/actionMenuVisibility";
+import {
+  actionMenuItemClassName,
+  getVisibleActionItems,
+  hasSeparatorBefore,
+} from "@/src/utils/actionMenuVisibility";
 
 /**
  * Pruebas unitarias de EC-635: la regla de visibilidad de `ActionMenu`. Si no
@@ -37,5 +41,50 @@ test.describe("getVisibleActionItems", () => {
 
   test("sin items no hay nada visible", () => {
     expect(getVisibleActionItems([], rh)).toEqual([]);
+  });
+});
+
+test.describe("separador y acción destructiva (EC-1079)", () => {
+  const separatorsOf = (items: ActionMenuItem[]) => {
+    const visible = getVisibleActionItems(items, rh);
+    return visible.map((visibleItem, index) => [visibleItem.label, hasSeparatorBefore(visible, index)]);
+  };
+
+  test("con un item visible antes, el separador se pinta", () => {
+    expect(
+      separatorsOf([item("Retener"), item("Cancelar pedido", { separatorBefore: true })]),
+    ).toEqual([
+      ["Retener", false],
+      ["Cancelar pedido", true],
+    ]);
+  });
+
+  test("si el item anterior está oculto, no queda una raya al inicio del menú", () => {
+    expect(
+      separatorsOf([
+        item("Ver stock digital", { visible: false }),
+        item("Retener", { permission: "D-RH" }),
+        item("Cancelar pedido", { separatorBefore: true }),
+      ]),
+    ).toEqual([["Cancelar pedido", false]]);
+  });
+
+  test("destructiva manda sobre `tone`: rojo de Radix, sin el tinte del tono", () => {
+    const className = actionMenuItemClassName(
+      item("Cancelar pedido", { destructive: true, tone: "warning" }),
+    );
+    expect(className).toContain("text-(--red-11)!");
+    expect(className).not.toContain("amber");
+    expect(className).not.toContain("sky-600");
+  });
+
+  test("con `tone` va solo su resaltado; sin él, el de siempre (ambos con `!`)", () => {
+    const toned = actionMenuItemClassName(item("Cancelar", { tone: "danger" }));
+    expect(toned).toContain("data-highlighted:bg-rose-50!");
+    expect(toned).not.toContain("data-highlighted:bg-slate-50!");
+    expect(actionMenuItemClassName(item("Editar"))).toContain("data-highlighted:bg-slate-50!");
+    // El color en reposo gana a Radix en ambos temas; la destructiva usa el suyo.
+    expect(actionMenuItemClassName(item("Editar"))).toContain("text-slate-600! dark:text-slate-300!");
+    expect(actionMenuItemClassName(item("Cancelar pedido", { destructive: true }))).not.toContain("text-slate-600");
   });
 });
