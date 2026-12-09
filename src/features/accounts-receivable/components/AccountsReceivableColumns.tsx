@@ -100,7 +100,7 @@ const cxcAmountColumn = (
 /**
  * Columnas del listado de CxC, con el formato de Facturación (mismo molde que
  * Notas de crédito). Tiene tres columnas más que Facturación (Vencimiento,
- * Descuento y Saldo), así que Cliente (98px) y Vendedor son más angostos
+ * Descuento y Saldo), así que Cliente (91px) y Vendedor son más angostos
  * (truncan con `title`), Cliente y los cinco importes llevan
  * `meta.compactPadding` (los importes con los anchos de `CXC_AMOUNT_SIZES`) y
  * solo Total va en negritas: las diez suman
@@ -153,7 +153,9 @@ export const getAccountsReceivableColumns = () =>
     // Identificador (menú de la fila) con el estado del CFDI debajo.
     columnHelper.accessor("folio_cxc", {
       header: "CxC / CFDI",
-      size: 165,
+      // La etiqueta más larga del CFDI, "Cancelado ante el SAT" (~140px, no se
+      // parte), más el relleno (EC-1070).
+      size: 172,
       cell: (info) => <AccountsReceivableFolioCell cuenta={info.row.original} />,
     }),
     // Ocultas: mantienen estatus, CFDI y factura en la búsqueda global.
@@ -183,10 +185,10 @@ export const getAccountsReceivableColumns = () =>
     columnHelper.accessor((row) => getClienteLabel(row), {
       id: "cliente_nombre",
       header: "Cliente",
-      // Cede su ancho a los importes (`CXC_AMOUNT_SIZES`); trunca con `title`.
-      // Con relleno compacto le quedan 82px: el encabezado ordenado ("CLIENTE"
-      // + flecha ≈ 72px) cabe sin aplastar la flecha.
-      size: 98,
+      // Cede su ancho a los importes (`CXC_AMOUNT_SIZES`) y a CxC / CFDI;
+      // trunca con `title`. Con relleno compacto le quedan 75px: el encabezado
+      // ordenado ("CLIENTE" + flecha ≈ 72px) cabe sin aplastar la flecha.
+      size: 91,
       meta: { compactPadding: true },
       cell: (info) => (
         <span
