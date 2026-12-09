@@ -1,5 +1,6 @@
 "use client";
 
+import type { Ref } from "react";
 import { ActionMenu, type ActionMenuItem } from "@/src/components/ActionMenu";
 import { Button } from "@/src/components/Button";
 import {
@@ -25,6 +26,11 @@ interface PedidoMoreActionsMenuProps {
   onRetener: () => void;
   onLiberar: () => void;
   onCancel: () => void;
+  /**
+   * Ref del botón "Más acciones": la página devuelve ahí el foco al cerrar los
+   * diálogos que abre el menú (el item que los abrió ya no existe).
+   */
+  triggerRef?: Ref<HTMLButtonElement>;
 }
 
 /**
@@ -48,6 +54,7 @@ export function PedidoMoreActionsMenu({
   onRetener,
   onLiberar,
   onCancel,
+  triggerRef,
 }: PedidoMoreActionsMenuProps) {
   const stock = useDigitalStockOrderLink({
     variantIds,
@@ -95,6 +102,7 @@ export function PedidoMoreActionsMenu({
       ariaLabel="Más acciones"
       trigger={
         <Button
+          ref={triggerRef}
           type="button"
           variant="secondary"
           size="icon"

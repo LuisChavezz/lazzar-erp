@@ -2,7 +2,7 @@
 
 import { BACK_ARROW_CLASS, BACK_BUTTON_CLASS } from "@/src/components/backButtonClass";
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { ArrowLeftIcon, EditIcon, RefreshIcon } from "@/src/components/Icons";
@@ -380,6 +380,17 @@ export function PedidoDetailContent({
   // Pedido cuyo diálogo de Retener / Liberar está abierto (`null` = cerrado).
   const [retenerTarget, setRetenerTarget] = useState<PedidoCancelTarget | null>(null);
   const [liberarTarget, setLiberarTarget] = useState<PedidoCancelTarget | null>(null);
+  // Botón "Más acciones". Cancelar, Retener y Liberar se abren desde un item
+  // del menú que ya no existe al cerrar su diálogo: sin esto, el foco caería
+  // en el `body`. Si el botón tampoco está (la página cambió de rama), Radix
+  // hace lo de siempre.
+  const moreActionsTriggerRef = useRef<HTMLButtonElement>(null);
+  const returnFocusToMoreActions = (event: Event) => {
+    const trigger = moreActionsTriggerRef.current;
+    if (!trigger) return;
+    event.preventDefault();
+    trigger.focus();
+  };
   // Ya cancelado, a la espera de que termine la navegación de salida: la página
   // deja de ofrecer acciones y hojas, que volverían a pedir el pedido (404).
   const [cancelled, setCancelled] = useState(false);
@@ -457,6 +468,7 @@ export function PedidoDetailContent({
     <PedidoCancelDialog
       pedido={cancelTarget}
       onClose={() => setCancelTarget(null)}
+      onCloseAutoFocus={returnFocusToMoreActions}
       onCancelled={() => {
         setCancelled(true);
         router.replace(back.href);
@@ -652,6 +664,7 @@ export function PedidoDetailContent({
               onRetener={() => setRetenerTarget({ id: data.id, folio: data.folio })}
               onLiberar={() => setLiberarTarget({ id: data.id, folio: data.folio })}
               onCancel={() => setCancelTarget({ id: data.id, folio: data.folio })}
+              triggerRef={moreActionsTriggerRef}
             />
           </div>
         </div>
@@ -726,8 +739,16 @@ export function PedidoDetailContent({
       )}
 
       {cancelDialog}
-      <PedidoRetenerDialog pedido={retenerTarget} onClose={() => setRetenerTarget(null)} />
-      <PedidoLiberarDialog pedido={liberarTarget} onClose={() => setLiberarTarget(null)} />
+      <PedidoRetenerDialog
+        pedido={retenerTarget}
+        onClose={() => setRetenerTarget(null)}
+        onCloseAutoFocus={returnFocusToMoreActions}
+      />
+      <PedidoLiberarDialog
+        pedido={liberarTarget}
+        onClose={() => setLiberarTarget(null)}
+        onCloseAutoFocus={returnFocusToMoreActions}
+      />
 
       {/* Detalle del documento (se monta solo al abrir; cada diálogo trae su
           propio detalle por id). El componente se resuelve del registro. */}

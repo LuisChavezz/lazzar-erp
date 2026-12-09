@@ -36,6 +36,11 @@ interface PedidoCancelDialogProps {
   onClose: () => void;
   /** Tras cancelar (con los listados ya releídos), antes de cerrar. */
   onCancelled?: () => void;
+  /**
+   * Dónde dejar el foco al cerrar (Radix `onCloseAutoFocus`). Sin él, el de
+   * siempre: el elemento que lo abrió.
+   */
+  onCloseAutoFocus?: (event: Event) => void;
 }
 
 /**
@@ -59,7 +64,12 @@ interface PedidoCancelDialogProps {
  *   cierra, el toast trae el motivo;
  * - red o 5xx: se queda abierto con el motivo escrito para reintentar.
  */
-export function PedidoCancelDialog({ pedido, onClose, onCancelled }: PedidoCancelDialogProps) {
+export function PedidoCancelDialog({
+  pedido,
+  onClose,
+  onCancelled,
+  onCloseAutoFocus,
+}: PedidoCancelDialogProps) {
   const open = pedido !== null;
   const session = useDialogSession(open, pedido);
   const pedidoId = session.snapshot?.id ?? 0;
@@ -69,6 +79,7 @@ export function PedidoCancelDialog({ pedido, onClose, onCancelled }: PedidoCance
   return (
     <MainDialog
       open={open}
+      onCloseAutoFocus={onCloseAutoFocus}
       onOpenChange={(next) => {
         if (!next && !isCancelling) onClose();
       }}
