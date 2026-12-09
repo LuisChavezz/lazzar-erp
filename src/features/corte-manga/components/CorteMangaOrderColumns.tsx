@@ -6,7 +6,7 @@ import { type ActionMenuItem } from "@/src/components/ActionMenu";
 import { FolioActionMenu } from "@/src/components/FolioActionMenu";
 import { ViewIcon } from "@/src/components/Icons";
 import { formatShortDate } from "@/src/utils/formatDate";
-import { PEDIDO_LINK_VISIBLE_CLASS, PedidoFolioLink } from "@/src/features/orders/components/PedidoFolioLink";
+import { PedidoFolioLink } from "@/src/features/orders/components/PedidoFolioLink";
 import {
   getWorkOrderProgressColumns,
   WorkOrderPrendasCell,
@@ -71,8 +71,7 @@ export const CORTE_MANGA_ORDER_COLUMNS = [
         pedidoId={info.row.original.pedido}
         folio={info.getValue()}
         from="corte-manga"
-        tone="accent"
-        className={PEDIDO_LINK_VISIBLE_CLASS}
+        className="font-mono text-sm font-semibold"
       />
     ),
   }),

@@ -6,12 +6,13 @@ import { EmptyLines, LineItemsTable } from "@/src/components/DetailDialogPrimiti
 import type { ProductionOrderKpis } from "../interfaces/production-order-kpis.interface";
 import { formatKpiDate } from "@/src/utils/kpiFormat";
 import { productionOrderDetailPath } from "@/src/constants/workOrderRoutes";
+import { ACTIONABLE_TEXT_CLASS } from "@/src/components/folioStyles";
 
 /** Bloques con drill-down. */
 export type ProductionOrderKpiDrillDownKind = "cumplimiento_a_tiempo" | "ops_atrasadas";
 
 const FOLIO_LINK_CLASS =
-  "font-mono font-medium text-slate-700 dark:text-slate-200 hover:text-sky-600 dark:hover:text-sky-400 hover:underline cursor-pointer";
+  `font-mono font-medium ${ACTIONABLE_TEXT_CLASS}`;
 
 const TH_CLASS = "px-3 py-2 font-semibold";
 const TD_CLASS = "px-3 py-2 text-slate-600 dark:text-slate-300";

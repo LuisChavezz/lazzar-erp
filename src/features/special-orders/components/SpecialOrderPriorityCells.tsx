@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { StatusBadge } from "@/src/components/StatusBadge";
-import { AccessibleLink } from "@/src/components/AccessibleLink";
+import { FolioLink } from "@/src/components/FolioLink";
 import { productionOrderDetailPath } from "@/src/constants/workOrderRoutes";
 import { useClientNow } from "@/src/hooks/useClientNow";
 import { PreOrderTrackerMini } from "@/src/features/pre-orders/components/PreOrderTracker";
@@ -88,10 +88,10 @@ type Paso = { label: string; cls: string };
 
 const PASO = {
   sku: { label: "Generar SKU", cls: "bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300" },
-  validar: { label: "Validar existencias", cls: "bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300" },
+  validar: { label: "Validar existencias", cls: "bg-orange-50 text-orange-700 dark:bg-orange-500/10 dark:text-orange-300" },
   material: { label: "Esperando material", cls: "bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-300" },
-  op: { label: "Crear OP", cls: "bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-300" },
-  produccion: { label: "En producción", cls: "bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-300" },
+  op: { label: "Crear OP", cls: "bg-fuchsia-50 text-fuchsia-700 dark:bg-fuchsia-500/10 dark:text-fuchsia-300" },
+  produccion: { label: "En producción", cls: "bg-lime-50 text-lime-700 dark:bg-lime-500/10 dark:text-lime-300" },
   terminado: { label: "OP cerradas", cls: "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300" },
 } satisfies Record<string, Paso>;
 
@@ -162,14 +162,14 @@ export function OpsCell({ order }: { order: SpecialOrderListItem }) {
       {ops.map((op) => (
         <span key={op.op_id} className="flex items-center gap-1.5 whitespace-nowrap">
           {/* Sin `R-PRODUCCION-OP` (la regla de la ruta), folio sin enlace (EC-895). */}
-          <AccessibleLink
+          <FolioLink
             href={productionOrderDetailPath(op.op_id)}
             title="Ver orden de producción"
-            className="font-mono text-xs text-slate-600 dark:text-slate-300 hover:text-sky-600 dark:hover:text-sky-400 hover:underline"
-            fallbackClassName="font-mono text-xs text-slate-600 dark:text-slate-300"
+            className="font-mono text-xs"
+            plainClassName="text-slate-600 dark:text-slate-300"
           >
             {op.folio_op}
-          </AccessibleLink>
+          </FolioLink>
           <StatusBadge
             status={String(op.estatus_op)}
             config={{ [op.estatus_op]: productionOrderStatusEntry(op.estatus_op, op.estatus_op_display) }}

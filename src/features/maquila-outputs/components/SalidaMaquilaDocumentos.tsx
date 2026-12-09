@@ -21,13 +21,14 @@ import {
   RECEPCION_CANCELADA,
   salidaMaquilaDocumentoEtiqueta,
 } from "../utils/salidaMaquilaDocumentos";
+import { ACTIONABLE_TEXT_CLASS } from "@/src/components/folioStyles";
 
 /** Rutas cuya regla de acceso decide si un folio enlaza (`R-WMS-RECEPCIONES`, `R-CONTABILIDAD`). */
 const RECEPCIONES_PATH = "/wms/receipts";
 const FACTURAS_PROVEEDOR_PATH = "/finance/supplier-invoices";
 
 const linkClass =
-  "font-mono text-sm font-semibold text-sky-600 dark:text-sky-400 hover:underline hover:text-sky-700 dark:hover:text-sky-300 cursor-pointer";
+  `font-mono text-sm font-semibold ${ACTIONABLE_TEXT_CLASS}`;
 const plainClass = "font-mono text-sm font-semibold text-slate-800 dark:text-white";
 
 /**

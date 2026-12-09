@@ -52,6 +52,7 @@ import type {
 } from "../interfaces/reflective-order.interface";
 import { reflectiveOrderDetailPath } from "@/src/constants/workOrderRoutes";
 import { workOrderGarmentLabel, workOrderProductGroupId, workOrderProductLabel } from "@/src/utils/workOrderProductLabel";
+import { ACTIONABLE_TEXT_CLASS } from "@/src/components/folioStyles";
 
 // Destino del "Volver". Fijo —sin el mapa `?from=` de `PedidoDetailContent`—
 // porque esta ruta NO es neutra: cuelga de `/manufacturing` y exige su código
@@ -135,7 +136,7 @@ const SiblingOrders = ({ items }: { items: ReflectiveOrderSibling[] }) => (
       <li key={hermana.id} className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
         <Link
           href={reflectiveOrderDetailPath(hermana.id)}
-          className="font-mono font-semibold text-sky-600 dark:text-sky-400 hover:underline hover:text-sky-700 dark:hover:text-sky-300 transition-colors"
+          className={`font-mono font-semibold ${ACTIONABLE_TEXT_CLASS}`}
         >
           {hermana.folio_reflejante}
         </Link>

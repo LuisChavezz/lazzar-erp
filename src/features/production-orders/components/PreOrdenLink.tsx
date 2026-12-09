@@ -1,6 +1,6 @@
 "use client";
 
-import { AccessibleLink } from "@/src/components/AccessibleLink";
+import { FolioLink } from "@/src/components/FolioLink";
 import type { ProductionOrderPreOrdenRef } from "../interfaces/production-order.interface";
 
 /**
@@ -10,12 +10,12 @@ import type { ProductionOrderPreOrdenRef } from "../interfaces/production-order.
  * (EC-895).
  */
 export const PreOrdenLink = ({ preOrden }: { preOrden: ProductionOrderPreOrdenRef }) => (
-  <AccessibleLink
+  <FolioLink
     href={`/manufacturing/pre-orders/${preOrden.id}`}
     title="Ver pre-orden"
-    className="text-sm font-semibold text-sky-600 dark:text-sky-400 underline decoration-dotted underline-offset-4 hover:text-sky-700 dark:hover:text-sky-300"
-    fallbackClassName="text-sm font-semibold text-slate-700 dark:text-slate-200"
+    className="text-sm font-semibold"
+    plainClassName="text-slate-700 dark:text-slate-200"
   >
     {preOrden.referencia || `Pre-orden #${preOrden.id}`}
-  </AccessibleLink>
+  </FolioLink>
 );

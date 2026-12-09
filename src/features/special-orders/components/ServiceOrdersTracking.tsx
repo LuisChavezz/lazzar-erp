@@ -1,6 +1,7 @@
 "use client";
 
 import { AccessibleLink } from "@/src/components/AccessibleLink";
+import { FolioLink } from "@/src/components/FolioLink";
 import { ScissorsIcon } from "@/src/components/Icons";
 import { StepTracker, StepTrackerMini } from "@/src/components/StepTracker";
 import { SheetSection } from "@/src/features/orders/components/OrderSheetPrimitives";
@@ -80,14 +81,14 @@ function ServiceOrderRow({ serviceKey, order }: { serviceKey: ServiceKey; order:
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <div className="flex flex-wrap items-baseline gap-x-3">
           <span className="text-sm font-semibold text-slate-900 dark:text-white">{cfg.label}</span>
-          <AccessibleLink
+          <FolioLink
             href={cfg.href(order.id)}
             title="Ver orden"
-            className="text-sm font-medium tabular-nums text-sky-600 dark:text-sky-400 hover:underline"
-            fallbackClassName="text-sm font-medium tabular-nums text-slate-700 dark:text-slate-200"
+            className="text-sm font-medium tabular-nums"
+            plainClassName="text-slate-700 dark:text-slate-200"
           >
             {order.folio}
-          </AccessibleLink>
+          </FolioLink>
           {state !== "normal" && (
             <span
               className={`text-xs font-semibold ${
