@@ -196,8 +196,34 @@ const CELL_ALIGN_CLS: Record<DataTableColumnAlign, string> = {
   right: "text-right",
 };
 
-/** Altura mínima de fila en modo panel; ver `rowMinHeightCls` en el componente. */
-const PANEL_ROW_MIN_HEIGHT_CLS = "h-12";
+type DataTableDensity = NonNullable<DataTableOwnProps<unknown, unknown>["density"]>;
+
+/**
+ * Altura mínima de fila en modo panel, por densidad; ver `rowMinHeightCls` en
+ * el componente. `"comfortable"` no la fija: su relleno ya la supera.
+ */
+const PANEL_ROW_MIN_HEIGHT_CLS: Record<DataTableDensity, string> = {
+  compact: "h-10",
+  standard: "h-12",
+  comfortable: "",
+};
+
+/** Relleno de celda por densidad; con `meta.compactPadding`, el horizontal baja a 8px. */
+const CELL_PADDING_CLS: Record<DataTableDensity, { normal: string; compact: string }> = {
+  compact: { normal: "px-4 py-1.5", compact: "px-2 py-1.5" },
+  standard: { normal: "px-4 py-2.5", compact: "px-2 py-2.5" },
+  comfortable: { normal: "px-6 py-4", compact: "px-2 py-4" },
+};
+
+/**
+ * Relleno de encabezado por densidad: `"compact"` comparte el de
+ * `"standard"`, porque la densidad compacta solo acerca las filas.
+ */
+const HEADER_PADDING_CLS: Record<DataTableDensity, { normal: string; compact: string }> = {
+  compact: CELL_PADDING_CLS.standard,
+  standard: CELL_PADDING_CLS.standard,
+  comfortable: CELL_PADDING_CLS.comfortable,
+};
 
 // ─── Filter types ────────────────────────────────────────────────────────────
 
@@ -273,12 +299,16 @@ interface DataTableOwnProps<TData, TValue> {
    */
   defaultPageSize?: number;
   /**
-   * Densidad visual de encabezados/filas. `"compact"` (por defecto, diseño
-   * aprobado): `px-4 py-2.5` y texto de 13px. `"comfortable"` conserva el
-   * padding/fuente del diseño anterior (`px-6 py-4`, `text-sm`) — vía de
-   * escape, ningún consumidor la usa hoy.
+   * Densidad visual de las filas (el encabezado no cambia: `px-4 py-2.5` en
+   * `"compact"` y `"standard"`). `"compact"` (por defecto, EC-1070): celdas
+   * `px-4 py-1.5`, texto de 13px y, en modo panel, filas de al menos 40px.
+   * `"standard"` es la densidad anterior (`py-2.5`, filas de al menos 48px):
+   * la usan las tablas que ya son densas por su contenido (celdas de tres
+   * renglones, textos de 10-11px), donde la compacta las apretaría.
+   * `"comfortable"` conserva el padding/fuente del diseño anterior a ambas
+   * (`px-6 py-4`, `text-sm`) — vía de escape, ningún consumidor la usa hoy.
    */
-  density?: "comfortable" | "compact";
+  density?: "comfortable" | "standard" | "compact";
   /**
    * Por defecto (`true`, diseño aprobado) la barra de herramientas, la tabla
    * y el paginador comparten un único marco (borde/esquinas/sombra) con
@@ -287,7 +317,7 @@ interface DataTableOwnProps<TData, TValue> {
    * consumidor la usa hoy.
    *
    * Es también el INTERRUPTOR del "modo panel": además del marco, fija
-   * una altura mínima de fila (ver `PANEL_ROW_MIN_HEIGHT_CLS`). Nació como
+   * una altura mínima de fila según `density` (ver `PANEL_ROW_MIN_HEIGHT_CLS`). Nació como
    * opt-in de 6 consumidores y se volvió el default de los 69 en un solo
    * cambio (este), junto con `searchAlwaysExpanded` y `density`.
    */
@@ -551,27 +581,25 @@ export function DataTable<TData, TValue>({
     pageIndex: 0,
     pageSize: defaultPageSize,
   });
-  // Clases derivadas de `density`: un único punto de ternario en vez de
-  // repetirlo en cada className de encabezado/celda.
-  const cellPaddingCls = density === "compact" ? "px-4 py-2.5" : "px-6 py-4";
+  // Clases derivadas de `density`, de las tablas de arriba.
   // `meta.compactPadding`: 8px por lado en el encabezado y la celda de ESA
-  // columna (el relleno vertical no cambia). Opt-in: sin ella, `cellPaddingCls`.
-  const compactCellPaddingCls = density === "compact" ? "px-2 py-2.5" : "px-2 py-4";
-  const paddingClsFor = (meta: { compactPadding?: boolean } | undefined) =>
-    meta?.compactPadding ? compactCellPaddingCls : cellPaddingCls;
-  const bodyTextCls = density === "compact" ? "text-[13px]" : "text-sm";
+  // columna (el relleno vertical no cambia). Opt-in: sin ella, el relleno de
+  // siempre.
+  const paddingClsFor = (
+    meta: { compactPadding?: boolean } | undefined,
+    paddings: { normal: string; compact: string },
+  ) => (meta?.compactPadding ? paddings.compact : paddings.normal);
+  const bodyTextCls = density === "comfortable" ? "text-sm" : "text-[13px]";
   // ── Modo panel (diseño aprobado) ──────────────────────────────────────────
   // Altura mínima de fila SOLO en modo panel (`framed`, ver la doc de la
   // prop). La alineación NO depende del modo: izquierda salvo que la columna
-  // declare `meta.align` (ver arriba). `h-12` (48px) en cada `<td>`
-  // actúa como mínimo en layout de tabla (la fila crece si el contenido es
-  // más alto). Es exactamente la altura que ya produce la celda "punto de
-  // estatus + chip de folio" de Cotizaciones con `density="compact"` (chip de
-  // ~28px + 2×10px de padding), así que esa tabla no cambia; lo que consigue
-  // es que las tablas del mismo diseño SIN chip en su primera columna
-  // (clientes, pedidos) tengan filas de la misma altura en vez de ~40px, y
-  // que la altura no dependa de qué columna esté visible.
-  const rowMinHeightCls = framed ? PANEL_ROW_MIN_HEIGHT_CLS : "";
+  // declare `meta.align` (ver arriba). La altura en cada `<td>` (`h-10`, 40px,
+  // en la densidad compacta; `h-12` en la estándar) actúa como mínimo en
+  // layout de tabla: la fila crece si el contenido es más alto (las celdas de
+  // dos renglones). Lo que consigue es que las filas de un solo renglón tengan
+  // la misma altura en todas las tablas del mismo diseño, y que la altura no
+  // dependa de qué columna esté visible.
+  const rowMinHeightCls = framed ? PANEL_ROW_MIN_HEIGHT_CLS[density] : "";
 
   // Reset pagination when paginationResetKey changes
   const previousPaginationResetKeyRef = useRef(paginationResetKey);
@@ -1729,7 +1757,7 @@ export function DataTable<TData, TValue>({
                           moveColumn(draggedId, header.column.id);
                         }
                       }}
-                      className={`${paddingClsFor(columnMeta)} ${hideOnMobileCls} font-semibold transition-colors group/th sticky top-0 z-10 bg-slate-50 dark:bg-zinc-900 ${
+                      className={`${paddingClsFor(columnMeta, HEADER_PADDING_CLS[density])} ${hideOnMobileCls} font-semibold transition-colors group/th sticky top-0 z-10 bg-slate-50 dark:bg-zinc-900 ${
                         canSort
                           ? "cursor-pointer select-none hover:text-slate-700 dark:hover:text-slate-300"
                           : ""
@@ -1857,7 +1885,7 @@ export function DataTable<TData, TValue>({
                         return (
                           <td
                             key={cell.id}
-                            className={`${paddingClsFor(cellMeta)} ${hideOnMobileCls} ${cellAlignCls} ${rowMinHeightCls}`}
+                            className={`${paddingClsFor(cellMeta, CELL_PADDING_CLS[density])} ${hideOnMobileCls} ${cellAlignCls} ${rowMinHeightCls}`}
                             style={{ width: cell.column.getSize() }}
                           >
                             {flexRender(cell.column.columnDef.cell, cell.getContext())}

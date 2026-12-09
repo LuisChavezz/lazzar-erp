@@ -90,6 +90,9 @@ export function CedicorNewDevelopmentList({ data }: CedicorNewDevelopmentListPro
 
       {/* ── Tabla principal ───────────────────────────────────────────── */}
       <DataTable
+        // Ya densa por su contenido (varios renglones, textos de 10-11px):
+        // conserva la densidad estándar (EC-1070).
+        density="standard"
         columns={withHeaderFilters(
           columns,
           data,

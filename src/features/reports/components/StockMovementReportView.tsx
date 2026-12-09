@@ -180,6 +180,9 @@ export function StockMovementReportView() {
           {/* Vista = qué columnas se ven al entrar. La tabla toma la
               visibilidad al montarse: `key` la remonta al cambiar de vista. */}
           <DataTable
+            // Ya densa por su contenido (varios renglones, textos de 10-11px):
+            // conserva la densidad estándar (EC-1070).
+            density="standard"
             key={vista}
             columns={getStockMovementReportColumns(vista)}
             data={data?.results ?? []}

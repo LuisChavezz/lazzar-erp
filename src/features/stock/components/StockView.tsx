@@ -228,6 +228,9 @@ export function StockView({
               el filtro de almacén + los KPIs dejan poco espacio. */}
           <div className="flex-1 min-h-120 flex flex-col">
             <DataTable
+              // Ya densa por su contenido (varios renglones, textos de 10-11px):
+              // conserva la densidad estándar (EC-1070).
+              density="standard"
               columns={columns}
               {...table.tableProps}
               searchPlaceholder="Buscar por producto o SKU..."
