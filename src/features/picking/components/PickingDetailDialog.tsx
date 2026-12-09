@@ -30,6 +30,7 @@ import { StockTransferDetailDialog } from "@/src/features/stock-transfers/compon
 import { PickingTransferDialog } from "./PickingTransferDialog";
 import { CancellationInfo } from "@/src/components/CancellationInfo";
 import { isPickingCancelled } from "../utils/pickingCancelAction";
+import { ACTIONABLE_TEXT_CLASS } from "@/src/components/folioStyles";
 
 /** Nombre del producto/variante surtido en una línea. Solo uno de los dos
  *  pares viaja no-nulo por línea, nunca ambos. Mismo criterio que
@@ -253,7 +254,7 @@ export function PickingDetailContent({ picking }: { picking: PickingRow }) {
                 <button
                   type="button"
                   onClick={() => openTransferencia(transferenciaPickingId)}
-                  className="font-mono hover:text-sky-600 dark:hover:text-sky-400 hover:underline cursor-pointer"
+                  className={`font-mono ${ACTIONABLE_TEXT_CLASS}`}
                   title="Ver detalle"
                 >
                   {textOrDash(picking.transferencia_folio)}

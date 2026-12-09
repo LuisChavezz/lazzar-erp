@@ -121,7 +121,6 @@ export const getStockMovementsColumns = ({
         <FolioActionMenu
           folio={folio}
           menuLabel={`Movimiento ${folio}`}
-          accent
           items={[{ label: "Ver detalle", icon: ViewIcon, onSelect: () => onViewDetail(movement.id) }]}
           status={<TipoBadge tipo={movement.tipo_movimiento} />}
         />

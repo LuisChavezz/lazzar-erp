@@ -62,6 +62,7 @@ import {
   type CaptureEvent,
 } from "../utils/rfidReconciliationBalance";
 import { refreshDetailAfterReads, refreshReadsFromEnd } from "../utils/rfidReconciliationCache";
+import { ACTIONABLE_TEXT_CLASS } from "@/src/components/folioStyles";
 
 const acceptDescription = (data: RfidReconciliationDetail) =>
   `El ${rfidReconciliationInlineLabel(data)} quedará aceptado y ya no se podrán leer más etiquetas. No mueve inventario ni crea la recepción: esa se registra después en Nueva Recepción.`;
@@ -418,7 +419,7 @@ function ReconciliationBody({
               href={originHref}
               onClick={(event) => onNavigate(event, originHref)}
               title="Ver orden"
-              className="font-mono text-sky-600 dark:text-sky-400 hover:underline"
+              className={`font-mono ${ACTIONABLE_TEXT_CLASS}`}
             >
               {originFolio}
             </Link>
@@ -572,7 +573,7 @@ function AcceptedNotice({ data, onNavigate }: Pick<ReconciliationBodyProps, "dat
               type="button"
               title="Ver detalle"
               onClick={() => setReceiptOpen(true)}
-              className="font-mono font-semibold text-sky-600 dark:text-sky-400 hover:underline cursor-pointer"
+              className={`font-mono font-semibold ${ACTIONABLE_TEXT_CLASS}`}
             >
               {data.recepcion_folio?.trim() || `#${linkedReceipt}`}
             </button>

@@ -84,7 +84,6 @@ export const getLocationColumns = ({
         <FolioActionMenu
           name={locationCoordinates(location) || `Ubicación #${location.id_ubicacion}`}
           items={items}
-          accent={canEdit || canDelete}
           status={<StatusBadge status={location.estatus} config={LOCATION_STATUS_CONFIG} />}
         />
       );

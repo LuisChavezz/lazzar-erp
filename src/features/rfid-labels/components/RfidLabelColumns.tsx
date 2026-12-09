@@ -12,6 +12,7 @@ import { RFID_LABEL_STATUS_CONFIG } from "../constants/rfidLabelStatus";
 import { RFID_LABEL_STATUS_VALUES } from "../constants/rfidLabelsTable";
 import { useRfidLabelRowActionsContext } from "../hooks/rfidLabelRowActionsContext";
 import type { EtiquetaRFIDRow } from "../interfaces/rfid-label.interface";
+import { ACTIONABLE_TEXT_CLASS } from "@/src/components/folioStyles";
 
 // ── Celda de acciones ────────────────────────────────────────────────────────
 
@@ -38,7 +39,7 @@ const FolioCell = ({ row }: { row: EtiquetaRFIDRow }) => {
       type="button"
       onClick={() => onViewDetail(row)}
       title="Ver detalle"
-      className="font-mono font-semibold text-slate-700 dark:text-slate-200 hover:text-sky-600 dark:hover:text-sky-400 hover:underline cursor-pointer"
+      className={`font-mono font-semibold ${ACTIONABLE_TEXT_CLASS}`}
     >
       {row.folio}
     </button>

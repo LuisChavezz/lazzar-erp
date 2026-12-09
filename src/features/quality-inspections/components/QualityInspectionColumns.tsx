@@ -19,7 +19,7 @@ import Link from "next/link";
 import { DropdownMenu } from "@radix-ui/themes";
 import { useRouteAccess } from "@/src/hooks/useRouteAccess";
 import { pedidoDetailHref, pedidoDetailPath } from "@/src/features/orders/constants/pedidoDetailOrigins";
-import { AccessiblePedidoFolio } from "@/src/features/orders/components/AccessiblePedidoFolio";
+import { PedidoFolioLink } from "@/src/features/orders/components/PedidoFolioLink";
 import type {
   QualityInspection,
   QualityInspectionsFiltros,
@@ -105,7 +105,7 @@ const useQualityPedidoQuery = (): Record<string, string> | undefined => {
 
 /**
  * Un pedido del menú "+N". Sin acceso a `/orders` (o mientras carga la sesión)
- * es texto, no un enlace: la regla de `AccessiblePedidoFolio`. Va con
+ * es texto, no un enlace: la regla de `PedidoFolioLink`. Va con
  * `aria-disabled` y no con `disabled`, que las flechas se saltan: se puede
  * recorrer y leer, pero elegirlo no hace nada.
  */
@@ -154,14 +154,13 @@ const PedidoCell = ({ pedidos }: { pedidos: QualityPedidoRef[] }) => {
   const [principal, ...resto] = pedidos;
   return (
     <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-      <AccessiblePedidoFolio
+      <PedidoFolioLink
         pedidoId={principal.id}
         folio={principal.folio}
         from="quality"
         query={query}
-        tone="muted"
-        className="font-mono text-sm font-semibold text-slate-700 dark:text-slate-200"
-        textClassName="font-mono text-sm font-semibold text-slate-700 dark:text-slate-200"
+        className="font-mono text-sm font-semibold"
+        plainClassName="text-slate-700 dark:text-slate-200"
       />
       {resto.length > 0 && (
         // No modal: ver `ActionMenu` (radix-ui/primitives#3317).

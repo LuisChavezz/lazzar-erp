@@ -25,6 +25,7 @@ import {
 } from "./RotationBoardHeaderFilters";
 import { RotationAmountCell } from "./RotationBoardAmount";
 import { WeeklySparkline } from "./WeeklySparkline";
+import { ACTIONABLE_TEXT_CLASS } from "@/src/components/folioStyles";
 
 interface RotationBoardColumnsOptions {
   /** `agrupar=producto`: sin SKU/color/talla ni columnas de fabricación. */
@@ -38,7 +39,7 @@ interface RotationBoardColumnsOptions {
 const NUMBER_CELL = "tabular-nums text-slate-700 dark:text-slate-200";
 const MUTED = "text-[11px] text-slate-400 dark:text-slate-500";
 const DETAIL_LINK =
-  "font-medium text-slate-800 dark:text-slate-100 hover:text-sky-600 dark:hover:text-sky-400 hover:underline cursor-pointer text-left";
+  `font-medium text-left ${ACTIONABLE_TEXT_CLASS}`;
 
 const pieces = (value: number | null) => <span className={NUMBER_CELL}>{formatPieces(value)}</span>;
 

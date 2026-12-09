@@ -27,6 +27,7 @@ import type { PickingListItem } from "../interfaces/picking.interface";
 import { usePickingsFiltros } from "../hooks/usePickingsTable";
 import { getProgramacionDestinoLabel } from "../utils/pickingDestino";
 import { entregaDetalle, urgenciaEntrega } from "../utils/pickingListado";
+import { ACTIONABLE_TEXT_CLASS } from "@/src/components/folioStyles";
 
 /**
  * Callbacks de la tabla. El diálogo de detalle NO vive en la celda (las celdas
@@ -159,7 +160,7 @@ export const getPickingColumns = (
           type="button"
           onClick={() => onViewDetail(row.original.id)}
           title="Ver detalle"
-          className="group inline-flex items-center gap-1 font-mono text-[13px] font-bold text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 hover:underline cursor-pointer whitespace-nowrap"
+          className={`group inline-flex items-center gap-1 font-mono text-[13px] font-bold whitespace-nowrap ${ACTIONABLE_TEXT_CLASS}`}
         >
           {row.original.folio || `#${row.original.id}`}
           <ChevronRightIcon

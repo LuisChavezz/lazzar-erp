@@ -30,6 +30,7 @@ import {
 } from "../constants/supplierReturns";
 import { supplierReturnCancelDialogContent } from "../utils/supplierReturnActions";
 import { SupplierReturnPdfButton } from "./SupplierReturnPdfButton";
+import { ACTIONABLE_TEXT_CLASS } from "@/src/components/folioStyles";
 
 interface SupplierReturnDetailDialogProps {
   /** Id de la devolución; `null` mantiene la consulta apagada. */
@@ -148,7 +149,7 @@ export function SupplierReturnDetailDialog({ returnId, open, onOpenChange }: Sup
                 <Link
                   href={ocHref}
                   title="Ver orden de compra"
-                  className="font-mono text-sky-600 dark:text-sky-400 hover:underline"
+                  className={`font-mono ${ACTIONABLE_TEXT_CLASS}`}
                 >
                   {data.orden_compra_folio}
                 </Link>
