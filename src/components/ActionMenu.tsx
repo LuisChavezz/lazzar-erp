@@ -9,7 +9,14 @@ import Link from "next/link";
 
 const ITEM_LAYOUT_CLASS =
   "flex items-center gap-2 px-3 py-2 text-xs rounded-lg cursor-pointer! outline-none data-disabled:opacity-50 data-disabled:cursor-not-allowed transition-colors ease-in-out";
-const ITEM_CLASS = `${ITEM_LAYOUT_CLASS} text-slate-600 dark:text-slate-300 data-highlighted:bg-slate-50 dark:data-highlighted:bg-white/5 data-highlighted:text-sky-600 dark:data-highlighted:text-sky-400`;
+// El resaltado lleva `!`, como `TONE_CLASS`: la regla sin capa de Radix Themes
+// para el item resaltado (`variant="solid"`: fondo `--accent-9`, texto blanco)
+// gana a las utilidades de Tailwind, que van en capa. Va aparte del resto para
+// no competir con `TONE_CLASS` (dos `!` sobre la misma propiedad los resolvería
+// el orden del CSS, no la intención): con `tone`, solo va el del tono.
+const ITEM_CLASS = `${ITEM_LAYOUT_CLASS} text-slate-600 dark:text-slate-300`;
+const ITEM_HIGHLIGHT_CLASS =
+  " data-highlighted:bg-slate-50! dark:data-highlighted:bg-white/5! data-highlighted:text-sky-600! dark:data-highlighted:text-sky-400!";
 // Destructiva: rojo en reposo y un fondo rojo tenue al resaltar, con los tokens
 // de la escala `red` de Radix Themes (claro y oscuro salen de la escala).
 const DESTRUCTIVE_ITEM_CLASS = `${ITEM_LAYOUT_CLASS} text-(--red-11)! data-highlighted:bg-(--red-a3)! data-highlighted:text-(--red-12)!`;
@@ -70,10 +77,8 @@ const TONE_CLASS: Record<NonNullable<ActionMenuItem["tone"]>, string> = {
  */
 const itemClassName = ({ description, tone, destructive }: ActionMenuItem) => {
   const base = destructive ? DESTRUCTIVE_ITEM_CLASS : ITEM_CLASS;
-  return (
-    (description ? `${base} h-auto! min-h-8 py-1.5!` : base) +
-    (tone && !destructive ? TONE_CLASS[tone] : "")
-  );
+  const highlight = destructive ? "" : tone ? TONE_CLASS[tone] : ITEM_HIGHLIGHT_CLASS;
+  return (description ? `${base} h-auto! min-h-8 py-1.5!` : base) + highlight;
 };
 
 /** Etiqueta del item y, si la trae, su descripción debajo. */
