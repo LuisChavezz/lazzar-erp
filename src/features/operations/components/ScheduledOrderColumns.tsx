@@ -333,8 +333,8 @@ export function getScheduledOrderColumns({
         />
       ),
       meta: { label: "Razón social", serverSort: "cliente", serverFilter: "cliente" },
-      // Trunca con el nombre completo en `title`.
-      size: 137,
+      // Trunca con el nombre completo en `title`; cede ancho a Importe.
+      size: 117,
       cell: ({ row }) => (
         <span
           className="block text-slate-600 dark:text-slate-300 truncate max-w-55"
@@ -487,7 +487,8 @@ export function getScheduledOrderColumns({
         serverFilter: "rango_subtotal",
         compactPadding: true,
       },
-      size: 100,
+      // "IMPORTE DEL PEDIDO" con su orden y su filtro, en dos renglones.
+      size: 120,
       cell: ({ row }) => (
         <span className="tabular-nums font-semibold text-slate-700 dark:text-slate-200">
           {formatOrderAmountOrDash(row.original.subtotal)}
