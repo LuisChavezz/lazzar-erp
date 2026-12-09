@@ -8,9 +8,7 @@ import {
   useDigitalStockOrderLink,
   type DigitalStockOrderLinkInput,
 } from "../hooks/useDigitalStockOrderLink";
-
-const DIGITAL_STOCK_ORDER_LINK_TITLE =
-  "Existencias, comprometido y entradas de los SKUs de este pedido en su sucursal";
+import { DIGITAL_STOCK_ORDER_LINK_TITLE } from "../utils/digitalStockOrderLink";
 
 /**
  * "Ver stock digital" de un pedido (EC-1069, existencias por orden): abre la

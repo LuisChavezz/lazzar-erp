@@ -42,6 +42,11 @@ export type ActionMenuItem = {
    */
   description?: string;
   /**
+   * Opcional: `title` nativo del item (el tooltip del navegador), p. ej. qué
+   * abre un enlace. Para el motivo de un item deshabilitado, `description`.
+   */
+  title?: string;
+  /**
    * Opcional: tinte MUY tenue al pasar el cursor para distinguir la acción —
    * `"warning"` (ámbar, p. ej. editar) o `"danger"` (rojo, p. ej. cancelar).
    * Sin él, el resaltado de siempre.
@@ -173,7 +178,7 @@ export const ActionMenu = ({
                   disabled={item.disabled}
                   className={itemClassName(item)}
                 >
-                  <Link href={item.href}>
+                  <Link href={item.href} title={item.title}>
                     <Icon className="w-4 h-4" aria-hidden="true" />
                     <ItemText label={item.label} description={item.description} />
                   </Link>
@@ -191,6 +196,7 @@ export const ActionMenu = ({
                   item.onSelect?.();
                 }}
                 disabled={item.disabled}
+                title={item.title}
                 className={itemClassName(item)}
               >
                 <Icon className="w-4 h-4" aria-hidden="true" />

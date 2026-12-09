@@ -11,6 +11,7 @@ import {
 } from "@/src/components/Icons";
 import type { DigitalStockModule } from "@/src/features/digital-stock/constants/digitalStockTable";
 import { useDigitalStockOrderLink } from "@/src/features/digital-stock/hooks/useDigitalStockOrderLink";
+import { DIGITAL_STOCK_ORDER_LINK_TITLE } from "@/src/features/digital-stock/utils/digitalStockOrderLink";
 
 interface PedidoMoreActionsMenuProps {
   /** Variantes de las tallas del pedido (sin las muestras), para "Ver stock digital". */
@@ -60,6 +61,9 @@ export function PedidoMoreActionsMenu({
       icon: InventariosIcon,
       visible: stock !== null,
       href: stock?.kind === "ok" ? stock.href : undefined,
+      // Qué abre, solo con el enlace activo; el motivo de deshabilitado va en
+      // `description`.
+      title: stock?.kind === "ok" ? DIGITAL_STOCK_ORDER_LINK_TITLE : undefined,
       disabled: stock?.kind === "over-limit",
       description: stock?.kind === "over-limit" ? stock.reason : undefined,
     },

@@ -60,6 +60,13 @@ export const buildDigitalStockOrderLink = ({
 };
 
 /**
+ * Qué abre "Ver stock digital" (el `title` del enlace), igual en el botón y en
+ * el item del menú del detalle de pedido.
+ */
+export const DIGITAL_STOCK_ORDER_LINK_TITLE =
+  "Existencias, comprometido y entradas de los SKUs de este pedido en su sucursal";
+
+/**
  * Motivo, en texto visible, de "Ver stock digital" deshabilitado con más SKUs
  * de los que acepta una consulta.
  */
