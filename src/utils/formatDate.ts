@@ -141,29 +141,42 @@ export const formatShortCalendarDate = (value: string | null | undefined): strin
 };
 
 /**
- * Partes "14", "jul" y "2026" de una fecha-calendario "YYYY-MM-DD", con el
- * mismo formateador y la misma lectura en UTC que `formatShortCalendarDate`;
- * `null` si el valor no es una fecha válida.
+ * Partes "14", "jul" y "2026" de una fecha con la misma lectura que
+ * `formatShortCalendarDate`: un "YYYY-MM-DD" en UTC (el mismo día en cualquier
+ * zona) y un datetime (con "T") en el día de `MEXICO_TIME_ZONE`, como
+ * `formatShortDate`. `null` si el valor no es una fecha válida.
  */
 const calendarDateParts = (
   value: string | null | undefined,
 ): { day: string; month: string; year: string } | null => {
-  if (!isValidDateKey(value)) return null;
-  const [year, month, day] = value.split("-").map(Number);
+  if (!value) return null;
+  let date: Date;
+  let timeZone: string;
+  if (value.includes("T")) {
+    date = new Date(value);
+    if (Number.isNaN(date.getTime())) return null;
+    timeZone = MEXICO_TIME_ZONE;
+  } else {
+    if (!isValidDateKey(value)) return null;
+    const [year, month, day] = value.split("-").map(Number);
+    date = new Date(Date.UTC(year, month - 1, day));
+    timeZone = "UTC";
+  }
   const parts = new Intl.DateTimeFormat("es-MX", {
     day: "2-digit",
     month: "short",
     year: "numeric",
-    timeZone: "UTC",
-  }).formatToParts(new Date(Date.UTC(year, month - 1, day)));
+    timeZone,
+  }).formatToParts(date);
   const part = (type: Intl.DateTimeFormatPartTypes) =>
     parts.find((p) => p.type === type)?.value ?? "";
   return { day: part("day"), month: part("month"), year: part("year") };
 };
 
 /**
- * Rango de dos fechas-calendario "YYYY-MM-DD" en su forma más corta, sin
- * repetir lo que comparten (EC-1070), para columnas angostas:
+ * Rango de dos fechas-calendario "YYYY-MM-DD" (o datetimes, leídos en su día de
+ * México) en su forma más corta, sin repetir lo que comparten (EC-1070), para
+ * columnas angostas:
  * - mismas fechas: "28 may 2026";
  * - mismo mes: "02 – 05 dic 2026";
  * - mismo año: "28 may – 03 jun 2026";

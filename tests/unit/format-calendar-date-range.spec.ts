@@ -35,6 +35,23 @@ test.describe("formatShortCalendarDateRange", () => {
     expect(formatShortCalendarDateRange("2026-02-30", "2026-03-02")).toBe("—");
   });
 
+  test("un extremo con hora se lee en su día de México, como formatShortCalendarDate", () => {
+    // 03:00 UTC del 29 de noviembre = 28 de noviembre en México.
+    expect(formatShortCalendarDateRange("2026-11-29T03:00:00Z", "2026-12-01")).toBe(
+      "28 nov – 01 dic 2026",
+    );
+    expect(formatShortCalendarDateRange("2026-11-28T00:00:00-06:00", "2026-11-28T23:30:00-06:00")).toBe(
+      formatShortCalendarDate("2026-11-28T00:00:00-06:00"),
+    );
+    expect(formatShortCalendarDateRange("2026-12-30", "2027-01-13T12:00:00-06:00")).toBe(
+      "30 dic 2026 – 13 ene 2027",
+    );
+  });
+
+  test("un datetime que no parsea: —", () => {
+    expect(formatShortCalendarDateRange("2026-11-28Tbasura", "2026-12-01")).toBe("—");
+  });
+
   test("el primer y el último día del mes no se corren de día", () => {
     expect(formatShortCalendarDateRange("2026-01-01", "2026-01-31")).toBe("01 – 31 ene 2026");
     expect(formatShortCalendarDateRange("2025-12-31", "2026-01-01")).toBe(
