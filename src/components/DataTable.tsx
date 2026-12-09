@@ -471,6 +471,18 @@ type DataTableProps<TData, TValue> =
  * TanStack: `id`, o `accessorKey` con los puntos cambiados por `_`, o el
  * `header` cuando es un string. Sin ninguna columna marcada devuelve `{}`.
  */
+function columnDefId<TData, TValue>(column: ColumnDef<TData, TValue>): string | undefined {
+  const accessorKey =
+    "accessorKey" in column && typeof column.accessorKey === "string"
+      ? column.accessorKey
+      : undefined;
+  return (
+    column.id ??
+    accessorKey?.replace(/\./g, "_") ??
+    (typeof column.header === "string" ? column.header : undefined)
+  );
+}
+
 function initialColumnVisibility<TData, TValue>(
   columns: ColumnDef<TData, TValue>[],
   visibility: VisibilityState = {}
@@ -480,14 +492,7 @@ function initialColumnVisibility<TData, TValue>(
       initialColumnVisibility(column.columns, visibility);
     }
     if (!column.meta?.hiddenByDefault) continue;
-    const accessorKey =
-      "accessorKey" in column && typeof column.accessorKey === "string"
-        ? column.accessorKey
-        : undefined;
-    const id =
-      column.id ??
-      accessorKey?.replace(/\./g, "_") ??
-      (typeof column.header === "string" ? column.header : undefined);
+    const id = columnDefId(column);
     if (id) {
       visibility[id] = false;
     } else if (process.env.NODE_ENV !== "production") {
@@ -497,6 +502,30 @@ function initialColumnVisibility<TData, TValue>(
     }
   }
   return visibility;
+}
+
+/**
+ * SOLO modo servidor (EC-1070). Ids de las columnas con `meta.hiddenByDefault`
+ * cuyo filtro de servidor (`meta.serverFilter`) está activo en `filterValues`,
+ * también las anidadas en un grupo. Su filtro solo se ve en su encabezado (el
+ * modo servidor no tiene chips "Filtrado por"): con la columna oculta, un
+ * filtro llegado por la URL acotaría la lista sin dejar rastro.
+ */
+function hiddenByDefaultColumnsWithActiveFilter<TData, TValue>(
+  columns: ColumnDef<TData, TValue>[],
+  filterValues: Readonly<Record<string, string>>,
+  ids: string[] = []
+): string[] {
+  for (const column of columns) {
+    if ("columns" in column && Array.isArray(column.columns)) {
+      hiddenByDefaultColumnsWithActiveFilter(column.columns, filterValues, ids);
+    }
+    const filterKey = column.meta?.serverFilter;
+    if (!column.meta?.hiddenByDefault || !filterKey || filterValues[filterKey] === undefined) continue;
+    const id = columnDefId(column);
+    if (id) ids.push(id);
+  }
+  return ids;
 }
 
 export function DataTable<TData, TValue>({
@@ -546,6 +575,24 @@ export function DataTable<TData, TValue>({
   const [columnVisibility, setColumnVisibility] = useState<VisibilityState>(() =>
     initialColumnVisibility(columns)
   );
+  // Modo servidor: una columna oculta de inicio cuyo filtro está activo (por
+  // la URL o puesto por el usuario) se muestra, para que el filtro se vea y se
+  // pueda quitar desde su encabezado. Se ajusta el estado durante el render
+  // (no en un efecto): queda visible aunque el filtro se quite después, y el
+  // usuario puede volver a ocultarla desde el selector. Una columna sin filtro
+  // activo respeta lo que el usuario eligió.
+  const columnsToReveal = server?.filters
+    ? hiddenByDefaultColumnsWithActiveFilter(columns, server.filters.values).filter(
+        (id) => columnVisibility[id] === false
+      )
+    : [];
+  if (columnsToReveal.length > 0) {
+    setColumnVisibility((prev) => {
+      const next = { ...prev };
+      for (const id of columnsToReveal) next[id] = true;
+      return next;
+    });
+  }
   const [columnOrder, setColumnOrder] = useState<ColumnOrderState>([]);
   // Estado NATIVO de TanStack para filtros por columna (distinto del
   // mecanismo de chips `activeFilters`/`filterConfig` de abajo). Columnas que
