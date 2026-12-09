@@ -73,6 +73,9 @@ function buildPackingPayload(
   return payload;
 }
 
+/** Lo pendiente de una línea en piezas enteras (una fracción no se puede empacar). */
+const wholePieces = (raw: string) => Math.max(0, Math.floor(Number.parseFloat(raw) || 0));
+
 export function usePackingStep2Form({ pickingId, onSuccess, pendingCreate }: UsePackingStep2FormParams) {
   // ─── Onboarding del picking elegido (pendiente por línea, caché mínima) ────
   // Primero el estado de la recarga tras datos viejos: mientras viaja o si
@@ -125,11 +128,12 @@ export function usePackingStep2Form({ pickingId, onSuccess, pendingCreate }: Use
     if (serverBanner) setServerBanner(null);
   };
 
-  // Líneas con pendiente, en la forma que usa el reparto por cajas.
+  // Líneas con pendiente, en la forma que usa el reparto por cajas. En piezas
+  // enteras: el embarque no acepta fracciones (nucleo-erp#1814).
   const boxLines = useMemo<PackingBoxLine[]>(
     () =>
       rows
-        .map((r) => ({ key: String(r.picking_detalle), pendiente: Number.parseFloat(r.cantidad_pendiente_empacar) || 0 }))
+        .map((r) => ({ key: String(r.picking_detalle), pendiente: wholePieces(r.cantidad_pendiente_empacar) }))
         .filter((l) => l.pendiente > 0),
     [rows],
   );
@@ -154,7 +158,7 @@ export function usePackingStep2Form({ pickingId, onSuccess, pendingCreate }: Use
       etiqueta: packingLineEtiqueta(row),
       falta: remainingFor(boxes, {
         key: String(row.picking_detalle),
-        pendiente: Number.parseFloat(row.cantidad_pendiente_empacar) || 0,
+        pendiente: wholePieces(row.cantidad_pendiente_empacar),
       }),
       consejo: incompleteLineAdvice(
         selectedCount === 1,

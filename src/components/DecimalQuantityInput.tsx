@@ -26,7 +26,10 @@ interface DecimalQuantityInputProps {
   disabled?: boolean;
   onChange: (next: string) => void;
   label?: string;
-  /** Decimales aceptados (`decimal_places` del backend). Ambos consumidores actuales usan 4. */
+  /**
+   * Decimales aceptados (`decimal_places` del backend). Con `0` el campo es de
+   * piezas enteras: el punto y lo que le sigue se descartan al teclear.
+   */
   decimalPlaces?: number;
 }
 
@@ -54,7 +57,11 @@ export function DecimalQuantityInput({
   const increment = () => emit(current + 1);
 
   const handleText = (raw: string) => {
-    const sanitized = sanitizeDecimalInput(raw, decimalPlaces);
+    // Sin decimales no se deja un punto colgante ("12." → "12").
+    const sanitized =
+      decimalPlaces === 0
+        ? sanitizeDecimalInput(raw, 0).split(".")[0]
+        : sanitizeDecimalInput(raw, decimalPlaces);
     if (sanitized === "") {
       onChange("");
       return;
@@ -83,7 +90,7 @@ export function DecimalQuantityInput({
 
       <input
         type="text"
-        inputMode="decimal"
+        inputMode={decimalPlaces === 0 ? "numeric" : "decimal"}
         value={value}
         disabled={isDisabled}
         placeholder="0"

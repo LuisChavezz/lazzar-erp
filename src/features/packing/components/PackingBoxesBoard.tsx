@@ -76,8 +76,10 @@ export function PackingBoxesBoard({
   });
   const conCodigos = hasLineCode(visibles.map(codigosDe));
 
+  // Piezas enteras: el embarque no acepta fracciones (nucleo-erp#1814). El
+  // punto y lo que le sigue se descartan; el peso sí lleva 3 decimales.
   const setCelda = (boxIndex: number, line: PackingBoxLine, raw: string) => {
-    const limpio = sanitizeDecimalInput(raw, 4);
+    const limpio = sanitizeDecimalInput(raw, 0).split(".")[0];
     setBoxes((prev) => setBoxLineQty(prev, boxIndex, line, limpio));
   };
   const setPeso = (boxIndex: number, raw: string) => {
@@ -384,7 +386,7 @@ export function PackingBoxesBoard({
                         className={`px-2 py-2 align-top ${i === caja ? "bg-accent/5" : ""}`}
                       >
                         <input
-                          inputMode="decimal"
+                          inputMode="numeric"
                           placeholder="0"
                           value={v}
                           onChange={(e) => setCelda(i, line, e.target.value)}

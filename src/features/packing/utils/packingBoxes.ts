@@ -187,17 +187,19 @@ export function boxesStatus(
 }
 
 /**
- * Contrato propuesto al backend (`cajas` en `POST /wms/packings/`). Aún NO se
- * envía: el backend lo ignoraría (ver CLAUDE.md, campos aceptados pero
- * ignorados). Listo para conectarse cuando exista.
+ * `cajas` de `POST /wms/packings/`: cada caja con su peso (3 decimales) y su
+ * `contenido` por línea de picking. La cantidad va en PIEZAS ENTERAS: el
+ * backend rechaza fracciones ("Solo se aceptan piezas enteras.",
+ * nucleo-erp#1814); la captura ya solo admite enteros y aquí se recorta por si
+ * quedara alguna.
  */
 export function buildCajasPayload(boxes: readonly PackingBox[], lines: readonly PackingBoxLine[]) {
   return boxes.map((box, i) => ({
     numero: i + 1,
     ...(num(box.peso) > 0 ? { peso: String(num(box.peso)) } : {}),
     contenido: lines
-      .filter((l) => boxQty(box, l.key) > 0)
-      .map((l) => ({ picking_detalle: Number(l.key), cantidad: String(round4(boxQty(box, l.key))) })),
+      .filter((l) => Math.floor(boxQty(box, l.key)) > 0)
+      .map((l) => ({ picking_detalle: Number(l.key), cantidad: String(Math.floor(boxQty(box, l.key))) })),
   }));
 }
 

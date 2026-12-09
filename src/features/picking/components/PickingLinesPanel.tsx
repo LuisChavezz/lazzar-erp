@@ -267,9 +267,11 @@ export function PickingLinesPanel({
                               Todo ({fmt(max)})
                             </button>
                           )}
+                          {/* Piezas enteras: el surtido no acepta fracciones (nucleo-erp#1814). */}
                           <DecimalQuantityInput
                             value={qtyValue}
                             max={max}
+                            decimalPlaces={0}
                             disabled={max <= 0}
                             onChange={(next) => setQuantity(row.pedido_detalle_talla, next)}
                             label={`Cantidad a surtir de ${grupo.nombre} talla ${row.talla_nombre ?? ""}`}

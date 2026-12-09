@@ -45,15 +45,15 @@ function friendlyReservaMessage(
 
 /**
  * Normaliza una cantidad capturada contra el techo efectivo de la línea: la
- * clampa, la redondea a 4 decimales (precisión del backend) y devuelve "" si
- * queda por debajo del mínimo aceptado (0.0001). Con esto, lo que se MUESTRA, lo
- * que se CUENTA y lo que se ENVÍA siempre coinciden, y nunca se manda al backend
- * un valor que rechazaría por precisión o por mínimo.
+ * clampa y la deja en PIEZAS ENTERAS (nucleo-erp#1814 rechaza fracciones en
+ * `cantidad_asignada`: "Solo se aceptan piezas enteras."), y devuelve "" si no
+ * llega a una pieza. Con esto, lo que se MUESTRA, lo que se CUENTA y lo que se
+ * ENVÍA siempre coinciden, y nunca se manda al backend un valor que rechazaría.
  */
 function normalizeCantidad(raw: string, techo: number): string {
   const qty = Number.parseFloat(raw);
   if (Number.isNaN(qty) || qty <= 0) return "";
-  const clamped = Number(Math.min(qty, Math.max(0, techo)).toFixed(4));
+  const clamped = Math.floor(Math.min(qty, Math.max(0, techo)));
   return clamped >= PICKING_MIN_CANTIDAD ? String(clamped) : "";
 }
 
@@ -129,11 +129,12 @@ function buildLineLimits(
   const pendiente = Number.parseFloat(row.cantidad_pendiente) || 0;
   const stockKey = stockKeyOf(row);
 
+  // Techos en piezas enteras: el surtido no acepta fracciones (nucleo-erp#1814).
   if (!existenciaConfiable) {
     return {
       pendiente,
       disponible: null,
-      max: pendiente,
+      max: Math.floor(Math.max(0, pendiente)),
       limitedByStock: false,
       stockKey,
       sharedPool,
@@ -148,7 +149,7 @@ function buildLineLimits(
   return {
     pendiente,
     disponible,
-    max: Math.max(0, Math.min(pendiente, maximo)),
+    max: Math.floor(Math.max(0, Math.min(pendiente, maximo))),
     limitedByStock: disponible < pendiente,
     stockKey,
     sharedPool,
