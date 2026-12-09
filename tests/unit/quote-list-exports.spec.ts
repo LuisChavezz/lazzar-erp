@@ -2,14 +2,8 @@ import { expect, test } from "@playwright/test";
 import type { DataTableVisibleColumn } from "@/src/components/DataTable";
 import type { Quote } from "@/src/features/quotes/interfaces/quote.interface";
 import { buildQuotesCsv } from "@/src/features/quotes/hooks/useQuoteCsvExport";
-import { compareQuoteAmounts } from "@/src/features/quotes/utils/quoteAmountSorting";
 import { formatQuoteAmount } from "@/src/features/quotes/utils/formatQuoteAmount";
 import { formatQuoteAmountOrDash } from "@/src/features/quotes/utils/quoteDetailsFormatters";
-import {
-  buildQuoteCurrencyFilterOptions,
-  matchesQuoteCurrencyFilter,
-  SIN_MONEDA_FILTER_VALUE,
-} from "@/src/features/quotes/utils/quoteCurrencyFilter";
 
 /**
  * Pruebas unitarias de EC-618 sobre las exportaciones del listado de
@@ -67,53 +61,6 @@ test.describe("CSV del listado de cotizaciones", () => {
   test("sin columna de importe visible, la Moneda va al final", () => {
     const csv = buildQuotesCsv([quote({ id: 9, moneda_codigo: "USD" })], [COLUMNS[0], COLUMNS[2]]);
     expect(csv.split("\n")).toEqual(["Cotización,Razón social,Moneda", "9,CLIENTE,USD"]);
-  });
-});
-
-test.describe("filtro de moneda de Mesa de Control", () => {
-  test("opciones: las monedas presentes y \"Sin moneda\" solo si alguna fila no tiene", () => {
-    const rows = (codes: (string | null)[]) => codes.map((moneda_codigo) => ({ moneda_codigo }));
-    expect(buildQuoteCurrencyFilterOptions(rows(["USD", "MXN", "MXN"]))).toEqual([
-      { value: "MXN", label: "MXN" },
-      { value: "USD", label: "USD" },
-    ]);
-    expect(buildQuoteCurrencyFilterOptions(rows(["MXN", null]))).toEqual([
-      { value: "MXN", label: "MXN" },
-      { value: SIN_MONEDA_FILTER_VALUE, label: "Sin moneda" },
-    ]);
-  });
-
-  test("filtra por código, y \"Sin moneda\" solo deja las filas sin moneda", () => {
-    expect(matchesQuoteCurrencyFilter("USD", undefined)).toBe(true);
-    expect(matchesQuoteCurrencyFilter("USD", "USD")).toBe(true);
-    expect(matchesQuoteCurrencyFilter("MXN", "USD")).toBe(false);
-    expect(matchesQuoteCurrencyFilter(null, SIN_MONEDA_FILTER_VALUE)).toBe(true);
-    expect(matchesQuoteCurrencyFilter("MXN", SIN_MONEDA_FILTER_VALUE)).toBe(false);
-  });
-});
-
-test.describe("orden por importe", () => {
-  const sorted = (rows: { moneda_codigo: string | null; importe_sin_iva: number }[]) =>
-    [...rows].sort(compareQuoteAmounts).map((r) => `${r.moneda_codigo ?? "-"} ${r.importe_sin_iva}`);
-
-  test("agrupa por moneda (sin moneda al final) y ordena el importe dentro de cada una", () => {
-    expect(
-      sorted([
-        { moneda_codigo: "USD", importe_sin_iva: 9000 },
-        { moneda_codigo: null, importe_sin_iva: 5 },
-        { moneda_codigo: "MXN", importe_sin_iva: 86281 },
-        { moneda_codigo: "MXN", importe_sin_iva: 100 },
-        { moneda_codigo: "USD", importe_sin_iva: 10 },
-      ]),
-    ).toEqual(["MXN 100", "MXN 86281", "USD 10", "USD 9000", "- 5"]);
-  });
-
-  test("con una sola moneda, el mismo orden numérico de siempre", () => {
-    const amounts = [409, 86281, 0, 1939.5, 24912];
-    const rows = amounts.map((importe_sin_iva) => ({ moneda_codigo: "MXN", importe_sin_iva }));
-    expect([...rows].sort(compareQuoteAmounts).map((r) => r.importe_sin_iva)).toEqual(
-      [...amounts].sort((a, b) => a - b),
-    );
   });
 });
 

@@ -18,6 +18,7 @@ import {
   invalidatePedidoLinesRewritten,
   invalidatePedidoLists,
 } from "@/src/features/orders/hooks/invalidatePedidoLinesRewritten";
+import { patchCachedRowById } from "@/src/utils/cachedRows";
 import { operationsQuotesQueryKey } from "./useOperationsQuotes";
 
 /**
@@ -46,6 +47,45 @@ interface CreateOperationsQuoteMutationParams {
 }
 
 /**
+ * La fila con lo que respondió la acción: estatus (con su etiqueta, de la
+ * misma tabla que el badge, porque la respuesta no la trae), fechas,
+ * `motivo_rechazo` y, al autorizar, el pedido que nació. Nunca importes.
+ */
+export const patchOperationsQuoteRow = (
+  row: OperationsQuote,
+  { cotizacion, pedido }: OperationsQuoteActionResponse,
+): OperationsQuote => ({
+  ...row,
+  estatus: cotizacion.estatus,
+  estatus_label:
+    KANBAN_COLUMNS.find((col) => col.estatus === cotizacion.estatus)?.label ?? row.estatus_label,
+  autorizada_at: cotizacion.autorizada_at,
+  cambios_solicitados_at: cotizacion.cambios_solicitados_at,
+  updated_at: cotizacion.updated_at,
+  ...(cotizacion.motivo_rechazo !== undefined ? { motivo_rechazo: cotizacion.motivo_rechazo } : {}),
+  ...(pedido ? { pedido_id: pedido.id, pedido_folio: pedido.folio } : {}),
+});
+
+/**
+ * Escribe el resultado de una acción en TODAS las variantes en caché bajo
+ * `["operations-quotes"]` que tengan esa fila (EC-927): el listado completo
+ * del dashboard (arreglo) y cada página, filtro y orden de la tabla en modo
+ * servidor (`{ results }`). Los KPIs y las opciones no tienen filas y no se
+ * tocan. Cancela antes lo que esté en vuelo (traería el estado anterior y
+ * pisaría este valor). Nunca lanza (`patchCachedRowById`).
+ */
+export const writeOperationsQuoteActionResult = (
+  queryClient: QueryClient,
+  response: OperationsQuoteActionResponse,
+) =>
+  patchCachedRowById<OperationsQuote>(
+    queryClient,
+    operationsQuotesQueryKey,
+    response.cotizacion?.id,
+    (row) => patchOperationsQuoteRow(row, response),
+  );
+
+/**
  * Aplica a la caché el resultado de una acción de mesa de control y marca
  * como obsoletas las consultas que dependen de él. Lo comparten la fábrica de
  * abajo y `useRejectOperationsQuote` (que lleva cuerpo y su propio manejo de
@@ -53,33 +93,14 @@ interface CreateOperationsQuoteMutationParams {
  */
 export const applyOperationsQuoteActionResult = async (
   queryClient: QueryClient,
-  { cotizacion, pedido, pedido_id }: OperationsQuoteActionResponse
+  response: OperationsQuoteActionResponse
 ) => {
-  // La fila se actualiza con lo que respondió la acción ANTES de
-  // invalidar: si ese refetch falla, `useOperationsQuotes` conserva la
-  // tabla (no expone el `isError` crudo), y sin esto la cotización ya
-  // procesada seguiría pintada como pendiente y con sus acciones
-  // disponibles. Se cancela primero cualquier fetch en vuelo, que traería
-  // el estado anterior y pisaría este valor. `estatus_label` no viene en
-  // la respuesta: se toma de la misma tabla de estatus que usa el badge.
-  await queryClient.cancelQueries({ queryKey: operationsQuotesQueryKey });
-  queryClient.setQueryData<OperationsQuote[]>(operationsQuotesQueryKey, (rows) =>
-    rows?.map((row) =>
-      row.id === cotizacion.id
-        ? {
-            ...row,
-            estatus: cotizacion.estatus,
-            estatus_label:
-              KANBAN_COLUMNS.find((col) => col.estatus === cotizacion.estatus)?.label ??
-              row.estatus_label,
-            autorizada_at: cotizacion.autorizada_at,
-            cambios_solicitados_at: cotizacion.cambios_solicitados_at,
-            updated_at: cotizacion.updated_at,
-            ...(pedido ? { pedido_id: pedido.id, pedido_folio: pedido.folio } : {}),
-          }
-        : row,
-    ),
-  );
+  const { pedido, pedido_id } = response;
+  // Las filas se actualizan con lo que respondió la acción ANTES de
+  // invalidar: si ese refetch falla, la tabla y el dashboard conservan lo
+  // cargado (no exponen el `isError` crudo), y sin esto la cotización ya
+  // procesada seguiría pintada como pendiente y con sus acciones disponibles.
+  await writeOperationsQuoteActionResult(queryClient, response);
   queryClient.invalidateQueries({ queryKey: operationsQuotesQueryKey });
   queryClient.invalidateQueries({ queryKey: ["quotes"] });
   queryClient.invalidateQueries({ queryKey: ["quote"] });

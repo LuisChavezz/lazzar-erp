@@ -14,6 +14,12 @@ export type QuoteListResponse = PaginatedListResponse<Quote>;
 /** Valor del filtro `cliente` para las cotizaciones guardadas sin cliente. */
 export const SIN_CLIENTE = "sin_cliente";
 
+/** Valor del filtro `vendedor` para las cotizaciones sin vendedor (EC-1072). */
+export const SIN_VENDEDOR = "sin_vendedor";
+
+/** Valor del filtro `moneda` para las cotizaciones sin moneda o con código vacío (EC-1072). */
+export const SIN_MONEDA = "sin_moneda";
+
 /** Una opción del filtro de cliente: el id del cliente, o `"sin_cliente"`. */
 export interface QuoteClienteOption {
   value: number | typeof SIN_CLIENTE;

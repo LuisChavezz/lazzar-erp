@@ -11,11 +11,11 @@ import {
   canManageQuoteAuthorization as canManageOperationsQuoteAuthorization,
 } from "../../quotes/utils/quoteStatusRules";
 import { QuoteDetailsLoadingSkeleton } from "../../quotes/components/QuoteDetailsLoadingSkeleton";
-import { getSavedMontosError } from "../../quotes/utils/quoteAmounts";
 import { useAcceptChangesOperationsQuote } from "../hooks/useAcceptChangesOperationsQuote";
 import { useApproveOperationsQuote } from "../hooks/useApproveOperationsQuote";
 import { useRejectChangesOperationsQuote } from "../hooks/useRejectChangesOperationsQuote";
 import type { OperationsQuote } from "../interfaces/operations-quote.interface";
+import { getListRowMontosError } from "../utils/operationsQuoteMontos";
 import type { OperationsQuoteRowAction } from "./OperationsQuoteColumns";
 import { RejectQuoteDialog } from "./RejectQuoteDialog";
 import { getQuoteDialogStatusColor } from "@/src/features/quotes/constants/quoteStatus";
@@ -45,12 +45,13 @@ interface OperationsQuoteActionDialogsProps {
   dialog: OperationsQuoteDialogState | null;
   onClose: () => void;
   /**
-   * Listado completo de la consulta: para el color de estatus del encabezado
-   * de "Ver detalles" (fila viva, o la foto si ya salió) y para el aviso de
-   * fila desactualizada del rechazo (`RejectQuoteDialog.liveQuote`). La
+   * Filas de la página cargada de la tabla (`table.rows`, como
+   * `QuoteRowActionDialogs`): para el color de estatus del encabezado de "Ver
+   * detalles" (fila viva, o la foto si ya salió) y para el aviso de fila
+   * desactualizada del rechazo (`RejectQuoteDialog.liveQuote`). La
    * elegibilidad de las demás acciones se evalúa sobre la foto, no aquí.
    */
-  operationsQuotes: OperationsQuote[];
+  loadedRows: readonly OperationsQuote[];
 }
 
 /**
@@ -67,12 +68,12 @@ interface OperationsQuoteActionDialogsProps {
 export function OperationsQuoteActionDialogs({
   dialog,
   onClose,
-  operationsQuotes,
+  loadedRows,
 }: OperationsQuoteActionDialogsProps) {
   const session = useDialogSession(dialog !== null, dialog);
   const snapshot = session.snapshot;
   const operationsQuote = snapshot
-    ? (operationsQuotes.find((row) => row.id === snapshot.operationsQuote.id) ??
+    ? (loadedRows.find((row) => row.id === snapshot.operationsQuote.id) ??
       snapshot.operationsQuote)
     : null;
 
@@ -133,7 +134,7 @@ export function OperationsQuoteActionDialogs({
             // Mismas reglas de montos que el backend revisa al autorizar
             // (EC-563, CO-03): se avisan aquí en vez de mandar una petición
             // que va a rechazar. Sobre la fila viva, la más reciente.
-            const montosError = getSavedMontosError(operationsQuote);
+            const montosError = getListRowMontosError(operationsQuote);
             if (montosError) {
               toast.error(montosError);
               return;
@@ -150,7 +151,7 @@ export function OperationsQuoteActionDialogs({
           quote={snapshot.operationsQuote}
           // Fila viva de ESTA consulta (mesa de control solo trae 2 y 5): si
           // ya no está, se cerró por fuera y el diálogo avisa.
-          liveQuote={operationsQuotes.find((row) => row.id === id) ?? null}
+          liveQuote={loadedRows.find((row) => row.id === id) ?? null}
           onClose={onClose}
         />
       );

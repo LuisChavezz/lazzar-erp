@@ -20,8 +20,13 @@ const columnHelper = createColumnHelper<Quote>();
  * Badge de estatus de una cotización: color de `QUOTE_STATUS_CONFIG` (fuente
  * única, derivada del tablero) y, para un estatus que el front no conoce, el
  * neutro con su nombre resuelto (`getQuoteStatusLabel`), nunca el número crudo.
+ * Lo comparte el listado de Mesa de Control.
  */
-function QuoteStatusBadge({ quote }: { quote: Quote }) {
+export function QuoteStatusBadge({
+  quote,
+}: {
+  quote: Pick<Quote, "estatus" | "estatus_label">;
+}) {
   return (
     <StatusBadge
       status={String(quote.estatus)}
