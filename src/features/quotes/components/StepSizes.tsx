@@ -148,7 +148,7 @@ export const StepSizes = memo(function StepSizes({
                         {sizeErrors[row.id]}
                       </span>
                     ) : totalQty > 0 ? (
-                      <span className="text-[10px] font-semibold text-sky-600 dark:text-sky-400 bg-sky-50 dark:bg-sky-500/10 px-2 py-0.5 rounded-full">
+                      <span className="text-[10px] font-semibold text-slate-600 dark:text-slate-400 bg-slate-50 dark:bg-slate-500/10 px-2 py-0.5 rounded-full">
                         {totalQty} pzas
                       </span>
                     ) : null}

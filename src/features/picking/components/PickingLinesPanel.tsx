@@ -238,7 +238,7 @@ export function PickingLinesPanel({
                               {row.servicios?.map((servicio) => (
                                 <span
                                   key={servicio}
-                                  className="rounded-full bg-sky-50 dark:bg-sky-500/10 px-2 py-0.5 text-[10px] font-semibold text-sky-700 dark:text-sky-300"
+                                  className="rounded-full bg-slate-50 dark:bg-slate-500/10 px-2 py-0.5 text-[10px] font-semibold text-slate-700 dark:text-slate-300"
                                 >
                                   {getProgramacionDestinoLabel(servicio)}
                                 </span>

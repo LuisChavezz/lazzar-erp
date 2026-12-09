@@ -175,7 +175,7 @@ export function EmbroideryOrderLinesTable({
                         {embroideryLineProductoNombre(row)}
                       </p>
                       {row.talla_nombre && (
-                        <span className="inline-flex items-center rounded-full bg-sky-50 dark:bg-sky-500/10 px-2 py-0.5 text-[11px] font-semibold text-sky-700 dark:text-sky-300">
+                        <span className="inline-flex items-center rounded-full bg-slate-50 dark:bg-slate-500/10 px-2 py-0.5 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
                           Talla {row.talla_nombre}
                         </span>
                       )}
