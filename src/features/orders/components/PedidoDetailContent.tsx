@@ -5,14 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
-import {
-  ArrowLeftIcon,
-  BanIcon,
-  CheckCircleIcon,
-  EditIcon,
-  LockIcon,
-  RefreshIcon,
-} from "@/src/components/Icons";
+import { ArrowLeftIcon, EditIcon, RefreshIcon } from "@/src/components/Icons";
 import { Button } from "@/src/components/Button";
 import { canActAsMesaControl, meetsPermissionRequirement } from "@/src/utils/permissions";
 import { MESA_CONTROL_PEDIDOS_PERMISSION } from "@/src/constants/mesaControlActionPermissions";
@@ -91,10 +84,10 @@ import { OrderHistorySheet } from "./OrderHistorySheet";
 import { OrderMainSheet } from "./OrderMainSheet";
 import { OrderProgressSheet } from "./OrderProgressSheet";
 import { OrderRecompraAction } from "./OrderRecompraAction";
-import { DigitalStockOrderLink } from "@/src/features/digital-stock/components/DigitalStockOrderLink";
 import { digitalStockModuleForOrigin } from "@/src/features/digital-stock/utils/digitalStockOrderLink";
 import { PedidoCancelDialog, type PedidoCancelTarget } from "./PedidoCancelDialog";
 import { PedidoLiberarDialog } from "./PedidoLiberarDialog";
+import { PedidoMoreActionsMenu } from "./PedidoMoreActionsMenu";
 import { PedidoRetenerDialog } from "./PedidoRetenerDialog";
 import { PedidoRetencionNotice } from "./PedidoRetencionNotice";
 import { pedidoRetencionAction } from "../utils/pedidoRetencion";
@@ -588,21 +581,30 @@ export function PedidoDetailContent({
           que esquinas y borde siguen visibles. `z-10` la deja sobre el
           contenido y debajo de diálogos y popovers (van en portal). */}
       <div className="sticky top-3 z-10 flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-slate-200 dark:border-white/5 bg-white/90 dark:bg-zinc-900/90 backdrop-blur-md shadow-sm dark:shadow-none px-6 md:px-8 py-3">
-        {BackLink}
-        {/* `min-w-0 max-w-full`: en un teléfono el selector de hojas se
-            desplaza dentro de la barra en vez de ensancharla. */}
-        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+        {/* Navegación a la izquierda, en su propia zona (EC-1079): "Volver"
+            y el cambio de hoja no compiten con las acciones. `min-w-0
+            max-w-full`: en un teléfono el selector de hojas se desplaza dentro
+            de la barra en vez de ensancharla. */}
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-3">
+          {BackLink}
           {/* Cambio de hoja: enlaces reales que conservan `from` y el resto de la query. */}
           <OrderDetailSheetSelector
             sheets={sheets}
             active={sheet}
             hrefFor={(target) => buildOrderDetailSheetHref(pathname, searchParams, target)}
           />
+        </div>
+        {/* Acciones a la derecha: a la vista las frecuentes (Recompra,
+            Descargar PDF) y la principal (Editar); las ocasionales, en "Más
+            acciones". En una pantalla angosta la barra baja de línea. */}
+        <div className="ml-auto flex flex-wrap items-center gap-2">
           {/* Recompra: NO depende de `data.cotizacion` (el backend clona el
               pedido mismo, tenga o no cotización de origen). */}
           {canRecomprar && canRecomprarPedido(data.estatus) && (
             <OrderRecompraAction pedidoId={data.id} pedidoFolio={data.folio} />
           )}
+          {/* En las tres hojas y en todo estatus legible (EC-856). */}
+          <PedidoPdfButton pedido={data} />
           {/* Editar por Mesa de Control. Tres condiciones, todas necesarias:
               ser Mesa de Control (`canEditMesaControl`), tener
               cotización de origen —sin ella el endpoint responde 400, porque su
@@ -634,55 +636,30 @@ export function PedidoDetailContent({
               </Link>
             </Button>
           )}
-          {/* Retener / Liberar por Mesa de Control (nucleo-erp#1352): congela
-              el pedido sin cancelarlo, o lo libera. Solo la que aplica. */}
-          {retencionAction === "retener" && (
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => setRetenerTarget({ id: data.id, folio: data.folio })}
-              className="inline-flex items-center gap-2"
-            >
-              <LockIcon className="w-4 h-4" aria-hidden="true" />
-              Retener
-            </Button>
-          )}
-          {retencionAction === "liberar" && (
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => setLiberarTarget({ id: data.id, folio: data.folio })}
-              className="inline-flex items-center gap-2"
-            >
-              <CheckCircleIcon className="w-4 h-4" aria-hidden="true" />
-              Liberar
-            </Button>
-          )}
-          {/* Cancelar: misma regla que Editar. Un CANCELADO legado
-              (`activo = true`, de antes de `/cancelar/`) no lo ofrece. */}
-          {canEditMesaControl && data.estatus !== PEDIDO_ESTATUS.CANCELADO && (
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => setCancelTarget({ id: data.id, folio: data.folio })}
-              className="inline-flex items-center gap-2"
-            >
-              <BanIcon className="w-4 h-4" aria-hidden="true" />
-              Cancelar pedido
-            </Button>
-          )}
-          {/* Existencias por orden (EC-1069): stock digital de los SKUs del
-              pedido en su sucursal. Solo con acceso a alguna de las dos
-              pantallas de stock digital. */}
-          <DigitalStockOrderLink
+          {/* "Más acciones" (EC-1079), en este orden:
+              - Ver stock digital (EC-1069): stock digital de los SKUs del
+                pedido en su sucursal; solo con acceso a alguna de las dos
+                pantallas de stock digital.
+              - Retener / Liberar por Mesa de Control (nucleo-erp#1352):
+                congela el pedido sin cancelarlo, o lo libera. Solo la que
+                aplica.
+              - Cancelar, separada y en rojo: misma regla que Editar. Un
+                CANCELADO legado (`activo = true`, de antes de `/cancelar/`)
+                no lo ofrece.
+              Los diálogos siguen montados en la página (abajo): el menú solo
+              fija su estado. Sin ningún item visible no se pinta. */}
+          <PedidoMoreActionsMenu
             variantIds={data.detalles.flatMap((linea) =>
               isSampleLine(linea) ? [] : linea.tallas.map((talla) => talla.variante),
             )}
             sucursalId={data.sucursal}
-            preferredModule={digitalStockModuleForOrigin(from)}
+            stockModule={digitalStockModuleForOrigin(from)}
+            retencionAction={retencionAction}
+            canCancel={canEditMesaControl && data.estatus !== PEDIDO_ESTATUS.CANCELADO}
+            onRetener={() => setRetenerTarget({ id: data.id, folio: data.folio })}
+            onLiberar={() => setLiberarTarget({ id: data.id, folio: data.folio })}
+            onCancel={() => setCancelTarget({ id: data.id, folio: data.folio })}
           />
-          {/* En las tres hojas y en todo estatus legible (EC-856). */}
-          <PedidoPdfButton pedido={data} />
         </div>
       </div>
 
