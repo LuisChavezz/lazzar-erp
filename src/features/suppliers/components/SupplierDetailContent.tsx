@@ -199,7 +199,7 @@ export const SupplierDetailContent = ({ supplierId }: SupplierDetailContentProps
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-2xl font-bold text-slate-900 dark:text-white">{data.nombre}</h1>
                 <span
-                  className="font-mono text-xs font-semibold text-sky-600 dark:text-sky-400 bg-sky-50 dark:bg-sky-500/10 px-2 py-0.5 rounded"
+                  className="font-mono text-xs font-semibold text-slate-600 dark:text-slate-400 bg-slate-50 dark:bg-slate-500/10 px-2 py-0.5 rounded"
                   title="Código"
                 >
                   {data.codigo}

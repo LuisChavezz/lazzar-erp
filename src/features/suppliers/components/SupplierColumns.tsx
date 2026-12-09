@@ -6,6 +6,7 @@ import { Supplier } from "../interfaces/supplier.interface";
 import { ActionMenu, ActionMenuItem } from "@/src/components/ActionMenu";
 import { supplierDetailHref } from "../utils/supplierPurchaseOrderHistoryFilters";
 import { DELETE_SUPPLIER_MUTATION_KEY } from "../hooks/useDeleteSupplier";
+import { ACTIONABLE_TEXT_CLASS } from "@/src/components/folioStyles";
 
 const columnHelper = createColumnHelper<Supplier>();
 
@@ -100,7 +101,7 @@ export const getSupplierColumns = (
     meta: { label: "Proveedor", serverSort: "nombre" },
     cell: ({ row }) => (
       <div className="flex items-center gap-2 min-w-0">
-        <span className="font-mono text-[11px] font-semibold text-sky-600 dark:text-sky-400 bg-sky-50 dark:bg-sky-500/10 px-1.5 py-0.5 rounded shrink-0">
+        <span className="font-mono text-[11px] font-semibold text-slate-600 dark:text-slate-400 bg-slate-50 dark:bg-slate-500/10 px-1.5 py-0.5 rounded shrink-0">
           {row.original.codigo}
         </span>
         {/* Con acceso al detalle, el nombre es un enlace REAL (clic medio abre
@@ -108,7 +109,7 @@ export const getSupplierColumns = (
         {permissions?.canViewDetail ? (
           <Link
             href={supplierDetailHref(row.original.id)}
-            className="font-medium text-slate-900 dark:text-white truncate hover:text-sky-600 dark:hover:text-sky-400 hover:underline cursor-pointer"
+            className={`font-medium truncate ${ACTIONABLE_TEXT_CLASS}`}
             title="Ver detalle"
           >
             {row.original.nombre}

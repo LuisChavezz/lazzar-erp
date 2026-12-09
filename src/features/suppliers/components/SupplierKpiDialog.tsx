@@ -12,12 +12,13 @@ import type { SupplierKpiRow, SupplierKpis } from "../interfaces/supplier-kpis.i
 import { supplierDetailHref } from "../utils/supplierPurchaseOrderHistoryFilters";
 import { useSuppliers } from "../hooks/useSuppliers";
 import { getSupplierKpiTruncationNote } from "../utils/supplierKpis";
+import { ACTIONABLE_TEXT_CLASS } from "@/src/components/folioStyles";
 
 /** Tarjetas con drill-down. */
 export type SupplierKpiDialogKind = "entrega_a_tiempo" | "calidad" | "lead_time" | "scorecard";
 
 const NAME_LINK_CLASS =
-  "font-medium text-slate-700 dark:text-slate-200 hover:text-sky-600 dark:hover:text-sky-400 hover:underline cursor-pointer";
+  `font-medium ${ACTIONABLE_TEXT_CLASS}`;
 
 const TH_CLASS = "px-3 py-2 font-semibold";
 const TD_CLASS = "px-3 py-2 text-slate-600 dark:text-slate-300";
