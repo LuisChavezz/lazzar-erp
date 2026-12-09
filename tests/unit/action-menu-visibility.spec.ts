@@ -83,5 +83,8 @@ test.describe("separador y acción destructiva (EC-1079)", () => {
     expect(toned).toContain("data-highlighted:bg-rose-50!");
     expect(toned).not.toContain("data-highlighted:bg-slate-50!");
     expect(actionMenuItemClassName(item("Editar"))).toContain("data-highlighted:bg-slate-50!");
+    // El color en reposo gana a Radix en ambos temas; la destructiva usa el suyo.
+    expect(actionMenuItemClassName(item("Editar"))).toContain("text-slate-600! dark:text-slate-300!");
+    expect(actionMenuItemClassName(item("Cancelar pedido", { destructive: true }))).not.toContain("text-slate-600");
   });
 });

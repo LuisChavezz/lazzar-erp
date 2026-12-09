@@ -23,7 +23,10 @@ const ITEM_LAYOUT_CLASS =
 // gana a las utilidades de Tailwind, que van en capa. Va aparte del resto para
 // no competir con `TONE_CLASS` (dos `!` sobre la misma propiedad los resolvería
 // el orden del CSS, no la intención): con `tone`, solo va el del tono.
-const ITEM_CLASS = `${ITEM_LAYOUT_CLASS} text-slate-600 dark:text-slate-300`;
+// El color en reposo también lleva `!`: sin él gana el `color: var(--gray-12)`
+// sin capa de Radix y el item se ve en otro gris hasta que se resalta. No
+// compite con el resaltado: `data-highlighted:` suma un atributo al selector.
+const ITEM_CLASS = `${ITEM_LAYOUT_CLASS} text-slate-600! dark:text-slate-300!`;
 const ITEM_HIGHLIGHT_CLASS =
   " data-highlighted:bg-slate-50! dark:data-highlighted:bg-white/5! data-highlighted:text-sky-600! dark:data-highlighted:text-sky-400!";
 // Destructiva: rojo en reposo y un fondo rojo tenue al resaltar, con los tokens
