@@ -64,9 +64,10 @@ import {
   type OpenOrderDocument,
 } from "./orderDocumentDialogs";
 import { OrderBadge, SheetSection } from "./OrderSheetPrimitives";
+import { ACTIONABLE_TEXT_CLASS } from "@/src/components/folioStyles";
 
 const DOC_LINK_CLASS =
-  "group inline-flex items-center gap-1 text-sky-600 dark:text-sky-400 hover:underline hover:text-sky-700 dark:hover:text-sky-300 cursor-pointer font-semibold font-mono text-left transition-colors";
+  `group inline-flex items-center gap-1 font-semibold font-mono text-left ${ACTIONABLE_TEXT_CLASS}`;
 const DOC_TEXT_CLASS = "font-mono font-semibold text-slate-700 dark:text-slate-200";
 const TH = "px-3 py-2 font-medium";
 const TH_RIGHT = `${TH} text-right`;

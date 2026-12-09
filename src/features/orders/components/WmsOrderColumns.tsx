@@ -2,7 +2,6 @@
 
 import type { ColumnDef } from '@tanstack/react-table';
 import { FilterHeader, type ColumnFilterOption } from '@/src/components/ColumnHeaderFilter';
-import { BLUE_FOLIO_LINK_CLASS } from '@/src/components/FolioButton';
 import type { SurtidoPedidoPorSurtir } from '@/src/features/order-fulfillment/interfaces/order-fulfillment.interface';
 import { getProgramacionDestinoLabel } from '@/src/features/picking/utils/pickingDestino';
 import { ALL_FILTER_OPTION } from '@/src/utils/columnFilterOptions';
@@ -43,8 +42,7 @@ export const getWmsOrderColumns = (): ColumnDef<SurtidoPedidoPorSurtir, unknown>
         pedidoId={row.original.id}
         folio={row.original.folio}
         from="wms"
-        tone="accent"
-        className={BLUE_FOLIO_LINK_CLASS}
+        className="font-mono text-[13px] font-bold"
       />
     ),
   },

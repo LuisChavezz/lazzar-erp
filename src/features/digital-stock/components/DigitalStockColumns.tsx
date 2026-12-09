@@ -16,6 +16,7 @@ import {
 } from "../constants/digitalStockTable";
 import { useDigitalStockRowActionsContext } from "../hooks/useDigitalStockRowActions";
 import { DigitalStockQuantity } from "./DigitalStockQuantity";
+import { ACTIONABLE_TEXT_CLASS } from "@/src/components/folioStyles";
 
 /** SKU: abre el detalle (el diálogo vive en la lista y llega por contexto). */
 const SkuCell = ({ fila }: { fila: StockDigitalFila }) => {
@@ -25,7 +26,7 @@ const SkuCell = ({ fila }: { fila: StockDigitalFila }) => {
       type="button"
       onClick={() => onViewDetail(fila)}
       title="Ver detalle"
-      className="font-mono text-xs font-semibold text-slate-700 dark:text-slate-200 hover:text-sky-600 dark:hover:text-sky-400 hover:underline cursor-pointer text-left"
+      className={`font-mono text-xs font-semibold text-left ${ACTIONABLE_TEXT_CLASS}`}
     >
       {fila.sku}
     </button>

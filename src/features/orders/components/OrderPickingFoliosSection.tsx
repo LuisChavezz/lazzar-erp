@@ -7,6 +7,7 @@ import { formatExactQuantityValue } from "@/src/utils/formatCurrency";
 import { formatShortDate } from "@/src/utils/formatDate";
 import type { PedidoFolioPicking } from "../interfaces/order.interface";
 import { PICKING_DOC_TIPO, type OpenOrderDocument } from "./orderDocumentDialogs";
+import { ACTIONABLE_TEXT_CLASS } from "@/src/components/folioStyles";
 
 /**
  * Timestamp de un folio para ordenar (desc, más reciente primero). `null`
@@ -78,7 +79,7 @@ export function OrderPickingFoliosSection({
                     <button
                       type="button"
                       onClick={() => onOpenFolio({ tipo: PICKING_DOC_TIPO, id: folio.id })}
-                      className="font-mono text-sky-600 dark:text-sky-400 hover:underline hover:text-sky-700 dark:hover:text-sky-300 cursor-pointer font-medium text-left transition-colors whitespace-nowrap"
+                      className={`font-mono font-medium text-left whitespace-nowrap ${ACTIONABLE_TEXT_CLASS}`}
                       title="Ver detalle del surtido"
                     >
                       {textOrDash(folio.folio)}

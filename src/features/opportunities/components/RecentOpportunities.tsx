@@ -16,6 +16,7 @@ import {
 import { getOpportunityClienteLabel } from "../utils/opportunityClienteLabel";
 import type { Opportunity } from "../interfaces/opportunity.interface";
 import { OpportunityName } from "./OpportunityName";
+import { ACTIONABLE_TEXT_CLASS } from "@/src/components/folioStyles";
 
 const MUTED_CLS = "text-slate-400 dark:text-slate-500";
 const TH_CLS = "px-6 py-3 font-semibold";
@@ -37,7 +38,7 @@ function RecentOpportunityRow({
           <Link
             href={opportunityDetailPath(opportunity.id)}
             title="Ver detalle"
-            className="font-semibold text-slate-800 dark:text-white hover:text-sky-600 dark:hover:text-sky-400 hover:underline cursor-pointer rounded-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+            className={`font-semibold rounded-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${ACTIONABLE_TEXT_CLASS}`}
           >
             <OpportunityName opportunity={opportunity} />
           </Link>

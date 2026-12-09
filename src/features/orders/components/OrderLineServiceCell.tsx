@@ -8,6 +8,7 @@ import {
   type LineServiceFlag,
 } from "../utils/orderLines";
 import { TallaServiceChips } from "./TallaServiceChips";
+import { ACTIONABLE_TEXT_CLASS } from "@/src/components/folioStyles";
 
 /** Banderas `lleva_*` que `TallaServiceChips` pinta. */
 const SERVICE_FLAGS: LineServiceFlag[] = [
@@ -62,10 +63,12 @@ export function OrderLineServiceCell({ linea, flag, serviceLabel }: OrderLineSer
       <Popover.Trigger>
         <button
           type="button"
-          className={`cursor-pointer rounded text-xs font-medium underline decoration-dotted underline-offset-2 transition-colors focus-visible:outline-2 focus-visible:outline-sky-500 ${
+          // Texto que abre un popover: texto accionable (EC-1071). "Parcial"
+          // conserva el ámbar como aviso, con la misma interacción.
+          className={`rounded text-xs font-medium focus-visible:outline-2 focus-visible:outline-sky-500 ${
             isPartial
-              ? "text-amber-600 hover:text-amber-700 dark:text-amber-400 dark:hover:text-amber-300"
-              : "text-sky-600 hover:text-sky-700 dark:text-sky-400 dark:hover:text-sky-300"
+              ? "text-amber-600 hover:text-amber-700 dark:text-amber-400 dark:hover:text-amber-300 hover:underline focus-visible:underline cursor-pointer transition-colors"
+              : ACTIONABLE_TEXT_CLASS
           }`}
           aria-label={
             isPartial

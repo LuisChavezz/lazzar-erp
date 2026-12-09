@@ -77,7 +77,8 @@ export function createProcurementOrderColumns({
                 pedidoId={order.id}
                 folio={order.folio}
                 from={from}
-                className="group inline-flex items-center gap-1 font-mono text-[13px] font-bold text-slate-800 dark:text-white"
+                className="group inline-flex items-center gap-1 font-mono text-[13px] font-bold"
+                plainClassName="text-slate-800 dark:text-white"
               >
                 <ChevronRightIcon
                   className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 group-hover:text-sky-500 dark:group-hover:text-sky-400 group-hover:translate-x-0.5 transition-all"

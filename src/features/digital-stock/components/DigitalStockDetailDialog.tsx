@@ -4,8 +4,7 @@ import type { ReactNode } from "react";
 import { MainDialog } from "@/src/components/MainDialog";
 import { Loader } from "@/src/components/Loader";
 import { ErrorState } from "@/src/components/ErrorState";
-import { AccessibleLink } from "@/src/components/AccessibleLink";
-import { BLUE_FOLIO_LINK_CLASS } from "@/src/components/FolioButton";
+import { FolioLink } from "@/src/components/FolioLink";
 import { InventariosIcon } from "@/src/components/Icons";
 import {
   EmptyLines,
@@ -20,7 +19,7 @@ import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
 import { formatShortCalendarDate, formatShortDateTime } from "@/src/utils/formatDate";
 import { productionOrderDetailPath } from "@/src/constants/workOrderRoutes";
 import { purchaseOrderDetailHref } from "@/src/features/purchase-orders/constants/purchaseOrderDetailOrigins";
-import { AccessiblePedidoFolio } from "@/src/features/orders/components/AccessiblePedidoFolio";
+import { PedidoFolioLink } from "@/src/features/orders/components/PedidoFolioLink";
 import type { PedidoDetailOrigin } from "@/src/features/orders/constants/pedidoDetailOrigins";
 import type {
   StockDigitalDetalle,
@@ -53,7 +52,7 @@ const TH_RIGHT = `${TH} text-right`;
 const TD = "px-2.5 py-2 text-slate-700 dark:text-slate-200";
 const TD_NUM = "px-2.5 py-2 text-right";
 const TD_DATE = `${TD} whitespace-nowrap`;
-const FOLIO_TEXT_CLASS = "font-mono text-[13px] font-bold text-slate-700 dark:text-slate-200";
+const FOLIO_CLASS = "font-mono text-[13px] font-bold";
 
 const InactiveMark = () => (
   <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-600 dark:bg-slate-500/20 dark:text-slate-300">
@@ -279,12 +278,11 @@ function DetalleBody({
             {detalle.compromisos.map((compromiso) => (
               <tr key={compromiso.pedido_id}>
                 <td className={`${TD} whitespace-nowrap`}>
-                  <AccessiblePedidoFolio
+                  <PedidoFolioLink
                     pedidoId={compromiso.pedido_id}
                     folio={compromiso.folio}
                     from={pedidoOrigin}
-                    className={BLUE_FOLIO_LINK_CLASS}
-                    textClassName={FOLIO_TEXT_CLASS}
+                    className={FOLIO_CLASS}
                   />
                 </td>
                 <td className={`${TD} max-w-48 truncate`} title={compromiso.cliente_nombre ?? undefined}>
@@ -341,13 +339,12 @@ function DetalleBody({
             {detalle.entradas_produccion.map((entrada) => (
               <tr key={entrada.op_id}>
                 <td className={`${TD} whitespace-nowrap`}>
-                  <AccessibleLink
+                  <FolioLink
                     href={productionOrderDetailPath(entrada.op_id)}
-                    className={`${BLUE_FOLIO_LINK_CLASS} hover:underline`}
-                    fallbackClassName={FOLIO_TEXT_CLASS}
+                    className={FOLIO_CLASS}
                   >
                     {textOrDash(entrada.folio)}
-                  </AccessibleLink>
+                  </FolioLink>
                 </td>
                 <td className={`${TD} font-mono text-xs`}>{textOrDash(entrada.pedido_folio)}</td>
                 <td className={`${TD} whitespace-nowrap`}>{textOrDash(entrada.estatus_display)}</td>
@@ -387,13 +384,12 @@ function DetalleBody({
             {detalle.entradas_compra.map((entrada) => (
               <tr key={entrada.orden_compra_id}>
                 <td className={`${TD} whitespace-nowrap`}>
-                  <AccessibleLink
+                  <FolioLink
                     href={purchaseOrderDetailHref(entrada.orden_compra_id)}
-                    className={`${BLUE_FOLIO_LINK_CLASS} hover:underline`}
-                    fallbackClassName={FOLIO_TEXT_CLASS}
+                    className={FOLIO_CLASS}
                   >
                     {textOrDash(entrada.folio)}
-                  </AccessibleLink>
+                  </FolioLink>
                 </td>
                 <td className={`${TD} max-w-48 truncate`} title={entrada.proveedor ?? undefined}>
                   {textOrDash(entrada.proveedor)}
