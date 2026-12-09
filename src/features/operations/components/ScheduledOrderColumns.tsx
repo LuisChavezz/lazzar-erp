@@ -5,10 +5,10 @@ import { Popover } from "@radix-ui/themes";
 import { FilterHeader, type ColumnFilterOption } from "@/src/components/ColumnHeaderFilter";
 import { ChevronRightIcon } from "@/src/components/Icons";
 import { ALL_FILTER_OPTION } from "@/src/utils/columnFilterOptions";
-import { formatShortDate } from "@/src/utils/formatDate";
+import { formatShortCalendarDateRange, formatShortDate } from "@/src/utils/formatDate";
 import { formatOrderAmountOrDash } from "@/src/features/orders/utils/orderAmountFormat";
 import { formatPiezas } from "@/src/utils/formatWorkOrderProgramado";
-import { formatEntregaEstimada, hasMeaningfulOc } from "@/src/features/orders/utils/pedidoFormat";
+import { hasMeaningfulOc } from "@/src/features/orders/utils/pedidoFormat";
 import { PedidoFolioLink } from "@/src/features/orders/components/PedidoFolioLink";
 import { PedidoRangeHeaderFilter } from "@/src/features/orders/components/PedidoHeaderFilters";
 import { SUBTOTAL_RANGE_OPTIONS } from "@/src/features/orders/utils/pedidoListParams";
@@ -185,8 +185,9 @@ export function getScheduledOrderColumns({
       // Folio arriba; debajo, estatus y OC (como el folio de Mesa de Control).
       // En un solo renglón que se partía, la fila saltaba de ~54 a ~80px según
       // el largo de la OC; ahora la OC se recorta (completa en `title`) en vez
-      // de bajar a un tercer renglón (EC-1070).
-      size: 190,
+      // de bajar a un tercer renglón (EC-1070). El folio con su chevron mide
+      // ~124px.
+      size: 162,
       cell: ({ row }) => {
         const parcialidad = row.original;
         const estatus = getPedidoEstatusConfig(parcialidad.estatus);
@@ -255,7 +256,8 @@ export function getScheduledOrderColumns({
         <ScheduledCatalogHeaderFilter column={column} title="Destino" catalog="destino" label="destino" />
       ),
       meta: { label: "Destino", serverSort: "destino", serverFilter: "destino" },
-      size: 135,
+      // El destino más largo, "Corte de manga" (~96px), más el relleno.
+      size: 130,
       cell: ({ row }) => (
         <span className="text-slate-700 dark:text-slate-200 whitespace-nowrap">
           {getDestinoLabel(row.original)}
@@ -303,9 +305,10 @@ export function getScheduledOrderColumns({
           label="comentarios"
         />
       ),
-      meta: { label: "Comentarios", serverFilter: "comentarios" },
+      // Relleno compacto: el encabezado con su filtro cabe justo.
+      meta: { label: "Comentarios", serverFilter: "comentarios", compactPadding: true },
       // Trunca; el comentario completo, en el popover.
-      size: 150,
+      size: 134,
       cell: ({ row }) => {
         const comentarios = getComentarios(row.original);
         if (!comentarios) return DASH;
@@ -331,7 +334,7 @@ export function getScheduledOrderColumns({
       ),
       meta: { label: "Razón social", serverSort: "cliente", serverFilter: "cliente" },
       // Trunca con el nombre completo en `title`.
-      size: 150,
+      size: 137,
       cell: ({ row }) => (
         <span
           className="block text-slate-600 dark:text-slate-300 truncate max-w-55"
@@ -353,15 +356,26 @@ export function getScheduledOrderColumns({
         />
       ),
       meta: { label: "Entrega", serverSort: "entrega", serverFilter: "mes_entrega" },
-      // `DataTable` es `table-fixed` y la celda no recorta: sin `size` (150 por
-      // defecto) el rango `nowrap` más largo, "28 may 2026 – 28 may 2026"
-      // (~165px a 13px), invadía la columna de al lado. 165 + 32 de padding.
-      size: 200,
+      // Rango compacto, sin repetir mes ni año: "26 feb – 12 mar 2027" (~125px a
+      // 13px) cabe en un renglón. Uno entre dos años ("30 dic 2026 – 13 ene
+      // 2027", ~154px) no cabe y se parte tras el guion, solo en esa fila;
+      // cada fecha queda entera (EC-1070).
+      size: 158,
       cell: ({ row }) => {
         const { fecha_entrega_min, fecha_entrega_max } = row.original;
+        const [desde, hasta] = formatShortCalendarDateRange(
+          fecha_entrega_min,
+          fecha_entrega_max,
+        ).split(" – ");
         return (
-          <span className="text-slate-500 dark:text-slate-400 whitespace-nowrap">
-            {formatEntregaEstimada(fecha_entrega_min, fecha_entrega_max)}
+          <span className="text-slate-500 dark:text-slate-400">
+            <span className="whitespace-nowrap">{desde}</span>
+            {hasta && (
+              <>
+                {" – "}
+                <span className="whitespace-nowrap">{hasta}</span>
+              </>
+            )}
           </span>
         );
       },
@@ -411,7 +425,9 @@ export function getScheduledOrderColumns({
         serverSort: "programacion",
         serverFilter: "mes_programacion",
       },
-      size: 200,
+      // Lo que pide el encabezado ("PROGRAMACIÓN" + su filtro): la fecha
+      // ("04 dic 2026") cabe de sobra y el usuario trunca con `title`.
+      size: 163,
       cell: ({ row }) => {
         const { ultima_programacion, ultima_programacion_usuario } = row.original;
         if (!ultima_programacion) return DASH;
@@ -422,7 +438,10 @@ export function getScheduledOrderColumns({
               {formatShortDate(ultima_programacion)}
             </span>
             {ultima_programacion_usuario && (
-              <span className="text-xs text-slate-400 dark:text-slate-500 truncate max-w-45">
+              <span
+                className="text-xs text-slate-400 dark:text-slate-500 truncate max-w-45"
+                title={ultima_programacion_usuario}
+              >
                 {ultima_programacion_usuario}
               </span>
             )}
@@ -468,7 +487,7 @@ export function getScheduledOrderColumns({
         serverFilter: "rango_subtotal",
         compactPadding: true,
       },
-      size: 120,
+      size: 100,
       cell: ({ row }) => (
         <span className="tabular-nums font-semibold text-slate-700 dark:text-slate-200">
           {formatOrderAmountOrDash(row.original.subtotal)}
