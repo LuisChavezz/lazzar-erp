@@ -59,6 +59,50 @@ export const buildDigitalStockOrderLink = ({
   return { kind: "ok", href: `${route}?variantes=${ids.join(",")}${sucursal}`, count: ids.length };
 };
 
+/**
+ * Motivo, en texto visible, de "Ver stock digital" deshabilitado con más SKUs
+ * de los que acepta una consulta.
+ */
+export const digitalStockOverLimitReason = (count: number): string =>
+  `${count.toLocaleString("es-MX")} SKUs: el stock digital consulta hasta ${MAX_VARIANTES_POR_PETICION} a la vez.`;
+
+/**
+ * Qué hacer con "Ver stock digital" de un pedido, sea un botón
+ * (`DigitalStockOrderLink`) o un item de menú (la cabecera del detalle):
+ *
+ * - `null`: no se ofrece (la sesión carga, sin acceso a ninguna de las dos
+ *   pantallas, o el pedido no tiene SKUs de catálogo).
+ * - `over-limit`: deshabilitado, con su motivo (`reason`) en texto visible.
+ * - `ok`: el enlace.
+ */
+export type DigitalStockOrderAction =
+  | { kind: "over-limit"; count: number; reason: string }
+  | { kind: "ok"; href: string };
+
+export const resolveDigitalStockOrderAction = ({
+  isPending,
+  canOpen,
+  preferredModule,
+  variantIds,
+  sucursalId,
+}: {
+  isPending: boolean;
+  canOpen: (path: string) => boolean;
+  preferredModule: DigitalStockModule;
+  variantIds: readonly (number | null | undefined)[];
+  sucursalId: number | null | undefined;
+}): DigitalStockOrderAction | null => {
+  if (isPending) return null;
+  const route = pickDigitalStockRoute(canOpen, preferredModule);
+  if (route === null) return null;
+  const link = buildDigitalStockOrderLink({ route, variantIds, sucursalId });
+  if (link.kind === "none") return null;
+  if (link.kind === "over-limit") {
+    return { kind: "over-limit", count: link.count, reason: digitalStockOverLimitReason(link.count) };
+  }
+  return { kind: "ok", href: link.href };
+};
+
 /** Orígenes del detalle de pedido (`?from=`) que son de Ventas. */
 const SALES_ORIGINS: ReadonlySet<string> = new Set([
   "sales",

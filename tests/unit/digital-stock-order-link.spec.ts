@@ -14,6 +14,7 @@ import {
   digitalStockModuleForOrigin,
   orderDigitalStockLinkProps,
   pickDigitalStockRoute,
+  resolveDigitalStockOrderAction,
 } from "@/src/features/digital-stock/utils/digitalStockOrderLink";
 
 /**
@@ -177,5 +178,39 @@ test.describe("Programar pedido: headerAction solo cuando hay enlace que pintar"
     });
     const ids = Array.from({ length: 201 }, (_, i) => i + 1);
     expect(orderDigitalStockLinkProps({ canSee: true, sucursalId: 4, variantIds: ids })?.variantIds).toHaveLength(201);
+  });
+});
+
+test.describe("Ver stock digital como item de menú (EC-1079): la misma regla que el botón", () => {
+  const ids201 = Array.from({ length: 201 }, (_, i) => i + 1);
+  const resolve = (overrides: Partial<Parameters<typeof resolveDigitalStockOrderAction>[0]>) =>
+    resolveDigitalStockOrderAction({
+      isPending: false,
+      canOpen: () => true,
+      preferredModule: "operations",
+      variantIds: [2, 1],
+      sucursalId: 4,
+      ...overrides,
+    });
+
+  test("mientras la sesión carga, sin acceso o sin SKUs de catálogo: no se ofrece", () => {
+    expect(resolve({ isPending: true })).toBeNull();
+    expect(resolve({ canOpen: () => false })).toBeNull();
+    expect(resolve({ variantIds: [null] })).toBeNull();
+  });
+
+  test("con acceso: el enlace a la pantalla preferida", () => {
+    expect(resolve({})).toEqual({
+      kind: "ok",
+      href: "/operations/digital-stock?variantes=1,2&sucursal=4",
+    });
+  });
+
+  test("con más de 200 SKUs: deshabilitado con su motivo visible", () => {
+    expect(resolve({ variantIds: ids201 })).toEqual({
+      kind: "over-limit",
+      count: 201,
+      reason: "201 SKUs: el stock digital consulta hasta 200 a la vez.",
+    });
   });
 });
