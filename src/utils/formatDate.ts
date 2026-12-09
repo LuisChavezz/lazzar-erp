@@ -141,6 +141,51 @@ export const formatShortCalendarDate = (value: string | null | undefined): strin
 };
 
 /**
+ * Partes "14", "jul" y "2026" de una fecha-calendario "YYYY-MM-DD", con el
+ * mismo formateador y la misma lectura en UTC que `formatShortCalendarDate`;
+ * `null` si el valor no es una fecha válida.
+ */
+const calendarDateParts = (
+  value: string | null | undefined,
+): { day: string; month: string; year: string } | null => {
+  if (!isValidDateKey(value)) return null;
+  const [year, month, day] = value.split("-").map(Number);
+  const parts = new Intl.DateTimeFormat("es-MX", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  }).formatToParts(new Date(Date.UTC(year, month - 1, day)));
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((p) => p.type === type)?.value ?? "";
+  return { day: part("day"), month: part("month"), year: part("year") };
+};
+
+/**
+ * Rango de dos fechas-calendario "YYYY-MM-DD" en su forma más corta, sin
+ * repetir lo que comparten (EC-1070), para columnas angostas:
+ * - mismas fechas: "28 may 2026";
+ * - mismo mes: "02 – 05 dic 2026";
+ * - mismo año: "28 may – 03 jun 2026";
+ * - años distintos: "28 dic 2026 – 03 ene 2027".
+ * Cada extremo se lee como `formatShortCalendarDate` (el mismo día en
+ * cualquier zona). "—" si falta un extremo o no es una fecha válida.
+ */
+export const formatShortCalendarDateRange = (
+  start: string | null | undefined,
+  end: string | null | undefined,
+): string => {
+  const from = calendarDateParts(start);
+  const to = calendarDateParts(end);
+  if (!from || !to) return "—";
+  const full = (d: typeof from) => `${d.day} ${d.month} ${d.year}`;
+  if (from.year !== to.year) return `${full(from)} – ${full(to)}`;
+  if (from.month !== to.month) return `${from.day} ${from.month} – ${full(to)}`;
+  if (from.day !== to.day) return `${from.day} – ${full(to)}`;
+  return full(to);
+};
+
+/**
  * Formatea la HORA (es-MX, 12 h: "08:51 a.m.") de un timestamp real con offset
  * propio — pareja de `formatShortDate` para cuando fecha y hora se muestran por
  * separado (p.ej. "14 jul 2026" · "10:32 a.m."). Es para timestamps con hora,
