@@ -78,13 +78,13 @@ const SurtidoCell = ({ order }: { order: PedidoListItem }) => {
   const surtidas = order.piezas_surtidas;
   const total = order.piezas;
   if (surtidas === undefined || total <= 0) {
-    return <span className="text-sm text-slate-400 dark:text-slate-600">—</span>;
+    return <span className="text-slate-400 dark:text-slate-600">—</span>;
   }
   const pct = Math.min(100, Math.round((surtidas / total) * 100));
   const completo = pct >= 100;
   return (
     <div className="inline-flex flex-col items-end gap-1" title={`${pct}% surtido`}>
-      <span className="tabular-nums text-sm whitespace-nowrap text-slate-500 dark:text-slate-400">
+      <span className="tabular-nums whitespace-nowrap text-slate-500 dark:text-slate-400">
         <span
           className={`font-semibold ${
             surtidas === 0
@@ -129,7 +129,7 @@ const ProgramadoCell = ({ order }: { order: PedidoListItem }) => {
   ).length;
 
   if (!visible) {
-    return <span className="text-sm text-slate-400 dark:text-slate-600">—</span>;
+    return <span className="text-slate-400 dark:text-slate-600">—</span>;
   }
 
   const pct = total > 0 ? Math.min(100, Math.round((programadas / total) * 100)) : 0;
@@ -139,7 +139,7 @@ const ProgramadoCell = ({ order }: { order: PedidoListItem }) => {
       className="inline-flex flex-col items-end gap-1"
       title={`${parcialidades} ${parcialidades === 1 ? "parcialidad" : "parcialidades"} · ${pct}%`}
     >
-      <span className="tabular-nums text-sm whitespace-nowrap text-slate-500 dark:text-slate-400">
+      <span className="tabular-nums whitespace-nowrap text-slate-500 dark:text-slate-400">
         <span
           className={`font-semibold ${
             programadas === 0
@@ -283,7 +283,9 @@ const FolioCell = ({
           </button>
         }
       />
-      <div className="flex items-center gap-1 min-w-0">
+      {/* Las etiquetas que no caben en el ancho de la columna bajan a otro
+          renglón en vez de invadir la celda de al lado (EC-1070). */}
+      <div className="flex flex-wrap items-center gap-1 min-w-0">
         <span
           className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium leading-none whitespace-nowrap ${
             confirmed
@@ -340,9 +342,9 @@ export function buildOperationsOrderColumns(
       accessorKey: "folio",
       // Punto + folio (`P-00000-2026` en mono) + chevron miden ~124px; con el
       // ancho por defecto (150px, 118 útiles) la celda se partía en dos
-      // líneas y el punto quedaba encima del folio. Mismo ancho que el folio
-      // de `SalesOrderColumns.tsx`.
-      size: 190,
+      // líneas y el punto quedaba encima del folio. Las etiquetas de abajo
+      // (confirmación, retenido, muestras, OC) se acomodan en renglones.
+      size: 210,
       meta: { label: "Folio", serverSort: "folio", serverFilter: "confirmado" },
       // Dos filtros: confirmación (la clave de la columna) y retención.
       header: ({ column }) => <PedidoFolioHeaderFilters column={column} title="Folio" />,
@@ -351,7 +353,8 @@ export function buildOperationsOrderColumns(
     {
       id: "razon_social",
       accessorKey: "cliente_razon_social",
-      size: 240,
+      // Trunca con el nombre completo en `title`.
+      size: 165,
       // Por id de cliente: dos razones sociales iguales no se mezclan.
       meta: { label: "Razón social", serverSort: "cliente_razon_social", serverFilter: "cliente" },
       header: ({ column }) => (
@@ -365,7 +368,7 @@ export function buildOperationsOrderColumns(
       ),
       cell: ({ row }) => (
         <span
-          className="block text-sm text-slate-600 dark:text-slate-300 truncate"
+          className="block text-slate-600 dark:text-slate-300 truncate"
           title={row.original.cliente_razon_social ?? undefined}
         >
           {row.original.cliente_razon_social || "—"}
@@ -377,8 +380,10 @@ export function buildOperationsOrderColumns(
       // de piezas y muestras en un solo embudo (`rango_piezas`).
       id: "piezas",
       accessorKey: "piezas",
+      size: 83,
       meta: {
         align: "right",
+        compactPadding: true,
         label: "Piezas",
         serverSort: "piezas",
         serverFilter: "rango_piezas",
@@ -392,7 +397,7 @@ export function buildOperationsOrderColumns(
         />
       ),
       cell: ({ row }) => (
-        <span className="tabular-nums text-sm text-slate-600 dark:text-slate-300">
+        <span className="tabular-nums text-slate-600 dark:text-slate-300">
           {row.original.piezas}
         </span>
       ),
@@ -406,8 +411,8 @@ export function buildOperationsOrderColumns(
       id: "programado",
       accessorFn: (order) => getPiezasProgramadas(order) ?? undefined,
       header: "Programado",
-      meta: { align: "right", label: "Programado" },
-      size: 150,
+      meta: { align: "right", label: "Programado", compactPadding: true },
+      size: 112,
       cell: ({ row }) => <ProgramadoCell order={row.original} />,
     },
     {
@@ -417,12 +422,13 @@ export function buildOperationsOrderColumns(
       // Filtro "Sin surtir" (`sin_surtir`): programados sin picking vivo.
       meta: {
         align: "right",
+        compactPadding: true,
         label: "Surtido",
         serverSort: "piezas_surtidas",
         serverFilter: "sin_surtir",
       },
       header: ({ column }) => <PedidoSinSurtirHeaderFilter column={column} title="Surtido" />,
-      size: 150,
+      size: 96,
       cell: ({ row }) => <SurtidoCell order={row.original} />,
     },
     {
@@ -430,6 +436,8 @@ export function buildOperationsOrderColumns(
       // Filtra por id del vendedor (`opciones/`), no por el nombre que se ve.
       id: "vendedor",
       accessorFn: (order) => order.vendedor_nombre || undefined,
+      // Trunca con el nombre completo en `title`.
+      size: 130,
       meta: { label: "Vendedor", serverSort: "vendedor_nombre", serverFilter: "vendedor" },
       header: ({ column }) => (
         <PedidoCatalogHeaderFilter
@@ -441,7 +449,10 @@ export function buildOperationsOrderColumns(
         />
       ),
       cell: ({ row }) => (
-        <span className="block text-sm text-slate-600 dark:text-slate-300 truncate max-w-45">
+        <span
+          className="block text-slate-600 dark:text-slate-300 truncate max-w-45"
+          title={row.original.vendedor_nombre || undefined}
+        >
           {row.original.vendedor_nombre || "—"}
         </span>
       ),
@@ -449,6 +460,7 @@ export function buildOperationsOrderColumns(
     {
       id: "created_at",
       accessorKey: "created_at",
+      size: 111,
       meta: { label: "Fecha", serverSort: "created_at", serverFilter: "mes" },
       header: ({ column }) => (
         <PedidoCatalogHeaderFilter column={column} title="Fecha" catalog="mes" label="mes" />
@@ -457,7 +469,7 @@ export function buildOperationsOrderColumns(
         const createdAt = row.original.created_at;
         // Día de México, el mismo que la hoja del pedido (`formatShortDate`).
         return (
-          <span className="text-sm text-slate-500 dark:text-slate-400 whitespace-nowrap">
+          <span className="text-slate-500 dark:text-slate-400 whitespace-nowrap">
             {createdAt ? format(toMexicoDayLocalDate(createdAt) ?? new Date(createdAt), "d MMM yyyy", { locale: es }) : "—"}
           </span>
         );
@@ -478,9 +490,9 @@ export function buildOperationsOrderColumns(
         />
       ),
       // Etiqueta más larga: "X - Solo para facturar", igual que en Programación.
-      size: 180,
+      size: 150,
       cell: ({ row }) => (
-        <span className="text-sm text-slate-600 dark:text-slate-300 whitespace-nowrap">
+        <span className="text-slate-600 dark:text-slate-300 whitespace-nowrap">
           {getPedidoClasificacionLabel(row.original.clasificacion)}
         </span>
       ),
@@ -491,6 +503,7 @@ export function buildOperationsOrderColumns(
     columns.push({
       id: "importe_sin_iva",
       accessorKey: "subtotal",
+      size: 100,
       header: ({ column }) => (
         <PedidoRangeHeaderFilter
           column={column}
@@ -503,11 +516,12 @@ export function buildOperationsOrderColumns(
       meta: {
         align: "right",
         label: "Importe sin IVA",
+        compactPadding: true,
         serverSort: "subtotal",
         serverFilter: "rango_subtotal",
       },
       cell: ({ row }) => (
-        <span className="tabular-nums text-sm font-semibold text-slate-700 dark:text-slate-200">
+        <span className="tabular-nums font-semibold text-slate-700 dark:text-slate-200">
           {formatOrderAmountOrDash(row.original.subtotal)}
         </span>
       ),
@@ -518,6 +532,7 @@ export function buildOperationsOrderColumns(
     // PLACEHOLDER: `PedidoListItem` no expone código postal.
     id: "cp",
     header: "C.P.",
+    size: 60,
     cell: () => <span className="text-slate-400 dark:text-slate-600">—</span>,
   });
 

@@ -5,10 +5,10 @@ import { Popover } from "@radix-ui/themes";
 import { FilterHeader, type ColumnFilterOption } from "@/src/components/ColumnHeaderFilter";
 import { ChevronRightIcon } from "@/src/components/Icons";
 import { ALL_FILTER_OPTION } from "@/src/utils/columnFilterOptions";
-import { formatShortDate } from "@/src/utils/formatDate";
+import { formatShortCalendarDateRange, formatShortDate } from "@/src/utils/formatDate";
 import { formatOrderAmountOrDash } from "@/src/features/orders/utils/orderAmountFormat";
 import { formatPiezas } from "@/src/utils/formatWorkOrderProgramado";
-import { formatEntregaEstimada, hasMeaningfulOc } from "@/src/features/orders/utils/pedidoFormat";
+import { hasMeaningfulOc } from "@/src/features/orders/utils/pedidoFormat";
 import { PedidoFolioLink } from "@/src/features/orders/components/PedidoFolioLink";
 import { PedidoRangeHeaderFilter } from "@/src/features/orders/components/PedidoHeaderFilters";
 import { SUBTOTAL_RANGE_OPTIONS } from "@/src/features/orders/utils/pedidoListParams";
@@ -73,7 +73,7 @@ function ProgramacionComentariosPopover({
           type="button"
           aria-label={`Comentario de ${destinoLabel}: ${comentarios}`}
           title={comentarios}
-          className="block max-w-full truncate rounded text-left text-sm text-slate-600 dark:text-slate-300 hover:text-sky-600 dark:hover:text-sky-400 hover:underline cursor-pointer"
+          className="block max-w-full truncate rounded text-left text-slate-600 dark:text-slate-300 hover:text-sky-600 dark:hover:text-sky-400 hover:underline cursor-pointer"
         >
           {comentarios}
         </button>
@@ -182,12 +182,17 @@ export function getScheduledOrderColumns({
       accessorKey: "folio",
       header: "Folio",
       meta: { label: "Folio", serverSort: "folio" },
-      size: 230,
+      // Folio arriba; debajo, estatus y OC (como el folio de Mesa de Control).
+      // En un solo renglón que se partía, la fila saltaba de ~54 a ~80px según
+      // el largo de la OC; ahora la OC se recorta (completa en `title`) en vez
+      // de bajar a un tercer renglón (EC-1070). El folio con su chevron mide
+      // ~124px.
+      size: 162,
       cell: ({ row }) => {
         const parcialidad = row.original;
         const estatus = getPedidoEstatusConfig(parcialidad.estatus);
         return (
-          <div className="flex items-center gap-1.5 flex-wrap">
+          <div className="flex flex-col items-start gap-1 min-w-0">
             <PedidoFolioLink
               pedidoId={parcialidad.pedido_id}
               folio={parcialidad.folio}
@@ -199,19 +204,21 @@ export function getScheduledOrderColumns({
                 aria-hidden="true"
               />
             </PedidoFolioLink>
-            <span
-              className={`inline-flex items-center rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none whitespace-nowrap ${estatus.className}`}
-            >
-              {estatus.label}
-            </span>
-            {hasMeaningfulOc(parcialidad.oc) && (
+            <div className="flex items-center gap-1 min-w-0 max-w-full">
               <span
-                className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-white/10 text-slate-500 dark:text-slate-400 font-mono"
-                title={`Orden de compra: ${parcialidad.oc}`}
+                className={`inline-flex shrink-0 items-center rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none whitespace-nowrap ${estatus.className}`}
               >
-                OC {parcialidad.oc}
+                {estatus.label}
               </span>
-            )}
+              {hasMeaningfulOc(parcialidad.oc) && (
+                <span
+                  className="min-w-0 truncate text-[10px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-white/10 text-slate-500 dark:text-slate-400 font-mono"
+                  title={`Orden de compra: ${parcialidad.oc}`}
+                >
+                  OC {parcialidad.oc}
+                </span>
+              )}
+            </div>
           </div>
         );
       },
@@ -229,10 +236,15 @@ export function getScheduledOrderColumns({
       ),
       // Sin orden propio: ordenar por índice mezclaría las "1 de N" de todos
       // los pedidos. Ordenar por Folio ya deja cada pedido junto y en orden.
-      meta: { align: "center", label: "Parcialidad", serverFilter: "parcialidades" },
-      size: 140,
+      meta: {
+        align: "center",
+        label: "Parcialidad",
+        serverFilter: "parcialidades",
+        compactPadding: true,
+      },
+      size: 126,
       cell: ({ row }) => (
-        <span className="text-sm tabular-nums text-slate-600 dark:text-slate-300 whitespace-nowrap">
+        <span className="tabular-nums text-slate-600 dark:text-slate-300 whitespace-nowrap">
           {row.original.indice + 1} de {row.original.total_parcialidades}
         </span>
       ),
@@ -244,9 +256,10 @@ export function getScheduledOrderColumns({
         <ScheduledCatalogHeaderFilter column={column} title="Destino" catalog="destino" label="destino" />
       ),
       meta: { label: "Destino", serverSort: "destino", serverFilter: "destino" },
-      size: 160,
+      // El destino más largo, "Corte de manga" (~96px), más el relleno.
+      size: 130,
       cell: ({ row }) => (
-        <span className="text-sm text-slate-700 dark:text-slate-200 whitespace-nowrap">
+        <span className="text-slate-700 dark:text-slate-200 whitespace-nowrap">
           {getDestinoLabel(row.original)}
         </span>
       ),
@@ -267,14 +280,15 @@ export function getScheduledOrderColumns({
         label: "Cantidad",
         serverSort: "cantidad",
         serverFilter: "rango_cantidad",
+        compactPadding: true,
       },
-      size: 130,
+      size: 107,
       cell: ({ row }) => {
         const { cantidad } = row.original;
         return cantidad === null ? (
           DASH
         ) : (
-          <span className="tabular-nums text-sm font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap">
+          <span className="tabular-nums font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap">
             {formatPiezas(cantidad)}
           </span>
         );
@@ -291,8 +305,10 @@ export function getScheduledOrderColumns({
           label="comentarios"
         />
       ),
-      meta: { label: "Comentarios", serverFilter: "comentarios" },
-      size: 240,
+      // Relleno compacto: el encabezado con su filtro cabe justo.
+      meta: { label: "Comentarios", serverFilter: "comentarios", compactPadding: true },
+      // Trunca; el comentario completo, en el popover.
+      size: 134,
       cell: ({ row }) => {
         const comentarios = getComentarios(row.original);
         if (!comentarios) return DASH;
@@ -317,9 +333,13 @@ export function getScheduledOrderColumns({
         />
       ),
       meta: { label: "Razón social", serverSort: "cliente", serverFilter: "cliente" },
-      size: 220,
+      // Trunca con el nombre completo en `title`; cede ancho a Importe.
+      size: 117,
       cell: ({ row }) => (
-        <span className="block text-sm text-slate-600 dark:text-slate-300 truncate max-w-55">
+        <span
+          className="block text-slate-600 dark:text-slate-300 truncate max-w-55"
+          title={row.original.cliente_razon_social || undefined}
+        >
           {row.original.cliente_razon_social || "—"}
         </span>
       ),
@@ -336,15 +356,26 @@ export function getScheduledOrderColumns({
         />
       ),
       meta: { label: "Entrega", serverSort: "entrega", serverFilter: "mes_entrega" },
-      // `DataTable` es `table-fixed` y la celda no recorta: sin `size` (150 por
-      // defecto) el rango `nowrap` más largo, "28 may 2026 – 28 may 2026"
-      // (~178px a 14px), invadía "Clasificación". 178 + 32 de padding + holgura.
-      size: 220,
+      // Rango compacto, sin repetir mes ni año: "26 feb – 12 mar 2027" (~125px a
+      // 13px) cabe en un renglón. Uno entre dos años ("30 dic 2026 – 13 ene
+      // 2027", ~154px) no cabe y se parte tras el guion, solo en esa fila;
+      // cada fecha queda entera (EC-1070).
+      size: 158,
       cell: ({ row }) => {
         const { fecha_entrega_min, fecha_entrega_max } = row.original;
+        const [desde, hasta] = formatShortCalendarDateRange(
+          fecha_entrega_min,
+          fecha_entrega_max,
+        ).split(" – ");
         return (
-          <span className="text-sm text-slate-500 dark:text-slate-400 whitespace-nowrap">
-            {formatEntregaEstimada(fecha_entrega_min, fecha_entrega_max)}
+          <span className="text-slate-500 dark:text-slate-400">
+            <span className="whitespace-nowrap">{desde}</span>
+            {hasta && (
+              <>
+                {" – "}
+                <span className="whitespace-nowrap">{hasta}</span>
+              </>
+            )}
           </span>
         );
       },
@@ -360,11 +391,18 @@ export function getScheduledOrderColumns({
           label="clasificación"
         />
       ),
-      meta: { label: "Clasificación", serverSort: "clasificacion", serverFilter: "clasificacion" },
+      // Oculta de inicio para que la tabla quepa a 1440px (EC-1070); se
+      // muestra desde el selector de columnas, con su filtro.
+      meta: {
+        label: "Clasificación",
+        serverSort: "clasificacion",
+        serverFilter: "clasificacion",
+        hiddenByDefault: true,
+      },
       // Etiqueta más larga: "X - Solo para facturar" (~136px) + 32 de padding.
       size: 180,
       cell: ({ row }) => (
-        <span className="text-sm text-slate-600 dark:text-slate-300 whitespace-nowrap">
+        <span className="text-slate-600 dark:text-slate-300 whitespace-nowrap">
           {getPedidoClasificacionLabel(row.original.clasificacion)}
         </span>
       ),
@@ -387,18 +425,23 @@ export function getScheduledOrderColumns({
         serverSort: "programacion",
         serverFilter: "mes_programacion",
       },
-      size: 200,
+      // Lo que pide el encabezado ("PROGRAMACIÓN" + su filtro): la fecha
+      // ("04 dic 2026") cabe de sobra y el usuario trunca con `title`.
+      size: 163,
       cell: ({ row }) => {
         const { ultima_programacion, ultima_programacion_usuario } = row.original;
         if (!ultima_programacion) return DASH;
         return (
-          <div className="flex flex-col text-sm leading-tight">
+          <div className="flex flex-col leading-tight">
             {/* Timestamp real: sin `timeZone: "UTC"` (ver `formatShortDate`). */}
             <span className="text-slate-600 dark:text-slate-300 whitespace-nowrap">
               {formatShortDate(ultima_programacion)}
             </span>
             {ultima_programacion_usuario && (
-              <span className="text-xs text-slate-400 dark:text-slate-500 truncate max-w-45">
+              <span
+                className="text-xs text-slate-400 dark:text-slate-500 truncate max-w-45"
+                title={ultima_programacion_usuario}
+              >
                 {ultima_programacion_usuario}
               </span>
             )}
@@ -412,9 +455,10 @@ export function getScheduledOrderColumns({
       header: ({ column }) => (
         <ScheduledCatalogHeaderFilter column={column} title="Fecha" catalog="mes" label="mes" />
       ),
-      meta: { label: "Fecha", serverSort: "created_at", serverFilter: "mes" },
+      // Oculta de inicio, como Clasificación (EC-1070).
+      meta: { label: "Fecha", serverSort: "created_at", serverFilter: "mes", hiddenByDefault: true },
       cell: ({ row }) => (
-        <span className="text-sm text-slate-500 dark:text-slate-400 whitespace-nowrap">
+        <span className="text-slate-500 dark:text-slate-400 whitespace-nowrap">
           {formatShortDate(row.original.created_at)}
         </span>
       ),
@@ -441,10 +485,12 @@ export function getScheduledOrderColumns({
         label: "Importe del pedido",
         serverSort: "subtotal",
         serverFilter: "rango_subtotal",
+        compactPadding: true,
       },
-      size: 180,
+      // "IMPORTE DEL PEDIDO" con su orden y su filtro, en dos renglones.
+      size: 120,
       cell: ({ row }) => (
-        <span className="tabular-nums text-sm font-semibold text-slate-700 dark:text-slate-200">
+        <span className="tabular-nums font-semibold text-slate-700 dark:text-slate-200">
           {formatOrderAmountOrDash(row.original.subtotal)}
         </span>
       ),

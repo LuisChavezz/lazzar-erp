@@ -100,7 +100,13 @@ export function PQOrderList({ data }: PQOrderListProps) {
       </div>
 
       {/* ── Tabla de Pedidos PQ ───────────────────────────────────────── */}
-      <DataTable columns={columns} data={pedidosFiltrados} />
+      <DataTable
+        // Ya densa por su contenido (varios renglones, textos de 10-11px):
+        // conserva la densidad estándar (EC-1070).
+        density="standard"
+        columns={columns}
+        data={pedidosFiltrados}
+      />
     </div>
   );
 }

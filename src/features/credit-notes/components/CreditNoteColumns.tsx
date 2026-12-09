@@ -139,6 +139,9 @@ const creditNoteAmountColumn = (
  * backend, sin recalcular. Desde nucleo-erp#1549 `subtotal + impuestos` debe dar
  * `total`, pero una nota anterior puede traerlos en cero con un `total` mayor
  * (ver `creditNoteBreakdown`).
+ *
+ * Las siete visibles suman 1217px, el ancho de la tabla a 1440px con el menú
+ * lateral contraído (EC-1070), igual que en Facturación.
  */
 export const getCreditNoteColumns = () =>
   [
@@ -146,7 +149,7 @@ export const getCreditNoteColumns = () =>
     columnHelper.accessor((row) => row.fecha_emision ?? "", {
       id: "fecha_emision",
       header: "Fecha / Factura",
-      size: 200,
+      size: 210,
       cell: (info) => {
         const nota = info.row.original;
         return (
@@ -173,7 +176,7 @@ export const getCreditNoteColumns = () =>
     columnHelper.accessor((row) => getNotaLabel(row), {
       id: "folio",
       header: "Nota / CFDI",
-      size: 170,
+      size: 195,
       cell: (info) => <CreditNoteFolioCell nota={info.row.original} />,
     }),
     // Ocultas: mantienen estatus, CFDI y factura en la búsqueda global.
@@ -205,7 +208,7 @@ export const getCreditNoteColumns = () =>
     columnHelper.accessor((row) => getClienteLabel(row), {
       id: "cliente_nombre",
       header: "Cliente",
-      size: 220,
+      size: 231,
       cell: (info) => (
         <span
           className="block max-w-[16rem] truncate text-[13px] font-medium text-slate-700 dark:text-slate-200"
@@ -221,7 +224,7 @@ export const getCreditNoteColumns = () =>
     columnHelper.accessor((row) => row.vendedor_nombre ?? "", {
       id: "vendedor_nombre",
       header: "Vendedor",
-      size: 220,
+      size: 231,
       cell: (info) => (
         <span
           className="block max-w-[15rem] truncate text-[13px] text-slate-600 dark:text-slate-300"

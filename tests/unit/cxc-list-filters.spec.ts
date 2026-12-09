@@ -178,14 +178,14 @@ test.describe("columnas", () => {
     const compact = Object.fromEntries(
       columns.filter((c) => c.meta?.compactPadding).map((c) => [idOf(c), c.size]),
     );
-    expect(compact).toEqual({ ...CXC_AMOUNT_SIZES, cliente_nombre: 98 });
+    expect(compact).toEqual({ ...CXC_AMOUNT_SIZES, cliente_nombre: 91 });
     expect(Object.keys(CXC_AMOUNT_SIZES).sort()).toEqual(
       ["subtotal", "descuento", "impuestos", "total", "saldo"].sort(),
     );
     for (const c of columns) {
       if (!(idOf(c) in compact)) expect(c.meta?.compactPadding).toBeUndefined();
     }
-    // 1217px: el contenedor de la tabla a 1440 px (EC-1008, EC-1028).
+    // 1217px: el contenedor de la tabla a 1440 px (EC-1008, EC-1028, EC-1070).
     const visibleWidth = columns
       .filter((c) => !c.meta?.hiddenByDefault)
       .reduce((sum, c) => sum + (c.size ?? 0), 0);

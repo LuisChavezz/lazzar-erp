@@ -152,13 +152,17 @@ const invoiceAmountColumn = (
 /**
  * Columnas del listado de facturas. No reciben nada: callbacks y "en curso"
  * llegan por `InvoiceRowActionsProvider`, así una acción no remonta las celdas.
+ *
+ * Las siete visibles suman 1217px, el ancho de la tabla a 1440px con el menú
+ * lateral contraído (EC-1070): sin scroll horizontal ni columnas estiradas, y
+ * con el folio y el estado del CFDI en su ancho.
  */
 export const getInvoiceColumns = () =>
   [
     // Fecha de emisión + pedido + estatus en una sola celda.
     columnHelper.accessor("fecha_emision", {
       header: "Fecha / Pedido",
-      size: 200,
+      size: 210,
       cell: (info) => {
         const invoice = info.row.original;
         return (
@@ -188,7 +192,7 @@ export const getInvoiceColumns = () =>
     columnHelper.accessor((row) => row.folio || `#${row.id}`, {
       id: "folio",
       header: "Factura / CFDI",
-      size: 170,
+      size: 195,
       cell: (info) => <FolioCell invoice={info.row.original} />,
     }),
     // Ocultas: mantienen estatus, CFDI y pedido en la búsqueda global.
@@ -213,7 +217,7 @@ export const getInvoiceColumns = () =>
     columnHelper.accessor((row) => getClienteLabel(row), {
       id: "cliente_nombre",
       header: "Cliente",
-      size: 220,
+      size: 231,
       cell: (info) => (
         <span
           className="block max-w-[16rem] truncate text-[13px] font-medium text-slate-700 dark:text-slate-200"
@@ -229,7 +233,7 @@ export const getInvoiceColumns = () =>
     columnHelper.accessor((row) => row.vendedor_nombre ?? "", {
       id: "vendedor_nombre",
       header: "Vendedor",
-      size: 220,
+      size: 231,
       cell: (info) => (
         <span
           className="block max-w-[15rem] truncate text-[13px] text-slate-600 dark:text-slate-300"

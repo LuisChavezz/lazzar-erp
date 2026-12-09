@@ -78,6 +78,9 @@ export function PickingView() {
           hace scroll (los KPIs pueden quedar fuera de vista). */}
       <div className="h-[44rem] flex flex-col">
         <DataTable
+          // Ya densa por su contenido (varios renglones, textos de 10-11px):
+          // conserva la densidad estándar (EC-1070).
+          density="standard"
           columns={columns}
           {...table.tableProps}
           // Invalida el PREFIJO (lista, resumen y catálogos de filtros) y los
