@@ -8,6 +8,7 @@ import { Button } from "@/src/components/Button";
 import { PackingIcon } from "@/src/components/Icons";
 import { PackingStepManager } from "./PackingStepManager";
 import { PACKING_CAPTURE_CLEAN, type PackingCaptureState } from "../constants/packingCapture";
+import { usePackingPendingCreate } from "../hooks/useCreatePacking";
 
 /**
  * Punto de entrada de la captura de packing: botón que abre el asistente de 2
@@ -28,6 +29,16 @@ export const PackingForm = () => {
   // El control enfocado al pedir la confirmación, para devolverle el foco.
   const focusBeforeConfirmRef = useRef<Element | null>(null);
   const wizardRef = useRef<HTMLDivElement>(null);
+  // El alta PENDIENTE (EC-1082) vive aquí, fuera del contenido que se
+  // desmonta: si un embarque se queda sin respuesta, cerrar y volver a abrir no
+  // pierde su `Idempotency-Key` ni su cuerpo, y no se captura otro hasta
+  // «Reintentar envío». Si el reenvío lo confirma, se cierra el asistente.
+  const pendingCreate = usePackingPendingCreate({
+    onDone: () => {
+      setPendingLeave(null);
+      setIsDialogOpen(false);
+    },
+  });
 
   // También descarta una salida en espera: si el envío termina con la
   // confirmación abierta, no debe reaparecer en el siguiente embarque.
@@ -90,6 +101,7 @@ export const PackingForm = () => {
             onClose={closeDialog}
             requestLeave={requestLeave}
             onCaptureChange={setCapture}
+            pendingCreate={pendingCreate}
           />
         </div>
       )}

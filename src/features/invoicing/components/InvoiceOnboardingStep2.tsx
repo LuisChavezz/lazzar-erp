@@ -6,12 +6,17 @@ import { ErrorState } from "@/src/components/ErrorState";
 import { StaleDataReloadNotice } from "@/src/components/StaleDataReloadNotice";
 import type { StaleDataReloadState } from "@/src/utils/staleDataReload";
 import { FormSecondaryButton, FormSubmitButton } from "@/src/components/FormButtons";
+import { PendingCreateNotice } from "@/src/components/PendingCreateNotice";
 import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
 import { formatCurrency, safeParseAmount } from "@/src/utils/formatCurrency";
 import { useCurrencies } from "@/src/features/currency/hooks/useCurrencies";
 import { findCurrency } from "@/src/features/currency/utils/currencyLookup";
 import type { Invoice } from "../interfaces/invoice.interface";
 import { useInvoiceOnboardingStep2 } from "../hooks/useInvoiceOnboardingStep2";
+import type { InvoicePendingCreate } from "../hooks/useCreateInvoiceFromOnboarding";
+
+/** Aviso del alta pendiente; lo nombran los botones que bloquea. */
+export const INVOICE_PENDING_NOTE_ID = "factura-sin-respuesta-note";
 import { formatCentavos } from "../utils/invoiceEstimate";
 import { InvoiceTallaLinesTable } from "./InvoiceTallaLinesTable";
 
@@ -22,6 +27,8 @@ interface InvoiceOnboardingStep2Props {
   onBack: () => void;
   /** Candado del envío, del diálogo (ver `useInvoiceOnboardingStep2`). */
   submitLockRef: RefObject<boolean>;
+  /** El alta pendiente de `InvoiceList` (`useInvoicePendingCreate`, EC-1082). */
+  pendingCreate: InvoicePendingCreate;
 }
 
 /**
@@ -51,8 +58,9 @@ export function InvoiceOnboardingStep2({
   monedaId,
   onBack,
   submitLockRef,
+  pendingCreate,
 }: InvoiceOnboardingStep2Props) {
-  const step = useInvoiceOnboardingStep2(pedidoId, submitLockRef);
+  const step = useInvoiceOnboardingStep2(pedidoId, submitLockRef, pendingCreate);
   const { onboarding, data } = step;
   // El GET del onboarding no trae la moneda; se resuelve la del pedido en el
   // catálogo (en caché). Mientras carga o si no aparece, el estimado va sin
@@ -128,7 +136,7 @@ export function InvoiceOnboardingStep2({
         monedaCodigo={monedaCodigo}
         quantities={step.quantities}
         facturablesCount={step.facturablesCount}
-        disabled={step.isPending || onboarding.isFetching}
+        disabled={step.isPending || onboarding.isFetching || step.isBlocked}
         onQuantityChange={step.setQuantity}
         onFillAll={step.fillAllPending}
         onClearAll={step.clearAll}
@@ -167,12 +175,36 @@ export function InvoiceOnboardingStep2({
         </div>
       )}
 
+      {/* Sin respuesta del servidor: no se edita ni se crea otra factura hasta
+          que «Reintentar envío» tenga una respuesta definitiva. */}
+      {step.isBlocked && (
+        <PendingCreateNotice
+          id={INVOICE_PENDING_NOTE_ID}
+          documento="factura"
+          isRetrying={pendingCreate.isRetrying}
+          lastAttempt={pendingCreate.lastAttempt}
+          hint={pendingCreate.hint}
+          onRetry={step.retryPendingCreate}
+        />
+      )}
+
       <div className="flex justify-between pt-2">
-        <FormSecondaryButton label="Regresar" onClick={onBack} disabled={step.isPending} />
+        {/* Ni a media petición ni sin respuesta confirmada: volver a capturar
+            permitiría reenviar la misma factura con otra clave. */}
+        <FormSecondaryButton
+          label="Regresar"
+          onClick={() => {
+            if (step.isPending || step.isBlocked) return;
+            onBack();
+          }}
+          disabled={step.isPending || step.isBlocked}
+          aria-describedby={step.isBlocked ? INVOICE_PENDING_NOTE_ID : undefined}
+        />
         <FormSubmitButton
           isPending={step.isPending}
           loadingLabel="Creando factura..."
           disabled={!step.hasPending || !step.canSubmit}
+          aria-describedby={step.isBlocked ? INVOICE_PENDING_NOTE_ID : undefined}
           onClick={(event) => {
             event.preventDefault();
             step.submit();

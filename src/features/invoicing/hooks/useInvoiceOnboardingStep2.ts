@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { RefObject } from "react";
 import { runWithSubmitLock } from "@/src/utils/actionLocks";
+import { isCreateOutcomeUnknown } from "@/src/utils/actionOutcome";
 import { useStaleDataReload } from "@/src/hooks/useStaleDataReload";
 import type { Invoice } from "../interfaces/invoice.interface";
 import type { InvoiceOnboardingData } from "../interfaces/invoice-onboarding.interface";
@@ -12,6 +13,7 @@ import { useInvoiceOnboarding } from "./useInvoiceOnboarding";
 import {
   parseCreateInvoiceError,
   useCreateInvoiceFromOnboarding,
+  type InvoicePendingCreate,
 } from "./useCreateInvoiceFromOnboarding";
 
 /** Piezas capturadas por `pedido_detalle_talla`. "" = la talla no entra en esta factura. */
@@ -43,7 +45,12 @@ const clampToPending = (quantities: QuantityMap, data: InvoiceOnboardingData): Q
  * así que un doble clic no manda dos facturas —el `isPending` de la mutación
  * llega un render tarde— y el diálogo no se cierra a media petición.
  */
-export function useInvoiceOnboardingStep2(pedidoId: number, submitLockRef: RefObject<boolean>) {
+export function useInvoiceOnboardingStep2(
+  pedidoId: number,
+  submitLockRef: RefObject<boolean>,
+  /** El alta pendiente de `InvoiceList` (`useInvoicePendingCreate`, EC-1082). */
+  pendingCreate: InvoicePendingCreate,
+) {
   // Primero el estado de la recarga tras datos viejos: mientras viaja o si
   // falló, la consulta calla su toast (el aviso ámbar ya lo dice).
   const staleReloadState = useStaleDataReload();
@@ -105,8 +112,21 @@ export function useInvoiceOnboardingStep2(pedidoId: number, submitLockRef: RefOb
     setQuantities(new Map());
   };
 
+  /** Reparte un error del alta (o de su reenvío) en el aviso del paso. */
+  const showCreateError = (error: unknown) => {
+    const { messages, isStalePending, unconfirmed } = parseCreateInvoiceError(error);
+    // Sin respuesta lo explica el aviso del envío pendiente (`PendingCreateNotice`).
+    setErrorMessages(unconfirmed ? [] : messages);
+    if (isStalePending) {
+      // Otra factura tomó esas piezas: se recargan los pendientes (lo
+      // capturado se recorta a ellos) y se deja reintentar. El aviso dice
+      // que se actualizaron solo cuando la lectura nueva llega.
+      void staleReload.reload();
+    }
+  };
+
   const submitUnlocked = async () => {
-    if (!data || onboarding.isFetching || staleReload.isBlocking) return;
+    if (!data || onboarding.isFetching || staleReload.isBlocking || pendingCreate.isBlocked) return;
     staleReload.clear();
     const parsed = invoiceOnboardingPayloadSchema.safeParse({
       pedido: data.pedido,
@@ -120,21 +140,26 @@ export function useInvoiceOnboardingStep2(pedidoId: number, submitLockRef: RefOb
       return;
     }
 
+    // La clave y el cuerpo se fijan AQUÍ, una sola vez: un reintento manda
+    // exactamente los mismos bytes. Con un envío pendiente no hay otro.
+    const submission = pendingCreate.begin(parsed.data, null);
+    if (!submission) return;
     try {
-      const invoice = await mutateAsync(parsed.data);
+      const invoice = await mutateAsync(submission);
+      pendingCreate.clear();
       setErrorMessages([]);
       setCreatedInvoice(invoice);
     } catch (error) {
-      const { messages, isStalePending } = parseCreateInvoiceError(error);
-      setErrorMessages(messages);
-      if (isStalePending) {
-        // Otra factura tomó esas piezas: se recargan los pendientes (lo
-        // capturado se recorta a ellos) y se deja reintentar. El aviso dice
-        // que se actualizaron solo cuando la lectura nueva llega.
-        void staleReload.reload();
-      }
+      showCreateError(error);
+      // Sin respuesta, el envío queda pendiente; cualquier otro error no
+      // consumió la clave y el siguiente envío lleva una nueva.
+      if (isCreateOutcomeUnknown(error)) pendingCreate.markLost();
+      else pendingCreate.clear();
     }
   };
+
+  /** «Reintentar envío» desde el Paso 2: un error definitivo va al aviso del paso. */
+  const retryPendingCreate = () => void pendingCreate.retry({ onFailed: showCreateError });
 
   /** Envía bajo el candado: el segundo clic o Enter con un envío en curso no hace nada. */
   const submit = () => {
@@ -156,7 +181,11 @@ export function useInvoiceOnboardingStep2(pedidoId: number, submitLockRef: RefOb
     // tomadas) no se envía: las cantidades aún no se recortan a los nuevos.
     // Tampoco si esa recarga falló: se capturaría contra pendientes viejos.
     canSubmit:
-      estimate.piezas > 0 && !isPending && !onboarding.isFetching && !staleReload.isBlocking,
+      estimate.piezas > 0 &&
+      !isPending &&
+      !onboarding.isFetching &&
+      !staleReload.isBlocking &&
+      !pendingCreate.isBlocked,
     submit,
     isPending,
     errorMessages,
@@ -164,5 +193,7 @@ export function useInvoiceOnboardingStep2(pedidoId: number, submitLockRef: RefOb
     reloadData: staleReload.reload,
     dismissReloadNotice: staleReload.clear,
     createdInvoice,
+    isBlocked: pendingCreate.isBlocked,
+    retryPendingCreate,
   };
 }

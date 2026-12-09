@@ -27,6 +27,7 @@ import { FINANCE_WRITE_PERMISSION } from "@/src/constants/financePermissions";
 import { INVOICES_TABLE } from "../constants/invoicesTable";
 import type { InvoiceListRow } from "../interfaces/invoice.interface";
 import { useInvoices } from "../hooks/useInvoices";
+import { useInvoicePendingCreate } from "../hooks/useCreateInvoiceFromOnboarding";
 import {
   InvoiceRowActionsProvider,
   useInvoiceListDocumentActions,
@@ -78,6 +79,10 @@ export const InvoiceList = () => {
   };
 
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  // El alta de factura PENDIENTE (EC-1082) vive aquí, fuera del diálogo: si se
+  // queda sin respuesta, cerrar y volver a abrir no pierde su `Idempotency-Key`
+  // ni su cuerpo. Si el reenvío la confirma, se cierra el asistente.
+  const pendingCreate = useInvoicePendingCreate({ onDone: () => setIsCreateOpen(false) });
 
   // Ver el listado exige `R-CONTABILIDAD-FACTURACION` o `R-CONTABILIDAD` (ver `routePermissions`);
   // facturar es una escritura de Finanzas y exige `E-FIN-FACTURAS`
@@ -221,6 +226,7 @@ export const InvoiceList = () => {
         <CreateInvoiceDialog
           open={isCreateOpen}
           onOpenChange={setIsCreateOpen}
+          pendingCreate={pendingCreate}
         />
         <InvoiceCancelDialog
           invoice={invoiceToCancel}

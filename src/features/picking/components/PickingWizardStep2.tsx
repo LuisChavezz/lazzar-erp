@@ -7,6 +7,7 @@ import {
   FormSubmitButton,
 } from "@/src/components/FormButtons";
 import { Loader } from "@/src/components/Loader";
+import { PendingCreateNotice } from "@/src/components/PendingCreateNotice";
 import { StaleDataReloadNotice } from "@/src/components/StaleDataReloadNotice";
 import type { StaleDataReloadState } from "@/src/utils/staleDataReload";
 import { PickingLinesPanel } from "./PickingLinesPanel";
@@ -16,13 +17,19 @@ import {
 } from "@/src/components/Icons";
 import { plural } from "@/src/utils/plural";
 import { usePickingStep2Form } from "../hooks/usePickingStep2Form";
+import type { PickingPendingCreate } from "../hooks/useCreatePicking";
 import type { PickingHeaderValues } from "../schemas/picking.schema";
 
 interface PickingWizardStep2Props {
   header: PickingHeaderValues;
   onBack: () => void;
   onSuccess: () => void;
+  /** El alta pendiente de `PickingForm` (`usePickingPendingCreate`, EC-1082). */
+  pendingCreate: PickingPendingCreate;
 }
+
+/** Aviso del alta pendiente; lo nombran los botones que bloquea. */
+export const PICKING_PENDING_NOTE_ID = "surtido-sin-respuesta-note";
 
 /**
  * Aviso tras un rechazo por datos viejos (bajó el pendiente del pedido o la
@@ -42,6 +49,7 @@ export function PickingWizardStep2({
   header,
   onBack,
   onSuccess,
+  pendingCreate,
 }: PickingWizardStep2Props) {
   const {
     rows,
@@ -69,7 +77,9 @@ export function PickingWizardStep2({
     dismissReloadNotice,
     isPending,
     handleSubmit,
-  } = usePickingStep2Form({ header, onSuccess });
+    isBlocked,
+    retryPendingCreate,
+  } = usePickingStep2Form({ header, onSuccess, pendingCreate });
 
   if (isLoading) {
     return (
@@ -207,7 +217,20 @@ export function PickingWizardStep2({
         </div>
       )}
 
-      <fieldset disabled={isPending} className="space-y-5">
+      {/* Sin respuesta del servidor: no se edita ni se reenvía otro surtido
+          hasta que «Reintentar envío» tenga una respuesta definitiva. */}
+      {isBlocked && (
+        <PendingCreateNotice
+          id={PICKING_PENDING_NOTE_ID}
+          documento="surtido"
+          isRetrying={pendingCreate.isRetrying}
+          lastAttempt={pendingCreate.lastAttempt}
+          hint={pendingCreate.hint}
+          onRetry={retryPendingCreate}
+        />
+      )}
+
+      <fieldset disabled={isPending || isBlocked} className="space-y-5">
         {noPending || sinExistencia ? (
           <div className="rounded-2xl border border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-900/20 p-6 flex items-start gap-4">
             <div className="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-500/10 flex items-center justify-center text-amber-600 dark:text-amber-400 shrink-0">
@@ -242,7 +265,17 @@ export function PickingWizardStep2({
 
       {/* ── Botones ─────────────────────────────────────────────────────── */}
       <div className="flex items-center justify-between gap-3 pt-1">
-        <FormSecondaryButton label="Regresar" onClick={onBack} disabled={isPending} />
+        {/* Ni a media petición ni sin respuesta confirmada: volver a capturar
+            permitiría reenviar el mismo surtido con otra clave. */}
+        <FormSecondaryButton
+          label="Regresar"
+          onClick={() => {
+            if (isPending || isBlocked) return;
+            onBack();
+          }}
+          disabled={isPending || isBlocked}
+          aria-describedby={isBlocked ? PICKING_PENDING_NOTE_ID : undefined}
+        />
         {/* `disabled` DEBE incluir `isPending`: `FormSubmitButton` esparce
             `{...props}` después de su `disabled` interno, así que un `disabled`
             propio lo sobrescribe — hay que "hornear" el pending aquí para que el
@@ -253,8 +286,13 @@ export function PickingWizardStep2({
           isPending={isPending}
           loadingLabel="Registrando..."
           disabled={
-            isPending || isReloadBlocking || selectedCount === 0 || overAllocations.length > 0
+            isPending ||
+            isBlocked ||
+            isReloadBlocking ||
+            selectedCount === 0 ||
+            overAllocations.length > 0
           }
+          aria-describedby={isBlocked ? PICKING_PENDING_NOTE_ID : undefined}
         >
           Registrar surtido
         </FormSubmitButton>

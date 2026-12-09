@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { StepProgressBar } from "@/src/components/StepProgressBar";
+import { PendingCreateNotice } from "@/src/components/PendingCreateNotice";
+import type { PackingPendingCreate } from "../hooks/useCreatePacking";
 import {
   PACKING_WIZARD_STEPS,
   PACKING_WIZARD_STEP_LABELS,
@@ -11,7 +13,7 @@ import type { PackingCaptureState } from "../constants/packingCapture";
 import type { PackingStep1Values } from "../schemas/packing.schema";
 import type { PackingOnboardingPicking } from "../interfaces/packing-onboarding.interface";
 import { PackingWizardStep1 } from "./PackingWizardStep1";
-import { PackingWizardStep2 } from "./PackingWizardStep2";
+import { PACKING_PENDING_NOTE_ID, PackingWizardStep2 } from "./PackingWizardStep2";
 
 interface PackingStepManagerProps {
   /** Se llama cuando el flujo termina (packing registrado) o se cierra. */
@@ -20,6 +22,8 @@ interface PackingStepManagerProps {
   requestLeave: (leave: () => void) => void;
   /** Estable (un `setState`): el Paso 2 lo usa en un efecto. */
   onCaptureChange: (capture: PackingCaptureState) => void;
+  /** El alta pendiente de `PackingForm` (`usePackingPendingCreate`, EC-1082). */
+  pendingCreate: PackingPendingCreate;
 }
 
 /**
@@ -44,12 +48,14 @@ export function PackingStepManager({
   onClose,
   requestLeave,
   onCaptureChange,
+  pendingCreate,
 }: PackingStepManagerProps) {
   const [currentStep, setCurrentStep] = useState<PackingWizardStep>(PACKING_WIZARD_STEPS[0]);
   const [selectedPicking, setSelectedPicking] = useState<PackingOnboardingPicking | null>(null);
   const step1: PackingStep1Values = { picking: selectedPicking?.id ?? 0 };
 
   const handleStep1Next = (picking: PackingOnboardingPicking) => {
+    if (pendingCreate.isBlocked) return;
     setSelectedPicking(picking);
     setCurrentStep("step-2");
   };
@@ -64,7 +70,26 @@ export function PackingStepManager({
 
       <div>
         {currentStep === "step-1" && (
-          <PackingWizardStep1 initialSelected={selectedPicking} onNext={handleStep1Next} />
+          <div className="space-y-4">
+            {/* Con un embarque sin respuesta no se avanza: el aviso y
+                «Reintentar envío» salen ya en el Paso 1 (al reabrir el
+                diálogo, el asistente arranca aquí). */}
+            {pendingCreate.isBlocked && (
+              <PendingCreateNotice
+                id={PACKING_PENDING_NOTE_ID}
+                documento="embarque"
+                isRetrying={pendingCreate.isRetrying}
+                lastAttempt={pendingCreate.lastAttempt}
+                hint={pendingCreate.hint}
+                onRetry={() => void pendingCreate.retry()}
+              />
+            )}
+            <PackingWizardStep1
+              initialSelected={selectedPicking}
+              onNext={handleStep1Next}
+              blockedBy={pendingCreate.isBlocked ? PACKING_PENDING_NOTE_ID : undefined}
+            />
+          </div>
         )}
         {currentStep === "step-2" && (
           <PackingWizardStep2
@@ -76,6 +101,7 @@ export function PackingStepManager({
             }}
             onSuccess={onClose}
             onCaptureChange={onCaptureChange}
+            pendingCreate={pendingCreate}
           />
         )}
       </div>

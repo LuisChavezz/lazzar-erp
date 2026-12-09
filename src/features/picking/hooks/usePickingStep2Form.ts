@@ -3,9 +3,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { plural } from "@/src/utils/plural";
 import { useStaleDataReload } from "@/src/hooks/useStaleDataReload";
+import { isCreateOutcomeUnknown } from "@/src/utils/actionOutcome";
 import { usePickingOnboardingDetail } from "./usePickingOnboarding";
-import { useCreatePicking } from "./useCreatePicking";
-import type { ParsedPickingError } from "../utils/parsePickingError";
+import { useCreatePicking, type PickingPendingCreate } from "./useCreatePicking";
+import { parsePickingError, type ParsedPickingError } from "../utils/parsePickingError";
 import { PICKING_MIN_CANTIDAD, type PickingHeaderValues } from "../schemas/picking.schema";
 import type {
   CreatePickingDetalleLine,
@@ -16,6 +17,8 @@ import type { PickingOnboardingTalla } from "../interfaces/picking-onboarding.in
 interface UsePickingStep2FormParams {
   header: PickingHeaderValues;
   onSuccess: () => void;
+  /** El alta pendiente de `PickingForm` (`usePickingPendingCreate`, EC-1082). */
+  pendingCreate: PickingPendingCreate;
 }
 
 /**
@@ -176,7 +179,7 @@ function buildPickingPayload(
   return payload;
 }
 
-export function usePickingStep2Form({ header, onSuccess }: UsePickingStep2FormParams) {
+export function usePickingStep2Form({ header, onSuccess, pendingCreate }: UsePickingStep2FormParams) {
   // ─── Onboarding del pedido elegido (pendiente por talla, caché mínima) ─────
   // Se pide contra el MISMO origen que viajará en el POST para que las
   // existencias anunciadas y las validadas al enviar sean del mismo almacén, y
@@ -370,6 +373,12 @@ export function usePickingStep2Form({ header, onSuccess }: UsePickingStep2FormPa
 
   // ─── Reparto del error del backend ─────────────────────────────────────────
   const handleServerError = (parsed: ParsedPickingError) => {
+    if (parsed.unconfirmed) {
+      // Sin respuesta: el surtido pudo registrarse. Lo explica el aviso del
+      // envío pendiente (`PendingCreateNotice`), con «Reintentar envío».
+      setServerBanner(null);
+      return;
+    }
     if (parsed.staleData) {
       // Dato desactualizado: NO es un error terminal. Cubre las DOS causas —
       // bajó el pendiente del pedido (otro surtido) o bajó la existencia
@@ -422,7 +431,7 @@ export function usePickingStep2Form({ header, onSuccess }: UsePickingStep2FormPa
   };
 
   const handleSubmit = async () => {
-    if (staleReload.isBlocking) return;
+    if (staleReload.isBlocking || pendingCreate.isBlocked) return;
     setServerBanner(null);
 
     const lines = buildLines();
@@ -450,17 +459,32 @@ export function usePickingStep2Form({ header, onSuccess }: UsePickingStep2FormPa
     // `header.operador` ya viene validado (>0) por `PickingHeaderSchema` en el
     // Paso 1 antes de poder avanzar aquí — no hace falta un guard adicional.
     if (submitInFlight.current) return;
+    // La clave y el cuerpo se fijan AQUÍ, una sola vez: un reintento manda
+    // exactamente los mismos bytes. Con un envío pendiente no hay otro.
+    const submission = pendingCreate.begin(buildPickingPayload(header, lines), null);
+    if (!submission) return;
     submitInFlight.current = true;
     try {
-      await createPicking(buildPickingPayload(header, lines));
+      await createPicking(submission);
+      pendingCreate.clear();
       onSuccess();
-    } catch {
+    } catch (error) {
       // El error ya se repartió en `handleServerError` (banner / aviso stale) y
-      // el toast lo emitió la mutación.
+      // el toast lo emitió la mutación. Sin respuesta, el envío queda
+      // pendiente; cualquier otro error no consumió la clave y el siguiente
+      // envío lleva una nueva.
+      if (isCreateOutcomeUnknown(error)) pendingCreate.markLost();
+      else pendingCreate.clear();
     } finally {
       submitInFlight.current = false;
     }
   };
+
+  /** «Reintentar envío» desde el Paso 2: un error definitivo va al banner. */
+  const retryPendingCreate = () =>
+    void pendingCreate.retry({
+      onFailed: (error) => handleServerError(parsePickingError(error)),
+    });
 
   return {
     rows,
@@ -490,5 +514,7 @@ export function usePickingStep2Form({ header, onSuccess }: UsePickingStep2FormPa
     dismissReloadNotice: staleReload.clear,
     isPending,
     handleSubmit,
+    isBlocked: pendingCreate.isBlocked,
+    retryPendingCreate,
   };
 }

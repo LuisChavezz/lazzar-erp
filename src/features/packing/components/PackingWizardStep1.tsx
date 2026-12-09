@@ -12,6 +12,11 @@ interface PackingWizardStep1Props {
   /** El surtido ya elegido (al "Regresar" del Paso 2), o `null`. */
   initialSelected: PackingOnboardingPicking | null;
   onNext: (picking: PackingOnboardingPicking) => void;
+  /**
+   * Id del aviso que impide avanzar (un embarque anterior quedó sin respuesta,
+   * EC-1082): el botón se deshabilita y lo nombra.
+   */
+  blockedBy?: string;
 }
 
 /**
@@ -29,7 +34,7 @@ interface PackingWizardStep1Props {
  * o canceló, o se retuvo su pedido), se marca como no disponible y no se deja
  * avanzar con él.
  */
-export function PackingWizardStep1({ initialSelected, onNext }: PackingWizardStep1Props) {
+export function PackingWizardStep1({ initialSelected, onNext, blockedBy }: PackingWizardStep1Props) {
   const pickingSearch = usePickingSearchField();
   const forbidden = selectorForbiddenMessage(pickingSearch.error);
   const [selected, setSelected] = useState<PackingOnboardingPicking | null>(initialSelected);
@@ -54,7 +59,7 @@ export function PackingWizardStep1({ initialSelected, onNext }: PackingWizardSte
       onSubmit={(event) => {
         event.preventDefault();
         event.stopPropagation();
-        if (selected !== null && canAdvance) onNext(selected);
+        if (selected !== null && canAdvance && !blockedBy) onNext(selected);
       }}
       className="w-full space-y-5"
     >
@@ -113,7 +118,11 @@ export function PackingWizardStep1({ initialSelected, onNext }: PackingWizardSte
       />
 
       <div className="flex items-center justify-end gap-3 pt-1">
-        <FormSubmitButton isPending={false} disabled={!canAdvance}>
+        <FormSubmitButton
+          isPending={false}
+          disabled={!canAdvance || Boolean(blockedBy)}
+          aria-describedby={blockedBy}
+        >
           Continuar a empacar
         </FormSubmitButton>
       </div>

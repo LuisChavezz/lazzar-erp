@@ -3,7 +3,13 @@
 import { useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
 import { safeParseAmount } from "@/src/utils/formatCurrency";
 import { usePackingOnboarding } from "./usePackingOnboarding";
-import { useCreatePacking, type ParsedPackingError } from "./useCreatePacking";
+import { isCreateOutcomeUnknown } from "@/src/utils/actionOutcome";
+import {
+  parsePackingError,
+  useCreatePacking,
+  type PackingPendingCreate,
+  type ParsedPackingError,
+} from "./useCreatePacking";
 import {
   createEmptyPackingHeaderValues,
   PackingHeaderSchema,
@@ -30,6 +36,8 @@ import {
 interface UsePackingStep2FormParams {
   pickingId: number;
   onSuccess: () => void;
+  /** El alta pendiente de `PackingForm` (`usePackingPendingCreate`, EC-1082). */
+  pendingCreate: PackingPendingCreate;
 }
 
 /**
@@ -65,7 +73,7 @@ function buildPackingPayload(
   return payload;
 }
 
-export function usePackingStep2Form({ pickingId, onSuccess }: UsePackingStep2FormParams) {
+export function usePackingStep2Form({ pickingId, onSuccess, pendingCreate }: UsePackingStep2FormParams) {
   // ─── Onboarding del picking elegido (pendiente por línea, caché mínima) ────
   // Primero el estado de la recarga tras datos viejos: mientras viaja o si
   // falló, la consulta calla su toast (el aviso ámbar ya lo dice).
@@ -161,6 +169,12 @@ export function usePackingStep2Form({ pickingId, onSuccess }: UsePackingStep2For
 
   // ─── Reparto del error del backend ──────────────────────────────────────────
   const handleServerError = (parsed: ParsedPackingError) => {
+    if (parsed.unconfirmed) {
+      // Sin respuesta: el embarque pudo registrarse. Lo explica el aviso del
+      // envío pendiente (`PendingCreateNotice`), con «Reintentar envío».
+      setServerBanner(null);
+      return;
+    }
     if (parsed.staleData) {
       // Dato desactualizado: NO es un error terminal. Se recargan los
       // pendientes y se avisa de forma informativa.
@@ -176,7 +190,7 @@ export function usePackingStep2Form({ pickingId, onSuccess }: UsePackingStep2For
 
   // ─── Construcción de líneas + envío ─────────────────────────────────────────
   const handleSubmit = async () => {
-    if (staleReload.isBlocking) return;
+    if (staleReload.isBlocking || pendingCreate.isBlocked) return;
     setServerBanner(null);
 
     // El encabezado se valida en el ENVÍO (no vive en TanStack Form como el
@@ -217,17 +231,34 @@ export function usePackingStep2Form({ pickingId, onSuccess }: UsePackingStep2For
     }
 
     if (submitInFlight.current) return;
+    // La clave y el cuerpo se fijan AQUÍ, una sola vez: un reintento manda
+    // exactamente los mismos bytes. Con un envío pendiente no hay otro.
+    const submission = pendingCreate.begin(
+      buildPackingPayload(pickingId, parsedHeader.data.observaciones, cajas),
+      null,
+    );
+    if (!submission) return;
     submitInFlight.current = true;
     try {
-      await createPacking(buildPackingPayload(pickingId, parsedHeader.data.observaciones, cajas));
+      await createPacking(submission);
+      pendingCreate.clear();
       onSuccess();
-    } catch {
+    } catch (error) {
       // El error ya se repartió en `handleServerError` (banner / aviso stale) y
-      // el toast lo emitió la mutación.
+      // el toast lo emitió la mutación. Sin respuesta, el envío queda
+      // pendiente; cualquier otro error no consumió la clave.
+      if (isCreateOutcomeUnknown(error)) pendingCreate.markLost();
+      else pendingCreate.clear();
     } finally {
       submitInFlight.current = false;
     }
   };
+
+  /** «Reintentar envío» desde el Paso 2: un error definitivo va al banner. */
+  const retryPendingCreate = () =>
+    void pendingCreate.retry({
+      onFailed: (error) => handleServerError(parsePackingError(error)),
+    });
 
   return {
     rows,
@@ -253,6 +284,8 @@ export function usePackingStep2Form({ pickingId, onSuccess }: UsePackingStep2For
     reloadPending,
     dismissReloadNotice: staleReload.clear,
     isPending,
+    isBlocked: pendingCreate.isBlocked,
+    retryPendingCreate,
     // Sin nada que se pueda registrar, tampoco hay captura que proteger.
     isDirty: wasEdited && !isUnavailable && pendingRowsCount > 0,
     handleSubmit,
