@@ -1,5 +1,5 @@
 import { ColumnDef, createColumnHelper } from "@tanstack/react-table";
-import { AccessibleLink } from "@/src/components/AccessibleLink";
+import { FolioLink } from "@/src/components/FolioLink";
 import { type ActionMenuItem } from "@/src/components/ActionMenu";
 import { amountColumn } from "@/src/components/amountColumn";
 import { FolioActionMenu } from "@/src/components/FolioActionMenu";
@@ -64,7 +64,6 @@ function CobroIdCell({ cobro }: { cobro: Cobro }) {
     <FolioActionMenu
       folio={cobroLabel(cobro)}
       items={items}
-      accent
       status={<StatusBadge status={getCobroRepState(cobro)} config={COBRO_REP_STATE_CONFIG} />}
     />
   );
@@ -94,14 +93,14 @@ function CobroFacturas({ cobro }: { cobro: Cobro }) {
       ) : (
         // El `title` de fuera es para el texto sin acceso: el enlace lleva el suyo.
         <span className="min-w-0" title={principal.label}>
-          <AccessibleLink
+          <FolioLink
             href={invoiceDetailHref(principal.facturaId, "collections")}
             title={`Ver detalle de la factura ${principal.label}`}
-            className={`${FACTURA_CLS} text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 hover:underline transition-colors`}
-            fallbackClassName={`${FACTURA_CLS} text-slate-600 dark:text-slate-300`}
+            className={FACTURA_CLS}
+            plainClassName="text-slate-600 dark:text-slate-300"
           >
             {principal.label}
-          </AccessibleLink>
+          </FolioLink>
         </span>
       )}
       {otras.length > 0 && (

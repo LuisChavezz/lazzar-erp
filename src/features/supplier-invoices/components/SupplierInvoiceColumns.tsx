@@ -2,7 +2,7 @@
 
 import { ColumnDef, createColumnHelper } from "@tanstack/react-table";
 import { type ActionMenuItem } from "@/src/components/ActionMenu";
-import { AccessibleLink } from "@/src/components/AccessibleLink";
+import { FolioLink } from "@/src/components/FolioLink";
 import { amountColumn } from "@/src/components/amountColumn";
 import { FolioActionMenu } from "@/src/components/FolioActionMenu";
 import { FINANCE_WRITE_PERMISSION_REASON } from "@/src/constants/financePermissions";
@@ -41,7 +41,7 @@ const columnHelper = createColumnHelper<FacturaProveedorLigera>();
 
 /**
  * Celda del folio: el folio ES el menú de la fila (`FolioActionMenu`, modo
- * folio, `accent`) y debajo va su estado secundario, el PDF del proveedor (como
+ * folio) y debajo va su estado secundario, el PDF del proveedor (como
  * el CFDI en Facturación). "Ver detalle" es siempre la primera acción.
  * Callbacks y "en vuelo" llegan por contexto
  * (`SupplierInvoiceRowActionsProvider`), no por `getColumns`: así empezar o
@@ -133,7 +133,6 @@ function SupplierInvoiceFolioCell({ factura }: { factura: FacturaProveedorLigera
     <FolioActionMenu
       folio={supplierInvoiceFolioLabel(factura)}
       items={menuItems}
-      accent
       status={
         <StatusBadge status={supplierInvoicePdfState(factura)} config={SUPPLIER_INVOICE_PDF_STATE_CONFIG} />
       }
@@ -156,14 +155,14 @@ function RelatedDocument({ factura }: { factura: FacturaProveedorLigera }) {
     return <span className={RELATED_TEXT_CLASS}>{related.label}</span>;
   }
   return (
-    <AccessibleLink
+    <FolioLink
       href={purchaseOrderDetailHref(related.id, "supplier-invoices", { proveedor: factura.proveedor })}
       title={`Ver la orden de compra ${related.label}`}
-      className="whitespace-nowrap font-mono text-xs font-semibold text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 hover:underline transition-colors"
-      fallbackClassName={RELATED_TEXT_CLASS}
+      className="whitespace-nowrap font-mono text-xs font-semibold"
+      plainClassName="text-slate-600 dark:text-slate-300"
     >
       {related.label}
-    </AccessibleLink>
+    </FolioLink>
   );
 }
 

@@ -49,7 +49,7 @@ function PaymentIdCell({ pago }: { pago: Pago }) {
       description: cancelBlock.description,
     });
   }
-  return <FolioActionMenu folio={getPagoLabel(pago)} items={items} accent />;
+  return <FolioActionMenu folio={getPagoLabel(pago)} items={items} />;
 }
 
 /**

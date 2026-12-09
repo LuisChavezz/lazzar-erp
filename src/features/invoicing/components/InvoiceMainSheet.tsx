@@ -24,7 +24,7 @@ import {
 } from "@/src/components/DetailDialogPrimitives";
 import { formatCurrency } from "@/src/utils/formatCurrency";
 import { formatShortDateTime } from "@/src/utils/formatDate";
-import { AccessiblePedidoFolio } from "@/src/features/orders/components/AccessiblePedidoFolio";
+import { PedidoFolioLink } from "@/src/features/orders/components/PedidoFolioLink";
 import { INVOICE_ORIGIN_ID_PARAM } from "@/src/features/orders/constants/pedidoDetailOrigins";
 import {
   AmountRow,
@@ -470,14 +470,12 @@ export function InvoiceMainSheet({ data, invoice, user, onSendEmail }: InvoiceMa
               <InfoField label="Folio">
                 {/* Enlace solo si el usuario puede abrir el detalle de pedido
                     (su regla exige otros permisos que facturación). */}
-                <AccessiblePedidoFolio
+                <PedidoFolioLink
                   pedidoId={pedido.id}
                   folio={pedido.folio}
                   from="invoice"
                   query={{ [INVOICE_ORIGIN_ID_PARAM]: String(data.id) }}
-                  tone="muted"
-                  className="font-mono text-slate-700 dark:text-slate-200"
-                  textClassName="font-mono"
+                  className="font-mono"
                 />
               </InfoField>
               <InfoField label="O.C.">{textOrDash(pedido.oc)}</InfoField>

@@ -1,7 +1,7 @@
 "use client";
 
 import { ColumnDef, createColumnHelper } from "@tanstack/react-table";
-import { AccessibleLink } from "@/src/components/AccessibleLink";
+import { FolioLink } from "@/src/components/FolioLink";
 import type { ActionMenuItem } from "@/src/components/ActionMenu";
 import { amountColumn } from "@/src/components/amountColumn";
 import { FolioActionMenu } from "@/src/components/FolioActionMenu";
@@ -102,7 +102,6 @@ function CreditNoteFolioCell({ nota }: { nota: NotaCreditoListRow }) {
     <FolioActionMenu
       folio={getNotaLabel(nota)}
       items={items}
-      accent
       status={
         <StatusBadge status={getCreditNoteCfdiState(nota)} config={CREDIT_NOTE_CFDI_STATE_CONFIG} />
       }
@@ -158,14 +157,14 @@ export const getCreditNoteColumns = () =>
               {formatShortCalendarDate(nota.fecha_emision)}
             </span>
             <span className="flex items-center gap-1.5">
-              <AccessibleLink
+              <FolioLink
                 href={invoiceDetailHref(nota.factura, "credit-notes")}
                 title="Ver detalle de la factura"
-                className="whitespace-nowrap font-mono text-xs font-semibold text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 hover:underline transition-colors"
-                fallbackClassName="whitespace-nowrap font-mono text-xs font-semibold text-slate-600 dark:text-slate-300"
+                className="whitespace-nowrap font-mono text-xs font-semibold"
+                plainClassName="text-slate-600 dark:text-slate-300"
               >
                 {getFacturaLabel(nota)}
-              </AccessibleLink>
+              </FolioLink>
               <StatusBadge status={nota.estatus} config={NOTA_CREDITO_ESTATUS_CONFIG} />
             </span>
           </div>

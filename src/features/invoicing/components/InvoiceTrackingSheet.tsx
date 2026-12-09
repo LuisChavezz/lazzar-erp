@@ -13,7 +13,7 @@ import { MetricCard } from "@/src/components/ProgressPrimitives";
 import { StatusBadge } from "@/src/components/StatusBadge";
 import { formatCurrency } from "@/src/utils/formatCurrency";
 import { clampPercentage } from "@/src/utils/percentage";
-import { AccessiblePedidoFolio } from "@/src/features/orders/components/AccessiblePedidoFolio";
+import { PedidoFolioLink } from "@/src/features/orders/components/PedidoFolioLink";
 import { formatPedidoPct } from "@/src/features/orders/utils/pedidoFormat";
 import {
   INVOICE_ORIGIN_ID_PARAM,
@@ -38,9 +38,10 @@ import {
   CREDIT_NOTES_PATH,
   getTrackingReadState,
 } from "../utils/invoiceTrackingAccess";
+import { ACTIONABLE_TEXT_CLASS } from "@/src/components/folioStyles";
 
 const LINK_CLASS =
-  "font-mono font-medium text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 hover:underline cursor-pointer text-left transition-colors";
+  `font-mono font-medium text-left ${ACTIONABLE_TEXT_CLASS}`;
 const TH = "px-3 py-2 font-semibold";
 const TD = "px-3 py-2 text-xs text-slate-600 dark:text-slate-300";
 
@@ -113,7 +114,7 @@ export function InvoiceTrackingSheet({ data, query }: InvoiceTrackingSheetProps)
         title="Avance de facturación del pedido"
         action={
           pedido && (
-            <AccessiblePedidoFolio
+            <PedidoFolioLink
               pedidoId={pedido.id}
               folio={pedido.folio}
               from="invoice"
@@ -121,9 +122,8 @@ export function InvoiceTrackingSheet({ data, query }: InvoiceTrackingSheetProps)
                 [INVOICE_ORIGIN_ID_PARAM]: String(data.id),
                 [INVOICE_ORIGIN_SHEET_PARAM]: "tracking",
               }}
-              tone="muted"
-              className="font-mono text-sm text-slate-600 dark:text-slate-300"
-              textClassName="font-mono text-sm text-slate-600 dark:text-slate-300"
+              className="font-mono text-sm"
+              plainClassName="text-slate-600 dark:text-slate-300"
             />
           )
         }
@@ -202,7 +202,7 @@ export function InvoiceTrackingSheet({ data, query }: InvoiceTrackingSheetProps)
                         <span className="font-mono font-semibold text-slate-800 dark:text-white">
                           {folio}
                         </span>
-                        <span className="rounded-full bg-sky-100 dark:bg-sky-500/20 px-2 py-0.5 text-[10px] font-semibold text-sky-700 dark:text-sky-300">
+                        <span className="rounded-full bg-slate-100 dark:bg-slate-500/20 px-2 py-0.5 text-[10px] font-semibold text-slate-700 dark:text-slate-300">
                           Esta factura
                         </span>
                       </span>

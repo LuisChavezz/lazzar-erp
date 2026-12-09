@@ -5,7 +5,7 @@ import type { InvoiceListRow } from "../interfaces/invoice.interface";
 import { BanIcon, EmailIcon, ViewIcon } from "../../../components/Icons";
 import type { ActionMenuItem } from "@/src/components/ActionMenu";
 import { FolioActionMenu } from "@/src/components/FolioActionMenu";
-import { AccessiblePedidoFolio } from "@/src/features/orders/components/AccessiblePedidoFolio";
+import { PedidoFolioLink } from "@/src/features/orders/components/PedidoFolioLink";
 import { amountColumn } from "@/src/components/amountColumn";
 import { StatusBadge } from "@/src/components/StatusBadge";
 import { CancellationRequestedIndicator } from "@/src/components/CancellationRequestedIndicator";
@@ -111,7 +111,6 @@ const FolioCell = ({ invoice }: { invoice: InvoiceListRow }) => {
     <FolioActionMenu
       folio={invoiceLabel}
       items={items}
-      accent
       status={
         <span className="inline-flex items-center gap-1.5">
           <StatusBadge status={getInvoiceCfdiState(invoice)} config={INVOICE_CFDI_STATE_CONFIG} />
@@ -172,12 +171,12 @@ export const getInvoiceColumns = () =>
             </span>
             <span className="flex items-center gap-1.5">
             {invoice.pedido !== null ? (
-              <AccessiblePedidoFolio
+              <PedidoFolioLink
                 pedidoId={invoice.pedido}
                 folio={invoice.pedido_folio}
                 from="invoice"
-                className="whitespace-nowrap font-mono text-xs font-semibold text-sky-600 dark:text-sky-400"
-                textClassName="whitespace-nowrap font-mono text-xs font-semibold text-slate-600 dark:text-slate-300"
+                className="whitespace-nowrap font-mono text-xs font-semibold"
+                plainClassName="text-slate-600 dark:text-slate-300"
               />
             ) : (
               <span className="text-xs text-slate-400">Sin pedido</span>

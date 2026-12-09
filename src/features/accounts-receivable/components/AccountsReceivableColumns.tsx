@@ -1,7 +1,7 @@
 "use client";
 
 import { ColumnDef, createColumnHelper } from "@tanstack/react-table";
-import { AccessibleLink } from "@/src/components/AccessibleLink";
+import { FolioLink } from "@/src/components/FolioLink";
 import { type ActionMenuItem } from "@/src/components/ActionMenu";
 import {
   COMPACT_AMOUNT_SIZES,
@@ -54,7 +54,6 @@ function AccountsReceivableFolioCell({ cuenta }: { cuenta: CuentaPorCobrarRow })
     <FolioActionMenu
       folio={cuenta.folio_cxc}
       items={items}
-      accent
       status={
         cfdiState === null ? undefined : (
           <StatusBadge status={cfdiState} config={INVOICE_CFDI_STATE_CONFIG} />
@@ -76,8 +75,9 @@ const columnHelper = createColumnHelper<CuentaPorCobrarRow>();
 export const CXC_AMOUNT_SIZES = COMPACT_AMOUNT_SIZES;
 
 /** La factura como texto: sin acceso a Facturación o sin datos de ella. */
-const FACTURA_TEXT_CLASS =
-  "whitespace-nowrap font-mono text-xs font-semibold text-slate-600 dark:text-slate-300";
+const FACTURA_TYPOGRAPHY = "whitespace-nowrap font-mono text-xs font-semibold";
+const FACTURA_PLAIN_COLOR = "text-slate-600 dark:text-slate-300";
+const FACTURA_TEXT_CLASS = `${FACTURA_TYPOGRAPHY} ${FACTURA_PLAIN_COLOR}`;
 
 /**
  * Importe de la CxC en la moneda de su factura (`moneda_codigo`). Con
@@ -135,14 +135,14 @@ export const getAccountsReceivableColumns = () =>
               {getCxcCfdiState(cuenta) === null ? (
                 <span className={FACTURA_TEXT_CLASS}>{getFacturaLabel(cuenta)}</span>
               ) : (
-                <AccessibleLink
+                <FolioLink
                   href={invoiceDetailHref(cuenta.factura_id, "accounts-receivable")}
                   title={`Ver detalle de la factura ${getFacturaLabel(cuenta)}`}
-                  className="whitespace-nowrap font-mono text-xs font-semibold text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 hover:underline transition-colors"
-                  fallbackClassName={FACTURA_TEXT_CLASS}
+                  className={FACTURA_TYPOGRAPHY}
+                  plainClassName={FACTURA_PLAIN_COLOR}
                 >
                   {getFacturaLabel(cuenta)}
-                </AccessibleLink>
+                </FolioLink>
               )}
               <StatusBadge status={cuenta.estatus} config={CXC_ESTATUS_CONFIG} />
             </span>
