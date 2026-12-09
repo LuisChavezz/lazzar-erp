@@ -12,7 +12,7 @@ import { FolioActionMenu } from "@/src/components/FolioActionMenu";
 import type { ActionMenuItem } from "@/src/components/ActionMenu";
 import { RouteIcon, ViewIcon } from "@/src/components/Icons";
 import { StatusBadge } from "@/src/components/StatusBadge";
-import { PEDIDO_LINK_VISIBLE_CLASS, PedidoFolioLink } from "@/src/features/orders/components/PedidoFolioLink";
+import { PedidoFolioLink } from "@/src/features/orders/components/PedidoFolioLink";
 import {
   CantidadCell,
   CentroConfeccionCell,
@@ -117,8 +117,7 @@ export const PRODUCTION_ORDER_COLUMNS: ColumnDef<ProductionOrderListItem, unknow
                 pedidoId={ref.id}
                 folio={pedidoRefLabel(ref)}
                 from="production-orders"
-                tone="accent"
-                className={PEDIDO_LINK_VISIBLE_CLASS}
+                className="font-mono text-sm font-semibold"
               />
             ))}
             {preOrden && <PreOrdenLink preOrden={preOrden} />}

@@ -29,6 +29,7 @@ import { MAX_SUPPLIER_INVOICE_PDF_LABEL } from "../constants/supplierInvoicePdf"
 import type { FacturaProveedorRegistro } from "../interfaces/supplier-invoice.interface";
 import { SupplierInvoicePdfButton } from "./SupplierInvoicePdfButton";
 import { SupplierInvoiceLines, type SupplierInvoiceDetailState } from "./SupplierInvoiceLines";
+import { ACTIONABLE_TEXT_CLASS } from "@/src/components/folioStyles";
 
 /**
  * Acciones del PDF del proveedor. Las POSEE la vista (`SupplierInvoiceList`):
@@ -224,7 +225,7 @@ export function SupplierInvoiceDetailDialog({
             {canOpenOc && ocHref ? (
               <Link
                 href={ocHref}
-                className="font-mono text-sky-600 dark:text-sky-400 hover:underline hover:text-sky-700 dark:hover:text-sky-300 transition-colors"
+                className={`font-mono ${ACTIONABLE_TEXT_CLASS}`}
                 title="Ver orden de compra"
               >
                 {ocFolioLabel(factura)}

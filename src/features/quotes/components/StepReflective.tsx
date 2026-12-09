@@ -401,9 +401,9 @@ export const StepReflective = memo(function StepReflective({
                               </span>
                               <span className="text-[10px] text-slate-400">{cat.subtitle}</span>
                               {hasCatSelection && !isCatOpen && (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-100 dark:bg-sky-500/20 text-[10px] font-semibold text-sky-700 dark:text-sky-300 truncate max-w-40">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-500/20 text-[10px] font-semibold text-slate-700 dark:text-slate-300 truncate max-w-40">
                                   <span
-                                    className="w-1.5 h-1.5 rounded-full bg-sky-500 shrink-0"
+                                    className="w-1.5 h-1.5 rounded-full bg-slate-500 shrink-0"
                                     aria-hidden="true"
                                   />
                                   {selectedOption?.label}

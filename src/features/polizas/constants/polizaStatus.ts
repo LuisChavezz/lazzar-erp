@@ -54,8 +54,8 @@ export const POLIZA_TIPO_CONFIG: Record<PolizaTipo, StatusBadgeConfigEntry> = {
     dot: "bg-slate-400",
   },
   Ingreso: {
-    cls: "bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-400",
-    dot: "bg-sky-500",
+    cls: "bg-lime-50 text-lime-700 dark:bg-lime-500/10 dark:text-lime-400",
+    dot: "bg-lime-500",
   },
   Egreso: {
     cls: "bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-400",

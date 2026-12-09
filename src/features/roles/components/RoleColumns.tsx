@@ -82,7 +82,7 @@ export const roleColumns: ColumnDef<Role>[] = [
     accessorKey: "permisos_count",
     header: "Permisos",
     cell: ({ row }) => (
-      <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-400">
+      <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-400">
         {row.getValue("permisos_count")}{" "}
         {plural(Number(row.getValue("permisos_count")), "permiso", "permisos")}
       </span>

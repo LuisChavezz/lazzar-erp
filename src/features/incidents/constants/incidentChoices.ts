@@ -125,8 +125,8 @@ export const GRAVEDAD_INCIDENCIA_CFG: Record<GravedadIncidencia, StatusBadgeConf
 export const ESTADO_INCIDENCIA_CFG: Record<EstadoIncidencia, StatusBadgeConfigEntry> = {
   abierto: {
     label: "Abierto",
-    cls: "bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-400",
-    dot: "bg-sky-500",
+    cls: "bg-orange-50 text-orange-700 dark:bg-orange-500/10 dark:text-orange-400",
+    dot: "bg-orange-500",
   },
   cerrado: {
     label: "Cerrado",

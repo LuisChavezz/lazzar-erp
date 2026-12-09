@@ -35,7 +35,7 @@ const STATE_CONFIG: Record<
   { label: string; tone: SkuStatusPillTone; hint?: string; action?: string }
 > = {
   none: { label: "Sin SKU", tone: "slate", hint: "Producción aún no genera el SKU" },
-  linkable: { label: "Por vincular", tone: "sky", action: "Vincular" },
+  linkable: { label: "Por vincular", tone: "fuchsia", action: "Vincular" },
   linked: { label: "Vinculado", tone: "emerald" },
   orphan: {
     label: "Revisar",

@@ -110,7 +110,6 @@ function PolizaFolioCell({ poliza }: { poliza: Poliza }) {
     <FolioActionMenu
       folio={getPolizaLabel(poliza)}
       items={items}
-      accent
       status={<StatusBadge status={cuadre} config={POLIZA_CUADRE_CONFIG} />}
     />
   );

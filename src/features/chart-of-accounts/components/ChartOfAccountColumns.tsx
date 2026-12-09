@@ -40,7 +40,7 @@ const ChartOfAccountNameCell = ({ cuenta }: { cuenta: CuentaContable }) => {
     },
   ];
 
-  // En azul (`accent`), como el resto de los listados de Finanzas (EC-1011).
+  // El nombre dispara el menú de la fila: texto accionable, en azul (EC-1071).
   return (
     <div className="text-[13px]">
       <FolioActionMenu
@@ -48,7 +48,6 @@ const ChartOfAccountNameCell = ({ cuenta }: { cuenta: CuentaContable }) => {
         detail={{ onSelect: () => onViewDetail(cuenta) }}
         items={items}
         active={cuenta.activo}
-        accent
       />
     </div>
   );

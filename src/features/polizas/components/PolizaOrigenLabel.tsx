@@ -1,6 +1,6 @@
 "use client";
 
-import { AccessibleLink } from "@/src/components/AccessibleLink";
+import { FolioLink } from "@/src/components/FolioLink";
 import { invoiceDetailHref } from "@/src/features/invoicing/constants/invoiceDetailOrigins";
 import { getPolizaOrigen, type PolizaOrigenSource } from "../utils/polizaLabels";
 
@@ -22,22 +22,22 @@ interface PolizaOrigenLabelProps {
 export function PolizaOrigenLabel({ poliza, withType = false, className = "" }: PolizaOrigenLabelProps) {
   const { label, fullLabel, facturaId } = getPolizaOrigen(poliza);
   const text = withType ? fullLabel : label;
-  const textClassName = `${className} text-slate-600 dark:text-slate-300`.trim();
+  const plainColor = "text-slate-600 dark:text-slate-300";
   if (facturaId === null) {
     return (
-      <span className={textClassName} title={fullLabel}>
+      <span className={`${className} ${plainColor}`.trim()} title={fullLabel}>
         {text}
       </span>
     );
   }
   return (
-    <AccessibleLink
+    <FolioLink
       href={invoiceDetailHref(facturaId, "polizas")}
       title={`Ver detalle de la factura ${label}`}
-      className={`${className} text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 hover:underline transition-colors`.trim()}
-      fallbackClassName={textClassName}
+      className={className}
+      plainClassName={plainColor}
     >
       {text}
-    </AccessibleLink>
+    </FolioLink>
   );
 }

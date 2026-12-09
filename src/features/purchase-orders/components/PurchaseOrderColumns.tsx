@@ -44,6 +44,7 @@ import { tipoCompraLabel } from "../constants/purchaseOrderTipoCompra";
 import { purchaseOrderDetailHref } from "../constants/purchaseOrderDetailOrigins";
 import { SupplierCatalogHeaderFilter } from "@/src/features/suppliers/components/SupplierCatalogHeaderFilter";
 import { PurchaseOrderFechaOcHeader, PurchaseOrderFolioHeader } from "./PurchaseOrderHeaderFilters";
+import { ACTIONABLE_TEXT_CLASS } from "@/src/components/folioStyles";
 
 const columnHelper = createColumnHelper<PurchaseOrder>();
 
@@ -277,7 +278,7 @@ const FolioCell = ({
             type="button"
             aria-label={`Ver acciones de la orden ${orderLabel}`}
             title="Ver detalle"
-            className="group inline-flex items-center gap-1 font-mono font-bold text-slate-800 dark:text-white hover:text-sky-600 dark:hover:text-sky-400 hover:underline transition-colors cursor-pointer"
+            className={`group inline-flex items-center gap-1 font-mono font-bold ${ACTIONABLE_TEXT_CLASS}`}
           >
             {orderLabel}
             <ChevronRightIcon

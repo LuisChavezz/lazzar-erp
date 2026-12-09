@@ -22,8 +22,8 @@ export const SHIPPING_LINE_STATUS_CONFIG: Record<string, StatusBadgeConfigEntry>
   },
   EN_PROCESO: {
     label: "En proceso",
-    cls: "bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-400",
-    dot: "bg-blue-500",
+    cls: "bg-lime-50 text-lime-700 dark:bg-lime-500/10 dark:text-lime-400",
+    dot: "bg-lime-500",
   },
   COMPLETADO: {
     label: "Completado",

@@ -33,8 +33,8 @@ const STATUS_BY_CODE = {
   },
   3: {
     label: "Ponchado",
-    cls: "bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-400",
-    dot: "bg-sky-500",
+    cls: "bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-400",
+    dot: "bg-violet-500",
   },
   4: {
     label: "Arreglo",
@@ -43,8 +43,8 @@ const STATUS_BY_CODE = {
   },
   5: {
     label: "Bordando",
-    cls: "bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-400",
-    dot: "bg-blue-500",
+    cls: "bg-lime-50 text-lime-700 dark:bg-lime-500/10 dark:text-lime-400",
+    dot: "bg-lime-500",
   },
   6: {
     label: "Detenido",
@@ -133,7 +133,7 @@ export const EMBROIDERY_COVERAGE_CONFIG: Record<string, StatusBadgeConfigEntry> 
   },
   false: {
     label: "Parcial",
-    cls: "bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-400",
-    dot: "bg-sky-500",
+    cls: "bg-purple-50 text-purple-700 dark:bg-purple-500/10 dark:text-purple-400",
+    dot: "bg-purple-500",
   },
 };

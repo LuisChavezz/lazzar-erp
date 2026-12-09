@@ -10,7 +10,7 @@ import { bordadoUbicaciones, reflejanteEntries } from "../utils/tallaServiceConf
  *  cuando su config viene vacío y no hay popover que abrir). */
 function ServiceChip({ children }: { children: React.ReactNode }) {
   return (
-    <span className="inline-flex items-center rounded bg-sky-50 dark:bg-sky-500/10 px-1.5 py-0.5 text-[10px] font-medium text-sky-700 dark:text-sky-300">
+    <span className="inline-flex items-center rounded bg-slate-50 dark:bg-slate-500/10 px-1.5 py-0.5 text-[10px] font-medium text-slate-700 dark:text-slate-300">
       {children}
     </span>
   );

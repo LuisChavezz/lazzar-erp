@@ -20,8 +20,8 @@ import type { CxCEstatus } from "../interfaces/accounts-receivable.interface";
 export const CXC_ESTATUS_CONFIG: Record<CxCEstatus, StatusBadgeConfigEntry> = {
   Pendiente: {
     label: "Pendiente",
-    cls: "bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-400",
-    dot: "bg-sky-400",
+    cls: "bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-400",
+    dot: "bg-violet-400",
   },
   Parcial: {
     label: "Parcial",

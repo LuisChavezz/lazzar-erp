@@ -3,7 +3,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useQueryClient } from "@tanstack/react-query";
-import { AccessibleLink } from "@/src/components/AccessibleLink";
+import { FolioLink } from "@/src/components/FolioLink";
+import { ACTIONABLE_TEXT_CLASS } from "@/src/components/folioStyles";
 import { productionOrderDetailPath } from "@/src/constants/workOrderRoutes";
 import { useSession } from "next-auth/react";
 import { Button } from "@/src/components/Button";
@@ -38,8 +39,7 @@ import type { PreOrderListItem } from "../interfaces/pre-order.interface";
 import { linkedPedidoClientes } from "../utils/pedidosOmitidos";
 
 
-const LINK_CLASS =
-  "font-mono text-sm font-semibold text-sky-600 dark:text-sky-400 underline decoration-dotted underline-offset-4";
+const LINK_TYPOGRAPHY = "font-mono text-sm font-semibold";
 
 const columnHelper = createColumnHelper<PreOrderListItem>();
 
@@ -51,7 +51,7 @@ const columns = [
     meta: { serverSort: "referencia" },
     cell: ({ row }) => (
       <div className="flex flex-col items-start gap-1 min-w-0">
-        <Link href={`/manufacturing/pre-orders/${row.original.id}`} className={`${LINK_CLASS} truncate max-w-full`} title="Ver pre-orden">
+        <Link href={`/manufacturing/pre-orders/${row.original.id}`} className={`${LINK_TYPOGRAPHY} truncate max-w-full ${ACTIONABLE_TEXT_CLASS}`} title="Ver pre-orden">
           {preOrderReference(row.original)}
         </Link>
         {isResurtido(row.original) && (
@@ -181,13 +181,14 @@ const columns = [
     cell: ({ row }) =>
       row.original.op ? (
         // Sin `R-PRODUCCION-OP` (la regla de la ruta), folio sin enlace (EC-895).
-        <AccessibleLink
+        <FolioLink
           href={productionOrderDetailPath(row.original.op)}
-          className={LINK_CLASS}
-          fallbackClassName="font-mono text-xs text-slate-600 dark:text-slate-300"
+          className={LINK_TYPOGRAPHY}
+          plainTypography="font-mono text-xs"
+          plainClassName="text-slate-600 dark:text-slate-300"
         >
           {row.original.op_folio || `#${row.original.op}`}
-        </AccessibleLink>
+        </FolioLink>
       ) : (
         <span className="text-xs text-slate-400 dark:text-slate-500">Sin OP</span>
       ),

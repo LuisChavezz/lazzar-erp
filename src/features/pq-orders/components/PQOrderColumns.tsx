@@ -32,11 +32,11 @@ import { MEXICO_TIME_ZONE } from "@/src/utils/mexicoTime";
 
 const ESTATUS_CFG: Record<PQOrderStatus, { cls: string; dot: string }> = {
   pedido_generado:       { cls: 'bg-slate-50 text-slate-700 dark:bg-slate-500/10 dark:text-slate-300',       dot: 'bg-slate-400' },
-  cantidades_ingresadas: { cls: 'bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-400',               dot: 'bg-sky-500' },
-  verificando_surtido:   { cls: 'bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-400',           dot: 'bg-blue-500' },
+  cantidades_ingresadas: { cls: 'bg-purple-50 text-purple-700 dark:bg-purple-500/10 dark:text-purple-400',               dot: 'bg-purple-500' },
+  verificando_surtido:   { cls: 'bg-fuchsia-50 text-fuchsia-700 dark:bg-fuchsia-500/10 dark:text-fuchsia-400',           dot: 'bg-fuchsia-500' },
   en_seguimiento:        { cls: 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-400',       dot: 'bg-amber-400' },
   confirmando_proveedor: { cls: 'bg-orange-50 text-orange-700 dark:bg-orange-500/10 dark:text-orange-400',   dot: 'bg-orange-400' },
-  proveedor_procesando:  { cls: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-400',   dot: 'bg-indigo-500' },
+  proveedor_procesando:  { cls: 'bg-lime-50 text-lime-700 dark:bg-lime-500/10 dark:text-lime-400',   dot: 'bg-lime-500' },
   contactando_almacen:   { cls: 'bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-400',   dot: 'bg-violet-500' },
   surtido:               { cls: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400', dot: 'bg-emerald-500' },
   cancelado:             { cls: 'bg-zinc-100 text-zinc-500 dark:bg-zinc-500/10 dark:text-zinc-400',           dot: 'bg-zinc-400' },
@@ -48,7 +48,7 @@ const CATEGORIA_CLS: Record<CategoriaInsumo, string> = {
   hilos_accesorios:     'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-400',
   empaque:              'bg-teal-50 text-teal-700 dark:bg-teal-500/10 dark:text-teal-400',
   bordados_serigrafia:  'bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-400',
-  etiquetado:           'bg-cyan-50 text-cyan-700 dark:bg-cyan-500/10 dark:text-cyan-400',
+  etiquetado:           'bg-purple-50 text-purple-700 dark:bg-purple-500/10 dark:text-purple-400',
   otros_materiales:     'bg-slate-50 text-slate-700 dark:bg-slate-500/10 dark:text-slate-300',
 };
 

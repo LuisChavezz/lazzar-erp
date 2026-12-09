@@ -116,7 +116,8 @@ export function PedidoKpiDrillDownDialog({ open, kpi, showAmounts, onClose }: Pe
                     pedidoId={pedido.id}
                     folio={pedido.folio}
                     from="sales"
-                    className="font-mono font-medium text-slate-700 dark:text-slate-200"
+                    className="font-mono font-medium"
+                    plainClassName="text-slate-700 dark:text-slate-200"
                   />
                 </td>
                 <td className={TD_CLASS}>{textOrDash(pedido.cliente_nombre)}</td>

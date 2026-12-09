@@ -89,7 +89,6 @@ export const getStockTransfersColumns = ({
         <FolioActionMenu
           folio={folio}
           menuLabel={`Traspaso ${folio}`}
-          accent
           items={[{ label: "Ver detalle", icon: ViewIcon, onSelect: () => onOpenDetail(transfer.id) }]}
           status={<StatusBadge status={transfer.status} config={TRANSFER_STATUS_CONFIG} />}
         />

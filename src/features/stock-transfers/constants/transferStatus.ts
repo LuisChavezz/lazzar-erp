@@ -17,8 +17,8 @@ export const TRANSFER_STATUS_CONFIG: Record<string, StatusBadgeConfigEntry> = {
   },
   EN_PROCESO: {
     label: "En proceso",
-    cls: "bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-400",
-    dot: "bg-sky-500",
+    cls: "bg-lime-50 text-lime-700 dark:bg-lime-500/10 dark:text-lime-400",
+    dot: "bg-lime-500",
   },
   COMPLETADA: {
     label: "Completada",
@@ -32,7 +32,7 @@ export const TRANSFER_STATUS_CONFIG: Record<string, StatusBadgeConfigEntry> = {
   },
   FALLIDA: {
     label: "Fallida",
-    cls: "bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-400",
-    dot: "bg-rose-500",
+    cls: "bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-400",
+    dot: "bg-red-500",
   },
 };

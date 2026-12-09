@@ -92,7 +92,6 @@ function ConciliacionCuentaCell({
       name={getCuentaLabel(conciliacion)}
       detail={{ onSelect: () => onViewDetail(conciliacion) }}
       items={items}
-      accent
       status={
         <StatusBadge
           status={conciliacion.estatus}

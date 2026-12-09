@@ -43,6 +43,7 @@ import {
   PIEZAS_RANGE_OPTIONS,
   SUBTOTAL_RANGE_OPTIONS,
 } from "@/src/features/orders/utils/pedidoListParams";
+import { ACTIONABLE_TEXT_CLASS } from "@/src/components/folioStyles";
 
 /**
  * Columnas de Pedidos en Mesa de Control. NO reusa `createOrderColumns` de
@@ -258,7 +259,7 @@ const FolioCell = ({
   return (
     <div className="flex items-center gap-2">
       <span
-        className={`h-2.5 w-2.5 rounded-full shrink-0 ${confirmed ? "bg-cyan-500" : "bg-amber-500"}`}
+        className={`h-2.5 w-2.5 rounded-full shrink-0 ${confirmed ? "bg-fuchsia-500" : "bg-amber-500"}`}
         aria-hidden="true"
       />
       {/* Folio arriba; debajo, la confirmación EN PALABRA (badge discreto,
@@ -273,7 +274,7 @@ const FolioCell = ({
             type="button"
             aria-label={`Ver acciones del pedido ${order.folio}`}
             title="Ver detalle"
-            className="group inline-flex items-center gap-1 font-mono text-[13px] font-bold text-slate-800 dark:text-white hover:text-sky-600 dark:hover:text-sky-400 hover:underline transition-colors cursor-pointer rounded-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+            className={`group inline-flex items-center gap-1 font-mono text-[13px] font-bold rounded-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${ACTIONABLE_TEXT_CLASS}`}
           >
             <span title={order.folio || undefined}>{formatFolioCorto(order.folio) || "—"}</span>
             <ChevronRightIcon
@@ -289,7 +290,7 @@ const FolioCell = ({
         <span
           className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium leading-none whitespace-nowrap ${
             confirmed
-              ? "bg-cyan-100 text-cyan-700 dark:bg-cyan-500/15 dark:text-cyan-300"
+              ? "bg-fuchsia-100 text-fuchsia-700 dark:bg-fuchsia-500/15 dark:text-fuchsia-300"
               : "bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300"
           }`}
         >

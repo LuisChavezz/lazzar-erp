@@ -31,7 +31,7 @@ export const TIPO_MOVIMIENTO_CONFIG: Record<string, StatusBadgeConfigEntry> = {
     dot: "bg-rose-500",
   },
   Abono: {
-    cls: "bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-400",
-    dot: "bg-sky-500",
+    cls: "bg-lime-50 text-lime-700 dark:bg-lime-500/10 dark:text-lime-400",
+    dot: "bg-lime-500",
   },
 };

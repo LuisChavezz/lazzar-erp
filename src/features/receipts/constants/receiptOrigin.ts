@@ -8,8 +8,8 @@ import type { ReceiptTipoOrigen } from "../interfaces/receipt.interface";
 export const RECEIPT_TIPO_ORIGEN_CFG: Record<ReceiptTipoOrigen, StatusBadgeConfigEntry> = {
   OC: {
     label: "Orden de Compra",
-    cls: "bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-400",
-    dot: "bg-blue-500",
+    cls: "bg-fuchsia-50 text-fuchsia-700 dark:bg-fuchsia-500/10 dark:text-fuchsia-400",
+    dot: "bg-fuchsia-500",
   },
   OP: {
     label: "Orden de Producción",

@@ -286,7 +286,7 @@ export const QuoteDetailsView = ({
                 {condiciones.map((condicion) => (
                   <span
                     key={condicion}
-                    className="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-300"
+                    className="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium bg-slate-50 text-slate-700 dark:bg-slate-500/10 dark:text-slate-300"
                   >
                     {condicion}
                   </span>

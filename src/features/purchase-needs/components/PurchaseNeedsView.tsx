@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
+import { FolioLink } from "@/src/components/FolioLink";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { ChevronDownIcon } from "@/src/components/Icons";
@@ -19,9 +19,9 @@ import { NEED_STATUS_CFG } from "@/src/features/pre-orders/components/PreOrderTr
 import { useCreateOcFromNeeds, usePurchaseNeedGroups } from "../hooks/usePurchaseNeeds";
 import { createdOcId } from "../services/actions";
 import type { PurchaseNeedGroup } from "../utils/normalizeNeedGroup";
+import type { PurchaseNeed } from "@/src/features/pre-orders/interfaces/pre-order.interface";
 
-const LINK_CLASS =
-  "font-mono text-xs font-semibold text-sky-600 dark:text-sky-400 underline decoration-dotted underline-offset-4";
+const LINK_CLASS = "font-mono text-xs font-semibold";
 
 /**
  * Días de calendario (México) que faltan para una fecha `YYYY-MM-DD`
@@ -230,13 +230,7 @@ export function PurchaseNeedsView() {
                                 />
                               </td>
                               <td className="py-2">
-                                {n.pre_orden ? (
-                                  <Link href={`/manufacturing/pre-orders/${n.pre_orden}`} className={LINK_CLASS}>
-                                    {n.referencia ?? n.pedido_folio ?? `Pre-orden #${n.pre_orden}`}
-                                  </Link>
-                                ) : (
-                                  <span className="font-mono text-xs">{n.referencia ?? n.pedido_folio ?? "—"}</span>
-                                )}
+                                <PurchaseNeedPreOrdenLink need={n} />
                               </td>
                               <td className="py-2 tabular-nums text-slate-600 dark:text-slate-300">
                                 {formatShortCalendarDate(n.fecha_requerida)}
@@ -246,14 +240,7 @@ export function PurchaseNeedsView() {
                               </td>
                               <td className="py-2 pl-4">
                                 <StatusBadge status={n.estatus ?? "pendiente"} config={NEED_STATUS_CFG} />
-                                {n.orden_compra && (
-                                  <Link
-                                    href={`/procurement/purchase-orders/${n.orden_compra}`}
-                                    className={`${LINK_CLASS} ml-2`}
-                                  >
-                                    {n.orden_compra_folio ?? `OC #${n.orden_compra}`}
-                                  </Link>
-                                )}
+                                <PurchaseNeedOcLink need={n} />
                               </td>
                             </tr>
                           );
@@ -325,6 +312,31 @@ export function PurchaseNeedsView() {
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * Pre-orden de origen de una necesidad. Necesidades de compra (`R-COMPRAS`) no
+ * abre Pre-órdenes (`C-PRODUCCION-OP`): sin acceso, `FolioLink` pinta texto.
+ */
+export function PurchaseNeedPreOrdenLink({ need }: { need: PurchaseNeed }) {
+  if (!need.pre_orden) {
+    return <span className="font-mono text-xs">{need.referencia ?? need.pedido_folio ?? "—"}</span>;
+  }
+  return (
+    <FolioLink href={`/manufacturing/pre-orders/${need.pre_orden}`} className={LINK_CLASS}>
+      {need.referencia ?? need.pedido_folio ?? `Pre-orden #${need.pre_orden}`}
+    </FolioLink>
+  );
+}
+
+/** OC generada para una necesidad; sin `R-COMPRAS-OC`, texto (`FolioLink`). */
+export function PurchaseNeedOcLink({ need }: { need: PurchaseNeed }) {
+  if (!need.orden_compra) return null;
+  return (
+    <FolioLink href={`/procurement/purchase-orders/${need.orden_compra}`} className={`${LINK_CLASS} ml-2`}>
+      {need.orden_compra_folio ?? `OC #${need.orden_compra}`}
+    </FolioLink>
   );
 }
 

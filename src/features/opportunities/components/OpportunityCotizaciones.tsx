@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useSession } from "next-auth/react";
 import { Button } from "@/src/components/Button";
+import { ACTIONABLE_TEXT_CLASS } from "@/src/components/folioStyles";
 import { EmptyLines, LineItemsTable, Section } from "@/src/components/DetailDialogPrimitives";
 import { PlusIcon } from "@/src/components/Icons";
 import { PedidoFolioLink } from "@/src/features/orders/components/PedidoFolioLink";
@@ -130,7 +131,7 @@ export const OpportunityCotizaciones = ({
                     [OPPORTUNITY_ORIGIN_ID_PARAM]: String(opportunityId),
                     ...(listQuery ? { [OPPORTUNITY_LIST_PARAM]: listQuery } : {}),
                   }}
-                  className="font-semibold text-sky-600 dark:text-sky-400"
+                  className="font-semibold"
                 />
               );
             } else if (pedidoId !== null) {
@@ -150,7 +151,7 @@ export const OpportunityCotizaciones = ({
                     <Link
                       href={quoteEditPath(cotizacion.id)}
                       title="Editar cotización"
-                      className="text-sky-600 dark:text-sky-400 hover:underline hover:text-sky-700 dark:hover:text-sky-300 transition-colors"
+                      className={ACTIONABLE_TEXT_CLASS}
                     >
                       #{cotizacion.id}
                     </Link>

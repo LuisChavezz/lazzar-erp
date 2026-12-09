@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useSession } from "next-auth/react";
 import { hasProductionPermission } from "@/src/utils/productionPermissions";
-import { AccessibleLink } from "@/src/components/AccessibleLink";
+import { FolioLink } from "@/src/components/FolioLink";
 import { purchaseOrderStatusEntry } from "@/src/features/purchase-orders/constants/purchaseOrderStatus";
 import { purchaseOrderDetailHref } from "@/src/features/purchase-orders/constants/purchaseOrderDetailOrigins";
 import { productionOrderDetailPath } from "@/src/constants/workOrderRoutes";
@@ -43,9 +43,6 @@ import { PreOrderRejectDialog } from "./PreOrderRejectDialog";
 import { PedidoVinculadoFolio } from "@/src/features/orders/components/PedidoVinculadoFolio";
 import { PreOrderTracker } from "./PreOrderTracker";
 import { NEED_STATUS_CFG, PreOrderHistory, RegresoAlert, SemaforoBadge } from "./PreOrderTracking";
-
-const LINK_CLASS =
-  "font-mono font-semibold text-sky-600 dark:text-sky-400 underline decoration-dotted underline-offset-4";
 
 const BTN_BASE =
   "inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed";
@@ -205,13 +202,9 @@ function PreOrderSheetContent({ data }: { data: PreOrderDetail }) {
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
               OP:{" "}
               {/* Sin `R-PRODUCCION-OP` (la regla de la ruta), folio sin enlace (EC-895). */}
-              <AccessibleLink
-                href={productionOrderDetailPath(data.op)}
-                className={LINK_CLASS}
-                fallbackClassName="font-mono"
-              >
+              <FolioLink href={productionOrderDetailPath(data.op)} className="font-mono font-semibold" plainTypography="font-mono">
                 {data.op_folio || `#${data.op}`}
-              </AccessibleLink>
+              </FolioLink>
               {/* Estatus de la OP ligada (EC-968): sobre todo, si se canceló. */}
               {data.op_estatus_display && <> · {data.op_estatus_display}</>}
             </p>
@@ -388,13 +381,9 @@ function PreOrderSheetContent({ data }: { data: PreOrderDetail }) {
                 {data.ordenes_compra.map((oc) => (
                   <li key={oc.id} className="flex items-center justify-between gap-2 text-sm">
                     {/* Sin `R-COMPRAS-OC` (la regla de la ruta), folio sin enlace (EC-895). */}
-                    <AccessibleLink
-                      href={purchaseOrderDetailHref(oc.id)}
-                      className={LINK_CLASS}
-                      fallbackClassName="font-mono"
-                    >
+                    <FolioLink href={purchaseOrderDetailHref(oc.id)} className="font-mono font-semibold" plainTypography="font-mono">
                       {oc.folio || `OC #${oc.id}`}
-                    </AccessibleLink>
+                    </FolioLink>
                     {oc.estatus != null && (
                       <StatusBadge
                         status={String(oc.estatus)}
@@ -455,22 +444,22 @@ function PreOrderSheetContent({ data }: { data: PreOrderDetail }) {
                       <div className="flex flex-wrap items-center gap-2">
                         {d.avance?.estado ? <StatusBadge status={d.avance.estado} config={LINE_AVANCE_CFG} /> : <span className="text-xs text-slate-400">—</span>}
                         {d.avance?.op ? (
-                          <AccessibleLink
+                          <FolioLink
                             href={productionOrderDetailPath(d.avance.op)}
-                            className="font-mono text-xs text-sky-600 dark:text-sky-400 hover:underline"
-                            fallbackClassName="font-mono text-xs text-slate-600 dark:text-slate-300"
+                            className="font-mono text-xs"
+                            plainClassName="text-slate-600 dark:text-slate-300"
                           >
                             {d.avance.op_folio || `OP #${d.avance.op}`}
-                          </AccessibleLink>
+                          </FolioLink>
                         ) : null}
                         {d.avance?.orden_compra ? (
-                          <AccessibleLink
+                          <FolioLink
                             href={purchaseOrderDetailHref(d.avance.orden_compra)}
-                            className="font-mono text-xs text-sky-600 dark:text-sky-400 hover:underline"
-                            fallbackClassName="font-mono text-xs text-slate-600 dark:text-slate-300"
+                            className="font-mono text-xs"
+                            plainClassName="text-slate-600 dark:text-slate-300"
                           >
                             {d.avance.orden_compra_folio || `OC #${d.avance.orden_compra}`}
-                          </AccessibleLink>
+                          </FolioLink>
                         ) : null}
                         {d.tipo_linea === "compra" && d.avance?.cantidad_recibida ? (
                           <span className="text-xs tabular-nums text-slate-500 dark:text-slate-400">
@@ -585,7 +574,7 @@ function MaterialEstado({
   if (surtido) {
     return (
       <span
-        className="inline-flex rounded-full bg-sky-50 dark:bg-sky-500/10 px-2.5 py-0.5 text-xs font-semibold text-sky-700 dark:text-sky-300 whitespace-nowrap"
+        className="inline-flex rounded-full bg-violet-50 dark:bg-violet-500/10 px-2.5 py-0.5 text-xs font-semibold text-violet-700 dark:text-violet-300 whitespace-nowrap"
         title="El material se surtió y la OP ya lo tomó"
       >
         Surtido a la OP

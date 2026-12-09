@@ -26,6 +26,7 @@ import type {
   ScheduledParcialidadesFilterOptions,
 } from "../interfaces/scheduled-parcialidad.interface";
 import { CANTIDAD_RANGE_OPTIONS } from "../utils/scheduledParcialidadesParams";
+import { ACTIONABLE_TEXT_CLASS } from "@/src/components/folioStyles";
 
 /**
  * Columnas de "Pedidos programados" (Mesa de Control, SOLO LECTURA) en MODO
@@ -73,7 +74,7 @@ function ProgramacionComentariosPopover({
           type="button"
           aria-label={`Comentario de ${destinoLabel}: ${comentarios}`}
           title={comentarios}
-          className="block max-w-full truncate rounded text-left text-slate-600 dark:text-slate-300 hover:text-sky-600 dark:hover:text-sky-400 hover:underline cursor-pointer"
+          className={`block max-w-full truncate rounded text-left ${ACTIONABLE_TEXT_CLASS}`}
         >
           {comentarios}
         </button>
@@ -197,7 +198,8 @@ export function getScheduledOrderColumns({
               pedidoId={parcialidad.pedido_id}
               folio={parcialidad.folio}
               from="scheduled-orders"
-              className="group inline-flex items-center gap-1 font-mono text-[13px] font-bold text-slate-800 dark:text-white"
+              className="group inline-flex items-center gap-1 font-mono text-[13px] font-bold"
+              plainClassName="text-slate-800 dark:text-white"
             >
               <ChevronRightIcon
                 className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 group-hover:text-sky-500 dark:group-hover:text-sky-400 group-hover:translate-x-0.5 transition-all"

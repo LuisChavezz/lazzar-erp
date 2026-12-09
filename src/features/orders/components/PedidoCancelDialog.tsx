@@ -20,6 +20,7 @@ import {
   type PedidoCancelFormValues,
 } from "../schemas/pedido-cancel.schema";
 import { PedidoMotivoField } from "./PedidoMotivoField";
+import { ACTIONABLE_TEXT_CLASS } from "@/src/components/folioStyles";
 
 type PedidoCancelFormField = keyof PedidoCancelFormValues;
 
@@ -220,7 +221,7 @@ function PedidoCancelBlockingOcsNotice({ ocs }: { ocs: PedidoCancelOcBloqueante[
                 <Link
                   href={href}
                   title="Ver orden de compra"
-                  className="font-mono font-semibold text-sky-700 hover:text-sky-800 hover:underline dark:text-sky-400 dark:hover:text-sky-300"
+                  className={`font-mono font-semibold ${ACTIONABLE_TEXT_CLASS}`}
                 >
                   {label}
                 </Link>

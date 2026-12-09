@@ -4,6 +4,7 @@ import { BACK_ARROW_CLASS, BACK_BUTTON_CLASS } from "@/src/components/backButton
 import type React from "react";
 import { useState } from "react";
 import Link from "next/link";
+import { FolioLink } from "@/src/components/FolioLink";
 import { useSession } from "next-auth/react";
 import { PedidoFolioLink } from "@/src/features/orders/components/PedidoFolioLink";
 import { ArrowLeftIcon, ChevronDownIcon, LockIcon, RouteIcon } from "@/src/components/Icons";
@@ -61,6 +62,7 @@ import {
   type PurchaseOrderBackParams,
 } from "../constants/purchaseOrderDetailOrigins";
 import { cleanText } from "@/src/utils/cleanText";
+import { ACTIONABLE_TEXT_CLASS } from "@/src/components/folioStyles";
 
 /** Campos financieros que consume {@link TotalsFooter}, recortados de la cabecera. */
 type OrderTotals = Pick<
@@ -503,7 +505,7 @@ const DOC_TIPOS_SIN_FOLIO = new Set(["movimiento_inventario", "solicitud_compra"
 
 /** Estilo compartido por los objetivos de clic (botón de diálogo y enlace a pedido). */
 const DOC_LINK_CLASS =
-  "group inline-flex items-center gap-1 font-semibold text-sky-600 dark:text-sky-400 hover:underline hover:text-sky-700 dark:hover:text-sky-300 cursor-pointer transition-colors text-left";
+  `group inline-flex items-center gap-1 font-semibold text-left ${ACTIONABLE_TEXT_CLASS}`;
 
 /**
  * Una fila de documento. El `label` (columna Tipo) es el objetivo de clic:
@@ -641,6 +643,25 @@ interface PurchaseOrderPageContentProps {
  * (con su propio permiso de edición) y "Descargar PDF", que desde EC-855 vive
  * en el encabezado de cada detalle y ya no en el menú.
  */
+/**
+ * Pre-órdenes de las que salió la OC. Pre-órdenes (`C-PRODUCCION-OP`) no se
+ * abre con el permiso de OC: sin acceso, `FolioLink` pinta la referencia como
+ * texto.
+ */
+export function PurchaseOrderPreOrdenLinks({ ids }: { ids: readonly number[] }) {
+  return ids.map((preOrdenId) => (
+    <FolioLink
+      key={preOrdenId}
+      href={`/manufacturing/pre-orders/${preOrdenId}`}
+      title="Ver pre-orden de producción"
+      className="text-xs font-semibold"
+      plainClassName="text-slate-600 dark:text-slate-300"
+    >
+      Pre-orden #{preOrdenId}
+    </FolioLink>
+  ));
+}
+
 export function PurchaseOrderPageContent({
   orderId,
   from,
@@ -782,16 +803,9 @@ export function PurchaseOrderPageContent({
                   ),
                 }}
               />
-              {(data.pre_ordenes ?? (data.pre_orden_id ? [data.pre_orden_id] : [])).map((preOrdenId) => (
-                <Link
-                  key={preOrdenId}
-                  href={`/manufacturing/pre-orders/${preOrdenId}`}
-                  title="Ver pre-orden de producción"
-                  className="inline-flex items-center rounded-full bg-violet-50 dark:bg-violet-500/10 px-2.5 py-0.5 text-xs font-semibold text-violet-700 dark:text-violet-300 underline decoration-dotted underline-offset-4"
-                >
-                  Pre-orden #{preOrdenId}
-                </Link>
-              ))}
+              <PurchaseOrderPreOrdenLinks
+                ids={data.pre_ordenes ?? (data.pre_orden_id ? [data.pre_orden_id] : [])}
+              />
             </div>
             <p className="text-sm text-slate-600 dark:text-slate-300 truncate">
               {textOrDash(data.proveedor_nombre)}
@@ -945,7 +959,7 @@ export function PurchaseOrderPageContent({
                       pedidoId={pedido.id}
                       folio={pedido.folio}
                       from="purchase-orders"
-                      className="font-mono text-sky-600 dark:text-sky-400"
+                      className="font-mono"
                     />
                   </li>
                 ))}

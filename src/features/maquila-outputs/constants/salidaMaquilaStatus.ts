@@ -4,8 +4,8 @@ import type { SalidaMaquilaEstatus } from "../interfaces/salida-maquila.interfac
 export const SALIDA_MAQUILA_STATUS_CONFIG: Record<SalidaMaquilaEstatus, StatusBadgeConfigEntry> = {
   ENVIADA: {
     label: "En maquila",
-    cls: "bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-300",
-    dot: "bg-sky-500",
+    cls: "bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-300",
+    dot: "bg-violet-500",
   },
   RECIBIDA: {
     label: "Recibida",

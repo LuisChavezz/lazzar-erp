@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { AxiosError, AxiosHeaders } from "axios";
 import type { ColumnDef } from "@tanstack/react-table";
 import { MutationObserver, QueryClient, type QueryKey } from "@tanstack/react-query";
+import { SessionProvider } from "next-auth/react";
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { v1_api } from "@/src/api/v1.api";
@@ -221,14 +222,24 @@ test.describe("columnas", () => {
     expect(cellText("responsable_nombre", sparse)).toBe("");
   });
 
+  // La factura es un `FolioLink` (EC-1071): enlaza solo si la sesión abre
+  // Facturas de proveedor, así que la celda se pinta con una sesión de Finanzas.
+  const financeSession = {
+    expires: "2099-01-01T00:00:00.000Z",
+    user: { id: "1", role: "user", permissions: ["R-CONTABILIDAD"] },
+  };
   const renderCell = (id: string, row: CuentaPorPagarRow) => {
     const cell = column(id).cell as (context: unknown) => ReactNode;
     return renderToStaticMarkup(
       createElement(
-        "div",
-        null,
-        toReactElement(
-          cell({ row: { original: row }, getValue: () => cellText(id, row) }) as never,
+        SessionProvider,
+        { session: financeSession } as Parameters<typeof SessionProvider>[0],
+        createElement(
+          "div",
+          null,
+          toReactElement(
+            cell({ row: { original: row }, getValue: () => cellText(id, row) }) as never,
+          ),
         ),
       ),
     );

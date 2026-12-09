@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { FolioLink } from "@/src/components/FolioLink";
 import { SALIDA_MAQUILA_ORIGENES, salidaMaquilaOrigenRef } from "../constants/salidaMaquilaOrigen";
 import type { SalidaMaquilaListItem } from "../interfaces/salida-maquila.interface";
 
@@ -14,13 +14,15 @@ export function SalidaMaquilaOrigenLink({ salida }: { salida: SalidaMaquilaListI
       <span className="rounded-md bg-slate-100 dark:bg-white/10 px-1.5 py-0.5 text-[10px] font-bold text-slate-600 dark:text-slate-300">
         {ref.origen}
       </span>
-      <Link
+      {/* Salidas a maquila (`R-PRODUCCION-OP`) no abre una OB ni una OR (cada
+          una con su código): sin acceso, `FolioLink` pinta el folio como texto. */}
+      <FolioLink
         href={cfg.detailPath(ref.id)}
         title={`Ver ${cfg.nombre}`}
-        className="font-mono text-sm font-semibold text-sky-600 dark:text-sky-400 underline decoration-dotted underline-offset-4"
+        className="font-mono text-sm font-semibold"
       >
         {ref.folio || `#${ref.id}`}
-      </Link>
+      </FolioLink>
     </span>
   );
 }

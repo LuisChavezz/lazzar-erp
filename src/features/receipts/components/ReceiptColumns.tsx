@@ -46,7 +46,7 @@ const nombreCorto = (nombre: string): string => {
 };
 
 const ORIGEN_TONE: Record<string, string> = {
-  OC: "bg-blue-50 text-blue-700 ring-blue-200 dark:bg-blue-500/10 dark:text-blue-300 dark:ring-blue-500/30",
+  OC: "bg-fuchsia-50 text-fuchsia-700 ring-fuchsia-200 dark:bg-fuchsia-500/10 dark:text-fuchsia-300 dark:ring-fuchsia-500/30",
   OP: "bg-purple-50 text-purple-700 ring-purple-200 dark:bg-purple-500/10 dark:text-purple-300 dark:ring-purple-500/30",
   SM: "bg-amber-50 text-amber-700 ring-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-500/30",
 };
@@ -230,7 +230,8 @@ export const getReceiptColumns = ({
             <ReceiptPedidoLink
               pedidoId={principal.id}
               folio={principal.folio}
-              className="font-mono text-[13px] font-semibold text-slate-700 dark:text-slate-200"
+              className="font-mono text-[13px] font-semibold"
+              plainClassName="text-slate-700 dark:text-slate-200"
             />
             {otros.length > 0 && (
               // Hover (y toque/foco) con los demás pedidos como links.
@@ -254,7 +255,8 @@ export const getReceiptColumns = ({
                         <ReceiptPedidoLink
                           pedidoId={p.id}
                           folio={p.folio}
-                          className="font-mono text-[13px] font-semibold text-slate-700 dark:text-slate-200"
+                          className="font-mono text-[13px] font-semibold"
+                          plainClassName="text-slate-700 dark:text-slate-200"
                         />
                       </li>
                     ))}

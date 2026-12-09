@@ -26,8 +26,8 @@ const SKU_SEGMENTS: {
     description:
       "Identifica el diseño. Es el mismo para todos los colores y tallas de ese modelo.",
     boxClass:
-      "border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-500/40 dark:bg-indigo-500/10 dark:text-indigo-300",
-    dotClass: "bg-indigo-500",
+      "border-violet-200 bg-violet-50 text-violet-700 dark:border-violet-500/40 dark:bg-violet-500/10 dark:text-violet-300",
+    dotClass: "bg-violet-500",
   },
   {
     code: "CCC",
@@ -35,8 +35,8 @@ const SKU_SEGMENTS: {
     digits: "3 dígitos",
     description: "Identifica el color normalizado.",
     boxClass:
-      "border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-500/40 dark:bg-sky-500/10 dark:text-sky-300",
-    dotClass: "bg-sky-500",
+      "border-fuchsia-200 bg-fuchsia-50 text-fuchsia-700 dark:border-fuchsia-500/40 dark:bg-fuchsia-500/10 dark:text-fuchsia-300",
+    dotClass: "bg-fuchsia-500",
   },
   {
     code: "TTT",
@@ -210,7 +210,7 @@ export function SkuInfoDialog({ open, onOpenChange }: SkuInfoDialogProps) {
                 <span className="font-mono text-sm whitespace-nowrap">
                   <span className="text-slate-500 dark:text-slate-400">{ex.modelo}</span>
                   <span className="text-slate-300 dark:text-slate-600">/</span>
-                  <span className="px-1.5 py-0.5 rounded-md font-bold bg-sky-100 text-sky-700 dark:bg-sky-500/20 dark:text-sky-300">
+                  <span className="px-1.5 py-0.5 rounded-md font-bold bg-fuchsia-100 text-fuchsia-700 dark:bg-fuchsia-500/20 dark:text-fuchsia-300">
                     {ex.ccc}
                   </span>
                   <span className="text-slate-300 dark:text-slate-600">/</span>

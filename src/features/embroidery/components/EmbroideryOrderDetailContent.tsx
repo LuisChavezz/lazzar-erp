@@ -40,6 +40,7 @@ import type { EmbroideryOrderSibling } from "../interfaces/embroidery.interface"
 import { embroideryOrderDetailPath } from "@/src/constants/workOrderRoutes";
 import { ServicioSalidasMaquilaSection } from "@/src/features/maquila-outputs/components/ServicioSalidasMaquilaSection";
 import { WorkOrderCancelButton } from "@/src/features/work-order-cancellation/components/WorkOrderCancelButton";
+import { ACTIONABLE_TEXT_CLASS } from "@/src/components/folioStyles";
 
 // Destino del "Volver". Fijo —sin el mapa `?from=` de `PedidoDetailContent`—
 // porque esta ruta NO es neutra: cuelga de `/manufacturing` y exige su código
@@ -66,7 +67,7 @@ const SiblingOrders = ({ items }: { items: EmbroideryOrderSibling[] }) => (
       <li key={hermana.id} className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
         <Link
           href={embroideryOrderDetailPath(hermana.id)}
-          className="font-mono font-semibold text-sky-600 dark:text-sky-400 hover:underline hover:text-sky-700 dark:hover:text-sky-300 transition-colors"
+          className={`font-mono font-semibold ${ACTIONABLE_TEXT_CLASS}`}
         >
           {hermana.folio_bordado}
         </Link>

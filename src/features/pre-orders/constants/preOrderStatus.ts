@@ -30,8 +30,8 @@ export const PRE_ORDER_STATUS_CFG: Record<PreOrderStatus, StatusBadgeConfigEntry
     label: "Lista para producir",
   },
   convertida: {
-    cls: "bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-300",
-    dot: "bg-sky-500",
+    cls: "bg-lime-50 text-lime-700 dark:bg-lime-500/10 dark:text-lime-300",
+    dot: "bg-lime-500",
     label: "Convertida en OP",
   },
   cancelada: {
@@ -40,8 +40,8 @@ export const PRE_ORDER_STATUS_CFG: Record<PreOrderStatus, StatusBadgeConfigEntry
     label: "Cancelada",
   },
   rechazada: {
-    cls: "bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300",
-    dot: "bg-rose-500",
+    cls: "bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-300",
+    dot: "bg-red-500",
     label: "Rechazada",
   },
 };
@@ -88,8 +88,8 @@ export const canAcceptPreOrder = (s: PreOrderStatus) => s === "pendiente_aceptar
 /** Avance de un renglón de resurtido. */
 export const LINE_AVANCE_CFG: Record<string, StatusBadgeConfigEntry> = {
   pendiente: { cls: "bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300", dot: "bg-amber-500", label: "Sin OP" },
-  con_op: { cls: "bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-300", dot: "bg-sky-500", label: "Con OP" },
-  por_comprar: { cls: "bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300", dot: "bg-amber-500", label: "Por comprar" },
+  con_op: { cls: "bg-lime-50 text-lime-700 dark:bg-lime-500/10 dark:text-lime-300", dot: "bg-lime-500", label: "Con OP" },
+  por_comprar: { cls: "bg-orange-50 text-orange-700 dark:bg-orange-500/10 dark:text-orange-300", dot: "bg-orange-500", label: "Por comprar" },
   en_compra: { cls: "bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-300", dot: "bg-violet-500", label: "En compra" },
   recibido: { cls: "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300", dot: "bg-emerald-500", label: "Recibido" },
 };

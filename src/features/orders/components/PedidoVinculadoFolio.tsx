@@ -1,9 +1,7 @@
 "use client";
 
-import { useSession } from "next-auth/react";
 import { textOrDash } from "@/src/components/DetailDialogPrimitives";
-import { canAccessRoute } from "@/src/utils/routeAccess";
-import { pedidoDetailPath, type PedidoDetailOrigin } from "../constants/pedidoDetailOrigins";
+import type { PedidoDetailOrigin } from "../constants/pedidoDetailOrigins";
 import { PedidoFolioLink } from "./PedidoFolioLink";
 
 interface PedidoVinculadoFolioProps {
@@ -22,20 +20,18 @@ interface PedidoVinculadoFolioProps {
  * - Se navega por `pedido_vinculado`, no por el par plano `pedido`/`pedido_folio`:
  *   su presencia es la única señal de que el pedido madre existe. Sin él queda
  *   el folio como texto (o "—").
- * - Solo se enlaza si el usuario puede abrir `/orders` (`canAccessRoute`, la
- *   misma regla que el proxy). Hoy los códigos de las cuatro órdenes están en
- *   esa regla, pero que dos reglas coincidan no se da por hecho: si dejaran de
- *   coincidir, el enlace rebotaría al Home en silencio.
+ * - `PedidoFolioLink` solo enlaza si el usuario puede abrir `/orders` (la misma
+ *   regla que el proxy). Hoy los códigos de las cuatro órdenes están en esa
+ *   regla, pero que dos reglas coincidan no se da por hecho: si dejaran de
+ *   coincidir, el enlace rebotaría a "sin acceso".
  */
 export function PedidoVinculadoFolio({
   pedidoVinculado,
   pedidoFolio,
   from,
 }: PedidoVinculadoFolioProps) {
-  const { data: session } = useSession();
-
-  if (!pedidoVinculado || !canAccessRoute(pedidoDetailPath(pedidoVinculado.id), session?.user)) {
-    return <span className="font-mono">{textOrDash(pedidoVinculado?.folio ?? pedidoFolio)}</span>;
+  if (!pedidoVinculado) {
+    return <span className="font-mono">{textOrDash(pedidoFolio)}</span>;
   }
 
   return (
@@ -43,8 +39,7 @@ export function PedidoVinculadoFolio({
       pedidoId={pedidoVinculado.id}
       folio={pedidoVinculado.folio}
       from={from}
-      className="font-mono text-sky-600 dark:text-sky-400"
-      tone="accent"
+      className="font-mono"
     />
   );
 }

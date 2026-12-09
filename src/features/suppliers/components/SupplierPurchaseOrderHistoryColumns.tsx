@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { FolioLink } from "@/src/components/FolioLink";
 import { ColumnDef, createColumnHelper } from "@tanstack/react-table";
 import { StatusBadge } from "@/src/components/StatusBadge";
 import { formatMoneyValueOrDash } from "@/src/utils/formatCurrency";
@@ -31,17 +31,18 @@ export const getSupplierPurchaseOrderHistoryColumns = (
       enableHiding: false,
       cell: ({ row, getValue }) => (
         // Un folio nulo (OC aún sin confirmar) se rotula `#id` y SIGUE siendo
-        // enlace: sin texto, el `<a>` colapsaría a 0×0 px.
-        <Link
+        // enlace: sin texto, el `<a>` colapsaría a 0×0 px. Proveedores
+        // (`R-COMPRAS-PROV`) no implica abrir la OC: sin acceso, texto.
+        <FolioLink
           href={purchaseOrderDetailHref(row.original.id, "supplier", {
             proveedor: supplierId,
             filters,
           })}
-          className="font-mono font-semibold text-sky-600 dark:text-sky-400 underline decoration-dotted underline-offset-4 hover:decoration-solid hover:text-sky-700 dark:hover:text-sky-300 cursor-pointer"
+          className="font-mono font-semibold"
           title="Ver detalle"
         >
           {getValue()}
-        </Link>
+        </FolioLink>
       ),
     }),
     columnHelper.accessor("fecha_oc", {

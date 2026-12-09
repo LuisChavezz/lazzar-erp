@@ -14,12 +14,13 @@ import type {
 } from "../interfaces/customer-kpis.interface";
 import { formatKpiCurrencyAmount, formatKpiDate, formatKpiPct, formatKpiTaggedCurrencyAmount, plural } from "@/src/utils/kpiFormat";
 import { customerDetailPath } from "../constants/customerRoutes";
+import { ACTIONABLE_TEXT_CLASS } from "@/src/components/folioStyles";
 
 /** Bloques con drill-down (todos los que el backend lista). */
 export type CustomerKpiDrillDownKind = "ventas_por_cliente" | "clientes_activos" | "cartera_antiguedad";
 
 const CLIENT_LINK_CLASS =
-  "font-medium text-slate-700 dark:text-slate-200 hover:text-sky-600 dark:hover:text-sky-400 hover:underline cursor-pointer";
+  `font-medium ${ACTIONABLE_TEXT_CLASS}`;
 
 const TH_CLASS = "px-3 py-2 font-semibold";
 const TD_CLASS = "px-3 py-2 text-slate-600 dark:text-slate-300";

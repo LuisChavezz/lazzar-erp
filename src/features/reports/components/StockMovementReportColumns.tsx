@@ -14,6 +14,7 @@ import {
   categoriaInventarioLabel,
   type MovementReportVista,
 } from "../constants/movementReportViews";
+import { ACTIONABLE_TEXT_CLASS } from "@/src/components/folioStyles";
 
 // Marcador para valores de texto vacíos, con el mismo estilo que el resto de
 // tablas del proyecto (StockColumns / StockReportColumns).
@@ -165,7 +166,7 @@ const stockMovementReportColumns: ColumnDef<StockMovementReportRow>[] = [
               <Link
                 href={`/system/reports/auxiliar?q=${encodeURIComponent(r.sku)}`}
                 title="Ver auxiliar del SKU"
-                className="cursor-pointer font-mono hover:text-sky-600 hover:underline dark:hover:text-sky-400"
+                className={`font-mono ${ACTIONABLE_TEXT_CLASS}`}
               >
                 {r.sku}
               </Link>

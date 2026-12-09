@@ -42,7 +42,7 @@ const CostCenterNameCell = ({ centro }: { centro: CostCenter }) => {
     },
   ];
 
-  // En azul (`accent`), como el resto de los listados de Finanzas (EC-1011).
+  // El nombre dispara el menú de la fila: texto accionable, en azul (EC-1071).
   return (
     <div className="text-[13px]">
       <FolioActionMenu
@@ -50,7 +50,6 @@ const CostCenterNameCell = ({ centro }: { centro: CostCenter }) => {
         detail={{ onSelect: () => onViewDetail(centro) }}
         items={items}
         active={centro.activo}
-        accent
       />
     </div>
   );

@@ -53,8 +53,8 @@ export const isOportunidadCerrada = (estado: string): boolean =>
 export const ESTADO_OPORTUNIDAD_CFG: Record<EstadoOportunidad, StatusBadgeConfigEntry> = {
   Nueva: {
     label: "Nueva",
-    cls: "bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-400",
-    dot: "bg-sky-500",
+    cls: "bg-slate-50 text-slate-700 dark:bg-slate-500/10 dark:text-slate-400",
+    dot: "bg-slate-500",
   },
   Contactada: {
     label: "Contactada",

@@ -51,7 +51,7 @@ export const QuoteProductEmbroideryView = ({ detail, onBack }: QuoteProductEmbro
               <span
                 className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold ${
                   group.hasEmbroidery
-                    ? "bg-sky-100 text-sky-700 dark:bg-sky-500/20 dark:text-sky-300"
+                    ? "bg-violet-100 text-violet-700 dark:bg-violet-500/20 dark:text-violet-300"
                     : "bg-slate-200 text-slate-600 dark:bg-white/10 dark:text-slate-300"
                 }`}
               >

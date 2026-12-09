@@ -16,10 +16,11 @@ import {
   formatStatusChange,
 } from "../utils/documentAuditFormat";
 import { DocumentAuditActionIcon } from "./DocumentAuditActionIcon";
+import { ACTIONABLE_TEXT_CLASS } from "@/src/components/folioStyles";
 
 const CELL = "px-4 py-2.5 align-top";
 const FOLIO_LINK_CLS =
-  "font-mono font-medium hover:text-sky-600 dark:hover:text-sky-400 hover:underline cursor-pointer";
+  `font-mono font-medium ${ACTIONABLE_TEXT_CLASS}`;
 
 interface DocumentAuditTableProps {
   rows: BitacoraDocumento[];

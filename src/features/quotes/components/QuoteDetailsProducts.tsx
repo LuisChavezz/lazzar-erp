@@ -210,7 +210,7 @@ export const QuoteDetailsProducts = ({
                 </span>
                 <span className="ml-auto flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                   {embroideryGroupCount > 0 && (
-                    <span className="rounded px-1.5 py-0.5 text-[10px] font-medium leading-none bg-sky-50 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300">
+                    <span className="rounded px-1.5 py-0.5 text-[10px] font-medium leading-none bg-fuchsia-50 text-fuchsia-700 dark:bg-fuchsia-500/15 dark:text-fuchsia-300">
                       Bordado
                     </span>
                   )}

@@ -25,11 +25,12 @@ import type {
 import { formatDiasRestantes, formatFechaCalendario, formatPedidoPct } from "../utils/pedidoFormat";
 import { hasOrderDocumentDialog, type OpenOrderDocument } from "./orderDocumentDialogs";
 import { canOpenOrderDocument } from "../constants/orderDocumentAccess";
+import { ACTIONABLE_TEXT_CLASS } from "@/src/components/folioStyles";
 
 const SECTION_TITLE = "Trazabilidad";
 
 const FOLIO_BUTTON_CLASS =
-  "font-mono font-medium text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 hover:underline cursor-pointer text-left transition-colors";
+  `font-mono font-medium text-left ${ACTIONABLE_TEXT_CLASS}`;
 
 /**
  * Badge de un valor del backend con la entrada YA resuelta por su getter (con

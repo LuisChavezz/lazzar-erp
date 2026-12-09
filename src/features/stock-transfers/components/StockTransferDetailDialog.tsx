@@ -21,6 +21,7 @@ import { StockTransferPdfButton } from "./StockTransferPdfButton";
 import { CancellationInfo } from "@/src/components/CancellationInfo";
 import { WmsCancelHeaderActions } from "@/src/features/wms-cancellations/components/WmsCancelHeaderActions";
 import { isTransferRevertible, transferRevertDialogContent } from "../utils/transferRevertAction";
+import { ACTIONABLE_TEXT_CLASS } from "@/src/components/folioStyles";
 
 /** Nombre del producto/variante trasladado en una línea. Solo uno de los dos
  *  pares viaja no-nulo por línea, nunca ambos. */
@@ -80,7 +81,7 @@ function LinkedTransferButton({ label, onOpen }: { label: string; onOpen: () => 
     <button
       type="button"
       onClick={onOpen}
-      className="font-mono hover:text-sky-600 dark:hover:text-sky-400 hover:underline cursor-pointer"
+      className={`font-mono ${ACTIONABLE_TEXT_CLASS}`}
       title="Ver detalle"
     >
       {label}

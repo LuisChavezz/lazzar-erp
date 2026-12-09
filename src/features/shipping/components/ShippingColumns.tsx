@@ -215,7 +215,7 @@ const TRANSPORTE_TONE: Record<string, string> = {
 
 function TransporteCell({ shipment }: { shipment: ShipmentListItem }) {
   const label = shipmentTransporteLabel(shipment);
-  const tone = TRANSPORTE_TONE[label] ?? "bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-300";
+  const tone = TRANSPORTE_TONE[label] ?? "bg-orange-50 text-orange-700 dark:bg-orange-500/10 dark:text-orange-300";
   return (
     <span className="flex flex-col items-start gap-0.5 leading-tight">
       <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${tone}`}>{label}</span>

@@ -52,7 +52,7 @@ export const SURTIDO_ETAPA_CONFIG: Record<SurtidoEtapa, EtapaConfig> = {
   },
   DESPACHADO: {
     label: "Despachado",
-    className: "bg-sky-100 text-sky-700 dark:bg-sky-900/30 dark:text-sky-400",
+    className: "bg-violet-100 text-violet-700 dark:bg-violet-900/30 dark:text-violet-400",
   },
 };
 
