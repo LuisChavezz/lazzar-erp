@@ -16,13 +16,13 @@ export const PICKING_STATUS_CONFIG: Record<PickingEstado, StatusBadgeConfigEntry
   },
   Asignado: {
     label: "Asignado",
-    cls: "bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-400",
-    dot: "bg-sky-500",
+    cls: "bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-400",
+    dot: "bg-violet-500",
   },
   "En proceso": {
     label: "En proceso",
-    cls: "bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-400",
-    dot: "bg-blue-500",
+    cls: "bg-lime-50 text-lime-700 dark:bg-lime-500/10 dark:text-lime-400",
+    dot: "bg-lime-500",
   },
   Pausado: {
     label: "Pausado",

@@ -106,7 +106,7 @@ export interface OrderSampleSkusProps {
 const LINE_STATUS_TONE: Record<SampleSkuLineStatus, SkuStatusPillTone> = {
   empty: "slate",
   review: "amber",
-  linkable: "sky",
+  linkable: "fuchsia",
   linked: "emerald",
   none: "slate",
 };

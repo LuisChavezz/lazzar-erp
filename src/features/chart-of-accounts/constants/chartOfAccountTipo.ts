@@ -33,8 +33,8 @@ export const CUENTA_CONTABLE_TIPO_CONFIG: Record<
   StatusBadgeConfigEntry
 > = {
   Activo: {
-    cls: "bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-400",
-    dot: "bg-sky-500",
+    cls: "bg-fuchsia-50 text-fuchsia-700 dark:bg-fuchsia-500/10 dark:text-fuchsia-400",
+    dot: "bg-fuchsia-500",
   },
   Pasivo: {
     cls: "bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-400",

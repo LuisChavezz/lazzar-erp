@@ -11,16 +11,16 @@ import { MEXICO_TIME_ZONE } from "@/src/utils/mexicoTime";
 // ── Configuración visual por estatus del flujo ────────────────────────────────
 
 const ESTATUS_CFG: Record<ProductionOrderStatus, { badgeCls: string; dotCls: string }> = {
-  orden_generada:          { badgeCls: 'bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-400',           dotCls: 'bg-blue-500' },
-  op_enviada_correo:       { badgeCls: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-400',   dotCls: 'bg-indigo-500' },
+  orden_generada:          { badgeCls: 'bg-pink-50 text-pink-700 dark:bg-pink-500/10 dark:text-pink-400',           dotCls: 'bg-pink-500' },
+  op_enviada_correo:       { badgeCls: 'bg-purple-50 text-purple-700 dark:bg-purple-500/10 dark:text-purple-400',   dotCls: 'bg-purple-500' },
   ficha_tecnica_generada:  { badgeCls: 'bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-400',   dotCls: 'bg-violet-500' },
   verificacion_materiales: { badgeCls: 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-400',       dotCls: 'bg-amber-500' },
   entregado_a_trazo:       { badgeCls: 'bg-teal-50 text-teal-700 dark:bg-teal-500/10 dark:text-teal-400',           dotCls: 'bg-teal-500' },
-  trazo_a_corte:           { badgeCls: 'bg-cyan-50 text-cyan-700 dark:bg-cyan-500/10 dark:text-cyan-400',           dotCls: 'bg-cyan-500' },
+  trazo_a_corte:           { badgeCls: 'bg-fuchsia-50 text-fuchsia-700 dark:bg-fuchsia-500/10 dark:text-fuchsia-400',           dotCls: 'bg-fuchsia-500' },
   corte_completado:        { badgeCls: 'bg-orange-50 text-orange-700 dark:bg-orange-500/10 dark:text-orange-400',   dotCls: 'bg-orange-500' },
-  consumo_capturado:       { badgeCls: 'bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-400',               dotCls: 'bg-sky-500' },
+  consumo_capturado:       { badgeCls: 'bg-lime-50 text-lime-700 dark:bg-lime-500/10 dark:text-lime-400',               dotCls: 'bg-lime-500' },
   despachado_confeccion:   { badgeCls: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400', dotCls: 'bg-emerald-500' },
-  material_faltante:       { badgeCls: 'bg-orange-100 text-orange-800 dark:bg-orange-500/15 dark:text-orange-300',  dotCls: 'bg-orange-500' },
+  material_faltante:       { badgeCls: 'bg-rose-100 text-rose-800 dark:bg-rose-500/15 dark:text-rose-300',  dotCls: 'bg-rose-500' },
   cancelado:               { badgeCls: 'bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-400',               dotCls: 'bg-red-500' },
 };
 

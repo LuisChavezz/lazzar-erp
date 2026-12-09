@@ -13,8 +13,8 @@ const DESTINO_TONES: Record<string, DestinoTone> = {
     bar: "bg-violet-500",
   },
   EMBARQUE: {
-    badge: "bg-sky-50 text-sky-700 ring-sky-200 dark:bg-sky-500/10 dark:text-sky-300 dark:ring-sky-500/30",
-    bar: "bg-sky-500",
+    badge: "bg-orange-50 text-orange-700 ring-orange-200 dark:bg-orange-500/10 dark:text-orange-300 dark:ring-orange-500/30",
+    bar: "bg-orange-500",
   },
   APARTADO: {
     badge: "bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-500/30",

@@ -38,7 +38,7 @@ export const RECEIPT_STATUS_CONFIG: Record<string, StatusBadgeConfigEntry> = {
   },
   Recibida: {
     label: "Recibida",
-    cls: "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400",
+    cls: "bg-lime-50 text-lime-700 dark:bg-lime-500/10 dark:text-lime-400",
     dot: "bg-emerald-500",
   },
   Parcial: {
@@ -48,8 +48,8 @@ export const RECEIPT_STATUS_CONFIG: Record<string, StatusBadgeConfigEntry> = {
   },
   "En calidad": {
     label: "En calidad",
-    cls: "bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-400",
-    dot: "bg-sky-500",
+    cls: "bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-400",
+    dot: "bg-violet-500",
   },
   Cerrada: {
     label: "Cerrada",

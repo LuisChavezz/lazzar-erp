@@ -15,8 +15,8 @@ export const TIPO_NORMAL: TipoControlHoras = "normal";
 export const TIPO_CONTROL_HORAS_CFG: Record<TipoControlHoras, StatusBadgeConfigEntry> = {
   normal: {
     label: "Normal",
-    cls: "bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-400",
-    dot: "bg-sky-500",
+    cls: "bg-slate-50 text-slate-700 dark:bg-slate-500/10 dark:text-slate-400",
+    dot: "bg-slate-500",
   },
   extra: {
     label: "Extra",

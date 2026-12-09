@@ -29,9 +29,9 @@ export const MOVEMENT_TYPE_CONFIG: Record<
   },
   TRASPASO: {
     label: "Traspaso",
-    dot: "bg-blue-500",
-    badgeClass: "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-900/20 dark:text-blue-300 dark:border-blue-800/50",
-    textClass: "text-blue-600 dark:text-blue-400",
+    dot: "bg-violet-500",
+    badgeClass: "bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-900/20 dark:text-violet-300 dark:border-violet-800/50",
+    textClass: "text-violet-600 dark:text-violet-400",
   },
   AJUSTE: {
     label: "Ajuste",

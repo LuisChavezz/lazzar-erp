@@ -17,8 +17,8 @@ export const PACKING_STATUS_CONFIG: Record<PackingEstado, StatusBadgeConfigEntry
   },
   ENVIADO_PARCIAL: {
     label: "Enviado parcial",
-    cls: "bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-400",
-    dot: "bg-sky-500",
+    cls: "bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-400",
+    dot: "bg-violet-500",
   },
   ENVIADO: {
     label: "Enviado",
@@ -27,13 +27,13 @@ export const PACKING_STATUS_CONFIG: Record<PackingEstado, StatusBadgeConfigEntry
   },
   EN_PROCESO: {
     label: "En proceso",
-    cls: "bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-400",
-    dot: "bg-blue-500",
+    cls: "bg-lime-50 text-lime-700 dark:bg-lime-500/10 dark:text-lime-400",
+    dot: "bg-lime-500",
   },
   COMPLETADO: {
     label: "Completado",
-    cls: "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400",
-    dot: "bg-emerald-500",
+    cls: "bg-slate-50 text-slate-700 dark:bg-slate-500/10 dark:text-slate-400",
+    dot: "bg-slate-500",
   },
   CANCELADO: {
     label: "Cancelado",

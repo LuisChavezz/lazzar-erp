@@ -19,13 +19,13 @@ const TRAZABILIDAD_ESTADO_CONFIG: Record<TrazabilidadEstado, StatusBadgeConfigEn
   },
   pendiente: {
     label: "Pendiente",
-    cls: "bg-slate-100 text-slate-700 dark:bg-slate-500/15 dark:text-slate-300",
-    dot: "bg-slate-400",
+    cls: "bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300",
+    dot: "bg-amber-400",
   },
   en_proceso: {
     label: "En proceso",
-    cls: "bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-400",
-    dot: "bg-sky-500",
+    cls: "bg-lime-50 text-lime-700 dark:bg-lime-500/10 dark:text-lime-400",
+    dot: "bg-lime-500",
   },
   completo: {
     label: "Completo",
@@ -63,8 +63,8 @@ const TRAZABILIDAD_SEMAFORO_CONFIG: Record<TrazabilidadSemaforo, StatusBadgeConf
   },
   terminado: {
     label: "Terminado",
-    cls: "bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-400",
-    dot: "bg-sky-500",
+    cls: "bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-400",
+    dot: "bg-violet-500",
   },
   gris: {
     label: "Sin evaluar",

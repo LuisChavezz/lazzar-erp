@@ -67,7 +67,7 @@ export const UserDetails = ({ user }: UserDetailsProps) => {
                   className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${
                     user.is_admin_empresa
                       ? "bg-purple-100 text-purple-700 dark:bg-purple-500/10 dark:text-purple-400"
-                      : "bg-blue-100 text-blue-700 dark:bg-blue-500/10 dark:text-blue-400"
+                      : "bg-violet-100 text-violet-700 dark:bg-violet-500/10 dark:text-violet-400"
                   }`}
                 >
                   {user.is_admin_empresa ? "Admin Empresa" : "Usuario"}

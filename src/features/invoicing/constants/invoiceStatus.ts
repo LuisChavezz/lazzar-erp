@@ -26,8 +26,8 @@ export const INVOICE_STATUS_CONFIG: Record<string, StatusBadgeConfigEntry> = {
   },
   [INVOICE_STATUS.EMITIDA]: {
     label: "Emitida",
-    cls: "bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-400",
-    dot: "bg-sky-500",
+    cls: "bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-400",
+    dot: "bg-violet-500",
   },
   [INVOICE_STATUS.CANCELADA]: {
     label: "Cancelada",

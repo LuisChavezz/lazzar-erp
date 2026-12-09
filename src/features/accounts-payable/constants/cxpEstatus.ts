@@ -19,8 +19,8 @@ import type { CxPEstatus } from "../interfaces/accounts-payable.interface";
  */
 export const CXP_ESTATUS_CONFIG: Record<CxPEstatus, StatusBadgeConfigEntry> = {
   Pendiente: {
-    cls: "bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-400",
-    dot: "bg-sky-400",
+    cls: "bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-400",
+    dot: "bg-violet-400",
   },
   Parcial: {
     cls: "bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-400",

@@ -16,8 +16,8 @@ type Tone = "done" | "progress" | "idle" | "none";
 
 const TONE: Record<Tone, string> = {
   done: "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300",
-  progress: "bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-300",
-  idle: "bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300",
+  progress: "bg-lime-50 text-lime-700 dark:bg-lime-500/10 dark:text-lime-300",
+  idle: "bg-amber-100 text-amber-600 dark:bg-white/10 dark:text-amber-300",
   none: "bg-slate-50 text-slate-400 dark:bg-white/5 dark:text-slate-500",
 };
 

@@ -64,8 +64,8 @@ export const PEDIDO_ESTATUS_CONFIG: Record<number, BadgeConfig> = {
   },
   [PEDIDO_ESTATUS.EN_PROCESO]: {
     label: "En proceso",
-    className: "bg-sky-100 text-sky-700 dark:bg-sky-900/30 dark:text-sky-400",
-    dot: "bg-sky-500",
+    className: "bg-lime-100 text-lime-700 dark:bg-lime-900/30 dark:text-lime-400",
+    dot: "bg-lime-500",
   },
   [PEDIDO_ESTATUS.CANCELADO]: {
     label: "Cancelado",
@@ -84,8 +84,8 @@ export const TIPO_PEDIDO = {
 export const TIPO_PEDIDO_CONFIG: Record<number, BadgeConfig> = {
   [TIPO_PEDIDO.PEDIDO_DE_VENTA]: {
     label: "Pedido de venta",
-    className: "bg-sky-100 text-sky-700 dark:bg-sky-900/30 dark:text-sky-400",
-    dot: "bg-sky-500",
+    className: "bg-fuchsia-100 text-fuchsia-700 dark:bg-fuchsia-900/30 dark:text-fuchsia-400",
+    dot: "bg-slate-500",
   },
   [TIPO_PEDIDO.MUESTRA]: {
     label: "Muestra",

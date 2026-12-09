@@ -35,16 +35,16 @@ import { MEXICO_TIME_ZONE } from "@/src/utils/mexicoTime";
 // ── Configuración visual de estatus ──────────────────────────────────────────
 
 const ESTATUS_CFG: Record<ProductionOrderStatus, { cls: string; dot: string }> = {
-  orden_generada:          { cls: 'bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-400',             dot: 'bg-blue-500' },
-  op_enviada_correo:       { cls: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-400',     dot: 'bg-indigo-500' },
+  orden_generada:          { cls: 'bg-pink-50 text-pink-700 dark:bg-pink-500/10 dark:text-pink-400',             dot: 'bg-pink-500' },
+  op_enviada_correo:       { cls: 'bg-purple-50 text-purple-700 dark:bg-purple-500/10 dark:text-purple-400',     dot: 'bg-purple-500' },
   ficha_tecnica_generada:  { cls: 'bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-400',     dot: 'bg-violet-500' },
   verificacion_materiales: { cls: 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-400',         dot: 'bg-amber-500' },
   entregado_a_trazo:       { cls: 'bg-teal-50 text-teal-700 dark:bg-teal-500/10 dark:text-teal-400',             dot: 'bg-teal-500' },
-  trazo_a_corte:           { cls: 'bg-cyan-50 text-cyan-700 dark:bg-cyan-500/10 dark:text-cyan-400',             dot: 'bg-cyan-500' },
+  trazo_a_corte:           { cls: 'bg-fuchsia-50 text-fuchsia-700 dark:bg-fuchsia-500/10 dark:text-fuchsia-400',             dot: 'bg-fuchsia-500' },
   corte_completado:        { cls: 'bg-orange-50 text-orange-700 dark:bg-orange-500/10 dark:text-orange-400',     dot: 'bg-orange-500' },
-  consumo_capturado:       { cls: 'bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-400',                 dot: 'bg-sky-500' },
+  consumo_capturado:       { cls: 'bg-lime-50 text-lime-700 dark:bg-lime-500/10 dark:text-lime-400',                 dot: 'bg-lime-500' },
   despachado_confeccion:   { cls: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400', dot: 'bg-emerald-500' },
-  material_faltante:       { cls: 'bg-orange-100 text-orange-800 dark:bg-orange-500/15 dark:text-orange-300',    dot: 'bg-orange-500' },
+  material_faltante:       { cls: 'bg-rose-100 text-rose-800 dark:bg-rose-500/15 dark:text-rose-300',    dot: 'bg-rose-500' },
   cancelado:               { cls: 'bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-400',                 dot: 'bg-red-500' },
 };
 

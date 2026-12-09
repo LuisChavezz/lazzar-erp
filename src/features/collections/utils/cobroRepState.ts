@@ -61,8 +61,8 @@ export const COBRO_REP_STATE_CONFIG: Record<
   },
   cancelacion_solicitada: {
     label: "Cancelación solicitada",
-    cls: "bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-400",
-    dot: "bg-amber-500",
+    cls: "bg-fuchsia-50 text-fuchsia-700 dark:bg-fuchsia-500/10 dark:text-fuchsia-400",
+    dot: "bg-fuchsia-500",
   },
   cancelado_sat: {
     label: "Cancelado ante el SAT",

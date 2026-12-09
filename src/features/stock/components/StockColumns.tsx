@@ -26,7 +26,7 @@ export const STATUS_CONFIG: Record<
   { label: string; dot: string; textClass: string }
 > = {
   full:     { label: "Óptimo",  dot: "bg-emerald-500",              textClass: "text-emerald-600 dark:text-emerald-400" },
-  ok:       { label: "Normal",  dot: "bg-sky-500",                  textClass: "text-sky-600 dark:text-sky-400" },
+  ok:       { label: "Normal",  dot: "bg-slate-500",                  textClass: "text-slate-600 dark:text-slate-400" },
   low:      { label: "Bajo",    dot: "bg-amber-500",                textClass: "text-amber-600 dark:text-amber-400" },
   critical: { label: "Crítico", dot: "bg-red-500 animate-pulse",   textClass: "text-red-600 dark:text-red-400" },
 };
@@ -167,7 +167,7 @@ export function getStockColumns(onSkuInfoClick?: () => void) {
         const colors: Record<string, string> = {
           MP: "bg-amber-100 text-amber-700 dark:bg-amber-500/10 dark:text-amber-400",
           PT: "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400",
-          PP: "bg-sky-100 text-sky-700 dark:bg-sky-500/10 dark:text-sky-400",
+          PP: "bg-violet-100 text-violet-700 dark:bg-violet-500/10 dark:text-violet-400",
         };
         return (
           <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full leading-none ${colors[tipo] ?? "bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300"}`}>

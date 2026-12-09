@@ -152,7 +152,7 @@ test.describe("incidencias › filtro de `estado` (negocio) en su columna", () =
       ["cerrado", "Cerrado"],
       ["escalado", "escalado"],
     ]);
-    expect(options[1].dotClassName).toBe("bg-sky-500");
+    expect(options[1].dotClassName).toBe("bg-violet-500");
   });
 
   test("la celda (búsqueda y orden) lee el mismo texto que la opción, también fuera de catálogo", () => {

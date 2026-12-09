@@ -9,8 +9,8 @@ export const PICKING_EMPAQUE_CONFIG: Record<PickingEstadoEmpaque, { label: strin
   },
   EMPACADO: {
     label: "Empacado",
-    cls: "bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-300",
-    dot: "bg-sky-500",
+    cls: "bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-300",
+    dot: "bg-violet-500",
   },
   ENVIADO: {
     label: "Enviado",

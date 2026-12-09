@@ -31,8 +31,8 @@ export const COBRO_ESTATUS_CONFIG: Record<CobroEstatus, StatusBadgeConfigEntry> 
  */
 export const COBRO_METODO_PAGO_CONFIG: Record<CobroMetodoPago, StatusBadgeConfigEntry> = {
   Transferencia: {
-    cls: "bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-400",
-    dot: "bg-sky-500",
+    cls: "bg-orange-50 text-orange-700 dark:bg-orange-500/10 dark:text-orange-400",
+    dot: "bg-orange-500",
   },
   Efectivo: {
     cls: "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400",

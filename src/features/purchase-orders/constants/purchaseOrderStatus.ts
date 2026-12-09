@@ -156,8 +156,8 @@ const STATUS_BY_CODE = {
   },
   [PURCHASE_ORDER_STATUS.AUTORIZADA]: {
     label: "Autorizada",
-    cls: "bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-400",
-    dot: "bg-sky-500",
+    cls: "bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-400",
+    dot: "bg-violet-500",
   },
   [PURCHASE_ORDER_STATUS.PARCIALMENTE_RECIBIDA]: {
     label: "Parcialmente recibida",
