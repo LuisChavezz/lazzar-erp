@@ -289,13 +289,14 @@ test.describe("columnas", () => {
     expect(renderCell("total", row)).toContain("636.84");
   });
 
-  test("solo los importes llevan relleno compacto, con su ancho; las visibles suman 1217px", () => {
+  test("los importes y Responsable llevan relleno compacto, con su ancho; las visibles suman 1217px", () => {
     const columns = getColumns();
     const compact = Object.fromEntries(
       columns.filter((c) => c.meta?.compactPadding).map((c) => [idOf(c), c.size]),
     );
-    expect(compact).toEqual(CXP_AMOUNT_SIZES);
-    // 1217px: el contenedor de la tabla a 1440 px (EC-1008, EC-1028).
+    // Responsable cede ancho a Fecha / Factura (EC-1070).
+    expect(compact).toEqual({ ...CXP_AMOUNT_SIZES, responsable_nombre: 108 });
+    // 1217px: el contenedor de la tabla a 1440 px (EC-1008, EC-1028, EC-1070).
     const visibleWidth = columns
       .filter((c) => !c.meta?.hiddenByDefault)
       .reduce((sum, c) => sum + (c.size ?? 0), 0);
