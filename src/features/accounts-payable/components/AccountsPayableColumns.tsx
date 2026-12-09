@@ -92,7 +92,7 @@ const columnHelper = createColumnHelper<CuentaPorPagarRow>();
 
 /** La factura como texto: de otra empresa (folio `null`). */
 const FACTURA_TEXT_CLASS =
-  "whitespace-nowrap font-mono text-xs font-semibold text-slate-600 dark:text-slate-300";
+  "max-w-full truncate whitespace-nowrap font-mono text-xs font-semibold text-slate-600 dark:text-slate-300";
 
 /**
  * Ancho (px) de cada importe: los de CxC (`COMPACT_AMOUNT_SIZES`, EC-1028).
@@ -143,7 +143,10 @@ export const getColumns = () =>
     // Fecha de emisión de la CxP + su factura de proveedor + estatus en una celda.
     columnHelper.accessor("fecha_emision", {
       header: "Fecha / Factura",
-      size: 190,
+      // Fecha arriba; debajo, el folio de la factura de proveedor y el
+      // estatus (~93px "Cancelada"). Le caben folios de hasta ~100px junto al
+      // estatus; uno más largo baja el estatus de renglón (EC-1070).
+      size: 230,
       cell: (info) => {
         const cuenta = info.row.original;
         const factura = getFacturaProveedorLabel(cuenta);
@@ -152,7 +155,11 @@ export const getColumns = () =>
             <span className="text-slate-700 dark:text-slate-200 tabular-nums">
               {formatShortCalendarDate(cuenta.fecha_emision)}
             </span>
-            <span className="flex items-center gap-1.5">
+            {/* El folio de la factura de proveedor es texto libre de cualquier
+                largo: si no cabe junto al estatus, el estatus baja a otro
+                renglón (solo esa fila crece), y uno que no cabe ni solo se
+                recorta con su nombre completo en `title` (EC-1070). */}
+            <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
               {/* La factura de proveedor no tiene página propia: el enlace abre su
                   diálogo en el listado de facturas (necesita el proveedor). Con
                   folio `null` (de otra empresa) es texto; en blanco, enlaza
@@ -163,12 +170,14 @@ export const getColumns = () =>
                     facturaId: cuenta.factura_proveedor,
                   })}
                   title={`Ver la factura ${factura}`}
-                  className="whitespace-nowrap font-mono text-xs font-semibold text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 hover:underline transition-colors"
+                  className="max-w-full truncate whitespace-nowrap font-mono text-xs font-semibold text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 hover:underline transition-colors"
                 >
                   {factura}
                 </Link>
               ) : (
-                <span className={FACTURA_TEXT_CLASS}>{factura}</span>
+                <span className={FACTURA_TEXT_CLASS} title={factura}>
+                  {factura}
+                </span>
               )}
               <StatusBadge status={cuenta.estatus} config={CXP_ESTATUS_CONFIG} />
             </span>
@@ -197,9 +206,9 @@ export const getColumns = () =>
     columnHelper.accessor((row) => getProveedorLabel(row), {
       id: "proveedor_nombre",
       header: "Proveedor",
-      // Cede 7px a los importes (`CXP_AMOUNT_SIZES`) para que las visibles
-      // sumen 1217px; trunca con `title`.
-      size: 153,
+      // Cede ancho a los importes (`CXP_AMOUNT_SIZES`) y a Fecha / Factura para
+      // que las visibles sumen 1217px; trunca con `title`.
+      size: 125,
       cell: (info) => (
         <span
           className="block truncate text-[13px] font-medium text-slate-700 dark:text-slate-200"
@@ -259,7 +268,10 @@ export const getColumns = () =>
     columnHelper.accessor((row) => row.responsable_nombre ?? "", {
       id: "responsable_nombre",
       header: "Responsable",
-      size: 120,
+      // Relleno compacto: el encabezado con su filtro cabe justo; el nombre
+      // trunca con `title`.
+      size: 108,
+      meta: { compactPadding: true },
       cell: (info) => (
         <span
           className="block truncate text-[13px] text-slate-600 dark:text-slate-300"
