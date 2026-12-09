@@ -1,6 +1,5 @@
 "use client";
 
-import { avancePorDestino } from "../utils/pickingProgramacionAvance";
 import { getProgramacionDestinoLabel } from "../utils/pickingDestino";
 import {
   FormSecondaryButton,
@@ -77,6 +76,9 @@ export function PickingWizardStep2({
     dismissReloadNotice,
     isPending,
     handleSubmit,
+    programacion,
+    capturado,
+    programacionExcede,
     isBlocked,
     retryPendingCreate,
   } = usePickingStep2Form({ header, onSuccess, pendingCreate });
@@ -127,12 +129,6 @@ export function PickingWizardStep2({
 
   const noPending = rows.length === 0 || pendingRowsCount === 0;
 
-  // Avance de la programación elegida en el Paso 1 contra lo que se captura
-  // aquí. Pasarse NO bloquea (nucleo-erp#1279): solo se avisa.
-  const programacion = avancePorDestino(pedido?.programaciones ?? []).find(
-    (a) => a.destino === header.programacion_destino,
-  );
-  const capturado = Object.values(quantities).reduce((acc, v) => acc + (Number.parseFloat(v) || 0), 0);
   // El pedido SÍ tiene pendientes, pero ninguna línea tiene existencia con la
   // que surtirlos. Sin este caso la pantalla quedaría con todas las filas
   // deshabilitadas y el botón muerto, sin decir por qué.
@@ -163,6 +159,7 @@ export function PickingWizardStep2({
           programado={programacion.cantidad}
           yaSurtido={programacion.surtido}
           capturado={capturado}
+          excede={programacionExcede}
         />
       )}
 
@@ -280,8 +277,9 @@ export function PickingWizardStep2({
             `{...props}` después de su `disabled` interno, así que un `disabled`
             propio lo sobrescribe — hay que "hornear" el pending aquí para que el
             botón quede realmente inhabilitado durante el envío (sin doble POST). */}
-        {/* `overAllocations` bloquea el envío: ese payload lo rechazaría el
-            backend siempre, y su rechazo no se recupera recargando. */}
+        {/* `overAllocations` y el exceso sobre lo programado bloquean el
+            envío: ese payload lo rechazaría el backend siempre, y su rechazo no
+            se recupera recargando. */}
         <FormSubmitButton
           isPending={isPending}
           loadingLabel="Registrando..."
@@ -290,7 +288,8 @@ export function PickingWizardStep2({
             isBlocked ||
             isReloadBlocking ||
             selectedCount === 0 ||
-            overAllocations.length > 0
+            overAllocations.length > 0 ||
+            programacionExcede > 0
           }
           aria-describedby={isBlocked ? PICKING_PENDING_NOTE_ID : undefined}
         >
@@ -304,21 +303,24 @@ export function PickingWizardStep2({
 /**
  * "Para Bordado: 10 ya surtidas + 8 en este surtido = 18 de 20". La barra
  * muestra lo previo (tenue) y lo de este surtido (fuerte); al pasarse se pone
- * ámbar y dice por cuánto, sin bloquear.
+ * ámbar y dice por cuánto. Pasarse ya no se permite (nucleo-erp#1814): el
+ * registro queda bloqueado hasta bajar las cantidades.
  */
 function ProgramacionCounter({
   label,
   programado,
   yaSurtido,
   capturado,
+  excede,
 }: {
   label: string;
   programado: number;
   yaSurtido: number;
   capturado: number;
+  /** Piezas de más sobre lo programado al destino (0 si no se pasa). */
+  excede: number;
 }) {
   const total = yaSurtido + capturado;
-  const excede = total - programado;
   const pendienteAntes = Math.max(0, programado - yaSurtido);
   const base = Math.max(programado, total, 1);
   const fmt = (n: number) => n.toLocaleString("es-MX", { maximumFractionDigits: 4 });
@@ -354,7 +356,7 @@ function ProgramacionCounter({
       </div>
       <p className={`mt-1.5 text-[11px] ${excede > 0 ? "font-semibold text-amber-700 dark:text-amber-300" : "text-slate-500 dark:text-slate-400"}`}>
         {excede > 0
-          ? `Te pasas por ${fmt(excede)} de lo programado. Se registrará igual.`
+          ? `Te pasas por ${fmt(excede)} de lo programado. No se puede surtir más de lo programado: baja las cantidades.`
           : capturado === 0
             ? `Faltan ${fmt(pendienteAntes)} por surtir para esta programación.`
             : total === programado

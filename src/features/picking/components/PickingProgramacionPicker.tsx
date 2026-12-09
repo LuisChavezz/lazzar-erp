@@ -14,7 +14,8 @@ interface PickingProgramacionPickerProps {
  * "¿Para qué programación es este surtido?": una tarjeta por destino con lo
  * surtido contra lo programado. El sistema preselecciona el primero con algo
  * pendiente; la decisión final es del usuario, y un destino ya cubierto se
- * puede elegir igual (se avisa, no se bloquea — nucleo-erp#1279).
+ * puede elegir, pero el Paso 2 no deja surtirle más de lo programado
+ * (nucleo-erp#1814).
  */
 export function PickingProgramacionPicker({ avance, value, onChange, error }: PickingProgramacionPickerProps) {
   if (avance.length === 0) return null;

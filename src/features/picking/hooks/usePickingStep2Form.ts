@@ -6,6 +6,7 @@ import { useStaleDataReload } from "@/src/hooks/useStaleDataReload";
 import { isCreateOutcomeUnknown } from "@/src/utils/actionOutcome";
 import { usePickingOnboardingDetail } from "./usePickingOnboarding";
 import { useCreatePicking, type PickingPendingCreate } from "./useCreatePicking";
+import { avancePorDestino } from "../utils/pickingProgramacionAvance";
 import { parsePickingError, type ParsedPickingError } from "../utils/parsePickingError";
 import { PICKING_MIN_CANTIDAD, type PickingHeaderValues } from "../schemas/picking.schema";
 import type {
@@ -398,6 +399,23 @@ export function usePickingStep2Form({ header, onSuccess, pendingCreate }: UsePic
   const { mutateAsync: createPicking, isPending } =
     useCreatePicking(handleServerError);
 
+  // ─── Avance de la programación elegida en el Paso 1 ────────────────────────
+  // nucleo-erp#1814: el backend ya NO deja surtir más de lo programado al
+  // destino (antes, nucleo-erp#1279, solo se avisaba). Se cuenta lo que se
+  // ENVIARÍA (cantidades normalizadas) y el exceso bloquea el registro. El tope
+  // del total del pedido lo valida el backend y su 400 se muestra tal cual.
+  const programacion =
+    avancePorDestino(pedido?.programaciones ?? []).find(
+      (a) => a.destino === header.programacion_destino,
+    ) ?? null;
+  const capturado = rows.reduce((acc, row) => {
+    const key = String(row.pedido_detalle_talla);
+    return acc + (Number.parseFloat(normalizeCantidad(quantities[key] ?? "", limits[key]?.max ?? 0)) || 0);
+  }, 0);
+  const programacionExcede = programacion
+    ? Math.max(0, programacion.surtido + capturado - programacion.cantidad)
+    : 0;
+
   // ─── Construcción de líneas + envío ────────────────────────────────────────
   /**
    * Arma `picking_detalle`. Cada línea lleva EXACTAMENTE tres campos
@@ -453,6 +471,13 @@ export function usePickingStep2Form({ header, onSuccess, pendingCreate }: UsePic
               `«${over.nombre}»: capturaste ${over.solicitado} pero solo hay ${over.disponible} ${plural(over.disponible, "disponible", "disponibles")} para todas sus tallas.`,
           )
           .join(" "),
+      );
+      return;
+    }
+
+    if (programacionExcede > 0) {
+      setServerBanner(
+        `No se puede surtir más de lo programado: te pasas por ${programacionExcede} ${plural(programacionExcede, "pieza", "piezas")}. Baja las cantidades.`,
       );
       return;
     }
@@ -515,6 +540,9 @@ export function usePickingStep2Form({ header, onSuccess, pendingCreate }: UsePic
     dismissReloadNotice: staleReload.clear,
     isPending,
     handleSubmit,
+    programacion,
+    capturado,
+    programacionExcede,
     isBlocked: pendingCreate.isBlocked,
     retryPendingCreate,
   };

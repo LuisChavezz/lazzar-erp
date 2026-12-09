@@ -62,8 +62,9 @@ export function PickingWizardStep1({
 }: PickingWizardStep1Props) {
   const { data, isLoading, isInitialError, error, isFetching } = usePickingOnboardingCatalog();
   // Lo que falta por surtir de cada pedido (Σ pendiente de sus programaciones):
-  // los cubiertos (todo en 0) van al final y marcados. Siguen elegibles: pasarse
-  // de lo programado se avisa, no se bloquea (nucleo-erp#1279).
+  // los cubiertos (todo en 0) van al final y marcados. Siguen elegibles (otro
+  // destino puede tener pendiente), pero pasarse de lo programado a un destino
+  // ya no se permite: lo bloquea el Paso 2 y el backend (nucleo-erp#1814).
   const pendienteDe = (p: {
     programaciones: { cantidad: number; pendiente?: number }[];
   }) =>
