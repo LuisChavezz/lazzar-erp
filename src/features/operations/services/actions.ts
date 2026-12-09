@@ -2,6 +2,8 @@ import { v1_api } from "@/src/api/v1.api";
 import {
   OperationsQuote,
   OperationsQuoteActionResponse,
+  type OperationsQuoteFilterOptions,
+  type OperationsQuoteListResponse,
 } from "../interfaces/operations-quote.interface";
 import type { QuoteKpis } from "@/src/features/quotes/interfaces/quote-list.interface";
 import type {
@@ -10,8 +12,36 @@ import type {
 } from "../interfaces/scheduled-parcialidad.interface";
 
 
+/**
+ * El listado COMPLETO, sin parámetros: sin `limit` el endpoint responde el
+ * arreglo entero (`PaginacionOpcionalLimitOffset`). Lo usa el dashboard de
+ * Mesa de Control (cola de autorización, actividad reciente, "Por Autorizar").
+ */
 export const getOperationsQuotes = async (): Promise<OperationsQuote[]> => {
   const response = await v1_api.get<OperationsQuote[]>("/ventas/mesa-control/");
+  return response.data;
+};
+
+/**
+ * Una página del listado (EC-1073): recibe los parámetros ya traducidos
+ * (`toOperationsQuotesApiParams`) con `limit`/`offset`, así que responde
+ * `{ count, next, previous, results }`.
+ */
+export const getOperationsQuotesPage = async (
+  params: Record<string, string | number>,
+): Promise<OperationsQuoteListResponse> => {
+  const response = await v1_api.get<OperationsQuoteListResponse>("/ventas/mesa-control/", {
+    params,
+  });
+  return response.data;
+};
+
+/**
+ * Catálogos de los filtros de cliente, vendedor y moneda
+ * (`mesa-control/opciones/`). No acepta parámetros (cualquiera → 400).
+ */
+export const getOperationsQuoteFilterOptions = async (): Promise<OperationsQuoteFilterOptions> => {
+  const response = await v1_api.get<OperationsQuoteFilterOptions>("/ventas/mesa-control/opciones/");
   return response.data;
 };
 

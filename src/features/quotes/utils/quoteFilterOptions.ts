@@ -1,11 +1,11 @@
-import { buildDistinctFilterOptions, type ColumnFilterOption } from "@/src/utils/columnFilterOptions";
-import { SIN_CLIENTE, type QuoteClienteOption } from "../interfaces/quote-list.interface";
+import type { ColumnFilterOption } from "@/src/utils/columnFilterOptions";
 import {
-  getQuoteClienteLabel,
-  SIN_CLIENTE_LABEL,
-  withHomonymClienteIds,
-  type QuoteClienteFields,
-} from "./quoteClienteLabel";
+  SIN_CLIENTE,
+  SIN_MONEDA,
+  SIN_VENDEDOR,
+  type QuoteClienteOption,
+} from "../interfaces/quote-list.interface";
+import { SIN_CLIENTE_LABEL, withHomonymClienteIds } from "./quoteClienteLabel";
 
 /**
  * Opciones del filtro de cliente, por id:
@@ -19,8 +19,8 @@ import {
  * - "Sin cliente" va primero (fijo arriba, como en EC-752), aunque el backend
  *   la mande al final.
  *
- * Ventas lo alimenta con `opciones/`; Mesa de Control, con las filas que
- * cargó (`buildQuoteClienteOptionsFromRows`).
+ * Ventas lo alimenta con `cotizaciones/opciones/`; Mesa de Control, con
+ * `mesa-control/opciones/` (mismo formato).
  */
 export const buildQuoteClienteFilterOptions = (
   options: readonly QuoteClienteOption[],
@@ -36,39 +36,49 @@ export const buildQuoteClienteFilterOptions = (
   ];
 };
 
+/** Etiqueta de la opción "Sin vendedor" si el backend no manda una. */
+const SIN_VENDEDOR_LABEL = "Sin vendedor";
+/** Etiqueta de la opción "Sin moneda" si el backend no manda una. */
+const SIN_MONEDA_LABEL = "Sin moneda";
+
 /**
- * Las opciones de cliente (una por id) de un conjunto de cotizaciones ya
- * cargado, en el mismo formato que `opciones/`: ordenadas por etiqueta (y
- * por id en homónimos) y con la marca "Sin cliente" si alguna no tiene.
- * Para un listado que filtra en memoria y no tiene `opciones/`.
- *
- * La deduplicación y el orden son los de `buildDistinctFilterOptions`, que
- * descarta las filas sin cliente (valor `null`); se entra ordenado por id
- * para que su orden estable deje a los homónimos por id.
+ * Opciones del filtro de VENDEDOR desde `opciones/` (`?vendedor=<id>` o
+ * `sin_vendedor`): la etiqueta tal cual (nombre o correo), con el id solo en
+ * los homónimos, y "Sin vendedor" primero, como "Sin cliente".
  */
-export const buildQuoteClienteOptionsFromRows = (
-  rows: readonly QuoteClienteFields[],
-): QuoteClienteOption[] => {
-  const byId = [...rows].sort((a, b) => (a.cliente ?? 0) - (b.cliente ?? 0));
-  const clientes: QuoteClienteOption[] = buildDistinctFilterOptions(
-    byId,
-    (row) => row.cliente,
-    getQuoteClienteLabel,
-  ).map(({ value, label }) => ({ value: Number(value), label }));
-  return rows.some((row) => row.cliente == null)
-    ? [...clientes, { value: SIN_CLIENTE, label: SIN_CLIENTE_LABEL }]
-    : clientes;
+export const buildQuoteVendedorFilterOptions = (
+  options: readonly { value: number | string; label: string }[],
+): ColumnFilterOption[] => {
+  const vendedores = options
+    .filter((option) => option.value !== SIN_VENDEDOR)
+    .map((option) => ({
+      value: String(option.value),
+      label: option.label.trim() || `Vendedor #${option.value}`,
+    }));
+  const countByLabel = new Map<string, number>();
+  for (const option of vendedores) {
+    countByLabel.set(option.label, (countByLabel.get(option.label) ?? 0) + 1);
+  }
+  const sin = options.find((option) => option.value === SIN_VENDEDOR);
+  return [
+    ...(sin ? [{ value: SIN_VENDEDOR, label: sin.label || SIN_VENDEDOR_LABEL }] : []),
+    ...vendedores.map((option) =>
+      (countByLabel.get(option.label) ?? 0) > 1
+        ? { ...option, label: `${option.label} (vendedor #${option.value})` }
+        : option,
+    ),
+  ];
 };
 
 /**
- * ¿La fila corresponde al valor del filtro de cliente (`"<id>"` o
- * `sin_cliente`)? Sin valor, todo pasa.
+ * Opciones del filtro de MONEDA desde `opciones/` (`?moneda=<código>` o
+ * `sin_moneda`), en el orden del backend (códigos y "Sin moneda" al final).
  */
-export const matchesQuoteClienteFilter = (
-  row: QuoteClienteFields,
-  filterValue: unknown,
-): boolean => {
-  if (filterValue === undefined || filterValue === null || filterValue === "") return true;
-  if (filterValue === SIN_CLIENTE) return row.cliente == null;
-  return row.cliente != null && String(row.cliente) === String(filterValue);
-};
+export const buildQuoteMonedaFilterOptions = (
+  options: readonly { value: string; label: string }[],
+): ColumnFilterOption[] =>
+  options.map((option) => ({
+    value: option.value,
+    label:
+      option.value === SIN_MONEDA ? option.label || SIN_MONEDA_LABEL : option.label || option.value,
+  }));

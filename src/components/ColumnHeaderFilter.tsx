@@ -71,6 +71,13 @@ interface ColumnHeaderFilterProps<TData> {
    * borde derecho de la tabla (importes), donde el menú se saldría del marco.
    */
   menuAlign?: 'start' | 'end';
+  /**
+   * El filtro no aplica ahora (p. ej. el rango de importe sin una moneda
+   * elegida): el ícono se ve atenuado, no abre el menú y este texto explica
+   * por qué (tooltip y nombre accesible). Sigue enfocable (`aria-disabled`,
+   * no `disabled`) para que el motivo se pueda leer.
+   */
+  disabledHint?: string;
 }
 
 /**
@@ -144,6 +151,7 @@ export function ColumnHeaderFilter<TData>({
   isLoading = false,
   isError = false,
   menuAlign = 'start',
+  disabledHint,
 }: ColumnHeaderFilterProps<TData>) {
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -294,6 +302,23 @@ export function ColumnHeaderFilter<TData>({
   if (tableMode.mode === 'server-pagination') return null;
   if (tableMode.mode === 'server' && serverFilters === undefined) return null;
   if (isDetachedOverride) return null;
+
+  if (disabledHint !== undefined) {
+    return (
+      <button
+        type="button"
+        aria-disabled="true"
+        onClick={(event) => event.stopPropagation()}
+        onMouseDown={(event) => event.stopPropagation()}
+        onKeyDown={(event) => event.stopPropagation()}
+        className="inline-flex items-center justify-center rounded p-0.5 text-slate-300 dark:text-slate-600 cursor-not-allowed"
+        aria-label={`Filtrar por ${label}: ${disabledHint}`}
+        title={disabledHint}
+      >
+        <Icon className="w-3 h-3" aria-hidden="true" />
+      </button>
+    );
+  }
 
   // Opciones a pintar. Sin buscador: todas, en su orden (como siempre). Con
   // buscador: "Todos" y la seleccionada fijas arriba, y después las

@@ -206,6 +206,12 @@ export interface ServerTableDefinition<
     param: string;
     /** Tope de caracteres que se envían. Por defecto 100. */
     maxLength?: number;
+    /**
+     * Ajuste propio de la lista sobre el texto ya recortado (p. ej. quitar el
+     * "#" de un folio). Se aplica igual a lo tecleado y a la URL, así que la
+     * URL guarda el valor ya ajustado, como guarda el recortado.
+     */
+    normalize?: (value: string) => string;
   };
   /** Orden. Omitido → la lista no ordena por columna. */
   ordering?: {
@@ -369,7 +375,9 @@ export const normalizeServerTableSearch = (
 ): string =>
   definition.search
     ? // Segundo `trim`: el corte por longitud puede dejar un espacio al final.
-      raw.trim().slice(0, definition.search.maxLength ?? DEFAULT_SEARCH_MAX_LENGTH).trim()
+      (definition.search.normalize ?? ((value: string) => value))(
+        raw.trim().slice(0, definition.search.maxLength ?? DEFAULT_SEARCH_MAX_LENGTH).trim(),
+      ).trim()
     : "";
 
 /**

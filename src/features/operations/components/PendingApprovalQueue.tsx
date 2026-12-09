@@ -5,7 +5,6 @@ import { useMutationState } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import toast from "react-hot-toast";
-import { getSavedMontosError } from "@/src/features/quotes/utils/quoteAmounts";
 import {
   formatQuoteAmountOrDash,
   formatQuoteDateTime as formatOperationsQuoteDateTime,
@@ -34,6 +33,7 @@ import {
 } from "@/src/constants/mesaControlActionPermissions";
 import { useOperationsQuotes } from "@/src/features/operations/hooks/useOperationsQuotes";
 import type { OperationsQuote } from "@/src/features/operations/interfaces/operations-quote.interface";
+import { getListRowMontosError } from "@/src/features/operations/utils/operationsQuoteMontos";
 import { getQuoteDialogStatusColor } from "@/src/features/quotes/constants/quoteStatus";
 import { DIALOG_WIDTH_DETAIL } from "@/src/constants/dialogWidths";
 import { PENDING_AUTHORIZATION_QUOTE_STATUS } from "@/src/features/quotes/utils/quoteStatusRules";
@@ -139,7 +139,7 @@ export const PendingApprovalQueue = () => {
     const { operationsQuote } = pendingOperationsQuoteAction;
     // Mismas reglas de montos que el backend revisa al autorizar (EC-563,
     // CO-03): se avisan aquí en vez de mandar una petición que va a rechazar.
-    const montosError = getSavedMontosError(operationsQuote);
+    const montosError = getListRowMontosError(operationsQuote);
     if (montosError) {
       setPendingOperationsQuoteAction(null);
       toast.error(montosError);

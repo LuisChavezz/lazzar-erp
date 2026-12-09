@@ -1,4 +1,6 @@
 import { Metadata } from "next";
+import { Suspense } from "react";
+import { Loader } from "@/src/components/Loader";
 import { OperationsQuoteList } from "@/src/features/operations/components/OperationsQuoteList";
 
 export const metadata: Metadata = {
@@ -23,7 +25,11 @@ export default function OperationsOrdersPage() {
       />
       <h1 className="sr-only">Cotizaciones - Mesa de Control</h1>
       <section aria-label="Vista de Cotizaciones">
-        <OperationsQuoteList />
+        {/* El listado lee y escribe su estado (filtros, orden, página) en la URL
+            con `useSearchParams`, que en Next.js requiere un límite de Suspense. */}
+        <Suspense fallback={<Loader className="py-20" title="Cargando cotizaciones..." />}>
+          <OperationsQuoteList />
+        </Suspense>
       </section>
     </main>
   );

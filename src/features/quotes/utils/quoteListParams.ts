@@ -39,6 +39,14 @@ export const QUOTE_ORDERING_FIELDS = [
 ] as const;
 
 /**
+ * Búsqueda de cotizaciones (`q`): sin el "#" con que se pinta el folio. El
+ * backend solo compara el id cuando `q` son puros dígitos, así que "#01850"
+ * (copiado de la celda) no encontraba nada; "01850" sí. Lo comparten Ventas y
+ * Mesa de Control.
+ */
+export const normalizeQuoteSearch = (value: string): string => value.replace(/^#\s*/, "");
+
+/**
  * Contrato de la tabla con `GET /ventas/cotizaciones/`.
  *
  * - `estatus` acepta uno o varios (CSV): el filtro del encabezado escribe uno,
@@ -52,7 +60,7 @@ export const quotesTable = defineServerTable({
     estatus: csvEnumParam(QUOTE_ESTATUS_VALUES),
     cliente: quoteClienteParam,
   },
-  search: { param: "q" },
+  search: { param: "q", normalize: normalizeQuoteSearch },
   ordering: {
     fields: QUOTE_ORDERING_FIELDS,
     default: "-created_at",

@@ -5,16 +5,11 @@ import {
   getQuoteClienteLabel,
   type QuoteClienteFields,
 } from "@/src/features/quotes/utils/quoteClienteLabel";
-import {
-  buildQuoteClienteFilterOptions,
-  buildQuoteClienteOptionsFromRows,
-  matchesQuoteClienteFilter,
-} from "@/src/features/quotes/utils/quoteFilterOptions";
 
 /**
  * Convención única del nombre del cliente de una cotización (EC-810):
- * razón social cruda, contacto solo como línea secundaria, y el filtro de
- * Mesa de Control por id de cliente.
+ * razón social cruda y contacto solo como línea secundaria. Las opciones del
+ * filtro de cliente por id se prueban en `operations-quote-list-params.spec.ts`.
  */
 
 const q = (overrides: Partial<QuoteClienteFields>): QuoteClienteFields => ({
@@ -63,32 +58,4 @@ test.describe("getQuoteClienteContacto", () => {
 test("formatQuoteClienteDe no escribe «de Sin cliente»", () => {
   expect(formatQuoteClienteDe(q({}))).toBe(" de ABARROTES ABEJA, SA DE CV");
   expect(formatQuoteClienteDe({ cliente: null })).toBe("");
-});
-
-test.describe("filtro de cliente de Mesa de Control (por id)", () => {
-  const rows: QuoteClienteFields[] = [
-    q({ cliente: 115, cliente_razon_social: "LAZZAR", cliente_nombre: "JESUS" }),
-    q({ cliente: 21, cliente_razon_social: "LAZZAR", cliente_nombre: "ADRIAN" }),
-    q({ cliente: 21, cliente_razon_social: "LAZZAR", cliente_nombre: "ADRIAN" }),
-    q({ cliente: 1 }),
-    { cliente: null, cliente_nombre: null, cliente_razon_social: null },
-  ];
-
-  test("una opción por cliente, homónimos separados y Sin cliente arriba", () => {
-    expect(buildQuoteClienteFilterOptions(buildQuoteClienteOptionsFromRows(rows))).toEqual([
-      { value: "sin_cliente", label: "Sin cliente" },
-      { value: "1", label: "ABARROTES ABEJA, SA DE CV" },
-      { value: "21", label: "LAZZAR (cliente #21)" },
-      { value: "115", label: "LAZZAR (cliente #115)" },
-    ]);
-  });
-
-  test("compara por id, no por texto", () => {
-    const [jesus, adrian] = rows;
-    expect(matchesQuoteClienteFilter(jesus, "115")).toBe(true);
-    expect(matchesQuoteClienteFilter(adrian, "115")).toBe(false);
-    expect(matchesQuoteClienteFilter(rows[4], "sin_cliente")).toBe(true);
-    expect(matchesQuoteClienteFilter(jesus, "sin_cliente")).toBe(false);
-    expect(matchesQuoteClienteFilter(jesus, undefined)).toBe(true);
-  });
 });
