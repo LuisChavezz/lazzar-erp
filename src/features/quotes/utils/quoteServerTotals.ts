@@ -115,6 +115,7 @@ export type QuoteTotalsRowKey =
   | "servicios_extras"
   | "flete"
   | "seguros"
+  | "otros_cargos"
   | "importe_sin_iva"
   | "importe_iva"
   | "gran_total";
@@ -124,7 +125,10 @@ export type QuoteTotalsRow = {
   label: string;
   /** Monto tal como llega (o la suma de los servicios); `undefined` si falta. */
   amount: string | number | undefined;
-  /** Se resta (el descuento): se pinta con signo menos. */
+  /**
+   * Se resta (el descuento): un monto positivo se pinta con "-" y uno negativo
+   * (un descuento heredado de antes de EC-1084) con "+", porque suma.
+   */
   negative?: boolean;
 };
 
@@ -133,6 +137,11 @@ type QuoteTotalsSource = {
   descuento_global?: string;
   flete?: string;
   seguros?: string;
+  envio?: string;
+  programa_bordados?: string;
+  bordado_pantalones_extras?: string;
+  serigrafia?: string;
+  reflejante?: string;
   iva?: number | string;
   importe_sin_iva?: number;
   importe_iva?: string;
@@ -141,19 +150,38 @@ type QuoteTotalsSource = {
 };
 
 /**
+ * Cargos de cabecera sin regla en el servidor (`CARGOS_SIN_REGLA` de
+ * nucleo-erp, salvo `ieps`): con alguno distinto de 0 el servidor conserva el
+ * `gran_total` del cliente, y los formularios los suman a la base del IVA. Hoy
+ * valen 0 en todas las cotizaciones (nucleo-erp#1838).
+ *
+ * `ieps` NO va: es un importe, pero ningún formulario lo suma al `gran_total`
+ * (Mesa de Control lo reenvía tal cual, sin sumarlo), así que tampoco está en
+ * `importe_sin_iva` y sumarlo aquí descuadraría el desglose.
+ */
+const OTROS_CARGOS_KEYS = [
+  "envio",
+  "programa_bordados",
+  "bordado_pantalones_extras",
+  "serigrafia",
+  "reflejante",
+] as const;
+
+/**
  * Renglones del bloque de totales, en el orden en que el servidor los suma:
- * subtotal bruto, −descuento global, servicios extra, flete y seguros (cada uno
- * solo si es mayor a 0), base antes de IVA (`importe_sin_iva`), IVA
- * (`importe_iva`, con la tasa en la etiqueta) y total (`gran_total`). Todos son
- * los montos guardados; el anticipo no es parte de la cuenta y cada vista lo
- * pinta aparte.
+ * subtotal bruto, −descuento global (si no es 0), servicios extra, flete,
+ * seguros y otros cargos (cada uno solo si es mayor a 0), base antes de IVA
+ * (`importe_sin_iva`), IVA (`importe_iva`, con la tasa en la etiqueta) y total
+ * (`gran_total`). Todos son los montos guardados; el anticipo no es parte de la
+ * cuenta y cada vista lo pinta aparte.
  */
 export const buildQuoteTotalsRows = (quote: QuoteTotalsSource): QuoteTotalsRow[] => {
   const extraServices = getQuoteExtraServicesTotal(quote.servicios_extras);
+  const otherCharges = OTROS_CARGOS_KEYS.reduce((sum, key) => sum + toCents(quote[key]), 0) / 100;
   const ivaRate = quote.iva === undefined || quote.iva === null || quote.iva === "" ? null : Number(quote.iva);
   const rows: (QuoteTotalsRow | false)[] = [
     { key: "subtotal", label: "Subtotal", amount: quote.subtotal },
-    toCents(quote.descuento_global) > 0 && {
+    toCents(quote.descuento_global) !== 0 && {
       key: "descuento_global",
       label: "Descuento global",
       amount: quote.descuento_global,
@@ -166,6 +194,7 @@ export const buildQuoteTotalsRows = (quote: QuoteTotalsSource): QuoteTotalsRow[]
     },
     toCents(quote.flete) > 0 && { key: "flete", label: "Flete", amount: quote.flete },
     toCents(quote.seguros) > 0 && { key: "seguros", label: "Seguros", amount: quote.seguros },
+    toCents(otherCharges) !== 0 && { key: "otros_cargos", label: "Otros cargos", amount: otherCharges },
     { key: "importe_sin_iva", label: "Importe sin IVA", amount: quote.importe_sin_iva },
     {
       key: "importe_iva",
@@ -177,11 +206,16 @@ export const buildQuoteTotalsRows = (quote: QuoteTotalsSource): QuoteTotalsRow[]
   return rows.filter((row): row is QuoteTotalsRow => row !== false);
 };
 
-/** Texto de un renglón de totales con el formateador de la vista ("-$100.00" si se resta). */
+/**
+ * Texto de un renglón de totales con el formateador de la vista. Un renglón que
+ * se resta sale "-MXN 100.00"; si su monto es negativo, suma: "+MXN 10.00".
+ */
 export const formatQuoteTotalsRow = (
   row: QuoteTotalsRow,
   formatMoney: (amount: string | number | null | undefined) => string,
 ): string => {
-  const text = formatMoney(row.amount);
-  return row.negative && text !== "-" ? `-${text}` : text;
+  if (!row.negative) return formatMoney(row.amount);
+  const amount = Number(row.amount);
+  if (row.amount === undefined || row.amount === "" || !Number.isFinite(amount)) return formatMoney(row.amount);
+  return amount < 0 ? `+${formatMoney(-amount)}` : `-${formatMoney(row.amount)}`;
 };

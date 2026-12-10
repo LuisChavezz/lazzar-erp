@@ -8,6 +8,7 @@ import { buildQuotePdfModel } from "@/src/features/quotes/utils/quotePdfTemplate
 import {
   buildQuoteTotalsRows,
   formatQuoteLinePrice,
+  formatQuoteTotalsRow,
   getQuoteLineAmount,
   getQuoteLinePriceRange,
 } from "@/src/features/quotes/utils/quoteServerTotals";
@@ -260,5 +261,58 @@ test.describe("Precio u. del renglón (getQuoteLinePriceRange / formatQuoteLineP
     expect(JSON.stringify(quoteEmailRenderInputs(changed, "MXN"))).not.toBe(
       JSON.stringify(quoteEmailRenderInputs(QUOTE, "MXN")),
     );
+  });
+});
+
+test.describe("Otros cargos y descuento negativo (buildQuoteTotalsRows)", () => {
+  const money = createQuoteAmountFormatter("MXN");
+  const text = (row: Parameters<typeof formatQuoteTotalsRow>[0]) =>
+    formatQuoteTotalsRow(row, money).replace(/\s/g, " ");
+
+  test("cargos sin regla: un renglón 'Otros cargos' con su suma, y el desglose cuadra", () => {
+    // subtotal 1000 + envio 200 + serigrafia 50.50 = 1250.50 de base.
+    const rows = buildQuoteTotalsRows({
+      subtotal: "1000.00",
+      descuento_global: "0.00",
+      flete: "0.00",
+      seguros: "0.00",
+      envio: "200.00",
+      programa_bordados: "0.00",
+      bordado_pantalones_extras: "0.00",
+      serigrafia: "50.50",
+      reflejante: "0.00",
+      importe_sin_iva: 1250.5,
+      importe_iva: "200.08",
+      gran_total: "1450.58",
+      iva: 16,
+      servicios_extras: [],
+    });
+    expect(rows.map((row) => row.key)).toEqual([
+      "subtotal",
+      "otros_cargos",
+      "importe_sin_iva",
+      "importe_iva",
+      "gran_total",
+    ]);
+    const otros = rows.find((row) => row.key === "otros_cargos")!;
+    expect(otros).toMatchObject({ label: "Otros cargos", amount: 250.5 });
+    expect(1000 + Number(otros.amount)).toBe(1250.5);
+  });
+
+  test("sin cargos sin regla no hay renglón 'Otros cargos' (ieps no cuenta)", () => {
+    const keys = buildQuoteTotalsRows({ ...QUOTE, envio: "0.00", ieps: "5.00" } as never).map((row) => row.key);
+    expect(keys).not.toContain("otros_cargos");
+  });
+
+  test("descuento positivo: se resta con '-'", () => {
+    const row = buildQuoteTotalsRows(QUOTE).find((r) => r.key === "descuento_global")!;
+    expect(text(row)).toBe("-MXN 20.00");
+  });
+
+  test("descuento negativo heredado: se muestra y suma con '+'", () => {
+    const rows = buildQuoteTotalsRows({ ...QUOTE, descuento_global: "-10.00" });
+    const row = rows.find((r) => r.key === "descuento_global");
+    expect(row).toBeDefined();
+    expect(text(row!)).toBe("+MXN 10.00");
   });
 });
