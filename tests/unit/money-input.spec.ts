@@ -13,12 +13,16 @@ import { isAcceptedMoneyPaste } from "@/src/utils/moneyPaste";
  * `delay` ms después de teclear, a veces con la siguiente tecla ya escrita.
  * `manual` no devuelve el eco: la prueba fija `value` a mano con
  * `__set_<nombre>`. `__remount_<nombre>` cambia la `key` del campo (reinicio).
+ * `sdi` guarda `sanitizeDecimalInput(raw, 2)` (como cobros, pólizas, nómina…) y
+ * `orEmpty` guarda `raw === "" ? 0 : Number(raw)` y pinta `valor || ""`
+ * (como `ProductForm`): consumidores que guardan algo DISTINTO de lo emitido.
  */
 
 const HARNESS = `
   var React = window.__modules[0];
   var ReactDOMClient = window.__modules[1];
   var MoneyInput = window.__modules[2].MoneyInput;
+  var sanitizeDecimalInput = window.__modules[3].sanitizeDecimalInput;
   var h = React.createElement;
   window.__emitted = [];
 
@@ -30,13 +34,15 @@ const HARNESS = `
     return h("div", null,
       h(MoneyInput, {
         key: key[0],
-        name: props.name, "aria-label": props.name, value: state[0],
+        name: props.name, "aria-label": props.name, value: props.orEmpty ? state[0] || "" : state[0],
         decimals: props.decimals, allowNegative: props.allowNegative, plain: props.plain,
         onValueChange: function (raw) {
           window.__emitted.push(raw);
           if (props.manual) return;
           var next = raw;
-          if (props.numeric) {
+          if (props.sdi) next = sanitizeDecimalInput(raw, 2);
+          else if (props.orEmpty) next = raw === "" ? 0 : Number(raw);
+          else if (props.numeric) {
             var n = Number(raw);
             next = Number.isNaN(n) ? 0 : n;
           }
@@ -57,7 +63,11 @@ const HARNESS = `
     h(Campo, { name: "lentoNum", initial: 8, numeric: true, delay: 150 }),
     h(Campo, { name: "lentoTxt", initial: "8", delay: 150 }),
     h(Campo, { name: "manual", initial: "", manual: true }),
-    h(Campo, { name: "manualNum", initial: 0, numeric: true, manual: true })
+    h(Campo, { name: "manualNum", initial: 0, numeric: true, manual: true }),
+    h(Campo, { name: "sdi", initial: "50", sdi: true }),
+    h(Campo, { name: "sdiLento", initial: "50", sdi: true, delay: 150 }),
+    h(Campo, { name: "orEmpty", initial: 50, orEmpty: true }),
+    h(Campo, { name: "orEmptyLento", initial: 50, orEmpty: true, delay: 150 })
   ));
 `;
 
@@ -67,7 +77,12 @@ const ORIGIN = "http://localhost:4599";
 let script: string | undefined;
 
 const mount = async (page: Page) => {
-  script ??= bundleForBrowser(["react", "react-dom/client", "@/src/components/MoneyInput"]);
+  script ??= bundleForBrowser([
+    "react",
+    "react-dom/client",
+    "@/src/components/MoneyInput",
+    "@/src/utils/decimal",
+  ]);
   const inline = (code: string) => `<script>${code.replaceAll("</script", "<\\/script")}</script>`;
   const html = `<!doctype html><html><head><meta charset="utf-8"></head><body><div id="root"></div>${inline(
     script,
@@ -355,5 +370,77 @@ test.describe("eco tardío del formulario", () => {
       w.__remount_manualNum();
     });
     await expect(input(page, "manualNum")).toHaveValue("0");
+  });
+});
+
+/**
+ * Consumidores que guardan algo distinto de lo emitido: `sanitizeDecimalInput`
+ * guarda "" para un "." suelto y `ProductForm` pinta `valor || ""`. Ese valor
+ * transformado es un eco, no un cambio externo: antes del arreglo ".5" sobre un
+ * importe seleccionado terminaba en 5 y un "0" inicial desaparecía.
+ */
+test.describe("consumidores que transforman el valor", () => {
+  const setValue = (page: Page, name: string, value: unknown) =>
+    page.evaluate(([n, v]) => (window as unknown as Record<string, (x: unknown) => void>)[`__set_${n}`](v), [
+      name,
+      value,
+    ] as const);
+
+  for (const name of ["sdi", "sdiLento"]) {
+    test(`${name}: ".5" sobre un importe seleccionado queda ".5"`, async ({ page }) => {
+      await mount(page);
+      await input(page, name).selectText();
+      await page.keyboard.type(".5", { delay: 100 });
+      await page.waitForTimeout(400);
+      await expect(input(page, name)).toHaveValue(".5");
+      await expect(state(page, name)).toHaveText('".5"');
+    });
+  }
+
+  for (const name of ["orEmpty", "orEmptyLento"]) {
+    test(`${name}: "0.75" sobre un importe seleccionado no salta y queda "0.75"`, async ({ page }) => {
+      await mount(page);
+      await input(page, name).selectText();
+      await page.keyboard.type("0", { delay: 100 });
+      await page.waitForTimeout(300);
+      await expect(input(page, name)).toHaveValue("0");
+      await page.keyboard.type(".75", { delay: 100 });
+      await page.waitForTimeout(400);
+      await expect(input(page, name)).toHaveValue("0.75");
+      await expect(state(page, name)).toHaveText("0.75");
+    });
+  }
+
+  test("tras salir del campo, otro control puede volver a fijar un valor tecleado antes", async ({ page }) => {
+    // Lo último tecleado es algo que el formulario guarda TRANSFORMADO ("." →
+    // "", "0" → ""): sin cerrar la edición al salir, "15000" seguía anotado
+    // como eco y el valor que pone otro control se ignoraba.
+    for (const [name, earlier, last] of [
+      ["sdiLento", "15000", "."],
+      ["orEmptyLento", 15000, "0"],
+    ] as const) {
+      await mount(page);
+      await input(page, name).selectText();
+      await page.keyboard.type("15000", { delay: 100 });
+      await page.keyboard.press("ControlOrMeta+A");
+      await page.keyboard.type(last);
+      await page.waitForTimeout(400);
+      await page.keyboard.press("Tab");
+      await page.waitForTimeout(400);
+      await expect(input(page, name)).toHaveValue("");
+      await setValue(page, name, earlier);
+      await expect(input(page, name)).toHaveValue("15,000");
+    }
+  });
+
+  test("al salir, el texto se iguala con lo que guardó el formulario", async ({ page }) => {
+    await mount(page);
+    // `sanitizeDecimalInput` guardó "" para el "." suelto: al salir se ve vacío.
+    await input(page, "sdi").selectText();
+    await page.keyboard.type(".");
+    await expect(input(page, "sdi")).toHaveValue(".");
+    await page.keyboard.press("Tab");
+    await expect(input(page, "sdi")).toHaveValue("");
+    await expect(state(page, "sdi")).toHaveText('""');
   });
 });

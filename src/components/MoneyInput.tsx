@@ -14,16 +14,14 @@ import { echoFormsOf, moneyValueText, normalizeMoneyValue } from "../utils/money
 
 /**
  * Lo que el campo recuerda entre renders: el texto que se está escribiendo
- * (`text`, sin comas), el último `value` visto (normalizado), las formas
- * normalizadas de todo lo emitido desde que el formulario dejó de ir al día
- * (`emitted`), las de lo último emitido (`lastEmitted`) y si tiene el foco.
+ * (`text`, sin comas), el último `value` visto (normalizado) y las formas
+ * normalizadas de todo lo emitido en esta edición (`emitted`, ver
+ * `echoFormsOf`). La edición termina al salir del campo.
  */
 interface EditState {
   text: string;
   external: string;
   emitted: string[];
-  lastEmitted: string[];
-  focused: boolean;
 }
 
 type FormInputProps = ComponentPropsWithoutRef<typeof FormInput>;
@@ -74,8 +72,10 @@ export interface MoneyInputProps
  * `75` es eco de `"75."`) no reescribe lo tecleado. Cualquier otro `value` sí
  * se adopta: la carga de datos, un reinicio, o lo que otro control escriba
  * ("Mismo precio para todas", "Usar" el total). La lista de ecos se olvida al
- * adoptar un cambio así, o cuando el campo ya no tiene el foco y el formulario
- * alcanzó lo último emitido.
+ * adoptar un cambio así y al salir del campo: entonces el texto se iguala con
+ * lo que guarda el formulario (salvo que ya valga lo mismo, p. ej. "1,250,000.00"
+ * con `1250000`). Un eco que llegue justo después de salir se adopta: lo último
+ * que guarda el formulario es lo que queda.
  */
 export const MoneyInput = forwardRef<HTMLInputElement, MoneyInputProps>(
   (
@@ -90,7 +90,6 @@ export const MoneyInput = forwardRef<HTMLInputElement, MoneyInputProps>(
       variant,
       leading,
       onPaste,
-      onFocus,
       onBlur,
       ...inputProps
     },
@@ -101,8 +100,6 @@ export const MoneyInput = forwardRef<HTMLInputElement, MoneyInputProps>(
       text: moneyValueText(value),
       external,
       emitted: [],
-      lastEmitted: [],
-      focused: false,
     }));
 
     // Se decide en el render (patrón "guardar información de renders previos"):
@@ -111,10 +108,7 @@ export const MoneyInput = forwardRef<HTMLInputElement, MoneyInputProps>(
     if (external !== next.external) {
       next = next.emitted.includes(external)
         ? { ...next, external }
-        : { ...next, text: moneyValueText(value), external, emitted: [], lastEmitted: [] };
-    }
-    if (!next.focused && next.emitted.length > 0 && next.lastEmitted.includes(external)) {
-      next = { ...next, emitted: [], lastEmitted: [] };
+        : { ...next, text: moneyValueText(value), external, emitted: [] };
     }
     if (next !== edit) setEdit(next);
 
@@ -123,22 +117,19 @@ export const MoneyInput = forwardRef<HTMLInputElement, MoneyInputProps>(
       // llega del backend) no se reescribe en el formulario: solo lo tecleado.
       if (source.source !== "event") return;
       const forms = echoFormsOf(values.value);
-      setEdit((prev) => ({
-        ...prev,
-        text: values.value,
-        emitted: [...prev.emitted, ...forms],
-        lastEmitted: forms,
-      }));
+      setEdit((prev) => ({ ...prev, text: values.value, emitted: [...prev.emitted, ...forms] }));
       onValueChange(values.value);
     };
 
-    const handleFocus = (event: FocusEvent<HTMLInputElement>) => {
-      setEdit((prev) => ({ ...prev, focused: true }));
-      onFocus?.(event);
-    };
-
+    // Al salir termina la edición: se olvidan los ecos y el texto se iguala con
+    // lo que guarda el formulario, sea lo que sea lo que haya guardado.
     const handleBlur = (event: FocusEvent<HTMLInputElement>) => {
-      setEdit((prev) => ({ ...prev, focused: false }));
+      const formValue = normalizeMoneyValue(value);
+      setEdit((prev) => ({
+        text: normalizeMoneyValue(prev.text) === formValue ? prev.text : moneyValueText(value),
+        external: formValue,
+        emitted: [],
+      }));
       onBlur?.(event);
     };
 
@@ -154,7 +145,6 @@ export const MoneyInput = forwardRef<HTMLInputElement, MoneyInputProps>(
 
     const common = {
       onPaste: handlePaste,
-      onFocus: handleFocus,
       onBlur: handleBlur,
       value: next.text,
       valueIsNumericString: true,

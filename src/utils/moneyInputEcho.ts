@@ -21,12 +21,20 @@ export const normalizeMoneyValue = (value: string | number | null | undefined): 
 };
 
 /**
- * Formas en que un valor emitido puede volver como eco. Un consumidor numérico
- * guarda `Number(raw)` con NaN → 0, así que lo vacío o "-" vuelve como `0`.
+ * Formas en que un valor emitido puede volver como eco, según cómo lo guarde
+ * quien usa el campo:
+ * - con `Number(raw)` y NaN → 0, lo vacío o incompleto ("", ".", "-", "-.")
+ *   vuelve como `0`;
+ * - con `sanitizeDecimalInput`, lo incompleto vuelve vacío ("." → "");
+ * - con `Number(raw) || ""` (p. ej. `ProductForm`), un cero vuelve vacío.
  */
 export const echoFormsOf = (raw: string): string[] => {
-  const normalized = normalizeMoneyValue(raw);
-  return Number.isNaN(Number(raw.trim() === "" ? "x" : raw)) ? [normalized, "0"] : [normalized];
+  const text = raw.trim();
+  const forms = [normalizeMoneyValue(raw)];
+  const incomplete = text === "" || Number.isNaN(Number(text));
+  if (incomplete) forms.push("0", "");
+  else if (Number(text) === 0) forms.push("");
+  return [...new Set(forms)];
 };
 
 /** Valor de `value` como texto numérico sin formato para `NumericFormat`. */
