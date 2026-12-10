@@ -57,14 +57,3 @@ export const quoteTallaSubtotal = (talla: {
   const cantidad = Number(talla.cantidad);
   return Number.isFinite(precio) && Number.isFinite(cantidad) ? precio * cantidad : null;
 };
-
-/** Subtotal de la línea: `null` si alguna de sus tallas no tiene subtotal. */
-export const quoteLineSubtotal = (detalle: QuoteDetailViewDetalle): number | null => {
-  let total = 0;
-  for (const talla of detalle.tallas) {
-    const subtotal = quoteTallaSubtotal(talla);
-    if (subtotal === null) return null;
-    total += subtotal;
-  }
-  return total;
-};

@@ -22,7 +22,7 @@ const toCents = (value: string | number | null | undefined): number => {
 };
 
 type QuoteLineSource = {
-  precio_unitario: string | number | null;
+  precio_unitario?: string | number | null;
   subtotal_linea?: string | number | null;
   tallas: {
     cantidad: number | string;

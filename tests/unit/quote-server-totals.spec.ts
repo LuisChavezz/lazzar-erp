@@ -102,6 +102,17 @@ test.describe("Importe del renglón (getQuoteLineAmount)", () => {
     expect(getQuoteLineAmount(legacy as never)).toBe(300);
   });
 
+  test("detalle de solo lectura: talla sin precio propio cuenta con el del renglón (no se oculta)", () => {
+    // subtotal_linea guardado por el servidor con el precio del renglón.
+    expect(
+      getQuoteLineAmount({
+        precio_unitario: "100.00",
+        subtotal_linea: "300.00",
+        tallas: [{ cantidad: 3, precio_unitario: null, subtotal_talla: "300.00" }],
+      }),
+    ).toBe(300);
+  });
+
   test("sin precio en ninguna parte, el renglón vale 0", () => {
     expect(
       getQuoteLineAmount({

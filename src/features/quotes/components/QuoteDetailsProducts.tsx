@@ -5,10 +5,10 @@ import { ChevronDownIcon, EyeIcon } from "@/src/components/Icons";
 import type { QuoteDetailView } from "../interfaces/quote.interface";
 import {
   hasQuoteLinePrices,
-  quoteLineSubtotal,
   quoteTallaSubtotal,
 } from "../utils/quoteAmountVisibility";
 import { getQuoteDetailProductName } from "../utils/quoteDetailsFormatters";
+import { getQuoteLineAmount } from "../utils/quoteServerTotals";
 import {
   getTipoPedidoConfig,
   TIPO_PEDIDO,
@@ -154,8 +154,10 @@ export const QuoteDetailsProducts = ({
           (acc, talla) => acc + (Number(talla.cantidad) || 0),
           0,
         );
-        // `null` (alguna talla sin precio) se pinta como "-", nunca como 0.
-        const subtotalLinea = quoteLineSubtotal(detalle);
+        // El importe que guardó el servidor (`subtotal_linea`, con sus respaldos):
+        // una talla sin precio propio cuenta con el del renglón, como en el PDF.
+        // Solo se calcula si la respuesta trae los precios (`showPrices`).
+        const subtotalLinea = showPrices ? getQuoteLineAmount(detalle) : null;
 
         return (
           <div
