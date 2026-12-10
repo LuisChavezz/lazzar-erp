@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { bundleForBrowser } from "./support/browserBundle";
+import { isAcceptedMoneyPaste } from "@/src/utils/moneyPaste";
 
 /**
  * EC-1086: `MoneyInput` REAL montado en Chromium y tecleado con el teclado de
@@ -46,7 +47,9 @@ const HARNESS = `
   ));
 `;
 
-const ORIGIN = "http://harness.test";
+// `localhost` y no `harness.test`: el portapapeles (`navigator.clipboard`) solo
+// existe en un contexto seguro, y lo necesitan las pruebas de pegado real.
+const ORIGIN = "http://localhost:4599";
 let script: string | undefined;
 
 const mount = async (page: Page) => {
@@ -68,16 +71,25 @@ const emitted = (page: Page) =>
 const caret = (page: Page, name: string) =>
   input(page, name).evaluate((el: HTMLInputElement) => el.selectionStart);
 
-/** Pega `text` en el campo enfocado como lo haría el portapapeles. */
-const paste = (page: Page, name: string, text: string) =>
-  input(page, name).evaluate((el: HTMLInputElement, value) => {
-    const data = new DataTransfer();
-    data.setData("text/plain", value);
-    el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
-    // Chromium no inserta el texto de un ClipboardEvent sintético: se inserta
-    // como lo haría el pegado real, con un `input` de tipo insertFromPaste.
-    document.execCommand("insertText", false, value);
-  }, text);
+/** Pegado REAL: copia `text` al portapapeles y pulsa Ctrl+V en el campo enfocado. */
+const paste = async (page: Page, text: string) => {
+  await page.evaluate((value) => navigator.clipboard.writeText(value), text);
+  await page.keyboard.press("ControlOrMeta+V");
+};
+
+test.describe("isAcceptedMoneyPaste", () => {
+  test("acepta comas de miles y textos sin coma", () => {
+    for (const text of ["1,250", "1,250.50", "1250.50", "1,250,000", " 1,250 ", "$1,250.50", ""]) {
+      expect(isAcceptedMoneyPaste(text), text).toBe(true);
+    }
+  });
+
+  test("rechaza una coma que no va seguida de exactamente 3 dígitos", () => {
+    for (const text of ["3,50", "1.250,50", "1,5", "12,34.5", "1,2345", "1,250,5", "1,"]) {
+      expect(isAcceptedMoneyPaste(text), text).toBe(false);
+    }
+  });
+});
 
 test.describe("MoneyInput", () => {
   test("agrupa miles al teclear y el formulario recibe el valor sin comas", async ({ page }) => {
@@ -141,23 +153,49 @@ test.describe("MoneyInput", () => {
     await expect(state(page, "saldo")).toHaveText('"-1500.25"');
   });
 
-  test("pegar con o sin comas da lo mismo; la coma es separador de miles", async ({ page }) => {
-    await mount(page);
-    await input(page, "texto").click();
-    await paste(page, "texto", "1,250,000.50");
-    await expect(input(page, "texto")).toHaveValue("1,250,000.50");
-    await expect(state(page, "texto")).toHaveText('"1250000.50"');
+  test.describe("pegado real", () => {
+    test.beforeEach(async ({ context }) => {
+      await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: ORIGIN });
+    });
 
-    await input(page, "texto").fill("");
-    await input(page, "texto").click();
-    await paste(page, "texto", "1250000.50");
-    await expect(input(page, "texto")).toHaveValue("1,250,000.50");
-    await expect(state(page, "texto")).toHaveText('"1250000.50"');
+    test("con o sin comas de miles da lo mismo", async ({ page }) => {
+      await mount(page);
+      for (const [text, shown, raw] of [
+        ["1,250,000.50", "1,250,000.50", "1250000.50"],
+        ["1250000.50", "1,250,000.50", "1250000.50"],
+        ["1,250", "1,250", "1250"],
+      ]) {
+        await input(page, "texto").fill("");
+        await input(page, "texto").click();
+        await paste(page, text);
+        await expect(input(page, "texto")).toHaveValue(shown);
+        await expect(state(page, "texto")).toHaveText(JSON.stringify(raw));
+      }
+      expect((await emitted(page)).some((raw) => raw.includes(","))).toBe(false);
+    });
 
-    await input(page, "texto").fill("");
-    await input(page, "texto").click();
-    await paste(page, "texto", "3,50");
-    await expect(state(page, "texto")).toHaveText('"350"');
+    test("una coma que no separa miles se rechaza y el campo conserva su valor", async ({ page }) => {
+      await mount(page);
+      await input(page, "texto").click();
+      await page.keyboard.type("777");
+      for (const text of ["3,50", "1.250,50", "1,5", "12,34.5"]) {
+        await input(page, "texto").selectText();
+        await paste(page, text);
+        await expect(input(page, "texto")).toHaveValue("777");
+        await expect(state(page, "texto")).toHaveText('"777"');
+      }
+    });
+
+    test("pegar sobre una selección reemplaza solo lo seleccionado", async ({ page }) => {
+      await mount(page);
+      await input(page, "texto").click();
+      await page.keyboard.type("1234567");
+      // "1,|234|,567": se reemplaza "234" por "9,999".
+      await input(page, "texto").evaluate((el: HTMLInputElement) => el.setSelectionRange(2, 5));
+      await paste(page, "9,999");
+      await expect(input(page, "texto")).toHaveValue("19,999,567");
+      await expect(state(page, "texto")).toHaveText('"19999567"');
+    });
   });
 
   test("borrar junto a una coma borra el dígito y el cursor no salta", async ({ page }) => {

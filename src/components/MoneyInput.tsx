@@ -1,8 +1,9 @@
 "use client";
 
-import { forwardRef, type ComponentPropsWithoutRef } from "react";
+import { forwardRef, type ClipboardEvent, type ComponentPropsWithoutRef } from "react";
 import { NumericFormat, type NumberFormatValues, type SourceInfo } from "react-number-format";
 import { FormInput } from "./FormInput";
+import { isAcceptedMoneyPaste } from "../utils/moneyPaste";
 
 type FormInputProps = ComponentPropsWithoutRef<typeof FormInput>;
 
@@ -39,7 +40,9 @@ export interface MoneyInputProps
  * EC-1086). Solo agrupa la parte entera: los decimales tecleados no se rellenan
  * ni se recortan por debajo de `decimals`, y una captura a medias ("12.", ".5")
  * se conserva. Al pegar, la coma es siempre separador de miles (regla es-MX):
- * "1,250.50" y "1250.50" dan lo mismo.
+ * "1,250.50" y "1250.50" dan lo mismo, y un pegado cuya coma no separa miles
+ * ("3,50", "1.250,50") se rechaza y el campo conserva su valor. Una coma
+ * TECLEADA se descarta; el agrupado visible muestra el resultado al momento.
  *
  * El formulario nunca ve una coma: `onValueChange` entrega el valor canónico.
  * Los consumidores con estado numérico lo convierten con `Number(raw)`.
@@ -56,6 +59,7 @@ export const MoneyInput = forwardRef<HTMLInputElement, MoneyInputProps>(
       error,
       variant,
       leading,
+      onPaste,
       ...inputProps
     },
     ref,
@@ -67,7 +71,18 @@ export const MoneyInput = forwardRef<HTMLInputElement, MoneyInputProps>(
       onValueChange(values.value);
     };
 
+    // Un pegado con una coma que no separa miles ("3,50", "1.250,50") se
+    // cancela y el campo conserva su valor (`isAcceptedMoneyPaste`).
+    const handlePaste = (event: ClipboardEvent<HTMLInputElement>) => {
+      if (!isAcceptedMoneyPaste(event.clipboardData.getData("text"))) {
+        event.preventDefault();
+        return;
+      }
+      onPaste?.(event);
+    };
+
     const common = {
+      onPaste: handlePaste,
       value: value ?? "",
       valueIsNumericString: true,
       onValueChange: handleValueChange,
