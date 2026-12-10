@@ -9,6 +9,7 @@ import { useQuote, type QuoteDetailSource } from "../hooks/useQuote";
 import { useQuoteComentarios } from "../hooks/useQuoteComentarios";
 import { QuoteDetailsProducts } from "./QuoteDetailsProducts";
 import { formatQuoteAmount } from "../utils/formatQuoteAmount";
+import { buildQuoteTotalsRows, formatQuoteTotalsRow } from "../utils/quoteServerTotals";
 import { RecompraBadge } from "./RecompraBadge";
 import { getQuoteClienteContacto, getQuoteClienteLabel } from "../utils/quoteClienteLabel";
 import type { QuoteDetailView } from "../interfaces/quote.interface";
@@ -135,6 +136,8 @@ export const QuoteDetailsView = ({
     value === null || value === undefined || value === ""
       ? "-"
       : formatQuoteAmount(Number(value) || 0, currency?.codigo_iso ?? null);
+  // Sin el total: va aparte, después del anticipo.
+  const totalsBreakdown = buildQuoteTotalsRows(quote).filter((row) => row.key !== "gran_total");
   const piezas = quote.detalles.reduce( // Sumar de todos los detalles
     (total, detalle) => total + detalle.tallas.reduce((sum, talla) => sum + (Number(talla.cantidad) || 0), 0),
     0
@@ -266,13 +269,12 @@ export const QuoteDetailsView = ({
         <div className="space-y-5 min-w-0">
           {showTotals && (
           <DetailGroup title="Importes">
-            <DetailRow label="Subtotal">
-              <span className="tabular-nums">{formatAmount(quote.subtotal)}</span>
-            </DetailRow>
-            <DetailRow label={`IVA ${toDisplayValue(quote.iva)}%`}>
-              {/* Sin `importe_iva` (oculto o no enviado) queda solo la tasa. */}
-              <span className="tabular-nums">{quote.importe_iva ? formatAmount(quote.importe_iva) : "—"}</span>
-            </DetailRow>
+            {/* El mismo desglose del servidor que el PDF y el correo (EC-1085). */}
+            {totalsBreakdown.map((row) => (
+              <DetailRow key={row.key} label={row.label}>
+                <span className="tabular-nums">{formatQuoteTotalsRow(row, formatAmount)}</span>
+              </DetailRow>
+            ))}
             <DetailRow label="Anticipo">
               <span className="tabular-nums">{formatAmount(quote.anticipo)}</span>
             </DetailRow>
