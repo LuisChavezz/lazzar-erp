@@ -4,6 +4,7 @@ import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
 import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
 import { firstDrfFieldMessage } from "@/src/utils/firstDrfFieldMessage";
 import { createdOcFolio, createOcFromNeeds, getNeedGroups } from "../services/actions";
+import { PRE_ORDERS_KEY } from "@/src/features/pre-orders/constants/preOrdersQueryKeys";
 
 /**
  * Necesidades agrupadas por material. Llave `["purchase-needs", "grouped"]`.
@@ -36,8 +37,8 @@ export const useCreateOcFromNeeds = () => {
           : "Orden de compra creada en borrador.",
       );
       return Promise.all(
-        ["purchase-needs", "purchase-orders", "pre-orders"].map((key) =>
-          queryClient.invalidateQueries({ queryKey: [key] }),
+        [["purchase-needs"], ["purchase-orders"], PRE_ORDERS_KEY].map((queryKey) =>
+          queryClient.invalidateQueries({ queryKey }),
         ),
       );
     },

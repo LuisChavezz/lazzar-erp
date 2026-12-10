@@ -10,8 +10,7 @@ import { submitQuoteForReview } from "../services/actions";
 import { extractProcessCompatibilityMessage } from "../utils/quoteValidationErrors";
 import { QUOTE_COMENTARIOS_KEY } from "./useQuoteComentarios";
 import { applySubmittedQuoteToCache } from "./submittedQuoteCache";
-
-export const submitQuoteForReviewMutationKey = ["submit-quote-for-review"] as const;
+import { submitQuoteForReviewMutationKey } from "../constants/quoteMutationKeys";
 
 export interface SubmitQuoteForReviewVariables {
   id: number;

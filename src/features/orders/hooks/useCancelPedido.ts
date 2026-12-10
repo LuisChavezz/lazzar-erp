@@ -25,6 +25,7 @@ import { pedidoTrazabilidadQueryKey } from "./usePedidoTrazabilidad";
 import { pedidoDocumentosQueryKey } from "./usePedidoDocumentos";
 import { pedidoCancelSummary } from "../utils/pedidoCancelSummary";
 import { pedidoCancelBlockingOcs } from "../utils/pedidoCancelBlockingOcs";
+import { PRE_ORDERS_KEY } from "@/src/features/pre-orders/constants/preOrdersQueryKeys";
 
 interface CancelPedidoVariables {
   /** Folio que mostró quien llama, para el toast si la respuesta no lo trae. */
@@ -148,7 +149,7 @@ export const useCancelPedido = (pedidoId: number) => {
     // Prefijos: listados, detalles, historial del proveedor y los contadores
     // del sidebar (`[..., "summary"]`). La bitácora registra la cancelación.
     void queryClient.invalidateQueries({ queryKey: ["purchase-orders"] });
-    void queryClient.invalidateQueries({ queryKey: ["pre-orders"] });
+    void queryClient.invalidateQueries({ queryKey: PRE_ORDERS_KEY });
     void queryClient.invalidateQueries({ queryKey: ["purchase-needs"] });
     void queryClient.invalidateQueries({ queryKey: DOCUMENT_AUDIT_QUERY_KEY });
   };

@@ -65,9 +65,3 @@ export const preOrderResumenParams = (
   criteria: Readonly<Record<string, string>>,
 ): Record<string, string> =>
   Object.fromEntries(Object.entries(criteria).filter(([key]) => key !== "ordering"));
-
-/** Llaves bajo `["pre-orders"]`: invalidar ese prefijo refresca tabla, conteos y badge. */
-export const PRE_ORDERS_KEY = ["pre-orders"] as const;
-export const preOrdersTableKey = (tab: PreOrderTab) => [...PRE_ORDERS_KEY, "tabla", tab] as const;
-export const preOrdersResumenKey = (params: Readonly<Record<string, string>>) =>
-  [...PRE_ORDERS_KEY, "resumen-estatus", params] as const;

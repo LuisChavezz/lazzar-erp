@@ -3,6 +3,7 @@ import { QUOTES_QUERY_KEY } from "@/src/features/quotes/constants/quotesQueryKey
 import { operationsQuotesQueryKey } from "@/src/features/operations/hooks/useOperationsQuotes";
 import { VACATIONS_KEY } from "@/src/features/vacations/hooks/useVacations";
 import { ABSENCES_KEY } from "@/src/features/absences/hooks/useAbsences";
+import { PRE_ORDERS_KEY } from "@/src/features/pre-orders/constants/preOrdersQueryKeys";
 
 /**
  * Consultas que cambian cuando llega una notificación, por `tipo` emitido en el
@@ -34,7 +35,7 @@ export const NOTIFICATION_RELATED_QUERY_KEYS: readonly QueryKey[] = [
   QUOTES_QUERY_KEY,
   ["quote"],
   operationsQuotesQueryKey,
-  ["pre-orders"],
+  PRE_ORDERS_KEY,
   ["special-orders"],
   ["special-order-detail"],
   ["purchase-orders"],

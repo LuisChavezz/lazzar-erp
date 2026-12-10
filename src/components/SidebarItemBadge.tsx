@@ -1,7 +1,7 @@
 "use client";
 
 import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
-import { usePreOrderStatusSummary } from "@/src/features/pre-orders/hooks/usePreOrders";
+import { usePreOrderStatusSummary } from "@/src/features/pre-orders/hooks/usePreOrderStatusSummary";
 import { getNeedsSummary } from "@/src/features/purchase-needs/services/actions";
 
 /** Rutas del menú lateral que muestran contadores. */
