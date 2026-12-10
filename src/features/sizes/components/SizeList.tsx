@@ -42,8 +42,8 @@ export default function SizeList() {
   const { mutate: deleteSize } = useDeleteSize();
 
   const columns = useMemo(
-    () => getColumns(handleEdit, setSizeToDelete, { canEdit: canWrite, canDelete: canWrite }),
-    [handleEdit, canWrite]
+    () => getColumns(handleEdit, setSizeToDelete, { canEdit: canWrite, canDelete: canWrite }, sizes),
+    [handleEdit, canWrite, sizes]
   );
 
   return (

@@ -8,7 +8,10 @@ import { DeleteIcon, ScanLineIcon, XIcon } from "@/src/components/Icons";
 import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
 import { isInitialLoadError } from "@/src/utils/isInitialLoadError";
 import { useIsCompanyAdmin } from "@/src/features/users/hooks/useIsCompanyAdmin";
-import { rfidScanColumns } from "./RfidScanColumns";
+import { useSizes } from "@/src/features/sizes/hooks/useSizes";
+import type { Size } from "@/src/features/sizes/interfaces/size.interface";
+import { sortBySizeOrder } from "@/src/features/sizes/utils/sizeOrder";
+import { getRfidScanColumns } from "./RfidScanColumns";
 import { useClearRfidScans } from "../hooks/useClearRfidScans";
 import { useRfidScans } from "../hooks/useRfidScans";
 import { useRfidLectorSeleccionado } from "../hooks/useRfidLectorSeleccionado";
@@ -95,9 +98,12 @@ export function RfidScannerView() {
 
   const showError = isInitialLoadError(isError, hasLoaded);
 
+  // Catálogo de tallas: el orden de los chips de talla (de chica a grande).
+  const { sizes } = useSizes();
+
   // Filtros por chip, en memoria (la lista ya viene completa: a lo más
   // `limite` lecturas únicas). Las opciones salen de las lecturas en pantalla.
-  const filterConfig = buildScanFilters(scans);
+  const filterConfig = buildScanFilters(scans, sizes);
   const activeFilters = Object.entries(filters).filter(([, value]) => value) as [
     ScanFilterKey,
     string,
@@ -213,7 +219,7 @@ export function RfidScannerView() {
           scroll dentro de la tabla, con el encabezado siempre visible. */}
       <div className="h-[72vh] min-h-130 shrink-0 flex flex-col">
       <DataTable
-        columns={rfidScanColumns}
+        columns={getRfidScanColumns(sizes)}
         data={visibleScans}
         searchPlaceholder="Buscar EPC, SKU, color, talla o folio..."
         getRowId={(row) => String(row.id)}
@@ -329,15 +335,18 @@ export function RfidScannerView() {
 }
 
 /** Opciones únicas y ordenadas de un campo de las lecturas, para un chip. */
-function optionsOf(scans: RfidScan[], pick: (scan: RfidScan) => string | number | null | undefined) {
+function optionsOf(
+  scans: RfidScan[],
+  pick: (scan: RfidScan) => string | number | null | undefined,
+  order: (values: string[]) => string[] = (values) =>
+    values.sort((a, b) => a.localeCompare(b, "es-MX", { numeric: true })),
+) {
   const values = new Set<string>();
   for (const scan of scans) {
     const value = pick(scan);
     if (value !== null && value !== undefined && value !== "") values.add(String(value));
   }
-  return [...values]
-    .sort((a, b) => a.localeCompare(b, "es-MX", { numeric: true }))
-    .map((value) => ({ value, label: value }));
+  return order([...values]).map((value) => ({ value, label: value }));
 }
 
 /** Chips de filtro: solo los campos que traen más de un valor (filtrar por un
@@ -350,12 +359,12 @@ type ScanFilterKey =
   | "talla"
   | "impresion_folio";
 
-function buildScanFilters(scans: RfidScan[]): DataTableFilterConfig[] {
+function buildScanFilters(scans: RfidScan[], sizes: readonly Size[]): DataTableFilterConfig[] {
   const candidates: DataTableFilterConfig[] = [
     { id: "producto_nombre", label: "Producto", options: optionsOf(scans, (s) => s.producto_nombre) },
     { id: "barcode_value", label: "Código", options: optionsOf(scans, (s) => s.barcode_value) },
     { id: "color", label: "Color", options: optionsOf(scans, (s) => s.color) },
-    { id: "talla", label: "Talla", options: optionsOf(scans, (s) => s.talla) },
+    { id: "talla", label: "Talla", options: optionsOf(scans, (s) => s.talla, (values) => sortBySizeOrder(values, sizes, (talla) => talla)) },
     { id: "impresion_folio", label: "Folio", options: optionsOf(scans, (s) => s.impresion_folio) },
   ];
   return candidates.filter((config) => config.options.length > 1);

@@ -13,6 +13,10 @@ import {
 import { formatExactQuantityValue } from "@/src/utils/formatCurrency";
 import { formatLocalDate } from "@/src/utils/formatDate";
 import { productCodesText, productCodesTitle } from "@/src/utils/productCodes";
+import { useSizes } from "@/src/features/sizes/hooks/useSizes";
+import { sortBySizeOrder } from "@/src/features/sizes/utils/sizeOrder";
+import { sizeCatalogGateState } from "@/src/features/sizes/utils/sizeCatalogGate";
+import { SizeCatalogGateNotice } from "@/src/features/sizes/components/SizeCatalogGateNotice";
 import type {
   InventoryPipelineOrder,
   InventoryPipelineRow,
@@ -20,12 +24,20 @@ import type {
 } from "../interfaces/inventory-pipeline.interface";
 
 /**
- * Desglose por talla. "Total" es el `total_por_talla` del backend (disponible +
+ * Desglose por talla, de chica a grande. "Total" es el `total_por_talla` del backend (disponible +
  * en OP) y NO incluye compras, que van en su propia columna (EC-684). Lo
  * pendiente de compra sin talla (renglones de OC sin variante) va en una fila
  * "Sin talla" aparte, solo si lo hay; ahí disponible, OP y total no aplican.
+ *
+ * El orden es el del catálogo de tallas (`sortBySizeOrder`), que es el mismo
+ * orden canónico con que el backend arma el reporte (EC-1080). No basta con el
+ * orden de llegada: las tallas vienen como LLAVES de cuatro objetos, JS adelanta
+ * las llaves numéricas (`"8"`, `"10"`) al parsear el JSON, y una talla que solo
+ * aparece en compras quedaría al final de la unión. `"N/A"` no está en el
+ * catálogo y va al final. Por lo mismo, sin catálogo no hay filas: mientras
+ * carga o si falla se muestra `SizeCatalogGateNotice`.
  */
-const TallasTable = ({
+export const TallasTable = ({
   tallas,
   comprasSinTalla,
   showCompras,
@@ -35,8 +47,13 @@ const TallasTable = ({
   /** `false` si la respuesta no trae `compras_por_talla`: sin columna de compras. */
   showCompras: boolean;
 }) => {
+  const { sizes, hasLoaded, isInitialError, isFetching, refetch } = useSizes();
   if (tallas.length === 0 && comprasSinTalla <= 0) {
     return <EmptyLines>Este producto no tiene desglose por talla.</EmptyLines>;
+  }
+  const catalogState = sizeCatalogGateState({ hasLoaded, isInitialError });
+  if (catalogState !== "ready") {
+    return <SizeCatalogGateNotice state={catalogState} onRetry={() => void refetch()} isRetrying={isFetching} />;
   }
 
   return (
@@ -51,7 +68,7 @@ const TallasTable = ({
         </>
       }
     >
-      {tallas.map((talla) => (
+      {sortBySizeOrder(tallas, sizes, (talla) => talla.talla).map((talla) => (
         <tr key={talla.talla} className="hover:bg-slate-50 dark:hover:bg-white/5 transition-colors">
           <td className="px-3 py-2 text-slate-700 dark:text-slate-200">{talla.talla}</td>
           <td className="px-3 py-2 text-right tabular-nums text-slate-600 dark:text-slate-300">

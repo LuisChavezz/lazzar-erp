@@ -5,6 +5,8 @@ import { Button } from "@/src/components/Button";
 import { EmptyLines, LineItemsTable } from "@/src/components/DetailDialogPrimitives";
 import { MainDialog } from "@/src/components/MainDialog";
 import { useSizes } from "@/src/features/sizes/hooks/useSizes";
+import type { Size } from "@/src/features/sizes/interfaces/size.interface";
+import { sortBySizeOrder } from "@/src/features/sizes/utils/sizeOrder";
 import { plural } from "@/src/utils/kpiFormat";
 import {
   SAMPLE_SKU_LINK_BLOCK_COPY,
@@ -18,7 +20,6 @@ import {
   lineProductName,
   sampleSkuLineSummary,
   sampleSkuTallaState,
-  sortTallasByCatalog,
   withLinkedSampleSkus,
   type SampleSkuTallaState,
 } from "../utils/orderLines";
@@ -128,9 +129,9 @@ export function SampleSkuLinkDialog({
   onOpenChange,
 }: SampleSkuLinkDialogProps) {
   // Orden de las tallas: el del CATÁLOGO (`GET /catalogo/talla/`, que el
-  // backend entrega en su orden canónico: XCH, CH, M, G…), no el de la
-  // respuesta del pedido, que es el de captura. Una talla que ya no está en el
-  // catálogo (inactiva) va al final, en el orden del pedido.
+  // backend entrega en su orden canónico: XCH, CH, M, G…; `sortBySizeOrder`).
+  // Una talla que ya no está en el catálogo (inactiva) va al final, en el
+  // orden del pedido.
   //
   // El orden se FIJA una vez por apertura, en cuanto el catálogo deja de
   // cargar, y hasta entonces no hay filas: si se pintaran antes, saltarían al
@@ -139,9 +140,9 @@ export function SampleSkuLinkDialog({
   // llegue después ya no reordena (el diálogo se desmonta al cerrar, así que la
   // siguiente apertura vuelve a decidir).
   const { sizes, isLoading: isLoadingSizes } = useSizes();
-  const [catalogSizeIds, setCatalogSizeIds] = useState<number[] | null>(null);
-  if (catalogSizeIds === null && !isLoadingSizes) {
-    setCatalogSizeIds(sizes.map((size) => size.id));
+  const [catalogSizes, setCatalogSizes] = useState<Size[] | null>(null);
+  if (catalogSizes === null && !isLoadingSizes) {
+    setCatalogSizes(sizes);
   }
 
   const isRunning = runningLineaIds.length > 0;
@@ -151,7 +152,7 @@ export function SampleSkuLinkDialog({
   const isRunningElsewhere = isRunning && !isRunningHere;
 
   const shownLinea = withLinkedSampleSkus(linea, run?.linkedSkus ?? {});
-  const rows = sortTallasByCatalog(shownLinea.tallas, catalogSizeIds ?? []).map((talla) => ({
+  const rows = sortBySizeOrder(shownLinea.tallas, catalogSizes ?? [], (talla) => talla.talla).map((talla) => ({
     talla,
     state: sampleSkuTallaState(talla),
   }));
@@ -194,7 +195,7 @@ export function SampleSkuLinkDialog({
       description={`${lineProductName(linea)}${linea.color_nombre ? ` · ${linea.color_nombre}` : ""}`}
       actionButtonClose={false}
       actionButton={
-        canLink && catalogSizeIds !== null && (linkableIds.length > 0 || isRunningHere) ? (
+        canLink && catalogSizes !== null && (linkableIds.length > 0 || isRunningHere) ? (
           <Button
             variant="primary"
             onClick={() => onLinkAll(linkableIds)}
@@ -250,7 +251,7 @@ export function SampleSkuLinkDialog({
 
         {isEmptyLine ? (
           <EmptyLines>Esta línea no tiene tallas capturadas.</EmptyLines>
-        ) : catalogSizeIds === null ? (
+        ) : catalogSizes === null ? (
           <EmptyLines>Cargando tallas...</EmptyLines>
         ) : (
           <LineItemsTable

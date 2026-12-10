@@ -8,11 +8,21 @@ import { Size } from "../interfaces/size.interface";
  * avisa por toast (`useGuardedQuery`). `error` sigue la misma regla. Mismo
  * contrato que `useProductCategories`.
  */
+/**
+ * Catálogo global y chico (~65 tallas) que casi no cambia y que varias vistas
+ * usan para ORDENAR tallas (`sizeOrder.ts`): se guarda 1 h (fresco y en caché)
+ * para no repetir la petición en cada pantalla. Altas, ediciones y bajas lo
+ * invalidan (`useCreateSize`, `useUpdateSize`, `useDeleteSize`).
+ */
+const SIZES_CACHE_MS = 60 * 60 * 1000;
+
 export const useSizes = () => {
-  const { data, isLoading, isInitialError, error, refetch } = useGuardedQuery<Size[]>(
+  const { data, hasLoaded, isLoading, isFetching, isInitialError, error, refetch } = useGuardedQuery<Size[]>(
     {
       queryKey: ["sizes"],
       queryFn: getSizes,
+      staleTime: SIZES_CACHE_MS,
+      gcTime: SIZES_CACHE_MS,
     },
     { toastId: "sizes-refetch-error" },
   );
@@ -21,7 +31,9 @@ export const useSizes = () => {
 
   return {
     sizes,
+    hasLoaded,
     isLoading,
+    isFetching,
     isInitialError,
     error,
     refetch,

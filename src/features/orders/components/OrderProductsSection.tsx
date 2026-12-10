@@ -2,6 +2,7 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import type { Size } from "@/src/features/sizes/interfaces/size.interface";
+import { sortBySizeOrder } from "@/src/features/sizes/utils/sizeOrder";
 
 import { getTipoPedidoConfig, TIPO_PEDIDO } from "../constants/pedidoStatus";
 import type { PedidoDetalleLinea } from "../interfaces/order.interface";
@@ -12,7 +13,6 @@ import {
   lineProductName,
   lineSizesSummary,
   sampleSkuLineSummary,
-  sortTallasByCatalog,
   withLinkedSampleSkus,
   type SampleSkuLineStatus,
 } from "../utils/orderLines";
@@ -271,17 +271,16 @@ export function OrderProductsSection({
             // el orden del catálogo, que es el del diálogo. El catálogo se lee
             // de la caché AL PULSAR (la página lo pide al cargar un pedido con
             // muestras); si aún no está, queda el orden del pedido.
-            const catalogSizeIds = (queryClient.getQueryData<Size[]>(["sizes"]) ?? []).map(
-              (size) => size.id,
-            );
+            const catalogSizes = queryClient.getQueryData<Size[]>(["sizes"]) ?? [];
             sampleSkus.onLinkAll(
               linkableLines.map(({ lineaId, tallaIds }) => {
                 const tallas = lineas.find((linea) => linea.id === lineaId)?.tallas ?? [];
                 return {
                   lineaId,
-                  tallaIds: sortTallasByCatalog(
+                  tallaIds: sortBySizeOrder(
                     tallas.filter((talla) => tallaIds.includes(talla.id)),
-                    catalogSizeIds,
+                    catalogSizes,
+                    (talla) => talla.talla,
                   ).map((talla) => talla.id),
                 };
               }),

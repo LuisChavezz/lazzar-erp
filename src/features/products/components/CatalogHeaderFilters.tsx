@@ -13,7 +13,6 @@ import { parsePositiveId } from "@/src/utils/parsePositiveId";
 import { productLabel } from "@/src/utils/productCodes";
 import { useColors } from "../../colors/hooks/useColors";
 import { useSizes } from "../../sizes/hooks/useSizes";
-import { compareSizes } from "../../pre-orders/utils/sizeOrder";
 import { useProductCategories } from "../../product-categories/hooks/useProductCategories";
 import {
   CATEGORIA_LINEA_CONFIG,
@@ -158,9 +157,9 @@ export function SizeHeaderFilter<TData>({ column, title }: HeaderProps<TData>) {
       column={column}
       options={[
         ALL_FILTER_OPTION,
-        ...[...sizes]
-          .sort((a, b) => compareSizes(a.nombre, b.nombre))
-          .map((size) => ({ value: String(size.id), label: size.nombre })),
+        // Tal como llega el catálogo: `GET /catalogo/talla/` ya viene en el
+        // orden canónico de tallas del backend.
+        ...sizes.map((size) => ({ value: String(size.id), label: size.nombre })),
       ]}
       label={title.toLowerCase()}
       isLoading={isLoading}
