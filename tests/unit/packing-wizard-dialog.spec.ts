@@ -265,11 +265,11 @@ test.describe("después de enviar", () => {
     await expect(submit(page)).toBeDisabled();
     await expect(page.getByRole("button", { name: "Regresar" })).toBeDisabled();
 
-    // Cerrar (descartando la captura) y volver a abrir no pierde el envío.
+    // Cerrar no pregunta «¿Descartar la captura?» (no se pierde nada) y volver
+    // a abrir no pierde el envío.
     await page.keyboard.press("Escape");
-    await expect(confirmation(page)).toBeVisible();
-    await confirmation(page).getByRole("button", { name: "Descartar" }).click();
     await expect(wizard(page)).toHaveCount(0);
+    await expect(confirmation(page)).toHaveCount(0);
     await page.getByRole("button", { name: "Nuevo embarque" }).click();
     await expect(wizard(page).getByText(notice)).toBeVisible();
     await expect(page.getByRole("button", { name: "Continuar a empacar" })).toBeDisabled();

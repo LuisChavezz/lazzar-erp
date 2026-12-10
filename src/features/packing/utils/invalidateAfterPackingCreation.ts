@@ -18,8 +18,9 @@ export type PackingCreationOutcome = "saved" | "unconfirmed";
  *   sin texto) aunque no esté montada (`"all"`), para que al reabrir el
  *   asistente no ofrezca el surtido ya empacado. Las demás búsquedas en caché
  *   se releen al montarse.
- * - `unconfirmed`: no se relee nada; el Paso 2 conserva el aviso de revisar el
- *   listado y las cajas capturadas. El selector se relee al volver al Paso 1.
+ * - `unconfirmed`: no se relee nada; el Paso 2 conserva el aviso del envío
+ *   pendiente (`PendingCreateNotice`, con «Reintentar envío», EC-1082) y las
+ *   cajas capturadas. El selector se relee al volver al Paso 1.
  *
  * OJO con la llave: todo cuelga de `["packing-onboarding"]` (con guion),
  * también el selector (`PICKING_SELECTOR_KEY`); una que no coincida no lanza

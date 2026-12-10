@@ -49,7 +49,10 @@ export const PackingForm = () => {
 
   const requestLeave = (leave: () => void) => {
     if (capture.isPending) return;
-    if (capture.isDirty) {
+    // Con un embarque sin respuesta no se pierde nada al salir: el envío sigue
+    // pendiente aquí y la captura está bloqueada. Preguntar "¿Descartar?" haría
+    // creer que el embarque se perdió.
+    if (capture.isDirty && !pendingCreate.isBlocked) {
       focusBeforeConfirmRef.current = document.activeElement;
       setPendingLeave(() => leave);
       return;
