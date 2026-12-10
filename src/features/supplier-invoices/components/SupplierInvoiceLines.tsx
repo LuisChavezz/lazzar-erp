@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useForm } from "@tanstack/react-form";
 import toast from "react-hot-toast";
 import { Button } from "@/src/components/Button";
-import { FormInput } from "@/src/components/FormInput";
+import { MoneyInput } from "@/src/components/MoneyInput";
 import { EmptyLines, LineItemsTable, SectionTitle } from "@/src/components/DetailDialogPrimitives";
 import { formatMoneyValueOrDash, formatQuantityValue } from "@/src/utils/formatCurrency";
 import { productCodesText, productCodesTitle } from "@/src/utils/productCodes";
@@ -144,17 +144,16 @@ function MaquilaLinesEditor({ factura, onDone }: { factura: FacturaProveedor; on
                     <LineaProducto linea={linea} />
                     <td className={tdNum}>{formatQuantityValue(linea.cantidad)}</td>
                     {AJUSTE_CAMPOS.map((campo) => (
-                      <td key={campo} className="px-2 py-1.5 w-28">
+                      <td key={campo} className="px-2 py-1.5 w-32">
                         <form.Field name={`lineas[${i}].${campo}`}>
                           {(field) => (
-                            <FormInput
+                            <MoneyInput
                               variant="compact"
-                              inputMode="decimal"
                               aria-label={`${CAMPO_LABEL[campo]} de ${nombre}`}
                               aria-invalid={error !== null || undefined}
                               className="text-right tabular-nums"
                               value={field.state.value}
-                              onChange={(event) => field.handleChange(event.target.value)}
+                              onValueChange={(raw) => field.handleChange(raw)}
                               onBlur={field.handleBlur}
                             />
                           )}

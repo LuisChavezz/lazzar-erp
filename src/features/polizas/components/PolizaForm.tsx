@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { useStore } from "@tanstack/react-form";
 import { FormInput } from "@/src/components/FormInput";
+import { MoneyInput } from "@/src/components/MoneyInput";
 import { FormSelect } from "@/src/components/FormSelect";
 import { FormTextarea } from "@/src/components/FormTextarea";
 import { FormCancelButton, FormSubmitButton } from "@/src/components/FormButtons";
@@ -502,15 +503,14 @@ export default function PolizaForm({ onSuccess, submitLockRef, recovery }: Poliz
                           <div className="grid grid-cols-1 sm:grid-cols-3 gap-x-4 gap-y-3">
                             <form.Field name={`poliza_detalles[${index}].cargo`}>
                               {(field) => (
-                                <FormInput
+                                <MoneyInput
                                   label="Cargo"
-                                  inputMode="decimal"
                                   placeholder="0.00"
                                   name={field.name}
                                   value={field.state.value}
-                                  onChange={(event) => {
+                                  onValueChange={(raw) => {
                                     field.handleChange(
-                                      sanitizeDecimalInput(event.target.value, 2),
+                                      sanitizeDecimalInput(raw, 2),
                                     );
                                     clearError(`poliza_detalles.${index}.cargo`);
                                     // El error de "captura cargo o abono, no
@@ -527,15 +527,14 @@ export default function PolizaForm({ onSuccess, submitLockRef, recovery }: Poliz
 
                             <form.Field name={`poliza_detalles[${index}].abono`}>
                               {(field) => (
-                                <FormInput
+                                <MoneyInput
                                   label="Abono"
-                                  inputMode="decimal"
                                   placeholder="0.00"
                                   name={field.name}
                                   value={field.state.value}
-                                  onChange={(event) => {
+                                  onValueChange={(raw) => {
                                     field.handleChange(
-                                      sanitizeDecimalInput(event.target.value, 2),
+                                      sanitizeDecimalInput(raw, 2),
                                     );
                                     clearError(`poliza_detalles.${index}.abono`);
                                     clearError(`poliza_detalles.${index}.cargo`);
