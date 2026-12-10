@@ -298,6 +298,22 @@ test.describe("después de enviar", () => {
     });
   });
 
+  test("un pendiente fraccionario no se envía: lo explica y no recarga", async ({ page }) => {
+    const backend = await openWizard(page);
+    backend.detail = pending(2.5, 4);
+    await page.getByText("PICK-1", { exact: true }).click();
+    await page.getByRole("button", { name: "Continuar a empacar" }).click();
+    const aviso = wizard(page).getByText(/Este surtido no se puede empacar: .*2\.5 piezas pendientes/);
+    await expect(aviso).toBeVisible();
+    await expect(wizard(page).getByText("Piezas fraccionarias")).toBeVisible();
+    await weight(page, 1).fill("5");
+    await expect(submit(page)).toBeDisabled();
+    const before = { ...backend.requests };
+    await page.waitForTimeout(300);
+    expect(backend.creates).toHaveLength(0);
+    expect(backend.requests).toEqual(before);
+  });
+
   test("tras un 400 la clave se descarta: el siguiente envío lleva otra", async ({ page }) => {
     const backend = await openStep2(page);
     await weight(page, 1).fill("5");

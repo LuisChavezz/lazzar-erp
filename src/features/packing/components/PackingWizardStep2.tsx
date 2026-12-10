@@ -94,6 +94,7 @@ export function PackingWizardStep2({
     pesoTotal,
     selectedCount,
     incompletas,
+    fraccionariasMensaje,
     serverBanner,
     dismissBanner,
     reloadState,
@@ -174,7 +175,9 @@ export function PackingWizardStep2({
     ns.length === 1 ? `Caja ${ns[0]} ${uno}` : `Cajas ${ns.join(", ")} ${varios}`;
   // Primer motivo que impide registrar, dicho en el pie junto al botón.
   const bloqueo =
-    reloadState === "updating"
+    fraccionariasMensaje
+      ? "Piezas fraccionarias"
+      : reloadState === "updating"
       ? "Actualizando pendientes…"
       : reloadState === "failed"
       ? "Actualiza los pendientes para registrar"
@@ -232,6 +235,18 @@ export function PackingWizardStep2({
       />
 
       {/* ── Banner de error ─────────────────────────────────────────────── */}
+      {/* Pendiente fraccionario (surtido anterior a nucleo-erp#1814): no hay
+          embarque válido; se dice por qué en vez de enviar y recargar. */}
+      {fraccionariasMensaje && (
+        <div
+          role="alert"
+          className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 dark:border-amber-800/60 dark:bg-amber-900/20 px-4 py-3"
+        >
+          <ExclamationTriangleIcon className="w-5 h-5 shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" />
+          <p className="min-w-0 flex-1 text-sm font-semibold text-amber-800 dark:text-amber-200">{fraccionariasMensaje}</p>
+        </div>
+      )}
+
       {serverBanner && (
         <div
           role="alert"

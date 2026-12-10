@@ -152,6 +152,23 @@ export function usePackingStep2Form({ pickingId, onSuccess, pendingCreate }: Use
   const totals = useMemo(() => lineTotals(boxes, boxLines), [boxes, boxLines]);
   const pesoTotal = totalPeso(boxes);
   const selectedCount = Object.keys(totals).length;
+  // Surtidos anteriores a nucleo-erp#1814 pueden traer un pendiente fraccionario
+  // (2.5). El backend exige empacar la línea completa con `cajas`, pero ya no
+  // acepta fracciones: ese surtido no tiene embarque válido. Se avisa y no se
+  // envía (su 400 parecería "dato desactualizado" y recargaría sin fin).
+  const fraccionarias = rows
+    .filter((row) => {
+      const pendiente = Number.parseFloat(row.cantidad_pendiente_empacar) || 0;
+      return pendiente > 0 && !Number.isInteger(pendiente);
+    })
+    .map((row) => ({ etiqueta: packingLineEtiqueta(row), pendiente: row.cantidad_pendiente_empacar }));
+  const fraccionariasMensaje =
+    fraccionarias.length > 0
+      ? `Este surtido no se puede empacar: ${fraccionarias
+          .map((linea) => `${linea.etiqueta} tiene ${Number.parseFloat(linea.pendiente)} piezas pendientes`)
+          .join("; ")}. Los embarques solo aceptan piezas enteras; hay que corregir el surtido antes de empacarlo.`
+      : null;
+
   const incompletas = rows
     .filter((row) => status.incompletas.includes(String(row.picking_detalle)))
     .map((row) => ({
@@ -197,6 +214,10 @@ export function usePackingStep2Form({ pickingId, onSuccess, pendingCreate }: Use
     if (staleReload.isBlocking || pendingCreate.isBlocked) return;
     setServerBanner(null);
 
+    if (fraccionariasMensaje) {
+      setServerBanner(null);
+      return;
+    }
     // El encabezado se valida en el ENVÍO (no vive en TanStack Form como el
     // resto de formularios del proyecto, sino en `useState`, así que no hay
     // validación por campo al teclear). Sin esto, el schema sería solo un
@@ -282,6 +303,7 @@ export function usePackingStep2Form({ pickingId, onSuccess, pendingCreate }: Use
     pesoTotal,
     selectedCount,
     incompletas,
+    fraccionariasMensaje,
     serverBanner,
     dismissBanner: () => setServerBanner(null),
     reloadState,
