@@ -2331,12 +2331,16 @@ export function QuoteFormContent({
                   {formatQuoteAmount(subtotal, monedaCodigo)}
                 </span>
               </div>
-              <div className="flex justify-between items-center text-sm">
-                <span className="text-slate-500">Descuento Global</span>
-                <span className="font-medium font-mono text-rose-500">
-                  -{formatQuoteAmount(descuentoTotal, monedaCodigo)}
-                </span>
-              </div>
+              {/* `subtotal` es bruto (EC-1084): el descuento se resta una sola
+                  vez, aquí, y el IVA va sobre lo que queda más los cargos. */}
+              {Math.round(descuentoTotal * 100) > 0 && (
+                <div className="flex justify-between items-center text-sm">
+                  <span className="text-slate-500">Descuento global</span>
+                  <span className="font-medium font-mono text-rose-500">
+                    -{formatQuoteAmount(descuentoTotal, monedaCodigo)}
+                  </span>
+                </div>
+              )}
               <div className="flex justify-between items-center text-sm">
                 <span className="text-slate-500">IEPS</span>
                 <span className="font-medium font-mono text-slate-700 dark:text-slate-200">

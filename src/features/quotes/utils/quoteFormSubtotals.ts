@@ -1,0 +1,73 @@
+/**
+ * Subtotal y descuento EN VIVO de los formularios que capturan partidas
+ * (alta y edición de cotización, edición del pedido en Mesa de Control), con la
+ * convención del servidor (EC-1084, nucleo-erp#1835): `subtotal` BRUTO (la suma
+ * de `cantidad × precio`, sin restar descuentos) y el descuento global se resta
+ * antes del IVA. Funciones puras.
+ *
+ * `baseSubtotal` es `subtotal − descuentoTotal`: sobre él se calcula el IVA y
+ * el gran total, con la misma expresión que antes de EC-1085, así que el
+ * `gran_total` enviado no cambia para las mismas partidas.
+ */
+
+type SubtotalItem = {
+  cantidad: number | string | null | undefined;
+  precio: number | string | null | undefined;
+  importe: number | string | null | undefined;
+};
+
+export type QuoteFormSubtotals = {
+  /** Bruto: Σ `cantidad × precio`. Es el que se envía y se pinta como "Subtotal". */
+  subtotal: number;
+  /** El descuento global que se envía y se pinta restando. */
+  descuentoTotal: number;
+  /** `subtotal − descuentoTotal`: la base del IVA (sin los cargos). */
+  baseSubtotal: number;
+};
+
+const rawAmount = (item: SubtotalItem) => (Number(item.cantidad) || 0) * (Number(item.precio) || 0);
+
+/** Σ `cantidad × precio` de las partidas. */
+const grossSubtotal = (items: readonly SubtotalItem[]) =>
+  items.reduce((sum, item) => sum + rawAmount(item), 0);
+
+/** Σ de lo que cada partida descuenta (`cantidad × precio − importe`). */
+const lineDiscounts = (items: readonly SubtotalItem[]) =>
+  items.reduce((sum, item) => sum + (rawAmount(item) - (Number(item.importe) || 0)), 0);
+
+/**
+ * Alta de cotización: el descuento global es la suma de los descuentos por
+ * partida (hoy siempre 0: el campo no se puede editar). La base es `Σ importe`,
+ * la misma suma que antes de EC-1085.
+ */
+export const computeLineDiscountSubtotals = (items: readonly SubtotalItem[]): QuoteFormSubtotals => ({
+  subtotal: grossSubtotal(items),
+  descuentoTotal: lineDiscounts(items),
+  baseSubtotal: items.reduce((sum, item) => sum + (Number(item.importe) || 0), 0),
+});
+
+/**
+ * Edición (cotización y pedido en Mesa de Control): el descuento guardado NO se
+ * puede reconstruir desde las partidas —se hidratan con descuento 0—, así que se
+ * ARRASTRA: `descuento = guardado + descuentos capturados en esta sesión`.
+ * Recalcularlo solo desde las partidas lo ponía en 0 al guardar sin tocar nada.
+ *
+ * `Math.max(0, …)` no es defensa teórica: los descuentos por partida son la
+ * resta de un producto contra su propio `toFixed(2)`, así que con descuento 0
+ * valen ±1e-16 según los decimales del precio; un residuo NEGATIVO daba
+ * `(-1.11e-16).toFixed(2) === "-0.00"` y, con precios de más de dos decimales,
+ * un `"-0.01"` real que la siguiente apertura volvía a sumar (un trinquete de un
+ * centavo por guardado). El techo (el bruto) evita una base negativa si se
+ * borran partidas hasta bajar del descuento.
+ */
+export const computeCarriedDiscountSubtotals = (
+  items: readonly SubtotalItem[],
+  storedDescuentoGlobal: number,
+): QuoteFormSubtotals => {
+  const subtotal = grossSubtotal(items);
+  const descuentoTotal = Math.min(
+    Math.max(0, storedDescuentoGlobal + lineDiscounts(items)),
+    Math.max(0, subtotal),
+  );
+  return { subtotal, descuentoTotal, baseSubtotal: subtotal - descuentoTotal };
+};
