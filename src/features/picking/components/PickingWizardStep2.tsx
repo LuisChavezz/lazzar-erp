@@ -256,6 +256,7 @@ export function PickingWizardStep2({
             observaciones={observaciones}
             setQuantity={setQuantity}
             setObservacion={setObservacion}
+            locked={isPending || isBlocked}
           />
         )}
       </fieldset>
