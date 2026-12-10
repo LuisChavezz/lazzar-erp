@@ -292,6 +292,14 @@ export function QuoteFormContent({
    * exponen los tres hooks y limpia el error de la fila.
    */
   const [colorAssignIndex, setColorAssignIndex] = useState<number | null>(null);
+  // "Limpiar" remonta los importes (`key`): un `MoneyInput` con estado numérico
+  // solo se repinta si cambia el número, así que una captura a medias ("0.",
+  // "5.0") seguiría a la vista aunque el formulario ya se restableció.
+  const [resetCount, setResetCount] = useState(0);
+  const handleClear = () => {
+    handleReset();
+    setResetCount((count) => count + 1);
+  };
   // Etiqueta y color de la partida de muestra: MISMA fuente que el badge de la
   // columna "Tipo" del listado (`getTipoPedidoConfig`), no un estilo nuevo.
   const muestraBadge = getTipoPedidoConfig(TIPO_PEDIDO.MUESTRA);
@@ -947,6 +955,7 @@ export function QuoteFormContent({
               {(field) => (
                 <div>
                   <MoneyInput
+                    key={resetCount}
                     label="Especificar monto"
                     placeholder={formatQuoteAmount(0, monedaCodigo)}
                     className={`${COMPACT_FIELD_CLS} text-right`}
@@ -1887,6 +1896,7 @@ export function QuoteFormContent({
                               </span>
                             )}
                             <MoneyInput
+                              key={resetCount}
                               plain
                               aria-label={monedaCodigo ? `Precio unitario en ${monedaCodigo}` : "Precio unitario"}
                               value={precio}
@@ -2055,6 +2065,7 @@ export function QuoteFormContent({
                               {monedaCodigo ?? ""}
                             </span>
                             <MoneyInput
+                              key={resetCount}
                               plain
                               aria-label="Flete"
                               aria-invalid={Boolean(amountError)}
@@ -2101,6 +2112,7 @@ export function QuoteFormContent({
                               {monedaCodigo ?? ""}
                             </span>
                             <MoneyInput
+                              key={resetCount}
                               plain
                               aria-label="Seguros"
                               aria-invalid={Boolean(amountError)}
@@ -2147,6 +2159,7 @@ export function QuoteFormContent({
                               {monedaCodigo ?? ""}
                             </span>
                             <MoneyInput
+                              key={resetCount}
                               plain
                               aria-label="Anticipo"
                               aria-invalid={Boolean(amountError)}
@@ -2395,7 +2408,7 @@ export function QuoteFormContent({
 
       <div className="flex justify-end gap-3 pb-8">
         <FormCancelButton
-          onClick={handleReset}
+          onClick={handleClear}
           disabled={isPending}
         />
         <FormSubmitButton
