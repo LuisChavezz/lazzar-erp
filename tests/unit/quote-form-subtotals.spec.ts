@@ -1,4 +1,12 @@
 import { expect, test } from "@playwright/test";
+import { SessionProvider } from "next-auth/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createElement, type ReactElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { QuoteFormSubtotalRows } from "@/src/features/quotes/components/QuoteFormSubtotalRows";
+import { QuoteDetailsView } from "@/src/features/quotes/components/QuoteDetails";
+import { currenciesQueryOptions } from "@/src/features/currency/hooks/useCurrencies";
+import { toReactElement } from "./support/pwJsx";
 import {
   computeCarriedDiscountSubtotals,
   computeLineDiscountSubtotals,
@@ -98,5 +106,104 @@ test.describe("Edición (computeCarriedDiscountSubtotals)", () => {
   test("al borrar partidas por debajo del descuento, la base no queda negativa", () => {
     const { subtotal, descuentoTotal, baseSubtotal } = computeCarriedDiscountSubtotals([item(1, 10)], 20);
     expect([subtotal, descuentoTotal, baseSubtotal]).toEqual([10, 10, 0]);
+  });
+});
+
+// ─── Render (EC-1085) ─────────────────────────────────────────────────────────
+
+/** Texto visible del HTML, con espacios normalizados. */
+const visibleText = (html: string) =>
+  html.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+
+const render = (element: ReactElement, client = new QueryClient()) =>
+  visibleText(
+    renderToStaticMarkup(
+      createElement(
+        QueryClientProvider,
+        { client },
+        createElement(
+          SessionProvider,
+          {
+            session: { expires: "2099-01-01T00:00:00.000Z", user: { id: "1", role: "admin", permissions: [] } },
+          } as unknown as Parameters<typeof SessionProvider>[0],
+          toReactElement(element),
+        ),
+      ),
+    ),
+  );
+
+test.describe("Resumen de QuoteForm (QuoteFormSubtotalRows)", () => {
+  test("subtotal bruto y el descuento arrastrado restado una sola vez", () => {
+    // Edición con descuento guardado de 20 sobre partidas de 320 brutas.
+    const { subtotal, descuentoTotal } = computeCarriedDiscountSubtotals([item(2, 100), item(1, 120)], 20);
+    const text = render(QuoteFormSubtotalRows({ subtotal, descuentoTotal, monedaCodigo: "MXN" }));
+
+    expect(text).toBe("Subtotal MXN 320.00 Descuento global -MXN 20.00");
+    // Nunca el subtotal neto (300): eso era la doble resta.
+    expect(text).not.toContain("300.00");
+  });
+
+  test("sin descuento no hay renglón de descuento", () => {
+    const { subtotal, descuentoTotal } = computeLineDiscountSubtotals([item(3, 0.1), item(2, 100)]);
+    const text = render(QuoteFormSubtotalRows({ subtotal, descuentoTotal, monedaCodigo: "MXN" }));
+
+    expect(text).toBe("Subtotal MXN 200.30");
+  });
+});
+
+test.describe("Importes de QuoteDetails", () => {
+  const quote = {
+    id: 1085,
+    estatus: 1,
+    estatus_label: "Borrador",
+    recompra: false,
+    moneda: 1,
+    cliente: 5,
+    cliente_razon_social: "EMPRESA",
+    cliente_nombre: "Ana",
+    created_at: "2026-12-10T10:00:00Z",
+    autorizada_at: null,
+    motivo_rechazo: null,
+    vendedor_autoriza: true,
+    monto: "0.00",
+    forma_pago: "03",
+    metodo_pago: "PPD",
+    uso_cfdi: "G03",
+    oc: "",
+    iva: 16,
+    subtotal: "9490.00",
+    descuento_global: "490.00",
+    flete: "350.00",
+    seguros: "0.00",
+    envio: "0.00",
+    anticipo: "0.00",
+    importe_sin_iva: 9650,
+    importe_iva: "1544.00",
+    gran_total: "11194.00",
+    servicios_extras: [{ id: 1, nombre: "Empaque", monto: "150.00", cantidad: 2 }],
+    detalles: [],
+  } as never;
+
+  test("el desglose del servidor, en el orden de su cuenta", () => {
+    const client = new QueryClient();
+    client.setQueryData(currenciesQueryOptions().queryKey, [{ id: 1, codigo_iso: "MXN", nombre: "Peso" }] as never);
+    // Como elemento (no llamando la función): sus hooks corren dentro de React.
+    const element = { __pw_type: "jsx", type: QuoteDetailsView, props: { quote } } as unknown as ReactElement;
+    const text = render(element, client);
+    const start = text.indexOf("Importes");
+
+    expect(text.slice(start)).toContain(
+      [
+        "Importes",
+        "Subtotal MXN 9,490.00",
+        "Descuento global -MXN 490.00",
+        "Servicios extra MXN 300.00",
+        "Flete MXN 350.00",
+        "Importe sin IVA MXN 9,650.00",
+        "IVA (16%) MXN 1,544.00",
+        "Anticipo MXN 0.00",
+        "Total MXN 11,194.00",
+      ].join(" "),
+    );
   });
 });

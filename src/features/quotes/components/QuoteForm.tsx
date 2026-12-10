@@ -17,6 +17,7 @@ import { EditIcon, EmbarquesIcon, PedidosIcon, PlusIcon } from "@/src/components
 import { MainDialog } from "@/src/components/MainDialog";
 import { getFieldError } from "../../../utils/getFieldError";
 import { formatQuoteAmount } from "../utils/formatQuoteAmount";
+import { QuoteFormSubtotalRows } from "./QuoteFormSubtotalRows";
 import {
   admitsProcess,
   buildProductCategoryMap,
@@ -2325,22 +2326,11 @@ export function QuoteFormContent({
             </div>
 
             <div className="space-y-3 pl-0 md:pl-8 md:border-l border-slate-100 dark:border-slate-800">
-              <div className="flex justify-between items-center text-sm">
-                <span className="text-slate-500">Subtotal</span>
-                <span className="font-medium font-mono text-slate-700 dark:text-slate-200">
-                  {formatQuoteAmount(subtotal, monedaCodigo)}
-                </span>
-              </div>
-              {/* `subtotal` es bruto (EC-1084): el descuento se resta una sola
-                  vez, aquí, y el IVA va sobre lo que queda más los cargos. */}
-              {Math.round(descuentoTotal * 100) > 0 && (
-                <div className="flex justify-between items-center text-sm">
-                  <span className="text-slate-500">Descuento global</span>
-                  <span className="font-medium font-mono text-rose-500">
-                    -{formatQuoteAmount(descuentoTotal, monedaCodigo)}
-                  </span>
-                </div>
-              )}
+              <QuoteFormSubtotalRows
+                subtotal={subtotal}
+                descuentoTotal={descuentoTotal}
+                monedaCodigo={monedaCodigo}
+              />
               <div className="flex justify-between items-center text-sm">
                 <span className="text-slate-500">IEPS</span>
                 <span className="font-medium font-mono text-slate-700 dark:text-slate-200">
