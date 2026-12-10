@@ -1,6 +1,7 @@
 "use client";
 
 import { FormInput } from "../../../components/FormInput";
+import { MoneyInput } from "../../../components/MoneyInput";
 import { FormSelect } from "../../../components/FormSelect";
 import { FormTextarea } from "../../../components/FormTextarea";
 import { FormCancelButton, FormSubmitButton } from "../../../components/FormButtons";
@@ -146,15 +147,12 @@ export default function ProductForm({ onSuccess, product }: ProductFormProps) {
               <div className="group/field">
                 <form.Field name="precio_base">
                   {(field) => (
-                    <FormInput
+                    <MoneyInput
                       label="Precio Base"
-                      type="number"
-                      step="0.01"
                       placeholder="0.00"
                       name={field.name}
                       value={field.state.value || ""}
-                      onChange={(event) => {
-                        const value = event.target.value;
+                      onValueChange={(value) => {
                         field.handleChange(value === "" ? 0 : Number(value));
                         clearFieldErrors("precio_base");
                       }}
@@ -163,7 +161,6 @@ export default function ProductForm({ onSuccess, product }: ProductFormProps) {
                         validateField("precio_base", field.state.value);
                       }}
                       error={getError("precio_base")}
-                      className="dark:scheme-dark"
                     />
                   )}
                 </form.Field>

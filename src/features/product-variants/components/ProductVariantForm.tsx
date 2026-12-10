@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { FormInput } from "../../../components/FormInput";
+import { MoneyInput } from "../../../components/MoneyInput";
 import { FormSelect } from "../../../components/FormSelect";
 import { FormCancelButton, FormSubmitButton } from "../../../components/FormButtons";
 import { ItemPickerButton } from "../../../components/ItemPickerButton";
@@ -230,13 +231,13 @@ function ProductVariantFormContent({
                 <div className="group/field">
                   <form.Field name="precio_base">
                     {(field) => (
-                      <FormInput
+                      <MoneyInput
                         label="Precio Base"
                         placeholder="0.00"
                         name={field.name}
                         value={field.state.value}
-                        onChange={(event) => {
-                          field.handleChange(event.target.value);
+                        onValueChange={(raw) => {
+                          field.handleChange(raw);
                           clearFieldErrors("precio_base");
                         }}
                         onBlur={() => {
