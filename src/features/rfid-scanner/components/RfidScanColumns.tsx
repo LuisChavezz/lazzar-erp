@@ -4,6 +4,8 @@ import { createColumnHelper, type ColumnDef, type Row } from "@tanstack/react-ta
 import { CheckCircleIcon, RejectIcon } from "@/src/components/Icons";
 import { textOrDash } from "@/src/components/DetailDialogPrimitives";
 import type { RfidScan } from "../interfaces/rfid-scanner.interface";
+import type { Size } from "@/src/features/sizes/interfaces/size.interface";
+import { sizeSortingFn } from "@/src/features/sizes/utils/sizeSortingFn";
 
 /**
  * Hora de la lectura con SEGUNDOS ("14:32:07"). No se usa `formatShortTime`
@@ -223,3 +225,13 @@ export const rfidScanColumns = [
     ),
   }),
 ] as ColumnDef<RfidScan>[];
+
+/**
+ * Las columnas con el `sortingFn` de "Talla" por el catálogo de tallas
+ * (`sizeSortingFn`): al pulsar el encabezado ordena de chica a grande, no
+ * alfabéticamente.
+ */
+export const getRfidScanColumns = (sizes: readonly Size[]) =>
+  rfidScanColumns.map((column) =>
+    column.id === "talla" ? { ...column, sortingFn: sizeSortingFn<RfidScan>(sizes) } : column,
+  );

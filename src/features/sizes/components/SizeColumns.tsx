@@ -2,6 +2,7 @@ import { ColumnDef, createColumnHelper, Row } from "@tanstack/react-table";
 import { EditIcon, DeleteIcon } from "../../../components/Icons";
 import { Size } from "../interfaces/size.interface";
 import { ActionMenu, ActionMenuItem } from "@/src/components/ActionMenu";
+import { sizeSortingFn } from "../utils/sizeSortingFn";
 
 const columnHelper = createColumnHelper<Size>();
 
@@ -49,11 +50,14 @@ const ActionsCell = ({
 export const getColumns = (
   onEdit: (size: Size) => void,
   onDelete: (size: Size) => void,
-  permissions: { canEdit: boolean; canDelete: boolean }
+  permissions: { canEdit: boolean; canDelete: boolean },
+  /** El catálogo mismo: "Nombre" se ordena de chica a grande, no alfabéticamente. */
+  sizes: readonly Size[] = [],
 ) => {
   const columns = [
     columnHelper.accessor("nombre", {
       header: "Nombre",
+      sortingFn: sizeSortingFn<Size>(sizes),
       cell: (info) => (
         <span className="text-slate-600 dark:text-slate-300 font-medium">
           {info.getValue()}

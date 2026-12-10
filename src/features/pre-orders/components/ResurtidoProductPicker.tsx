@@ -5,7 +5,10 @@ import { keepPreviousData } from "@tanstack/react-query";
 import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
 import { searchResurtidoCatalog } from "../services/actions";
 import type { ResurtidoCatalogItem } from "../interfaces/pre-order.interface";
-import { compareSizes } from "../utils/sizeOrder";
+import { useSizes } from "@/src/features/sizes/hooks/useSizes";
+import { sizeCatalogGateState } from "@/src/features/sizes/utils/sizeCatalogGate";
+import { SizeCatalogGateNotice } from "@/src/features/sizes/components/SizeCatalogGateNotice";
+import { sortResurtidoVariants } from "../utils/resurtidoVariants";
 import { draftKey, sanitizeQtyInput, type ResurtidoDraftLine } from "../utils/resurtidoDraft";
 
 const PAGE = 20;
@@ -18,9 +21,7 @@ const miles = (digits: string | number) => (digits === "" ? "" : Number(digits).
  * el backend deja `tipo_linea` del producto en `null` y lo decide por variante.
  */
 const fabricables = (item: ResurtidoCatalogItem) =>
-  item.variantes
-    .filter((v) => v.tipo_linea === "fabricado")
-    .sort((a, b) => compareSizes(a.talla, b.talla) || (a.color ?? "").localeCompare(b.color ?? "", "es"));
+  item.variantes.filter((v) => v.tipo_linea === "fabricado");
 
 /**
  * Buscador de prendas para la pre-orden, como el de la cotización: SOLO el
@@ -169,7 +170,12 @@ function PickerEntry({
   onAdd: (lines: ResurtidoDraftLine[]) => void;
 }) {
   const [qty, setQty] = useState<Record<number, string>>({});
-  const variantes = fabricables(item);
+  // Tallas de chica a grande por el orden del catálogo de tallas: el buscador de
+  // resurtido no entrega las variantes en orden de talla. Sin catálogo no hay
+  // cuadrícula: solo el aviso de carga o de error con "Reintentar".
+  const { sizes, hasLoaded, isInitialError, isFetching, refetch } = useSizes();
+  const catalogState = sizeCatalogGateState({ hasLoaded, isInitialError });
+  const variantes = sortResurtidoVariants(fabricables(item), sizes);
   // Primero el color, luego las tallas: con muchos colores, la cuadrícula
   // talla × color completa es una letanía. Las piezas capturadas se conservan
   // al cambiar de color.
@@ -196,6 +202,14 @@ function PickerEntry({
       };
     });
   const total = lines.reduce((acc, l) => acc + Number(l.cantidad), 0);
+
+  if (catalogState !== "ready") {
+    return (
+      <div className="px-4 pb-4 pt-1">
+        <SizeCatalogGateNotice state={catalogState} onRetry={() => void refetch()} isRetrying={isFetching} />
+      </div>
+    );
+  }
 
   return (
     <div className="px-4 pb-4 pt-1">

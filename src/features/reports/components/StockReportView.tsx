@@ -4,7 +4,8 @@ import { useState } from "react";
 import { DataTable } from "@/src/components/DataTable";
 import { StockReportFilters } from "./StockReportFilters";
 import { StockReportSummary } from "./StockReportSummary";
-import { stockReportColumns } from "./StockReportColumns";
+import { getStockReportColumns } from "./StockReportColumns";
+import { useSizes } from "@/src/features/sizes/hooks/useSizes";
 import { StockReportExportButtons } from "./StockReportExportButtons";
 import { useStockReport } from "@/src/features/stock/hooks/useStockReport";
 import { useStockReportExport } from "@/src/features/stock/hooks/useStockReportExports";
@@ -27,6 +28,8 @@ export function StockReportView() {
   // `page` se reinicia a 1 al cambiar de almacén o de rango: un contexto de
   // consulta nuevo no debe reanudar en una página vieja.
   const [page, setPage] = useState(1);
+  // Catálogo de tallas: el orden de la columna "Talla" al pulsar su encabezado.
+  const { sizes } = useSizes();
   // Almacén de la sucursal del workspace, solo si es el único (ver el hook).
   // Un almacén nuevo es un contexto nuevo: vuelve a la página 1.
   const warehousePreselection = useWarehousePreselection(almacenId, (id) => {
@@ -136,7 +139,7 @@ export function StockReportView() {
               Paginación de servidor: `data.results` ya es solo la página
               actual; `DataTable` no la recorta y cablea su pager a `setPage`. */}
           <DataTable
-            columns={stockReportColumns}
+            columns={getStockReportColumns(sizes)}
             data={data?.results ?? []}
             emptyMessage="No se encontraron existencias para el almacén y el periodo seleccionados."
             actionButton={

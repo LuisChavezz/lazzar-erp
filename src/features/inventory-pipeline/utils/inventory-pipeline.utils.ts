@@ -7,20 +7,6 @@ import type {
   InventoryPipelineSize,
 } from "../interfaces/inventory-pipeline.interface";
 
-/**
- * ÚNICO criterio de orden de tallas del módulo. Reproduce el `sorted()` de
- * Python con que el backend arma las llaves: comparación simple de strings por
- * unidad de código, sin colación numérica ni de locale — así `"10"` va antes
- * que `"8"` y `"N/A"` cae donde le toca alfabéticamente. (Python compara por
- * code point y JS por unidad UTF-16; solo difieren fuera del BMP, que no
- * aparece en nombres de talla.)
- *
- * No se confía en el orden de llaves del JSON: JS reordena las llaves con forma
- * de entero (`"8"`, `"10"`) antes que las demás al parsear el objeto.
- */
-export const compareSizeNames = (a: string, b: string): number =>
-  a < b ? -1 : a > b ? 1 : 0;
-
 /** Decimales con que el backend serializa las cantidades de inventario. */
 const QTY_SCALE = 10_000;
 
@@ -50,7 +36,9 @@ export const mapInventoryPipelineRow = (
 ): InventoryPipelineRow => {
   // Unión de las llaves de los cuatro mapas: los tres de existencia y OP
   // coinciden, pero `compras_por_talla` trae las suyas (una talla que solo se
-  // está comprando). La ausente en un mapa cuenta como 0 en él.
+  // está comprando). La ausente en un mapa cuenta como 0 en él. Queda en el
+  // orden de llegada: el de talla lo pone la vista con el catálogo de tallas
+  // (`InventoryPipelineDetailDialog`), sin escala propia en el front.
   const tallaNames = Array.from(
     new Set([
       ...Object.keys(item.disponible_por_talla ?? {}),
@@ -58,7 +46,7 @@ export const mapInventoryPipelineRow = (
       ...Object.keys(item.total_por_talla ?? {}),
       ...Object.keys(item.compras_por_talla ?? {}),
     ]),
-  ).sort(compareSizeNames);
+  );
 
   // Sin el campo (un backend anterior a su desglose) no hay compras por talla
   // que mostrar, y tampoco residuo: sería afirmar que nada tiene talla.

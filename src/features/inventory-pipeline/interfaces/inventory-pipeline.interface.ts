@@ -100,7 +100,10 @@ export interface InventoryPipelineRow {
   comprasSinTalla: number;
   /** ¿La respuesta trae `compras_por_talla`? Sin él no hay columna ni residuo. */
   comprasPorTallaDisponible: boolean;
-  /** Ordenadas con `compareSizeNames` (el mismo orden que el backend). */
+  /**
+   * En el orden de llegada (unión de las llaves de los cuatro mapas). La vista
+   * las pinta en el orden del catálogo de tallas (`sortBySizeOrder`).
+   */
   tallas: InventoryPipelineSize[];
   ordenesProduccion: InventoryPipelineOrder[];
   ordenesCompra: InventoryPipelineOrder[];

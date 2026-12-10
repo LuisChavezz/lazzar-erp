@@ -2,6 +2,8 @@
 
 import type { ColumnDef, SortingFn } from "@tanstack/react-table";
 import type { StockReportRow } from "@/src/features/stock/interfaces/stock-report.interface";
+import type { Size } from "@/src/features/sizes/interfaces/size.interface";
+import { sizeSortingFn } from "@/src/features/sizes/utils/sizeSortingFn";
 import {
   formatMoneyValue,
   formatQuantityValue,
@@ -142,3 +144,15 @@ export const stockReportColumns: ColumnDef<StockReportRow>[] = [
   currencyColumn("costo_unitario_final", "Costo Unitario"),
   currencyColumn("costo_existencia_final", "Costo Total"),
 ];
+
+/**
+ * Las columnas con el `sortingFn` de "Talla" por el catálogo de tallas
+ * (`sizeSortingFn`): al pulsar el encabezado ordena de chica a grande, no
+ * alfabéticamente.
+ */
+export const getStockReportColumns = (sizes: readonly Size[]): ColumnDef<StockReportRow>[] =>
+  stockReportColumns.map((column) =>
+    column.id === "talla" || ("accessorKey" in column && column.accessorKey === "talla")
+      ? { ...column, sortingFn: sizeSortingFn<StockReportRow>(sizes) }
+      : column,
+  );

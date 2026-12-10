@@ -116,23 +116,6 @@ export function sampleSkuLineSummary(
 }
 
 /**
- * Tallas de una línea en el orden del CATÁLOGO de tallas (`catalogSizeIds`: los
- * ids de `GET /catalogo/talla/` tal como llegan, que es el orden canónico del
- * backend: XCH, CH, M, G…). Es el orden en que el diálogo las lista y en el que
- * una corrida las procesa, para que lo que se vincula primero sea lo que se ve
- * primero. Una talla que no está en el catálogo (inactiva) va al final; sin
- * catálogo (`[]`) se conserva el orden del pedido. Orden estable.
- */
-export function sortTallasByCatalog<T extends Pick<PedidoDetalleTalla, "talla">>(
-  tallas: readonly T[],
-  catalogSizeIds: readonly number[],
-): T[] {
-  const index = new Map(catalogSizeIds.map((id, position) => [id, position]));
-  const rank = (talla: T) => index.get(talla.talla) ?? Number.MAX_SAFE_INTEGER;
-  return [...tallas].sort((a, b) => rank(a) - rank(b));
-}
-
-/**
  * La línea con los SKU recién vinculados puestos ENCIMA del detalle en caché
  * (`linkedSkus`: id de talla → `sku_muestra` que devolvió el backend). Es la
  * superposición local de una corrida de "Vincular todas": cada talla procesada
