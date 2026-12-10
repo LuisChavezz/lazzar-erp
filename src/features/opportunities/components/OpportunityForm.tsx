@@ -1,6 +1,7 @@
 "use client";
 
 import { FormInput } from "@/src/components/FormInput";
+import { MoneyInput } from "@/src/components/MoneyInput";
 import { FormSelect } from "@/src/components/FormSelect";
 import { FormTextarea } from "@/src/components/FormTextarea";
 import { FormCancelButton, FormSubmitButton } from "@/src/components/FormButtons";
@@ -108,15 +109,14 @@ export default function OpportunityForm({ onSuccess, opportunityToEdit }: Opport
             <div className="group/field">
               <form.Field name="monto_estimado">
                 {(field) => (
-                  <FormInput
+                  <MoneyInput
                     className={COMPACT_FIELD_CLS}
                     label="Monto estimado"
                     placeholder="0.00"
-                    inputMode="decimal"
                     name={field.name}
                     value={field.state.value}
-                    onChange={(event) => {
-                      field.handleChange(sanitizeDecimalInput(event.target.value, 2));
+                    onValueChange={(raw) => {
+                      field.handleChange(sanitizeDecimalInput(raw, 2));
                       clearFieldErrors("monto_estimado");
                     }}
                     onBlur={() => {
