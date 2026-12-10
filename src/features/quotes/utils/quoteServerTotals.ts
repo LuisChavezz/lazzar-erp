@@ -69,6 +69,28 @@ const sizePriceCents = (
     : toCents(sizePrice);
 };
 
+/**
+ * Precio efectivo de una talla: el suyo o, si es nulo, el del renglón (la regla
+ * del servidor para `subtotal_talla`), en la moneda de la cotización.
+ */
+export const getQuoteSizePrice = (
+  talla: QuoteLineSource["tallas"][number],
+  rowPrice: string | number | null | undefined,
+): number => sizePriceCents(talla, toCents(rowPrice)) / 100;
+
+/**
+ * Importe de una talla: `subtotal_talla` guardado; si viene en 0 (cotización
+ * vieja), `cantidad × getQuoteSizePrice`, igual que `getQuoteLineAmount`.
+ */
+export const getQuoteSizeAmount = (
+  talla: QuoteLineSource["tallas"][number],
+  rowPrice: string | number | null | undefined,
+): number => {
+  const stored = toCents(talla.subtotal_talla);
+  if (stored !== 0) return stored / 100;
+  return (sizePriceCents(talla, toCents(rowPrice)) * (Number(talla.cantidad) || 0)) / 100;
+};
+
 export type QuoteLinePriceRange = { min: number; max: number };
 
 /**

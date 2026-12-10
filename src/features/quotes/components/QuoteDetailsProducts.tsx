@@ -5,10 +5,9 @@ import { ChevronDownIcon, EyeIcon } from "@/src/components/Icons";
 import type { QuoteDetailView } from "../interfaces/quote.interface";
 import {
   hasQuoteLinePrices,
-  quoteTallaSubtotal,
 } from "../utils/quoteAmountVisibility";
 import { getQuoteDetailProductName } from "../utils/quoteDetailsFormatters";
-import { getQuoteLineAmount } from "../utils/quoteServerTotals";
+import { getQuoteLineAmount, getQuoteSizeAmount, getQuoteSizePrice } from "../utils/quoteServerTotals";
 import {
   getTipoPedidoConfig,
   TIPO_PEDIDO,
@@ -347,10 +346,11 @@ export const QuoteDetailsProducts = ({
                           {showPrices && (
                             <>
                               <td className="px-3 py-2 text-slate-700 dark:text-slate-200">
-                                {formatAmount(talla.precio_unitario)}
+                                {/* Sin precio propio, el del renglón (como el servidor). */}
+                                {formatAmount(getQuoteSizePrice(talla, detalle.precio_unitario))}
                               </td>
                               <td className="px-3 py-2 text-slate-700 dark:text-slate-200">
-                                {formatAmount(quoteTallaSubtotal(talla))}
+                                {formatAmount(getQuoteSizeAmount(talla, detalle.precio_unitario))}
                               </td>
                             </>
                           )}

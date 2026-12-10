@@ -11,6 +11,8 @@ import {
   formatQuoteTotalsRow,
   getQuoteLineAmount,
   getQuoteLinePriceRange,
+  getQuoteSizeAmount,
+  getQuoteSizePrice,
 } from "@/src/features/quotes/utils/quoteServerTotals";
 import { createQuoteAmountFormatter } from "@/src/features/quotes/utils/quoteDetailsFormatters";
 import { QuotePdfDocument } from "@/src/pdfs/QuotePdfDocument";
@@ -325,5 +327,19 @@ test.describe("Otros cargos y descuento negativo (buildQuoteTotalsRows)", () => 
     const row = rows.find((r) => r.key === "descuento_global");
     expect(row).toBeDefined();
     expect(text(row!)).toBe("+MXN 10.00");
+  });
+});
+
+test.describe("Importe y precio por talla (getQuoteSizeAmount / getQuoteSizePrice)", () => {
+  test("talla con precio_unitario null: usa el precio del renglón", () => {
+    const talla = { cantidad: 3, precio_unitario: null, subtotal_talla: "0.00" };
+    expect(getQuoteSizePrice(talla, "100.00")).toBe(100);
+    expect(getQuoteSizeAmount(talla, "100.00")).toBe(300);
+  });
+
+  test("con subtotal_talla guardado: ese importe", () => {
+    const talla = { cantidad: 2, precio_unitario: "120.00", subtotal_talla: "240.00" };
+    expect(getQuoteSizePrice(talla, "100.00")).toBe(120);
+    expect(getQuoteSizeAmount(talla, "100.00")).toBe(240);
   });
 });
