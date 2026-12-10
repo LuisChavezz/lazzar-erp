@@ -7,8 +7,11 @@ import { quoteEmailRenderInputs } from "@/src/features/quotes/utils/quoteEmailRe
 import { buildQuotePdfModel } from "@/src/features/quotes/utils/quotePdfTemplateHelpers";
 import {
   buildQuoteTotalsRows,
+  formatQuoteLinePrice,
   getQuoteLineAmount,
+  getQuoteLinePriceRange,
 } from "@/src/features/quotes/utils/quoteServerTotals";
+import { createQuoteAmountFormatter } from "@/src/features/quotes/utils/quoteDetailsFormatters";
 import { QuotePdfDocument } from "@/src/pdfs/QuotePdfDocument";
 import { elementsOf } from "./support/pdfElementTree";
 import { toReactElement } from "./support/pwJsx";
@@ -210,5 +213,52 @@ test.describe("Correo de la cotización", () => {
     ]) {
       expect(JSON.stringify(quoteEmailRenderInputs(changed as QuoteById, "MXN"))).not.toBe(before);
     }
+  });
+});
+
+test.describe("Precio u. del renglón (getQuoteLinePriceRange / formatQuoteLinePrice)", () => {
+  const money = createQuoteAmountFormatter("MXN");
+  const line = (precio: string, tallas: (string | null)[]) => ({
+    precio_unitario: precio,
+    tallas: tallas.map((p) => ({ cantidad: 1, precio_unitario: p })),
+  });
+
+  test("todas las tallas con el precio del renglón: un solo precio", () => {
+    const shared = line("100.00", ["100.00", "100.00"]);
+    expect(getQuoteLinePriceRange(shared)).toEqual({ min: 100, max: 100 });
+    expect(formatQuoteLinePrice(shared, money).replace(/\s/g, " ")).toBe("MXN 100.00");
+  });
+
+  test("precios distintos por talla: el rango menor – mayor", () => {
+    const mixed = line("100.00", ["120.00", "100.00", "110.50"]);
+    expect(getQuoteLinePriceRange(mixed)).toEqual({ min: 100, max: 120 });
+    expect(formatQuoteLinePrice(mixed, money).replace(/\s/g, " ")).toBe("MXN 100.00 – MXN 120.00");
+  });
+
+  test("una talla sin precio propio usa el del renglón", () => {
+    expect(getQuoteLinePriceRange(line("100.00", [null, "120.00"]))).toEqual({ min: 100, max: 120 });
+    expect(getQuoteLinePriceRange(line("100.00", [null, null]))).toEqual({ min: 100, max: 100 });
+  });
+
+  test("todas las tallas con un mismo precio distinto del renglón: ese precio", () => {
+    expect(formatQuoteLinePrice(line("100.00", ["90.00", "90.00"]), money).replace(/\s/g, " ")).toBe(
+      "MXN 90.00",
+    );
+  });
+
+  test("el PDF pinta el rango junto al importe por talla", () => {
+    const texts = pdfTexts(QUOTE);
+    expect(texts).toContain("MXN 100.00 – MXN 120.00");
+  });
+
+  test("la revisión previa al envío detecta un cambio de precio por talla", () => {
+    const line0 = QUOTE.detalles[0];
+    const changed = {
+      ...QUOTE,
+      detalles: [{ ...line0, tallas: [line0.tallas[0], { ...line0.tallas[1], precio_unitario: "130.00" }] }],
+    } as QuoteById;
+    expect(JSON.stringify(quoteEmailRenderInputs(changed, "MXN"))).not.toBe(
+      JSON.stringify(quoteEmailRenderInputs(QUOTE, "MXN")),
+    );
   });
 });

@@ -9,7 +9,7 @@
 import { Document, Page, Text, View, Image } from "@react-pdf/renderer";
 import type { QuoteById } from "@/src/features/quotes/interfaces/quote.interface";
 import type { QuotePdfModel } from "../features/quotes/utils/quotePdfTemplateHelpers";
-import { formatQuoteTotalsRow } from "../features/quotes/utils/quoteServerTotals";
+import { formatQuoteLinePrice, formatQuoteTotalsRow } from "../features/quotes/utils/quoteServerTotals";
 import { getQuoteDetailProductName } from "../features/quotes/utils/quoteDetailsFormatters";
 import { OPCION_LABEL, POSICION_LABEL, TIPO_LABEL } from "../features/quotes/utils/reflective-labels";
 import { pdfStyles as s } from "./QuotePdfStyles";
@@ -132,7 +132,7 @@ export const QuotePdfDocument = ({ quote, model }: QuotePdfDocumentProps) => {
                   <Text {...BREAK_BETWEEN_WORDS} style={[s.tableCell, s.tableCellBox, s.colSizes]}>{model.skuSummaries[i]}</Text>
                   <Text {...BREAK_BETWEEN_WORDS} style={[s.tableCell, s.tableCellBox, s.colQty]}>{quantity}</Text>
                   <Text {...BREAK_BETWEEN_WORDS} style={[s.tableCell, s.tableCellBox, s.colPrice]}>
-                    {model.formatMoney(detail.precio_unitario)}
+                    {formatQuoteLinePrice(detail, model.formatMoney)}
                   </Text>
                   <Text {...BREAK_BETWEEN_WORDS} style={[s.tableCellBold, s.tableCellBox, s.colSubtotal]}>
                     {model.formatMoney(lineSubtotal)}

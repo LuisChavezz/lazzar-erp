@@ -2,6 +2,7 @@ import type { QuoteById } from "../interfaces/quote.interface";
 import { getQuoteDetailProductName } from "./quoteDetailsFormatters";
 import { buildQuoteEmailTemplateModel, getQuoteDetailSkuSummary } from "./quoteEmailTemplateHelpers";
 import { buildQuotePdfModel } from "./quotePdfTemplateHelpers";
+import { getQuoteLinePriceRange } from "./quoteServerTotals";
 
 /**
  * Lo que se RENDERIZA del correo de una cotización y de su PDF adjunto, para
@@ -45,6 +46,8 @@ export const quoteEmailRenderInputs = (quote: QuoteById, monedaCodigo: string | 
       productName: getQuoteDetailProductName(detail),
       skuSummary: getQuoteDetailSkuSummary(detail),
       precioUnitario: detail.precio_unitario,
+      // El rango de precios por talla también se pinta (`formatQuoteLinePrice`).
+      precioRango: getQuoteLinePriceRange(detail),
       quantity,
       lineSubtotal,
     })),

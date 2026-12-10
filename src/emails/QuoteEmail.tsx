@@ -10,7 +10,7 @@ import {
 } from "@/src/features/quotes/utils/quoteDetailsFormatters";
 import { buildQuoteEmailTemplateModel, getQuoteDetailSkuSummary } from "@/src/features/quotes/utils/quoteEmailTemplateHelpers";
 import { OPCION_LABEL, POSICION_LABEL, TIPO_LABEL } from "@/src/features/quotes/utils/reflective-labels";
-import { formatQuoteTotalsRow } from "@/src/features/quotes/utils/quoteServerTotals";
+import { formatQuoteLinePrice, formatQuoteTotalsRow } from "@/src/features/quotes/utils/quoteServerTotals";
 
 type QuoteEmailProps = {
   quote: QuoteById;
@@ -104,7 +104,7 @@ export const QuoteEmail = ({ quote, monedaCodigo }: QuoteEmailProps) => {
                         </td>
                         <td className="py-4 pr-3 text-right align-top text-slate-900">{quantity}</td>
                         <td className="py-4 pr-3 text-right align-top text-slate-900">
-                          {formatMoney(detail.precio_unitario)}
+                          {formatQuoteLinePrice(detail, formatMoney)}
                         </td>
                         <td className="py-4 text-right align-top font-semibold text-slate-900">
                           {formatMoney(lineSubtotal)}

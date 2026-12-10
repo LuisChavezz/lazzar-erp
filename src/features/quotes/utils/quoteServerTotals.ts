@@ -58,6 +58,48 @@ export const getQuoteLineAmount = (detail: QuoteLineSource): number => {
   return computed / 100;
 };
 
+/** Precio efectivo de una talla, en centavos: el suyo o, si es nulo, el del renglón (como el servidor). */
+const sizePriceCents = (
+  talla: QuoteLineSource["tallas"][number],
+  rowPriceCents: number,
+): number => {
+  const sizePrice = talla.precio_unitario;
+  return sizePrice === null || sizePrice === undefined || sizePrice === ""
+    ? rowPriceCents
+    : toCents(sizePrice);
+};
+
+export type QuoteLinePriceRange = { min: number; max: number };
+
+/**
+ * Precio menor y mayor de las tallas de un renglón (precio de la talla o, si es
+ * nulo, el del renglón), en la moneda de la cotización. Sin tallas, el del
+ * renglón. Una cotización de recompra puede traer precios distintos por talla.
+ */
+export const getQuoteLinePriceRange = (detail: QuoteLineSource): QuoteLinePriceRange => {
+  const rowPriceCents = toCents(detail.precio_unitario);
+  const prices = detail.tallas.map((talla) => sizePriceCents(talla, rowPriceCents));
+  if (prices.length === 0) return { min: rowPriceCents / 100, max: rowPriceCents / 100 };
+  return { min: Math.min(...prices) / 100, max: Math.max(...prices) / 100 };
+};
+
+/**
+ * Texto de la celda "Precio u." del PDF y del correo. Si todas las tallas
+ * comparten precio, ese precio (el del renglón tal como llega, si es el mismo);
+ * si no, el rango "menor – mayor": el precio del renglón solo no explicaría el
+ * importe, que sale de los precios por talla (`getQuoteLineAmount`).
+ */
+export const formatQuoteLinePrice = (
+  detail: QuoteLineSource,
+  formatMoney: (amount: string | number | null | undefined) => string,
+): string => {
+  const { min, max } = getQuoteLinePriceRange(detail);
+  if (min !== max) return `${formatMoney(min)} – ${formatMoney(max)}`;
+  return toCents(detail.precio_unitario) === Math.round(min * 100)
+    ? formatMoney(detail.precio_unitario)
+    : formatMoney(min);
+};
+
 /** Total de los servicios extra (`Σ monto × cantidad`), en la moneda de la cotización. */
 export const getQuoteExtraServicesTotal = (
   servicios: readonly { monto?: string | number | null; cantidad: number | string }[] | undefined,
