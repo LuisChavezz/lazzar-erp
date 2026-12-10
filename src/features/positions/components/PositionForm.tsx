@@ -1,6 +1,7 @@
 "use client";
 
 import { FormInput } from "@/src/components/FormInput";
+import { MoneyInput } from "@/src/components/MoneyInput";
 import { FormSelect } from "@/src/components/FormSelect";
 import { FormTextarea } from "@/src/components/FormTextarea";
 import { FormCancelButton, FormSubmitButton } from "@/src/components/FormButtons";
@@ -116,16 +117,13 @@ export default function PositionForm({ onSuccess, positionToEdit }: PositionForm
           <div className="group/field">
             <form.Field name="salario_base">
               {(field) => (
-                <FormInput
+                <MoneyInput
                   label="Salario Base"
-                  type="number"
-                  step="0.01"
-                  min="0"
                   placeholder="0.00"
                   name={field.name}
                   value={field.state.value}
-                  onChange={(event) => {
-                    field.handleChange(event.target.value);
+                  onValueChange={(raw) => {
+                    field.handleChange(raw);
                     clearFieldErrors("salario_base");
                   }}
                   onBlur={() => {
@@ -133,7 +131,7 @@ export default function PositionForm({ onSuccess, positionToEdit }: PositionForm
                     validateField("salario_base", field.state.value);
                   }}
                   error={getError("salario_base")}
-                  className={`${COMPACT_FIELD_CLS} dark:scheme-dark`}
+                  className={COMPACT_FIELD_CLS}
                 />
               )}
             </form.Field>

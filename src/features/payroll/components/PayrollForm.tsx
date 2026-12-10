@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { FormInput } from "@/src/components/FormInput";
+import { MoneyInput } from "@/src/components/MoneyInput";
 import { FormSelect } from "@/src/components/FormSelect";
 import { FormTextarea } from "@/src/components/FormTextarea";
 import { FormCancelButton, FormSubmitButton } from "@/src/components/FormButtons";
@@ -198,15 +199,14 @@ export default function PayrollForm({
             <div>
               <form.Field name="salario_base">
                 {(field) => (
-                  <FormInput
+                  <MoneyInput
                     className={COMPACT_FIELD_CLS}
                     label="Salario base mensual (opcional)"
-                    inputMode="decimal"
                     placeholder="0.00"
                     name={field.name}
                     value={field.state.value}
-                    onChange={(event) => {
-                      field.handleChange(sanitizeDecimalInput(event.target.value, 2));
+                    onValueChange={(raw) => {
+                      field.handleChange(sanitizeDecimalInput(raw, 2));
                       clearError("salario_base");
                     }}
                     onBlur={field.handleBlur}
@@ -344,15 +344,14 @@ export default function PayrollForm({
                               </form.Field>
                               <form.Field name={`detalles[${index}].monto`}>
                                 {(field) => (
-                                  <FormInput
+                                  <MoneyInput
                                     label="Monto"
-                                    inputMode="decimal"
                                     placeholder="0.00"
                                     className={`${COMPACT_FIELD_CLS} text-right tabular-nums`}
                                     name={field.name}
                                     value={field.state.value}
-                                    onChange={(event) => {
-                                      field.handleChange(sanitizeDecimalInput(event.target.value, 2));
+                                    onValueChange={(raw) => {
+                                      field.handleChange(sanitizeDecimalInput(raw, 2));
                                       clearError(`detalles.${index}.monto`);
                                     }}
                                     onBlur={field.handleBlur}
