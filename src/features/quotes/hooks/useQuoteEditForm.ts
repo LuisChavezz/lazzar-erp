@@ -245,14 +245,6 @@ export function useQuoteEditForm(quoteId: number) {
   const { loadedProductsById } = resolvedProducts;
   const isOnboardingLoading = isContextLoading || resolvedProducts.isLoading;
   const isEditableQuoteStatus = canEditQuote(quoteData?.estatus);
-  /**
-   * Descuento global GUARDADO (EC-1085): las partidas se hidratan con descuento
-   * 0 (`mapQuoteDetalleToItem`), así que recalcularlo desde ellas lo borraba al
-   * guardar. Se arrastra como en Mesa de Control
-   * (`computeCarriedDiscountSubtotals`). Se declara antes de `useForm` porque su
-   * `onSubmit` lo lee (ver CLAUDE.md, EC-676).
-   */
-  const storedDescuentoGlobal = Number(quoteData?.descuento_global) || 0;
   /* 404/403: denegaciones DEFINITIVAS del backend — la cotización no existe
    * (404) o el backend autenticó la petición y la denegó explícitamente (403).
    * Este hook es el punto AUTORITATIVO de verificación de acceso: el guard del
@@ -343,6 +335,25 @@ export function useQuoteEditForm(quoteId: number) {
       loadedProductsById
     );
   }, [quoteData, todayStr, userName, onboardingData, loadedProductsById, shouldRedirectToQuotesList]);
+
+  /**
+   * Descuento global GUARDADO (EC-1085): las partidas se hidratan con descuento
+   * 0 (`mapQuoteDetalleToItem`), así que recalcularlo desde ellas lo borraba al
+   * guardar. Se arrastra como en Mesa de Control
+   * (`computeCarriedDiscountSubtotals`).
+   *
+   * Es el de la MISMA lectura con la que se llena el formulario (el primer
+   * `initialFormValues`, que el efecto de abajo pasa a `form.reset`): una
+   * relectura durante la edición no mueve el formulario, así que tampoco el
+   * descuento ni los totales que se van a guardar. Se fija en render, no en un
+   * efecto (`react-hooks/set-state-in-effect`), y antes de `useForm` porque su
+   * `onSubmit` lo lee (ver CLAUDE.md, EC-676).
+   */
+  const [descuentoSnapshot, setDescuentoSnapshot] = useState<number | null>(null);
+  if (initialFormValues && descuentoSnapshot === null) {
+    setDescuentoSnapshot(Number(quoteData?.descuento_global) || 0);
+  }
+  const storedDescuentoGlobal = descuentoSnapshot ?? 0;
 
   // Redirige inmediatamente si la cotización no es editable para evitar acceso directo por URL.
   useEffect(() => {
@@ -1091,6 +1102,8 @@ export function useQuoteEditForm(quoteId: number) {
     if (isSubmitLocked()) return;
     if (initialFormValues) {
       form.reset(initialFormValues);
+      // Mismo snapshot que el formulario restablecido.
+      setDescuentoSnapshot(Number(quoteData?.descuento_global) || 0);
       crossRules.resetCrossRules();
       setExtraServices(
         (quoteData?.servicios_extras ?? []).map((s) => ({
