@@ -317,7 +317,7 @@ export const configCards: ConfigCardItem[] = [
     group: "SAT y CFDI",
     adminOnly: true,
     // Sin prefetch (EC-1041): el catálogo completo son 52 mil filas (5.7 MB) y
-    // se descargaba con solo pasar el cursor. Su listado en servidor es EC-1059.
+    // se descargaba con solo pasar el cursor. Su listado ya es en servidor (EC-1059).
   },
   {
     title: "SAT - claves de unidades",

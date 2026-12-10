@@ -12,7 +12,7 @@ import {
 } from "../services/satCodeCatalog";
 
 interface SatCodeHooksConfig extends SatCodeCatalog {
-  /** Prefijo de las llaves de consulta (el del catálogo completo, p. ej. `"sat-prodserv-codes"`). */
+  /** Prefijo de las llaves de consulta (el mismo que el listado de Configuración, p. ej. `"sat-prodserv-codes"`). */
   queryKeyPrefix: string;
   /** Sustantivo en plural para el toast de una búsqueda fallida ("claves de producto"). */
   noun: string;
@@ -29,8 +29,8 @@ interface SatCodeHooksConfig extends SatCodeCatalog {
  *   es `isInitialError`, con `retry` / `isRetrying` para el "Reintentar".
  *
  * Las llaves cuelgan de `[prefijo, "selector" | "detail", …]` y no chocan con
- * la del catálogo completo (`[prefijo]`), que sigue usando su vista en
- * Configuración. Son catálogos de solo lectura: nada las invalida.
+ * las del listado de Configuración (`[prefijo, "table", …]`, `useSatCodeTable`).
+ * Son catálogos de solo lectura: nada las invalida.
  */
 export function createSatCodeHooks({ queryKeyPrefix, noun, ...catalog }: SatCodeHooksConfig) {
   const selector = createCatalogSelectorHooks<SatCodeOption, SatCodeSearchParams>({

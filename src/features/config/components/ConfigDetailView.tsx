@@ -243,14 +243,22 @@ export function ConfigDetailView({ selectedView, onBack }: ConfigDetailViewProps
       {selectedView === "sat-prod-serv" && (
         <div className="flex flex-col gap-6">
           {renderHeader("Claves SAT Prod/Serv")}
-          <SatProdservCodeList />
+          {/* Modo servidor (EC-1059): lee su estado de la URL con
+              `useSearchParams`, que requiere un límite de Suspense. */}
+          <Suspense fallback={<ConfigDetailLoadingSkeleton />}>
+            <SatProdservCodeList />
+          </Suspense>
         </div>
       )}
 
       {selectedView === "sat-unit-codes" && (
         <div className="flex flex-col gap-6">
           {renderHeader("Claves SAT Unidades")}
-          <SatUnitCodeList />
+          {/* Modo servidor (EC-1059): lee su estado de la URL con
+              `useSearchParams`, que requiere un límite de Suspense. */}
+          <Suspense fallback={<ConfigDetailLoadingSkeleton />}>
+            <SatUnitCodeList />
+          </Suspense>
         </div>
       )}
 
