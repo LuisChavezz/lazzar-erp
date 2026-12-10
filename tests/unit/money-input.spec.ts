@@ -8,6 +8,11 @@ import { isAcceptedMoneyPaste } from "@/src/utils/moneyPaste";
  * Cada campo guarda lo que recibe `onValueChange` como lo haría un formulario:
  * el de texto lo guarda tal cual; el numérico con `Number(raw)` y NaN → 0.
  * `window.__emitted` junta todo lo emitido para comprobar que nunca hay comas.
+ *
+ * `delay` simula un formulario pesado: el nuevo valor llega al campo (eco) solo
+ * `delay` ms después de teclear, a veces con la siguiente tecla ya escrita.
+ * `manual` no devuelve el eco: la prueba fija `value` a mano con
+ * `__set_<nombre>`. `__remount_<nombre>` cambia la `key` del campo (reinicio).
  */
 
 const HARNESS = `
@@ -19,19 +24,24 @@ const HARNESS = `
 
   function Campo(props) {
     var state = React.useState(props.initial);
+    var key = React.useState(0);
     window["__set_" + props.name] = state[1];
+    window["__remount_" + props.name] = function () { key[1](function (k) { return k + 1; }); };
     return h("div", null,
       h(MoneyInput, {
+        key: key[0],
         name: props.name, "aria-label": props.name, value: state[0],
         decimals: props.decimals, allowNegative: props.allowNegative, plain: props.plain,
         onValueChange: function (raw) {
           window.__emitted.push(raw);
+          if (props.manual) return;
+          var next = raw;
           if (props.numeric) {
             var n = Number(raw);
-            state[1](Number.isNaN(n) ? 0 : n);
-          } else {
-            state[1](raw);
+            next = Number.isNaN(n) ? 0 : n;
           }
+          if (props.delay) setTimeout(function () { state[1](next); }, props.delay);
+          else state[1](next);
         }
       }),
       h("output", { "data-testid": props.name + "-state" }, JSON.stringify(state[0]))
@@ -43,7 +53,11 @@ const HARNESS = `
     h(Campo, { name: "numero", initial: 0, numeric: true }),
     h(Campo, { name: "cambio", initial: "", decimals: 6 }),
     h(Campo, { name: "saldo", initial: "", allowNegative: true }),
-    h(Campo, { name: "celda", initial: "1250", plain: true })
+    h(Campo, { name: "celda", initial: "1250", plain: true }),
+    h(Campo, { name: "lentoNum", initial: 8, numeric: true, delay: 150 }),
+    h(Campo, { name: "lentoTxt", initial: "8", delay: 150 }),
+    h(Campo, { name: "manual", initial: "", manual: true }),
+    h(Campo, { name: "manualNum", initial: 0, numeric: true, manual: true })
   ));
 `;
 
@@ -250,5 +264,96 @@ test.describe("MoneyInput", () => {
     await expect(state(page, "texto")).toHaveText('""');
     await expect(input(page, "texto")).toHaveAttribute("inputmode", "decimal");
     await expect(input(page, "celda")).toHaveAttribute("inputmode", "decimal");
+  });
+});
+
+/**
+ * Formulario pesado (EC-1086, verificación en vivo): el eco del valor llega
+ * tarde, ya con la siguiente tecla escrita. Antes del arreglo `MoneyInput`
+ * tomaba ese eco viejo como un cambio externo y reescribía el texto ("75.05"
+ * terminaba en "75" o en "7.5").
+ */
+test.describe("eco tardío del formulario", () => {
+  const setValue = (page: Page, name: string, value: unknown) =>
+    page.evaluate(([n, v]) => (window as unknown as Record<string, (x: unknown) => void>)[`__set_${n}`](v), [
+      name,
+      value,
+    ] as const);
+
+  for (const [name, numeric] of [
+    ["lentoNum", true],
+    ["lentoTxt", false],
+  ] as const) {
+    for (const [typed, shown] of [
+      ["75.05", "75.05"],
+      ["8.", "8."],
+      ["1250000.00", "1,250,000.00"],
+    ] as const) {
+      test(`${numeric ? "numérico" : "string"}: "${typed}" tecleado con eco a 150 ms queda "${shown}"`, async ({ page }) => {
+        await mount(page);
+        await input(page, name).selectText();
+        await page.keyboard.type(typed, { delay: 100 });
+        await page.waitForTimeout(500);
+        await expect(input(page, name)).toHaveValue(shown);
+        const raw = typed;
+        await expect(state(page, name)).toHaveText(numeric ? String(Number(raw)) : JSON.stringify(raw));
+      });
+    }
+  }
+
+  test("un eco fuera de orden de un valor viejo no reescribe lo tecleado", async ({ page }) => {
+    for (const [name, older, newer] of [
+      ["manual", "7", "75"],
+      ["manualNum", 7, 75],
+    ] as const) {
+      await mount(page);
+      await input(page, name).selectText();
+      await page.keyboard.type("75.");
+      await expect(input(page, name)).toHaveValue("75.");
+      // Llegan tarde y en desorden los ecos de "75" y de "7".
+      await setValue(page, name, newer);
+      await setValue(page, name, older);
+      await expect(input(page, name)).toHaveValue("75.");
+      await page.keyboard.type("05");
+      await expect(input(page, name)).toHaveValue("75.05");
+    }
+  });
+
+  test("un cambio externo real se aplica: con el campo sin foco y tras editarlo", async ({ page }) => {
+    await mount(page);
+    // Carga de datos: llega sin que el usuario haya tocado el campo.
+    await setValue(page, "lentoTxt", "1250000.5");
+    await expect(input(page, "lentoTxt")).toHaveValue("1,250,000.5");
+
+    // Se edita (eco tardío), se sale del campo y luego otro control lo llena
+    // ("Mismo precio para todas", "Usar" el total esperado, "Aplicar IVA").
+    await input(page, "lentoTxt").selectText();
+    await page.keyboard.type("75.05", { delay: 100 });
+    await page.keyboard.press("Tab");
+    await page.waitForTimeout(400);
+    await expect(input(page, "lentoTxt")).toHaveValue("75.05");
+    await setValue(page, "lentoTxt", "12.5");
+    await expect(input(page, "lentoTxt")).toHaveValue("12.5");
+
+    // Lo mismo con estado numérico, incluido un valor que ya se había tecleado.
+    await input(page, "lentoNum").selectText();
+    await page.keyboard.type("7.5", { delay: 100 });
+    await page.keyboard.press("Tab");
+    await page.waitForTimeout(400);
+    await setValue(page, "lentoNum", 7);
+    await expect(input(page, "lentoNum")).toHaveValue("7");
+  });
+
+  test("al remontar (Limpiar) toma el valor del formulario", async ({ page }) => {
+    await mount(page);
+    await input(page, "manualNum").selectText();
+    await page.keyboard.type("0.");
+    await expect(input(page, "manualNum")).toHaveValue("0.");
+    await page.evaluate(() => {
+      const w = window as unknown as Record<string, (v?: unknown) => void>;
+      w.__set_manualNum(0);
+      w.__remount_manualNum();
+    });
+    await expect(input(page, "manualNum")).toHaveValue("0");
   });
 });

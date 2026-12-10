@@ -1,9 +1,30 @@
 "use client";
 
-import { forwardRef, type ClipboardEvent, type ComponentPropsWithoutRef } from "react";
+import {
+  forwardRef,
+  useState,
+  type ClipboardEvent,
+  type ComponentPropsWithoutRef,
+  type FocusEvent,
+} from "react";
 import { NumericFormat, type NumberFormatValues, type SourceInfo } from "react-number-format";
 import { FormInput } from "./FormInput";
 import { isAcceptedMoneyPaste } from "../utils/moneyPaste";
+import { echoFormsOf, moneyValueText, normalizeMoneyValue } from "../utils/moneyInputEcho";
+
+/**
+ * Lo que el campo recuerda entre renders: el texto que se está escribiendo
+ * (`text`, sin comas), el último `value` visto (normalizado), las formas
+ * normalizadas de todo lo emitido desde que el formulario dejó de ir al día
+ * (`emitted`), las de lo último emitido (`lastEmitted`) y si tiene el foco.
+ */
+interface EditState {
+  text: string;
+  external: string;
+  emitted: string[];
+  lastEmitted: string[];
+  focused: boolean;
+}
 
 type FormInputProps = ComponentPropsWithoutRef<typeof FormInput>;
 
@@ -46,6 +67,15 @@ export interface MoneyInputProps
  *
  * El formulario nunca ve una coma: `onValueChange` entrega el valor canónico.
  * Los consumidores con estado numérico lo convierten con `Number(raw)`.
+ *
+ * El texto en edición es estado propio del campo. En un formulario pesado el
+ * `value` puede volver con retraso, cuando ya se tecleó la siguiente tecla: un
+ * `value` que es el ECO de algo que el campo emitió (comparado normalizado:
+ * `75` es eco de `"75."`) no reescribe lo tecleado. Cualquier otro `value` sí
+ * se adopta: la carga de datos, un reinicio, o lo que otro control escriba
+ * ("Mismo precio para todas", "Usar" el total). La lista de ecos se olvida al
+ * adoptar un cambio así, o cuando el campo ya no tiene el foco y el formulario
+ * alcanzó lo último emitido.
  */
 export const MoneyInput = forwardRef<HTMLInputElement, MoneyInputProps>(
   (
@@ -60,15 +90,56 @@ export const MoneyInput = forwardRef<HTMLInputElement, MoneyInputProps>(
       variant,
       leading,
       onPaste,
+      onFocus,
+      onBlur,
       ...inputProps
     },
     ref,
   ) => {
+    const external = normalizeMoneyValue(value);
+    const [edit, setEdit] = useState<EditState>(() => ({
+      text: moneyValueText(value),
+      external,
+      emitted: [],
+      lastEmitted: [],
+      focused: false,
+    }));
+
+    // Se decide en el render (patrón "guardar información de renders previos"):
+    // un `value` nuevo que no es eco reemplaza el texto; el eco solo se anota.
+    let next = edit;
+    if (external !== next.external) {
+      next = next.emitted.includes(external)
+        ? { ...next, external }
+        : { ...next, text: moneyValueText(value), external, emitted: [], lastEmitted: [] };
+    }
+    if (!next.focused && next.emitted.length > 0 && next.lastEmitted.includes(external)) {
+      next = { ...next, emitted: [], lastEmitted: [] };
+    }
+    if (next !== edit) setEdit(next);
+
     const handleValueChange = (values: NumberFormatValues, source: SourceInfo) => {
       // Un cambio que viene de `value` (p. ej. redondeo a `decimals` de lo que
       // llega del backend) no se reescribe en el formulario: solo lo tecleado.
       if (source.source !== "event") return;
+      const forms = echoFormsOf(values.value);
+      setEdit((prev) => ({
+        ...prev,
+        text: values.value,
+        emitted: [...prev.emitted, ...forms],
+        lastEmitted: forms,
+      }));
       onValueChange(values.value);
+    };
+
+    const handleFocus = (event: FocusEvent<HTMLInputElement>) => {
+      setEdit((prev) => ({ ...prev, focused: true }));
+      onFocus?.(event);
+    };
+
+    const handleBlur = (event: FocusEvent<HTMLInputElement>) => {
+      setEdit((prev) => ({ ...prev, focused: false }));
+      onBlur?.(event);
     };
 
     // Un pegado con una coma que no separa miles ("3,50", "1.250,50") se
@@ -83,7 +154,9 @@ export const MoneyInput = forwardRef<HTMLInputElement, MoneyInputProps>(
 
     const common = {
       onPaste: handlePaste,
-      value: value ?? "",
+      onFocus: handleFocus,
+      onBlur: handleBlur,
+      value: next.text,
       valueIsNumericString: true,
       onValueChange: handleValueChange,
       thousandSeparator: ",",
