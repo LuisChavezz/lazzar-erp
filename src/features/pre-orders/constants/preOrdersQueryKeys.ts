@@ -13,3 +13,5 @@ export const PRE_ORDERS_KEY = ["pre-orders"] as const;
 export const preOrdersTableKey = (tab: PreOrderTab) => [...PRE_ORDERS_KEY, "tabla", tab] as const;
 export const preOrdersResumenKey = (params: Readonly<Record<string, string>>) =>
   [...PRE_ORDERS_KEY, "resumen-estatus", params] as const;
+export const preOrderDetailQueryKey = (id: number | null) =>
+  [...PRE_ORDERS_KEY, "detail", id] as const;

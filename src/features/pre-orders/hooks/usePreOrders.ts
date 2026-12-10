@@ -13,7 +13,7 @@ import {
   preOrdersTable,
   type PreOrderTab,
 } from "../constants/preOrdersTable";
-import { preOrdersTableKey } from "../constants/preOrdersQueryKeys";
+import { preOrderDetailQueryKey, preOrdersTableKey } from "../constants/preOrdersQueryKeys";
 import type { PreOrderListItem } from "../interfaces/pre-order.interface";
 
 /**
@@ -45,8 +45,6 @@ export const usePreOrdersTable = (tab: PreOrderTab) =>
     // Como sus conteos: al volver a la pestaña, tabla y conteos se releen juntos.
     refetchOnWindowFocus: true,
   });
-
-export const preOrderDetailQueryKey = (id: number | null) => ["pre-orders", "detail", id] as const;
 
 export const usePreOrderDetail = (id: number | null) => {
   const { data, isLoading, isInitialError, isDefinitiveError, refetch } = useGuardedQuery(
