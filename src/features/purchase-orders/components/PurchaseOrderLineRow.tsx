@@ -3,7 +3,7 @@
 import { SkuInline } from "@/src/components/SkuCode";
 import { CheckIcon } from "@/src/components/Icons";
 import { QuantitySelector } from "@/src/components/QuantitySelector";
-import { PriceInput } from "@/src/components/PriceInput";
+import { MoneyInput } from "@/src/components/MoneyInput";
 import type { PurchaseOrderLinesState } from "../hooks/usePurchaseOrderLines";
 import type { PurchaseOrderLine } from "../utils/purchaseOrderLines";
 
@@ -52,7 +52,7 @@ export function PinnedLineRow({
             onChange={(next) => lines.setQuantity(line.key, next)}
             label={`Cantidad de ${label}`}
           />
-          <PriceInput
+          <LinePriceInput
             value={lines.prices[line.key] ?? ""}
             onChange={(next) => lines.setPrice(line.key, next)}
             error={lines.priceErrors[line.key]}
@@ -61,6 +61,42 @@ export function PinnedLineRow({
           />
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * Precio editable de un renglón de OC (antes `PriceInput`): importe con
+ * separador de miles, 2 decimales y el código de la moneda de la OC como
+ * prefijo; `null` no pinta prefijo (nunca un "$" que afirme pesos, EC-606). El
+ * estado guarda el valor sin comas ("1250.50").
+ */
+export function LinePriceInput({
+  value,
+  onChange,
+  error,
+  monedaCodigo,
+  label,
+}: {
+  value: string;
+  onChange: (next: string) => void;
+  error?: string;
+  monedaCodigo: string | null;
+  label: string;
+}) {
+  return (
+    <div className="w-36">
+      <MoneyInput
+        variant="compact"
+        aria-label={label}
+        value={value}
+        onValueChange={onChange}
+        onFocus={(event) => event.target.select()}
+        leading={monedaCodigo ?? undefined}
+        aria-invalid={Boolean(error)}
+        error={error ? { message: error } : undefined}
+        className="text-right font-semibold"
+      />
     </div>
   );
 }

@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { Button } from "../../../components/Button";
 import { FormInput } from "../../../components/FormInput";
+import { MoneyInput } from "../../../components/MoneyInput";
 import { FormSelect } from "../../../components/FormSelect";
 import { FormCancelButton, FormSubmitButton } from "../../../components/FormButtons";
 import { Loader } from "../../../components/Loader";
@@ -388,16 +389,14 @@ export default function SupplierForm({ onSuccess, supplierToEdit }: SupplierForm
             <div>
               <form.Field name="limite_credito">
                 {(field) => (
-                  <FormInput
+                  <MoneyInput
                     label="Límite de Crédito"
                     className={COMPACT_FIELD_CLS}
-                    type="number"
-                    step="0.01"
-                    placeholder="150000.00"
+                    placeholder="150,000.00"
                     name={field.name}
                     value={field.state.value}
-                    onChange={(event) => {
-                      field.handleChange(event.target.value);
+                    onValueChange={(raw) => {
+                      field.handleChange(raw);
                       clearFieldErrors("limite_credito");
                     }}
                     onBlur={() => {

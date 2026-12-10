@@ -5,7 +5,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { SearchInput } from "@/src/components/SearchInput";
 import { CheckIcon, LoadingSpinnerIcon } from "@/src/components/Icons";
 import { QuantitySelector } from "@/src/components/QuantitySelector";
-import { PriceInput } from "@/src/components/PriceInput";
+
 import { useServerSearchTerm } from "@/src/hooks/useServerSearchTerm";
 import { formatMoneyValue } from "@/src/utils/formatCurrency";
 import type { PurchaseOrderOnboardingProducto } from "../interfaces/purchase-order-onboarding.interface";
@@ -24,7 +24,7 @@ import {
   productFromLine,
   snapshotSelectedProducts,
 } from "../utils/purchaseOrderProductMatches";
-import { PinnedLineRow } from "./PurchaseOrderLineRow";
+import { LinePriceInput, PinnedLineRow } from "./PurchaseOrderLineRow";
 
 /**
  * Concatena, en minúsculas, los campos contra los que filtra el buscador.
@@ -437,7 +437,7 @@ export function PurchaseOrderProductLinesList({
                         onChange={(next) => lines.setQuantity(lineKey, next)}
                         label={`Cantidad de ${product.nombre}`}
                       />
-                      <PriceInput
+                      <LinePriceInput
                         value={prices[lineKey] ?? ""}
                         onChange={(next) => lines.setPrice(lineKey, next)}
                         error={priceErrors[lineKey]}
