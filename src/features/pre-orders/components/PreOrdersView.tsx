@@ -22,7 +22,8 @@ import { exportDate } from "@/src/utils/listExport";
 import { textOrDash } from "@/src/components/DetailDialogPrimitives";
 import { formatQuantityValue } from "@/src/utils/formatCurrency";
 import { formatShortCalendarDate } from "@/src/utils/formatDate";
-import { usePreOrderStatusSummary, usePreOrdersTable } from "../hooks/usePreOrders";
+import { usePreOrdersTable } from "../hooks/usePreOrders";
+import { usePreOrderStatusSummary } from "../hooks/usePreOrderStatusSummary";
 import { SemaforoBadge } from "./PreOrderTracking";
 import { isClosedPreOrderStatus } from "../constants/preOrderStatus";
 import {
@@ -30,10 +31,10 @@ import {
   PRE_ORDER_DEFAULT_TAB,
   PRE_ORDER_OPEN_STATUSES,
   PRE_ORDER_TABS,
-  PRE_ORDERS_KEY,
   preOrderResumenParams,
   type PreOrderTab,
 } from "../constants/preOrdersTable";
+import { PRE_ORDERS_KEY } from "../constants/preOrdersQueryKeys";
 import { PreOrderTrackerMini } from "./PreOrderTracker";
 import type { PreOrderListItem } from "../interfaces/pre-order.interface";
 import { linkedPedidoClientes } from "../utils/pedidosOmitidos";

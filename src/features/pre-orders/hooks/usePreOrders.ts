@@ -1,6 +1,5 @@
 import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
 import { isNotFoundError } from "@/src/utils/drfWriteErrors";
-import { keepPreviousData } from "@tanstack/react-query";
 import { useServerTable } from "@/src/hooks/useServerTable";
 import { limitOffsetAdapter } from "@/src/utils/serverListAdapters";
 import {
@@ -8,15 +7,13 @@ import {
   getPreOrderHistory,
   getPreOrders,
   getPreOrdersPage,
-  getPreOrderStatusSummary,
 } from "../services/actions";
 import {
   preOrderListRequest,
-  preOrdersResumenKey,
   preOrdersTable,
-  preOrdersTableKey,
   type PreOrderTab,
 } from "../constants/preOrdersTable";
+import { preOrdersTableKey } from "../constants/preOrdersQueryKeys";
 import type { PreOrderListItem } from "../interfaces/pre-order.interface";
 
 /**
@@ -48,28 +45,6 @@ export const usePreOrdersTable = (tab: PreOrderTab) =>
     // Como sus conteos: al volver a la pestaña, tabla y conteos se releen juntos.
     refetchOnWindowFocus: true,
   });
-
-/**
- * Conteos de `resumen-estatus/` con `params` (los criterios de la tabla sin
- * orden). Sin criterios es la MISMA entrada que lee el badge del menú lateral
- * (`["pre-orders", "resumen-estatus", {}]`): badge y pestaña Urgentes cuentan
- * igual.
- */
-export const usePreOrderStatusSummary = (
-  params: Readonly<Record<string, string>>,
-  options: { enabled?: boolean; staleTime?: number } = {},
-) =>
-  useGuardedQuery(
-    {
-      queryKey: preOrdersResumenKey(params),
-      queryFn: () => getPreOrderStatusSummary(params),
-      placeholderData: keepPreviousData,
-      enabled: options.enabled ?? true,
-      staleTime: options.staleTime ?? 0,
-      refetchOnWindowFocus: true,
-    },
-    { toastId: "pre-orders-resumen-refetch-error" },
-  );
 
 export const preOrderDetailQueryKey = (id: number | null) => ["pre-orders", "detail", id] as const;
 
