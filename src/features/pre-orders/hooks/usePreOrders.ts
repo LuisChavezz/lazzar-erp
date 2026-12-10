@@ -13,7 +13,12 @@ import {
   preOrdersTable,
   type PreOrderTab,
 } from "../constants/preOrdersTable";
-import { preOrderDetailQueryKey, preOrdersTableKey } from "../constants/preOrdersQueryKeys";
+import {
+  preOrderByPedidoQueryKey,
+  preOrderDetailQueryKey,
+  preOrderHistoryQueryKey,
+  preOrdersTableKey,
+} from "../constants/preOrdersQueryKeys";
 import type { PreOrderListItem } from "../interfaces/pre-order.interface";
 
 /**
@@ -67,7 +72,7 @@ export const usePreOrderDetail = (id: number | null) => {
 export const usePreOrderByPedido = (pedidoId: number | null) => {
   const { data, hasLoaded } = useGuardedQuery(
     {
-      queryKey: ["pre-orders", "by-pedido", pedidoId],
+      queryKey: preOrderByPedidoQueryKey(pedidoId),
       queryFn: () => getPreOrders({ pedido: pedidoId as number }),
       enabled: pedidoId !== null && pedidoId > 0,
       ...FRESHNESS,
@@ -82,7 +87,7 @@ export const usePreOrderByPedido = (pedidoId: number | null) => {
 
 export const usePreOrderHistory = (id: number) => {
   const { data, hasLoaded, isInitialError } = useGuardedQuery(
-    { queryKey: ["pre-orders", "history", id], queryFn: () => getPreOrderHistory(id), ...FRESHNESS },
+    { queryKey: preOrderHistoryQueryKey(id), queryFn: () => getPreOrderHistory(id), ...FRESHNESS },
     { toastId: "pre-order-history-refetch-error" },
   );
   return { events: data ?? [], hasLoaded, isInitialError };

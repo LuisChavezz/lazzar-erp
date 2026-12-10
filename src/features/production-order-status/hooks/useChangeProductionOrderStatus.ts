@@ -15,6 +15,7 @@ import { invalidatePedidoProgress } from "@/src/features/orders/hooks/invalidate
 import { DOCUMENT_AUDIT_QUERY_KEY } from "@/src/features/document-audit/hooks/useDocumentAuditList";
 import { invalidateStockQueries } from "@/src/features/stock/utils/invalidateStockQueries";
 import { writeProductionOrderStatus } from "../utils/productionOrderStatusCache";
+import { PRE_ORDERS_KEY } from "@/src/features/pre-orders/constants/preOrdersQueryKeys";
 
 /**
  * POST del cambio de estatus. Sin escritura optimista: los destinos siguientes
@@ -62,7 +63,7 @@ export const useChangeProductionOrderStatus = (opId: number) => {
       void invalidatePedidoProgress(queryClient);
       if (response.estatus_op === PRODUCTION_ORDER_STATUS_CODE.CANCELLED) {
         void invalidateStockQueries(queryClient);
-        void queryClient.invalidateQueries({ queryKey: ["pre-orders"] });
+        void queryClient.invalidateQueries({ queryKey: PRE_ORDERS_KEY });
         void queryClient.invalidateQueries({ queryKey: ["special-orders"] });
         void queryClient.invalidateQueries({ queryKey: ["special-order-detail"] });
         void queryClient.invalidateQueries({ queryKey: DOCUMENT_AUDIT_QUERY_KEY });

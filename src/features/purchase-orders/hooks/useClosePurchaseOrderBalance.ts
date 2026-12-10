@@ -7,6 +7,7 @@ import { purchaseOrderReceiptKpisQueryKey } from "@/src/features/purchase-order-
 import { closePurchaseOrderBalance } from "../services/actions";
 import { writePurchaseOrderStatus } from "../utils/purchaseOrderStatusCache";
 import { invalidateReceiptOrderOptions } from "../utils/invalidateReceiptOrderOptions";
+import { PRE_ORDERS_KEY } from "@/src/features/pre-orders/constants/preOrdersQueryKeys";
 
 interface UseClosePurchaseOrderBalanceOptions {
   /**
@@ -48,7 +49,7 @@ export const useClosePurchaseOrderBalance = ({ onReasonError }: UseClosePurchase
       invalidateReceiptOrderOptions(queryClient);
       queryClient.invalidateQueries({ queryKey: purchaseOrderReceiptKpisQueryKey });
       queryClient.invalidateQueries({ queryKey: ["purchase-needs"] });
-      queryClient.invalidateQueries({ queryKey: ["pre-orders"] });
+      queryClient.invalidateQueries({ queryKey: PRE_ORDERS_KEY });
       queryClient.invalidateQueries({ queryKey: DOCUMENT_AUDIT_QUERY_KEY });
       toast.success("Saldo de la orden de compra cerrado");
     },

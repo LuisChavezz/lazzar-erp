@@ -13,6 +13,7 @@ import {
 } from "../services/actions";
 import type { CrearOpBody } from "../interfaces/pre-order.interface";
 import { invalidatePedidoProgress } from "@/src/features/orders/hooks/invalidatePedidoProgress";
+import { PRE_ORDERS_KEY } from "../constants/preOrdersQueryKeys";
 
 /**
  * Primer texto dentro de un error anidado de DRF, p. ej. el de `crear-op`:
@@ -71,8 +72,8 @@ export const usePreOrderActions = (id: number) => {
   const queryClient = useQueryClient();
   const refresh = (...extra: string[]) =>
     Promise.all(
-      ["pre-orders", "special-orders", "special-order-detail", ...extra].map((key) =>
-        queryClient.invalidateQueries({ queryKey: [key] }),
+      [PRE_ORDERS_KEY, ...["special-orders", "special-order-detail", ...extra].map((key) => [key])].map(
+        (queryKey) => queryClient.invalidateQueries({ queryKey }),
       ),
     );
 
