@@ -11,6 +11,8 @@ import { buildQuotePdfModel } from "./quotePdfTemplateHelpers";
  * - `pdf` / `email`: las salidas de `buildQuotePdfModel` y
  *   `buildQuoteEmailTemplateModel`, sin `detailRows` (traen el renglón crudo)
  *   ni `formatMoney` (es una función: la moneda va en `monedaCodigo`).
+ *   `totalsRows` cubre los montos del bloque de totales (subtotal, descuento,
+ *   servicios extra, flete, seguros, base, IVA y total; EC-1085).
  * - `rows`: lo que `QuotePdfDocument` y `QuoteEmail` pintan de cada renglón.
  * - `quote`: los campos que leen DIRECTAMENTE `QuotePdfDocument`, `QuoteEmail`
  *   y el asunto (`buildQuoteEmailSubject`, que usa `cliente` de respaldo). De
@@ -28,14 +30,14 @@ export const quoteEmailRenderInputs = (quote: QuoteById, monedaCodigo: string | 
       totalPieces: pdf.totalPieces,
       shippingAddress: pdf.shippingAddress,
       skuSummaries: pdf.skuSummaries,
-      computedSubtotal: pdf.computedSubtotal,
+      totalsRows: pdf.totalsRows,
       detailAddons: pdf.detailAddons,
     },
     email: {
       customerName: email.customerName,
       totalPieces: email.totalPieces,
       shippingAddress: email.shippingAddress,
-      computedSubtotal: email.computedSubtotal,
+      totalsRows: email.totalsRows,
       detailAddons: email.detailAddons,
     },
     rows: pdf.detailRows.map(({ detail, quantity, lineSubtotal }) => ({
