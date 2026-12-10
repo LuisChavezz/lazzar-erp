@@ -571,6 +571,7 @@ export default function CustomerForm({
                 {(field) => (
                   <div className="space-y-2">
                     <MoneyInput
+                      allowNegative
                       name={field.name}
                       className={COMPACT_FIELD_CLS}
                       value={field.state.value}

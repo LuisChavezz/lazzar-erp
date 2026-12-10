@@ -148,6 +148,7 @@ function MaquilaLinesEditor({ factura, onDone }: { factura: FacturaProveedor; on
                         <form.Field name={`lineas[${i}].${campo}`}>
                           {(field) => (
                             <MoneyInput
+                              allowNegative
                               variant="compact"
                               aria-label={`${CAMPO_LABEL[campo]} de ${nombre}`}
                               aria-invalid={error !== null || undefined}

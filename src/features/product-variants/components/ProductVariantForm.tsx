@@ -232,6 +232,7 @@ function ProductVariantFormContent({
                   <form.Field name="precio_base">
                     {(field) => (
                       <MoneyInput
+                        allowNegative
                         label="Precio Base"
                         placeholder="0.00"
                         name={field.name}

@@ -370,6 +370,7 @@ function RegisterPendingInvoiceForm({
             <form.Field name="subtotal">
               {(field) => (
                 <MoneyInput
+                  allowNegative
                   label="Subtotal *"
                   placeholder="0.00"
                   leading={amountPrefix}
@@ -389,6 +390,7 @@ function RegisterPendingInvoiceForm({
             <form.Field name="descuento">
               {(field) => (
                 <MoneyInput
+                  allowNegative
                   label="Descuento"
                   placeholder="0.00"
                   leading={amountPrefix}
@@ -408,6 +410,7 @@ function RegisterPendingInvoiceForm({
             <form.Field name="impuestos">
               {(field) => (
                 <MoneyInput
+                  allowNegative
                   label="Impuestos"
                   placeholder="0.00"
                   leading={amountPrefix}
@@ -427,6 +430,7 @@ function RegisterPendingInvoiceForm({
             <form.Field name="total">
               {(field) => (
                 <MoneyInput
+                  allowNegative
                   label="Total *"
                   placeholder="0.00"
                   leading={amountPrefix}

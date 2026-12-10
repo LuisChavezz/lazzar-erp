@@ -171,6 +171,7 @@ export default function ContractForm({ onSuccess, contractToEdit }: ContractForm
             <form.Field name="salario">
               {(field) => (
                 <MoneyInput
+                  allowNegative
                   label="Salario"
                   placeholder="0.00"
                   name={field.name}

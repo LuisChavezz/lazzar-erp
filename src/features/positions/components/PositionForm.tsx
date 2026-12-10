@@ -118,6 +118,7 @@ export default function PositionForm({ onSuccess, positionToEdit }: PositionForm
             <form.Field name="salario_base">
               {(field) => (
                 <MoneyInput
+                  allowNegative
                   label="Salario Base"
                   placeholder="0.00"
                   name={field.name}
