@@ -124,6 +124,10 @@ export function useStockTransferForm({
   const [bannerErrorTick, setBannerErrorTick] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submitInFlight = useRef(false);
+  // ¿El envío pendiente salió de ESTE formulario? Al cerrar y reabrir el
+  // diálogo el formulario se monta vacío, pero el envío sigue en
+  // `StockTransferForm`: sus errores ya no corresponden a estos campos.
+  const sentFromThisForm = useRef(false);
 
   // Claves estables por línea para el `key` de React — desacoplan la
   // reconciliación del índice del arreglo, evitando que al eliminar una línea
@@ -295,6 +299,7 @@ export function useStockTransferForm({
       // exactamente los mismos bytes. Con un envío pendiente no hay otro.
       const submission = pendingCreate.begin(buildTransferPayload(parsed.data), null);
       if (!submission) return;
+      sentFromThisForm.current = true;
       submitInFlight.current = true;
       setIsSubmitting(true);
 
@@ -360,10 +365,24 @@ export function useStockTransferForm({
     void form.handleSubmit();
   };
 
-  /** «Reintentar envío»: un error definitivo se reparte como el del alta. */
+  /**
+   * «Reintentar envío»: un error definitivo se reparte como el del alta si el
+   * envío salió de este formulario. Si el formulario se volvió a montar (vacío),
+   * solo el banner: sus campos y líneas no son los que se enviaron.
+   */
   const retryPendingCreate = () =>
     void pendingCreate.retry({
-      onFailed: (error) => handleServerError(parseStockTransferError(error)),
+      onFailed: (error) => {
+        const parsed = parseStockTransferError(error);
+        if (sentFromThisForm.current) {
+          handleServerError(parsed);
+          return;
+        }
+        setServerBanner(
+          `No se realizó ningún traspaso. ${parsed.formError ?? parsed.messages[0] ?? "Intenta de nuevo."}`,
+        );
+        setBannerErrorTick((tick) => tick + 1);
+      },
     });
 
   const handleReset = () => {
