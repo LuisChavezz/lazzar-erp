@@ -1,6 +1,7 @@
 import { v1_api } from "@/src/api/v1.api";
 import { toCatalogSelectorQuery } from "@/src/utils/catalogSelectorQuery";
 import type { PaginatedListResponse } from "@/src/utils/serverListAdapters";
+import type { ServerTableRequest } from "@/src/utils/serverTableParams";
 import type { SatCodeOption } from "../interfaces/sat-code-option.interface";
 
 /** Parámetros de búsqueda de un catálogo SAT (`nucleo/sat/prod-serv/`, `nucleo/sat/unidades/`). */
@@ -39,6 +40,18 @@ export const searchSatCodes = async (
   const { data } = await v1_api.get<PaginatedListResponse<SatCodeRow>>(path, {
     params: toCatalogSelectorQuery(params),
   });
+  return { ...data, results: data.results.map((row) => toOption(row, idField)) };
+};
+
+/**
+ * Una página del listado de Configuración (EC-1059): `params` ya trae `q`,
+ * `ordering`, `limit` y `offset` tal como los arma `useServerTable`.
+ */
+export const getSatCodesPage = async (
+  { path, idField }: SatCodeCatalog,
+  params: ServerTableRequest,
+): Promise<PaginatedListResponse<SatCodeOption>> => {
+  const { data } = await v1_api.get<PaginatedListResponse<SatCodeRow>>(path, { params });
   return { ...data, results: data.results.map((row) => toOption(row, idField)) };
 };
 

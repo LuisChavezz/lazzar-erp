@@ -368,7 +368,12 @@ export const serverTablePageSizes = (definition: ServerTableDefinition): readonl
 export const serverTableDefaultPageSize = (definition: ServerTableDefinition): number =>
   definition.defaultPageSize ?? DEFAULT_PAGE_SIZE;
 
-/** Búsqueda como se confirma: sin espacios en los extremos y con tope. */
+/**
+ * Búsqueda como se confirma: sin bytes NUL, sin espacios en los extremos y con
+ * tope. Los NUL se quitan primero: el backend responde 400 a un texto con ellos
+ * (`q_param`), y una búsqueda solo de NUL queda vacía, es decir, ausente. Vale
+ * igual para lo tecleado y para lo que trae la URL.
+ */
 export const normalizeServerTableSearch = (
   definition: ServerTableDefinition,
   raw: string,
@@ -376,7 +381,11 @@ export const normalizeServerTableSearch = (
   definition.search
     ? // Segundo `trim`: el corte por longitud puede dejar un espacio al final.
       (definition.search.normalize ?? ((value: string) => value))(
-        raw.trim().slice(0, definition.search.maxLength ?? DEFAULT_SEARCH_MAX_LENGTH).trim(),
+        raw
+          .replace(/\u0000/g, "")
+          .trim()
+          .slice(0, definition.search.maxLength ?? DEFAULT_SEARCH_MAX_LENGTH)
+          .trim(),
       ).trim()
     : "";
 
