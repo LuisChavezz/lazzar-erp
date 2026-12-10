@@ -19,7 +19,8 @@ import {
 } from "../../google/hooks/useGoogleSendEmail";
 import { useSendEmailConfirmation } from "../../google/hooks/useSendEmailConfirmation";
 import { downloadQuotePdfMutationKey, useDownloadQuotePdf } from "./useDownloadQuotePdf";
-import { submitQuoteForReviewMutationKey, useSubmitQuoteForReview } from "./useSubmitQuoteForReview";
+import { useSubmitQuoteForReview } from "./useSubmitQuoteForReview";
+import { submitQuoteForReviewMutationKey } from "../constants/quoteMutationKeys";
 import { useQuoteReviewValidationFlow } from "./useQuoteReviewValidationFlow";
 import { validateQuoteForReviewMutationKey } from "./useValidateQuoteForReview";
 import type { Quote } from "../interfaces/quote.interface";

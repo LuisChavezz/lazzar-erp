@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { QUOTES_QUERY_KEY } from "@/src/features/quotes/constants/quotesQueryKeys";
-import { submitQuoteForReviewMutationKey } from "@/src/features/quotes/hooks/useSubmitQuoteForReview";
+import { submitQuoteForReviewMutationKey } from "@/src/features/quotes/constants/quoteMutationKeys";
 import { NOTIFICATION_RELATED_QUERY_KEYS } from "../constants/notificationInvalidations";
 import { NOTIFICACIONES_QUERY_KEY } from "../constants/notificationQueryKeys";
 
