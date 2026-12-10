@@ -10,6 +10,7 @@ import {
 } from "@/src/features/quotes/utils/quoteDetailsFormatters";
 import { buildQuoteEmailTemplateModel, getQuoteDetailSkuSummary } from "@/src/features/quotes/utils/quoteEmailTemplateHelpers";
 import { OPCION_LABEL, POSICION_LABEL, TIPO_LABEL } from "@/src/features/quotes/utils/reflective-labels";
+import { formatQuoteLinePrice, formatQuoteTotalsRow } from "@/src/features/quotes/utils/quoteServerTotals";
 
 type QuoteEmailProps = {
   quote: QuoteById;
@@ -18,8 +19,11 @@ type QuoteEmailProps = {
 };
 
 export const QuoteEmail = ({ quote, monedaCodigo }: QuoteEmailProps) => {
-  const { customerName, totalPieces, shippingAddress, detailRows, computedSubtotal, detailAddons } =
+  const { customerName, totalPieces, shippingAddress, detailRows, totalsRows, detailAddons } =
     buildQuoteEmailTemplateModel(quote);
+  // Montos del servidor (EC-1085). El total va aparte, después del anticipo.
+  const breakdownRows = totalsRows.filter((row) => row.key !== "gran_total");
+  const totalRow = totalsRows.find((row) => row.key === "gran_total");
   // Un formateador por correo: todos los importes en la moneda de la cotización.
   const formatMoney = createQuoteAmountFormatter(monedaCodigo);
 
@@ -100,7 +104,7 @@ export const QuoteEmail = ({ quote, monedaCodigo }: QuoteEmailProps) => {
                         </td>
                         <td className="py-4 pr-3 text-right align-top text-slate-900">{quantity}</td>
                         <td className="py-4 pr-3 text-right align-top text-slate-900">
-                          {formatMoney(detail.precio_unitario)}
+                          {formatQuoteLinePrice(detail, formatMoney)}
                         </td>
                         <td className="py-4 text-right align-top font-semibold text-slate-900">
                           {formatMoney(lineSubtotal)}
@@ -263,16 +267,14 @@ export const QuoteEmail = ({ quote, monedaCodigo }: QuoteEmailProps) => {
                   <td className="py-2 pr-4 text-slate-500">Piezas totales</td>
                   <td className="py-2 text-right font-medium text-slate-900">{totalPieces}</td>
                 </tr>
-                <tr>
-                  <td className="py-2 pr-4 text-slate-500">Subtotal</td>
-                  <td className="py-2 text-right font-medium text-slate-900">
-                    {formatMoney(computedSubtotal)}
-                  </td>
-                </tr>
-                <tr>
-                  <td className="py-2 pr-4 text-slate-500">IVA</td>
-                  <td className="py-2 text-right font-medium text-slate-900">{quote.iva}%</td>
-                </tr>
+                {breakdownRows.map((row) => (
+                  <tr key={row.key}>
+                    <td className="py-2 pr-4 text-slate-500">{row.label}</td>
+                    <td className="py-2 text-right font-medium text-slate-900">
+                      {formatQuoteTotalsRow(row, formatMoney)}
+                    </td>
+                  </tr>
+                ))}
                 <tr>
                   <td className="py-2 pr-4 text-slate-500">Anticipo</td>
                   <td className="py-2 text-right font-medium text-slate-900">
@@ -282,7 +284,7 @@ export const QuoteEmail = ({ quote, monedaCodigo }: QuoteEmailProps) => {
                 <tr>
                   <td className="py-2 pr-4 text-slate-500">Total</td>
                   <td className="py-2 text-right text-lg font-semibold text-slate-950">
-                    {formatMoney(quote.gran_total)}
+                    {formatMoney(totalRow?.amount)}
                   </td>
                 </tr>
               </tbody>

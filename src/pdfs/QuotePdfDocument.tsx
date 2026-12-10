@@ -9,6 +9,7 @@
 import { Document, Page, Text, View, Image } from "@react-pdf/renderer";
 import type { QuoteById } from "@/src/features/quotes/interfaces/quote.interface";
 import type { QuotePdfModel } from "../features/quotes/utils/quotePdfTemplateHelpers";
+import { formatQuoteLinePrice, formatQuoteTotalsRow } from "../features/quotes/utils/quoteServerTotals";
 import { getQuoteDetailProductName } from "../features/quotes/utils/quoteDetailsFormatters";
 import { OPCION_LABEL, POSICION_LABEL, TIPO_LABEL } from "../features/quotes/utils/reflective-labels";
 import { pdfStyles as s } from "./QuotePdfStyles";
@@ -20,7 +21,11 @@ type QuotePdfDocumentProps = {
 };
 
 export const QuotePdfDocument = ({ quote, model }: QuotePdfDocumentProps) => {
-  const { customerName, totalPieces, shippingAddress, detailRows, computedSubtotal, detailAddons } = model;
+  const { customerName, totalPieces, shippingAddress, detailRows, totalsRows, detailAddons } = model;
+  // Montos del servidor (EC-1085). El total va aparte, en el renglón final,
+  // después del anticipo.
+  const breakdownRows = totalsRows.filter((row) => row.key !== "gran_total");
+  const totalRow = totalsRows.find((row) => row.key === "gran_total");
 
   return (
     <Document>
@@ -127,7 +132,7 @@ export const QuotePdfDocument = ({ quote, model }: QuotePdfDocumentProps) => {
                   <Text {...BREAK_BETWEEN_WORDS} style={[s.tableCell, s.tableCellBox, s.colSizes]}>{model.skuSummaries[i]}</Text>
                   <Text {...BREAK_BETWEEN_WORDS} style={[s.tableCell, s.tableCellBox, s.colQty]}>{quantity}</Text>
                   <Text {...BREAK_BETWEEN_WORDS} style={[s.tableCell, s.tableCellBox, s.colPrice]}>
-                    {model.formatMoney(detail.precio_unitario)}
+                    {formatQuoteLinePrice(detail, model.formatMoney)}
                   </Text>
                   <Text {...BREAK_BETWEEN_WORDS} style={[s.tableCellBold, s.tableCellBox, s.colSubtotal]}>
                     {model.formatMoney(lineSubtotal)}
@@ -262,16 +267,12 @@ export const QuotePdfDocument = ({ quote, model }: QuotePdfDocumentProps) => {
               <Text style={s.totalsLabel}>Piezas totales</Text>
               <Text style={s.totalsValue}>{totalPieces}</Text>
             </View>
-            <View style={s.totalsRow}>
-              <Text style={s.totalsLabel}>Subtotal</Text>
-              <Text style={s.totalsValue}>{model.formatMoney(computedSubtotal)}</Text>
-            </View>
-            <View style={s.totalsRow}>
-              <Text style={s.totalsLabel}>IVA ({quote.iva}%)</Text>
-              <Text style={s.totalsValue}>
-                {model.formatMoney((computedSubtotal * quote.iva) / 100)}
-              </Text>
-            </View>
+            {breakdownRows.map((row) => (
+              <View key={row.key} style={s.totalsRow}>
+                <Text style={s.totalsLabel}>{row.label}</Text>
+                <Text style={s.totalsValue}>{formatQuoteTotalsRow(row, model.formatMoney)}</Text>
+              </View>
+            ))}
             {Number(quote.anticipo) > 0 && (
               <View style={s.totalsRow}>
                 <Text style={s.totalsLabel}>Anticipo</Text>
@@ -283,7 +284,7 @@ export const QuotePdfDocument = ({ quote, model }: QuotePdfDocumentProps) => {
             <View style={s.totalsRowFinal}>
               <Text style={s.totalsFinalLabel}>TOTAL</Text>
               <Text style={s.totalsFinalValue}>
-                {model.formatMoney(quote.gran_total)}
+                {model.formatMoney(totalRow?.amount)}
               </Text>
             </View>
           </View>

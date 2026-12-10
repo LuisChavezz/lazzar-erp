@@ -3,24 +3,13 @@
  * No renderizan React ni hacen IO; solo transforman datos de `QuoteById`.
  */
 import type { QuoteById } from "../interfaces/quote.interface";
+import { buildQuoteTotalsRows, getQuoteLineAmount } from "./quoteServerTotals";
 
 /** Fila ya preparada para la tabla de productos del correo. */
 export type QuoteEmailDetailRow = {
   detail: QuoteById["detalles"][number];
   quantity: number;
   lineSubtotal: number;
-};
-
-/**
- * Convierte un monto a centavos para reducir errores tipicos de precision decimal.
- */
-const toMoneyCents = (value?: string | number | null) => {
-  const numericValue = Number(value);
-  if (!Number.isFinite(numericValue)) {
-    return 0;
-  }
-
-  return Math.round(numericValue * 100);
 };
 
 /** Suma la cantidad total de piezas dentro de un detalle a partir de sus tallas. */
@@ -77,24 +66,16 @@ export const getQuoteShippingAddress = (quote: QuoteById) => {
 };
 
 /**
- * Proyecta cada detalle a una fila lista para la tabla del template.
- * El subtotal de linea se recalcula aqui porque el backend no lo garantiza.
+ * Proyecta cada detalle a una fila lista para la tabla del template. El
+ * importe es el que guardó el servidor (`subtotal_linea`, que respeta el precio
+ * de cada talla); ver `getQuoteLineAmount` para los renglones viejos en 0.
  */
 export const buildQuoteEmailDetailRows = (quote: QuoteById): QuoteEmailDetailRow[] =>
-  quote.detalles.map((detail) => {
-    const quantity = getQuoteDetailQuantity(detail);
-    const lineSubtotal = (toMoneyCents(detail.precio_unitario) * quantity) / 100;
-
-    return {
-      detail,
-      quantity,
-      lineSubtotal,
-    };
-  });
-
-/** Suma todos los subtotales de linea para obtener el subtotal mostrado en el correo. */
-export const getQuoteComputedSubtotal = (detailRows: QuoteEmailDetailRow[]) =>
-  detailRows.reduce((total, row) => total + row.lineSubtotal, 0);
+  quote.detalles.map((detail) => ({
+    detail,
+    quantity: getQuoteDetailQuantity(detail),
+    lineSubtotal: getQuoteLineAmount(detail),
+  }));
 
 // ---------------------------------------------------------------------------
 // Tipos y builders para addons (bordados, reflejantes, corte de manga)
@@ -195,7 +176,7 @@ export const buildQuoteEmailTemplateModel = (quote: QuoteById) => {
     totalPieces: getQuoteTotalPieces(quote),
     shippingAddress: getQuoteShippingAddress(quote),
     detailRows,
-    computedSubtotal: getQuoteComputedSubtotal(detailRows),
+    totalsRows: buildQuoteTotalsRows(quote),
     detailAddons: detailRows.map(({ detail }) => buildEmailDetailAddons(detail)),
   };
 };

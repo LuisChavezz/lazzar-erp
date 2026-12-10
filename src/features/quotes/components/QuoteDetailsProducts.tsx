@@ -5,10 +5,9 @@ import { ChevronDownIcon, EyeIcon } from "@/src/components/Icons";
 import type { QuoteDetailView } from "../interfaces/quote.interface";
 import {
   hasQuoteLinePrices,
-  quoteLineSubtotal,
-  quoteTallaSubtotal,
 } from "../utils/quoteAmountVisibility";
 import { getQuoteDetailProductName } from "../utils/quoteDetailsFormatters";
+import { getQuoteLineAmount, getQuoteSizeAmount, getQuoteSizePrice } from "../utils/quoteServerTotals";
 import {
   getTipoPedidoConfig,
   TIPO_PEDIDO,
@@ -154,8 +153,10 @@ export const QuoteDetailsProducts = ({
           (acc, talla) => acc + (Number(talla.cantidad) || 0),
           0,
         );
-        // `null` (alguna talla sin precio) se pinta como "-", nunca como 0.
-        const subtotalLinea = quoteLineSubtotal(detalle);
+        // El importe que guardó el servidor (`subtotal_linea`, con sus respaldos):
+        // una talla sin precio propio cuenta con el del renglón, como en el PDF.
+        // Solo se calcula si la respuesta trae los precios (`showPrices`).
+        const subtotalLinea = showPrices ? getQuoteLineAmount(detalle) : null;
 
         return (
           <div
@@ -345,10 +346,11 @@ export const QuoteDetailsProducts = ({
                           {showPrices && (
                             <>
                               <td className="px-3 py-2 text-slate-700 dark:text-slate-200">
-                                {formatAmount(talla.precio_unitario)}
+                                {/* Sin precio propio, el del renglón (como el servidor). */}
+                                {formatAmount(getQuoteSizePrice(talla, detalle.precio_unitario))}
                               </td>
                               <td className="px-3 py-2 text-slate-700 dark:text-slate-200">
-                                {formatAmount(quoteTallaSubtotal(talla))}
+                                {formatAmount(getQuoteSizeAmount(talla, detalle.precio_unitario))}
                               </td>
                             </>
                           )}

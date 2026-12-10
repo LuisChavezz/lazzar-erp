@@ -273,6 +273,13 @@ export interface QuoteById {
    * robustez ante una respuesta que no lo traiga.
    */
   importe_iva?: string;
+  /**
+   * Base antes de IVA: `subtotal − descuento_global + servicios extra + flete +
+   * seguros`, desglosada por el servidor desde `gran_total` (EC-1084). Llega
+   * como NÚMERO, igual que en el listado (`Quote.importe_sin_iva`). Opcional por
+   * la misma razón que `importe_iva`.
+   */
+  importe_sin_iva?: number;
   empresa: number;
   vendedor: number;
   /** Nullable en el backend (`Cotizacion.sucursal`, `null=True`). */
@@ -311,7 +318,7 @@ type QuoteMaskedRootKey =
   | "envio" | "programa_bordados" | "bordado_pantalones_extras"
   | "serigrafia" | "reflejante" | "flete" | "seguros" | "anticipo"
   | "subtotal" | "descuento_global" | "ieps" | "iva" | "gran_total"
-  | "forma_pago" | "metodo_pago" | "uso_cfdi" | "importe_iva";
+  | "forma_pago" | "metodo_pago" | "uso_cfdi" | "importe_iva" | "importe_sin_iva";
 type QuoteMaskedDetalleKey = "precio_unitario" | "costo_unitario" | "subtotal_linea";
 type QuoteMaskedTallaKey = "precio_unitario" | "subtotal_talla";
 

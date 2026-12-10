@@ -74,6 +74,7 @@ import { getLocalTodayDate } from "@/src/utils/formatDate";
 import { usePedidoMesaControlContexto } from "./usePedidoMesaControlContexto";
 import type { PedidoMesaControlContexto } from "../interfaces/pedido-mesa-control-contexto.interface";
 import { useUpdatePedidoMesaControl } from "./useUpdatePedidoMesaControl";
+import { computeCarriedDiscountSubtotals } from "@/src/features/quotes/utils/quoteFormSubtotals";
 import type {
   PedidoDetail,
   PedidoDetalleLinea,
@@ -474,56 +475,24 @@ const mapPedidoDetailToFormValues = (
   };
 };
 
-/**
- * Subtotal y descuento global del pedido.
+/*
+ * Subtotal y descuento global del pedido: `computeCarriedDiscountSubtotals`
+ * (`quotes/utils/quoteFormSubtotals.ts`).
  *
  * `descuento_global` es un IMPORTE de cabecera que el cliente fija por su
  * cuenta: el backend nunca lo calcula ni lo deriva de las líneas, y ninguna
- * tabla de renglón guarda un descuento (`PedidoDetalle` solo tiene
- * `precio_lista`/`precio_unitario`/`costo_unitario`, y `subtotal_linea` se
- * escribe siempre en 0). Tampoco es recuperable de los dos precios: son dos
- * valores independientes, `precio_lista` es nullable y su diferencia mezcla
- * descuento, ajuste y desfase de catálogo.
+ * tabla de renglón guarda un descuento. Tampoco es recuperable de
+ * `precio_lista`/`precio_unitario`: son dos valores independientes,
+ * `precio_lista` es nullable y su diferencia mezcla descuento, ajuste y desfase
+ * de catálogo. Por eso se ARRASTRA el guardado (antes, abrir y guardar sin
+ * tocar nada lo mandaba en 0 y subía el `gran_total` facturado).
  *
- * Consecuencia: el descuento guardado NO se puede reconstruir desde las líneas,
- * así que se ARRASTRA. Antes se recalculaba desde el `descuento` por renglón
- * —que este formulario hidrata en 0 y ni siquiera deja editar (se pinta como
- * texto)—, de modo que abrir y guardar sin tocar nada mandaba
- * `descuento_global: "0.00"` y un `subtotal` inflado por el descuento perdido,
- * subiendo el `gran_total` facturado.
- *
- * Con el arrastre, un guardado sin cambios reproduce byte a byte lo guardado:
- * `subtotal = Σ(cantidad × precio) − descuento_guardado`, que es exactamente la
- * identidad con la que se creó el pedido. El `Math.min` evita un subtotal
- * negativo si se borran líneas hasta bajar del descuento.
+ * `subtotal` es BRUTO desde EC-1085 (la convención que la cotización tiene en
+ * el servidor desde EC-1084): el descuento se resta antes del IVA, sobre
+ * `baseSubtotal`. El `gran_total` es el mismo que antes, cuando el `subtotal`
+ * enviado ya venía neto. El pedido aún guarda sus montos tal cual llegan
+ * (nucleo-erp#1832) y los copia a su cotización.
  */
-const computeSubtotales = (items: QuoteItem[], storedDescuentoGlobal: number) => {
-  const rawTotal = items.reduce(
-    (sum, item) => sum + (Number(item.cantidad) || 0) * (Number(item.precio) || 0),
-    0,
-  );
-  // Descuentos por renglón capturados en esta sesión. Hoy siempre 0 — el
-  // formulario compartido no expone el campo —, pero se suma para que el día
-  // que se exponga el total siga cuadrando.
-  const lineDiscounts = items.reduce(
-    (sum, item) =>
-      sum + ((Number(item.cantidad) || 0) * (Number(item.precio) || 0) - item.importe),
-    0,
-  );
-  /* `Math.max(0, …)` no es defensa teórica: `lineDiscounts` es la resta de un
-   * producto contra su propio `toFixed(2)`, así que con descuento 0 vale ±1e-16
-   * según los decimales del precio. Un residuo NEGATIVO daba
-   * `(-1.11e-16).toFixed(2) === "-0.00"`, y con precios de más de dos decimales
-   * llegaba a un `"-0.01"` real que el backend persiste sin objetar (el campo no
-   * tiene `min_value`) y que la siguiente apertura vuelve a sumar: un trinquete
-   * que corría el dinero un centavo por guardado. El techo `rawTotal` evita el
-   * subtotal negativo al borrar líneas. */
-  const descuentoTotal = Math.min(
-    Math.max(0, storedDescuentoGlobal + lineDiscounts),
-    Math.max(0, rawTotal),
-  );
-  return { subtotal: rawTotal - descuentoTotal, descuentoTotal };
-};
 
 /**
  * Renglones del payload a partir de las partidas del formulario.
@@ -923,7 +892,7 @@ export function usePedidoMesaControlEditForm(pedidoId: number) {
   /**
    * Descuento global e IEPS GUARDADOS. Son importes de cabecera que el
    * formulario no captura por ningún lado, así que se arrastran para que un
-   * guardado sin cambios no los ponga en cero (ver `computeSubtotales`).
+   * guardado sin cambios no los ponga en cero (ver `computeCarriedDiscountSubtotals`).
    *
    * `ieps` se reenvía como el MISMO string que devolvió el servidor, sin
    * reformatear, y NO entra en el `gran_total`: el alta de cotización tampoco lo
@@ -1382,8 +1351,11 @@ export function usePedidoMesaControlEditForm(pedidoId: number) {
 
       // ── Cálculo de importes (client-side; el backend los guarda verbatim) ──
       const normalizedItems = (parsed.data.items ?? []).map(normalizeItem);
-      const { subtotal: subtotalAmount, descuentoTotal: descuentoTotalAmount } =
-        computeSubtotales(normalizedItems, storedDescuentoGlobal);
+      const {
+        subtotal: subtotalAmount,
+        descuentoTotal: descuentoTotalAmount,
+        baseSubtotal: baseSubtotalAmount,
+      } = computeCarriedDiscountSubtotals(normalizedItems, storedDescuentoGlobal);
 
       const servicioEnvio = parsed.data.servicioEnvioActivo ? (parsed.data.envio ?? 0) : 0;
       const programaBordados = parsed.data.programaBordadosActivo
@@ -1408,8 +1380,8 @@ export function usePedidoMesaControlEditForm(pedidoId: number) {
         reflejante +
         extraServicesTotal;
       const ivaRateDecimal = IVA_TASA_FIJA / 100;
-      const ivaTotal = Number(((subtotalAmount + extras) * ivaRateDecimal).toFixed(2));
-      const granTotalAmount = Number((subtotalAmount + extras + ivaTotal).toFixed(2));
+      const ivaTotal = Number(((baseSubtotalAmount + extras) * ivaRateDecimal).toFixed(2));
+      const granTotalAmount = Number((baseSubtotalAmount + extras + ivaTotal).toFixed(2));
 
       const condicion = parsed.data.condicionPago ?? "100_anticipo";
       const resolvedRegimenFiscalPk = resolveRegimenFiscalPk(parsed.data.regimenFiscal);
@@ -1672,12 +1644,13 @@ export function usePedidoMesaControlEditForm(pedidoId: number) {
 
   const watchedItems = useMemo(() => values.items ?? [], [values.items]);
   const { subtotal, descuentoTotal, ivaAmount, granTotal, saldoPendiente } = useMemo(() => {
-    // MISMA fórmula que el payload (`computeSubtotales`): lo que se pinta en el
+    // MISMA fórmula que el payload (`computeCarriedDiscountSubtotals`): lo que se pinta en el
     // resumen tiene que ser exactamente lo que se va a guardar.
-    const { subtotal: nextSubtotal, descuentoTotal: nextDescuentoTotal } = computeSubtotales(
-      watchedItems,
-      storedDescuentoGlobal,
-    );
+    const {
+      subtotal: nextSubtotal,
+      descuentoTotal: nextDescuentoTotal,
+      baseSubtotal: nextBaseSubtotal,
+    } = computeCarriedDiscountSubtotals(watchedItems, storedDescuentoGlobal);
     const servicioEnvioTotal = values.servicioEnvioActivo ? Number(values.envio) || 0 : 0;
     const programaBordadosTotal = values.programaBordadosActivo
       ? Number(values.programa_bordados) || 0
@@ -1700,8 +1673,8 @@ export function usePedidoMesaControlEditForm(pedidoId: number) {
       serigrafiaTotal +
       reflejanteTotal +
       extraServicesTotal;
-    const nextIvaAmount = Number(((nextSubtotal + extras) * (IVA_TASA_FIJA / 100)).toFixed(2));
-    const nextGranTotal = Number((nextSubtotal + extras + nextIvaAmount).toFixed(2));
+    const nextIvaAmount = Number(((nextBaseSubtotal + extras) * (IVA_TASA_FIJA / 100)).toFixed(2));
+    const nextGranTotal = Number((nextBaseSubtotal + extras + nextIvaAmount).toFixed(2));
     const nextSaldoPendiente = Number(
       (nextGranTotal - nonNegativeAmount(values.anticipo)).toFixed(2),
     );

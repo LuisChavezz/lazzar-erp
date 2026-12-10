@@ -35,6 +35,7 @@ import {
 } from "../utils/quoteFormErrorTree";
 import { TIPO_PEDIDO } from "../../orders/constants/pedidoStatus";
 import { IVA_TASA_FIJA } from "../constants/iva";
+import { computeLineDiscountSubtotals } from "../utils/quoteFormSubtotals";
 import { useValidWorkspaceBranchId } from "../../workspace/hooks/useValidWorkspaceBranchId";
 import {
   getSinSucursalMessage,
@@ -345,11 +346,8 @@ export function useQuoteForm() {
       setErrorTree({});
 
       const normalizedItems = (parsed.data.items ?? []).map(normalizeItem)
-      const subtotal = normalizedItems.reduce((sum, item) => sum + item.importe, 0);
-      const descuentoTotal = normalizedItems.reduce((sum, item) => {
-        const rawAmount = (Number(item.cantidad) || 0) * (Number(item.precio) || 0);
-        return sum + (rawAmount - item.importe);
-      }, 0);
+      // `subtotal` bruto; IVA y total sobre la base sin descuento (EC-1084/1085).
+      const { subtotal, descuentoTotal, baseSubtotal } = computeLineDiscountSubtotals(normalizedItems);
 
       const flete = parsed.data.flete ?? 0;
       const seguros = parsed.data.seguros ?? 0;
@@ -378,8 +376,8 @@ export function useQuoteForm() {
         reflejante +
         extraServicesTotal;
       const ivaRateDecimal = IVA_TASA_FIJA / 100;
-      const ivaAmount = Number(((subtotal + extras) * ivaRateDecimal).toFixed(2));
-      const granTotal = Number((subtotal + extras + ivaAmount).toFixed(2));
+      const ivaAmount = Number(((baseSubtotal + extras) * ivaRateDecimal).toFixed(2));
+      const granTotal = Number((baseSubtotal + extras + ivaAmount).toFixed(2));
       const saldoPendiente = Number((granTotal - anticipo).toFixed(2));
 
       const totals = {
@@ -714,16 +712,12 @@ export function useQuoteForm() {
     granTotal,
     saldoPendiente,
   } = useMemo(() => {
-    const nextSubtotal = watchedItems.reduce(
-      (sum: number, item: QuoteItem) => sum + (Number(item.importe) || 0),
-      0
-    );
-    const nextDescuentoTotal = watchedItems.reduce((sum: number, item: QuoteItem) => {
-      const cantidad = Number(item.cantidad) || 0;
-      const precio = Number(item.precio) || 0;
-      const importe = Number(item.importe) || 0;
-      return sum + (cantidad * precio - importe);
-    }, 0);
+    // MISMA cuenta que el submit (`computeLineDiscountSubtotals`).
+    const {
+      subtotal: nextSubtotal,
+      descuentoTotal: nextDescuentoTotal,
+      baseSubtotal: nextBaseSubtotal,
+    } = computeLineDiscountSubtotals(watchedItems);
     const servicioEnvioTotal = values.servicioEnvioActivo ? Number(values.envio) || 0 : 0;
     const programaBordadosTotal = values.programaBordadosActivo ? Number(values.programa_bordados) || 0 : 0;
     const bordadoPantalonesTotal = values.bordadoPantalonesExtrasActivo
@@ -744,8 +738,8 @@ export function useQuoteForm() {
       serigrafiaTotal +
       reflejanteTotal +
       extraServicesTotal;
-    const nextIvaAmount = Number(((nextSubtotal + extras) * (IVA_TASA_FIJA / 100)).toFixed(2));
-    const nextGranTotal = Number((nextSubtotal + extras + nextIvaAmount).toFixed(2));
+    const nextIvaAmount = Number(((nextBaseSubtotal + extras) * (IVA_TASA_FIJA / 100)).toFixed(2));
+    const nextGranTotal = Number((nextBaseSubtotal + extras + nextIvaAmount).toFixed(2));
     const nextSaldoPendiente = Number(
       (nextGranTotal - nonNegativeAmount(values.anticipo)).toFixed(2)
     );

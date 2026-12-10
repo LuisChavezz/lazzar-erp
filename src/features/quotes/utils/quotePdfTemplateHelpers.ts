@@ -5,12 +5,12 @@
 import type { QuoteById } from "../interfaces/quote.interface";
 import {
   buildQuoteEmailDetailRows,
-  getQuoteComputedSubtotal,
   getQuoteDetailSkuSummary,
   getQuoteTotalPieces,
   getQuoteShippingAddress,
 } from "./quoteEmailTemplateHelpers";
 import type { QuoteEmailDetailRow } from "./quoteEmailTemplateHelpers";
+import { buildQuoteTotalsRows, type QuoteTotalsRow } from "./quoteServerTotals";
 import { createQuoteAmountFormatter, formatQuoteDateTime } from "./quoteDetailsFormatters";
 import { getQuoteClienteLabel } from "./quoteClienteLabel";
 
@@ -119,7 +119,8 @@ export type QuotePdfModel = {
   shippingAddress: string;
   detailRows: QuoteEmailDetailRow[];
   skuSummaries: string[];
-  computedSubtotal: number;
+  /** Bloque de totales con los montos del servidor (`buildQuoteTotalsRows`). */
+  totalsRows: QuoteTotalsRow[];
   /** Addons por índice, alineado con detailRows. */
   detailAddons: PdfDetailAddons[];
   /** Importe en la moneda de la cotización ("USD 1,227.00"); "-" si falta o es malformado. */
@@ -152,7 +153,7 @@ export const buildQuotePdfModel = (
     // que no se imprime en un PDF que va al cliente. Divergencia intencional
     // con `QuoteDetailsProducts` — ver `getQuoteDetailSkuSummary`.
     skuSummaries: detailRows.map(({ detail }) => getQuoteDetailSkuSummary(detail)),
-    computedSubtotal: getQuoteComputedSubtotal(detailRows),
+    totalsRows: buildQuoteTotalsRows(quote),
     detailAddons: detailRows.map(({ detail }) => buildPdfDetailAddons(detail)),
     formatMoney: createQuoteAmountFormatter(monedaCodigo),
   };

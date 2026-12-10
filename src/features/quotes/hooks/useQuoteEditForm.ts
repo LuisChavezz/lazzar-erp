@@ -69,6 +69,7 @@ import {
   quoteLoadErrorKind,
 } from "../utils/quoteEditLoadState";
 import { mapQuoteDetalleToItem } from "../utils/mapQuoteDetalleToItem";
+import { computeCarriedDiscountSubtotals } from "../utils/quoteFormSubtotals";
 import { buildMuestraDetalle } from "../utils/buildMuestraDetalle";
 import { scrollToFirstValidationError } from "../utils/scrollToFirstValidationError";
 import {
@@ -335,6 +336,25 @@ export function useQuoteEditForm(quoteId: number) {
     );
   }, [quoteData, todayStr, userName, onboardingData, loadedProductsById, shouldRedirectToQuotesList]);
 
+  /**
+   * Descuento global GUARDADO (EC-1085): las partidas se hidratan con descuento
+   * 0 (`mapQuoteDetalleToItem`), así que recalcularlo desde ellas lo borraba al
+   * guardar. Se arrastra como en Mesa de Control
+   * (`computeCarriedDiscountSubtotals`).
+   *
+   * Es el de la MISMA lectura con la que se llena el formulario (el primer
+   * `initialFormValues`, que el efecto de abajo pasa a `form.reset`): una
+   * relectura durante la edición no mueve el formulario, así que tampoco el
+   * descuento ni los totales que se van a guardar. Se fija en render, no en un
+   * efecto (`react-hooks/set-state-in-effect`), y antes de `useForm` porque su
+   * `onSubmit` lo lee (ver CLAUDE.md, EC-676).
+   */
+  const [descuentoSnapshot, setDescuentoSnapshot] = useState<number | null>(null);
+  if (initialFormValues && descuentoSnapshot === null) {
+    setDescuentoSnapshot(Number(quoteData?.descuento_global) || 0);
+  }
+  const storedDescuentoGlobal = descuentoSnapshot ?? 0;
+
   // Redirige inmediatamente si la cotización no es editable para evitar acceso directo por URL.
   useEffect(() => {
     if (!shouldRedirectToQuotesList) return;
@@ -467,11 +487,11 @@ export function useQuoteEditForm(quoteId: number) {
 
       setErrorTree({});
       const normalizedItems = (parsed.data.items ?? []).map(normalizeItem);
-      const subtotal = normalizedItems.reduce((sum, item) => sum + item.importe, 0);
-      const descuentoTotal = normalizedItems.reduce((sum, item) => {
-        const rawAmount = (Number(item.cantidad) || 0) * (Number(item.precio) || 0);
-        return sum + (rawAmount - item.importe);
-      }, 0);
+      // `subtotal` bruto; IVA y total sobre la base sin descuento (EC-1084/1085).
+      const { subtotal, descuentoTotal, baseSubtotal } = computeCarriedDiscountSubtotals(
+        normalizedItems,
+        storedDescuentoGlobal,
+      );
 
       const servicioEnvio = parsed.data.servicioEnvioActivo ? (parsed.data.envio ?? 0) : 0;
       const programaBordados = parsed.data.programaBordadosActivo
@@ -496,8 +516,8 @@ export function useQuoteEditForm(quoteId: number) {
         reflejante +
         extraServicesTotal;
       const ivaRateDecimal = IVA_TASA_FIJA / 100;
-      const ivaAmount = Number(((subtotal + extras) * ivaRateDecimal).toFixed(2));
-      const granTotal = Number((subtotal + extras + ivaAmount).toFixed(2));
+      const ivaAmount = Number(((baseSubtotal + extras) * ivaRateDecimal).toFixed(2));
+      const granTotal = Number((baseSubtotal + extras + ivaAmount).toFixed(2));
       const saldoPendiente = Number((granTotal - (parsed.data.anticipo ?? 0)).toFixed(2));
 
       const totals = {
@@ -818,16 +838,12 @@ export function useQuoteEditForm(quoteId: number) {
   }, [derivedTipoPedido, form, values.tipo_pedido]);
 
   const { subtotal, descuentoTotal, ivaAmount, granTotal, saldoPendiente } = useMemo(() => {
-    const nextSubtotal = watchedItems.reduce(
-      (sum: number, item: QuoteItem) => sum + (Number(item.importe) || 0),
-      0
-    );
-    const nextDescuentoTotal = watchedItems.reduce((sum: number, item: QuoteItem) => {
-      const cantidad = Number(item.cantidad) || 0;
-      const precio = Number(item.precio) || 0;
-      const importe = Number(item.importe) || 0;
-      return sum + (cantidad * precio - importe);
-    }, 0);
+    // MISMA cuenta que el submit (`computeCarriedDiscountSubtotals`).
+    const {
+      subtotal: nextSubtotal,
+      descuentoTotal: nextDescuentoTotal,
+      baseSubtotal: nextBaseSubtotal,
+    } = computeCarriedDiscountSubtotals(watchedItems, storedDescuentoGlobal);
     const servicioEnvioTotal = values.servicioEnvioActivo ? Number(values.envio) || 0 : 0;
     const programaBordadosTotal = values.programaBordadosActivo
       ? Number(values.programa_bordados) || 0
@@ -850,8 +866,8 @@ export function useQuoteEditForm(quoteId: number) {
       serigrafiaTotal +
       reflejanteTotal +
       extraServicesTotal;
-    const nextIvaAmount = Number(((nextSubtotal + extras) * (IVA_TASA_FIJA / 100)).toFixed(2));
-    const nextGranTotal = Number((nextSubtotal + extras + nextIvaAmount).toFixed(2));
+    const nextIvaAmount = Number(((nextBaseSubtotal + extras) * (IVA_TASA_FIJA / 100)).toFixed(2));
+    const nextGranTotal = Number((nextBaseSubtotal + extras + nextIvaAmount).toFixed(2));
     const nextSaldoPendiente = Number(
       (nextGranTotal - nonNegativeAmount(values.anticipo)).toFixed(2)
     );
@@ -878,6 +894,7 @@ export function useQuoteEditForm(quoteId: number) {
     values.seguros,
     values.servicioEnvioActivo,
     extraServices,
+    storedDescuentoGlobal,
   ]);
 
   useRevalidateAnticipoOnTotalChange(crossRules, granTotal);
@@ -1085,6 +1102,8 @@ export function useQuoteEditForm(quoteId: number) {
     if (isSubmitLocked()) return;
     if (initialFormValues) {
       form.reset(initialFormValues);
+      // Mismo snapshot que el formulario restablecido.
+      setDescuentoSnapshot(Number(quoteData?.descuento_global) || 0);
       crossRules.resetCrossRules();
       setExtraServices(
         (quoteData?.servicios_extras ?? []).map((s) => ({
