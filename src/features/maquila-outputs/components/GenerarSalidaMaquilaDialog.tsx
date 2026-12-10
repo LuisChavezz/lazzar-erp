@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { MainDialog } from "@/src/components/MainDialog";
 import { Loader } from "@/src/components/Loader";
 import { EmptyLines } from "@/src/components/DetailDialogPrimitives";
@@ -131,8 +131,11 @@ function SalidaMaquilaForm({
   const [touched, setTouched] = useState(false);
   const [mismoPrecio, setMismoPrecio] = useState("");
   // Lo que se lleva tecleado en "Mismo precio para todas", sin comas; se
-  // reparte a los renglones al salir del campo.
+  // reparte a los renglones al salir del campo. El ref existe porque al salir
+  // `MoneyInput` corrige primero lo capturado ("0012.5" → "12.5") y enseguida
+  // llama a `onBlur`, antes del render: el estado aún tendría lo anterior.
   const [mismoPrecioCaptura, setMismoPrecioCaptura] = useState("");
+  const mismoPrecioCapturaRef = useRef("");
   /** Al recibir piezas, un renglón sin precio toma el "mismo precio". */
   const conPrecio = (l: SalidaMaquilaDraftLine): SalidaMaquilaDraftLine =>
     mismoPrecio && lineQty(l) > 0 && !l.precio.trim() ? { ...l, precio: mismoPrecio } : l;
@@ -296,8 +299,14 @@ function SalidaMaquilaForm({
               aria-label="Precio de maquila para todas las prendas"
               disabled={isPending}
               value={mismoPrecioCaptura}
-              onValueChange={setMismoPrecioCaptura}
-              onBlur={() => mismoPrecioCaptura.trim() && precioParaTodas(mismoPrecioCaptura.trim())}
+              onValueChange={(raw) => {
+                mismoPrecioCapturaRef.current = raw;
+                setMismoPrecioCaptura(raw);
+              }}
+              onBlur={() => {
+                const precio = mismoPrecioCapturaRef.current.trim();
+                if (precio) precioParaTodas(precio);
+              }}
               className="w-32 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-zinc-900 px-2 py-1 text-right tabular-nums text-sm focus:outline-none focus:ring-2 focus:ring-sky-500"
             />
           </label>

@@ -152,8 +152,11 @@ export const hasInvalidQty = (l: SalidaMaquilaDraftLine): boolean =>
 
 /**
  * Precio del renglón: un decimal con punto (hasta 4 decimales) mayor que 0, tal
- * cual se tecleó (espacios aparte), o `null`. Igual que las piezas, nunca se
- * reinterpreta: quitar la coma convertía "3,50" en 350.
+ * cual llega (espacios aparte), o `null`. Aquí nunca se reinterpreta: quitar la
+ * coma convertía "3,50" en 350 (EC-911). Desde EC-1086 el precio se captura con
+ * `MoneyInput`, que descarta la coma TECLEADA antes de que el valor llegue a
+ * este borrador: la protección es ahora el agrupado visible mientras se escribe
+ * ("3,50" se ve como "350") y el rechazo de un pegado cuya coma no separa miles.
  */
 export const linePrice = (l: SalidaMaquilaDraftLine): number | null => {
   const text = l.precio.trim();
