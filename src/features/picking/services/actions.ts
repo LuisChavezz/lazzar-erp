@@ -1,7 +1,7 @@
 import { v1_api } from "@/src/api/v1.api";
+import type { CreateSubmission } from "@/src/hooks/usePendingCreate";
 import type { PaginatedListResponse } from "@/src/utils/serverListAdapters";
 import type {
-  CreatePickingPayload,
   Picking,
   PickingListItem,
   PickingsFiltros,
@@ -117,11 +117,18 @@ export const getPickingOnboardingDetail = async ({
 
 /**
  * Crea un picking parcial (`POST /wms/pickings/`, idéntico a
- * `POST .../onboarding/`). El payload lleva `picking_detalle`: la cantidad a
- * surtir por talla en esta entrega.
+ * `POST .../onboarding/`). El payload (`CreatePickingPayload`) lleva
+ * `picking_detalle`: la cantidad a surtir por talla en esta entrega.
+ *
+ * Viaja con `Idempotency-Key` y el cuerpo YA SERIALIZADO (ver
+ * `usePendingCreate`): un reenvío lleva exactamente los mismos bytes y responde
+ * el surtido ya creado en su estado actual, sin otro folio ni otra TR
+ * (nucleo-erp#1814). La misma clave con otro cuerpo responde `400`.
  */
-export const createPicking = async (data: CreatePickingPayload): Promise<Picking> => {
-  const response = await v1_api.post<Picking>("/wms/pickings/", data);
+export const createPicking = async ({ key, body }: CreateSubmission): Promise<Picking> => {
+  const response = await v1_api.post<Picking>("/wms/pickings/", body, {
+    headers: { "Idempotency-Key": key },
+  });
   return response.data;
 };
 

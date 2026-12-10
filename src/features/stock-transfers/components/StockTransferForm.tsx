@@ -10,6 +10,7 @@ import { FormInput } from "@/src/components/FormInput";
 import { FormSelect } from "@/src/components/FormSelect";
 import { FormTextarea } from "@/src/components/FormTextarea";
 import { FormCancelButton, FormSubmitButton } from "@/src/components/FormButtons";
+import { PendingCreateNotice } from "@/src/components/PendingCreateNotice";
 import { SegmentedControl } from "@/src/components/SegmentedControl";
 import {
   TraspasosIcon,
@@ -25,6 +26,13 @@ import {
   useActiveLocationOptions,
 } from "@/src/features/locations/hooks/useActiveLocations";
 import { useStockTransferForm } from "../hooks/useStockTransferForm";
+import {
+  useStockTransferPendingCreate,
+  type StockTransferPendingCreate,
+} from "../hooks/useCreateStockTransfer";
+
+/** Aviso del alta pendiente; lo nombran los botones que bloquea. */
+const PENDING_NOTE_ID = "traspaso-sin-respuesta-note";
 import { StockTransferProductSelectorDialog } from "./StockTransferProductSelectorDialog";
 import {
   SAME_WAREHOUSE_MESSAGE,
@@ -176,7 +184,13 @@ function LocationSelectField({
  * que los catálogos (almacenes, ubicaciones, productos, variantes) se cargan
  * bajo demanda.
  */
-function StockTransferFormContent({ onClose }: { onClose: () => void }) {
+function StockTransferFormContent({
+  onClose,
+  pendingCreate,
+}: {
+  onClose: () => void;
+  pendingCreate: StockTransferPendingCreate;
+}) {
   const {
     form,
     isPending,
@@ -197,7 +211,9 @@ function StockTransferFormContent({ onClose }: { onClose: () => void }) {
     removeLine,
     handleFormSubmit,
     handleReset,
-  } = useStockTransferForm({ onSuccess: onClose });
+    isBlocked,
+    retryPendingCreate,
+  } = useStockTransferForm({ onSuccess: onClose, pendingCreate });
 
   // Al rechazar el backend el traspaso, el banner de "todo o nada" aparece al
   // inicio del formulario; si el usuario está desplazado hacia una línea
@@ -338,7 +354,20 @@ function StockTransferFormContent({ onClose }: { onClose: () => void }) {
           </div>
         )}
 
-        <fieldset disabled={isPending} className="space-y-6">
+        {/* Sin respuesta del servidor: no se edita ni se registra otro
+            traspaso hasta que «Reintentar envío» tenga una respuesta definitiva. */}
+        {isBlocked && (
+          <PendingCreateNotice
+            id={PENDING_NOTE_ID}
+            documento="traspaso"
+            isRetrying={pendingCreate.isRetrying}
+            lastAttempt={pendingCreate.lastAttempt}
+            hint={pendingCreate.hint}
+            onRetry={retryPendingCreate}
+          />
+        )}
+
+        <fieldset disabled={isPending || isBlocked} className="space-y-6">
           {/* ── Sección: Almacenes ─────────────────────────────────────── */}
           <section className="bg-white dark:bg-zinc-900 rounded-2xl border border-slate-200 dark:border-white/5 shadow-sm dark:shadow-none overflow-hidden">
             <div className="px-6 py-4 border-b border-slate-100 dark:border-white/5 flex items-center gap-3 bg-slate-50/50 dark:bg-white/2">
@@ -683,8 +712,13 @@ function StockTransferFormContent({ onClose }: { onClose: () => void }) {
 
         {/* ── Botones de acción ──────────────────────────────────────── */}
         <div className="flex items-center justify-end gap-3 pt-2">
-          <FormCancelButton onClick={handleReset} disabled={isPending} />
-          <FormSubmitButton isPending={isPending} loadingLabel="Registrando...">
+          <FormCancelButton onClick={handleReset} disabled={isPending || isBlocked} />
+          <FormSubmitButton
+            isPending={isPending}
+            loadingLabel="Registrando..."
+            disabled={isPending || isBlocked}
+            aria-describedby={isBlocked ? PENDING_NOTE_ID : undefined}
+          >
             Registrar traspaso
           </FormSubmitButton>
         </div>
@@ -739,6 +773,11 @@ function StockTransferFormContent({ onClose }: { onClose: () => void }) {
  */
 export const StockTransferForm = () => {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  // El alta PENDIENTE (EC-1082) vive aquí, fuera del contenido que se
+  // desmonta: si un traspaso se queda sin respuesta, cerrar y volver a abrir no
+  // pierde su `Idempotency-Key` ni su cuerpo, y no se registra otro hasta
+  // «Reintentar envío».
+  const pendingCreate = useStockTransferPendingCreate({ onDone: () => setIsDialogOpen(false) });
 
   return (
     <MainDialog
@@ -760,7 +799,12 @@ export const StockTransferForm = () => {
         </Button>
       }
     >
-      {isDialogOpen && <StockTransferFormContent onClose={() => setIsDialogOpen(false)} />}
+      {isDialogOpen && (
+        <StockTransferFormContent
+          onClose={() => setIsDialogOpen(false)}
+          pendingCreate={pendingCreate}
+        />
+      )}
     </MainDialog>
   );
 };

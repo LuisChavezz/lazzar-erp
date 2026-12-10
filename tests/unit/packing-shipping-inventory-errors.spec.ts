@@ -63,16 +63,18 @@ test("surtido no disponible: solo el 400 con un mensaje en `picking`", () => {
   expect(isPickingUnavailableError(new Error("x"))).toBe(false);
 });
 
-test("packing sin confirmar: en español, sin HTML y con el aviso de revisar el listado", () => {
+test("packing sin confirmar: en español, sin HTML y con «Reintentar envío» (EC-1082)", () => {
   const sinConfirmar = [
     new AxiosError("timeout of 30000ms exceeded", AxiosError.ETIMEDOUT),
     new AxiosError("Network Error", AxiosError.ERR_NETWORK),
     axiosResponse(500, "<!doctype html><html></html>"),
     axiosResponse(502, ""),
+    // Un 5xx con JSON tampoco confirma que no se guardó (como en cobros y pagos).
+    axiosResponse(500, { detail: "Motivo" }),
   ].map(parsePackingError);
   for (const parsed of sinConfirmar) {
     expect(parsed.unconfirmed).toBe(true);
-    expect(parsed.formError).toContain("revisa el listado");
+    expect(parsed.formError).toContain("El embarque pudo haberse registrado: usa «Reintentar envío»");
     expect(parsed.formError).not.toMatch(/<|timeout|Network Error|Request failed/);
   }
 });
@@ -82,5 +84,5 @@ test("packing rechazado: conserva el mensaje del backend y nunca muestra HTML", 
   expect(html.formError).toBe("Error al registrar el embarque.");
   expect(html.unconfirmed).toBe(false);
   expect(parsePackingError(axios400("Mensaje del backend")).formError).toBe("Mensaje del backend");
-  expect(parsePackingError(axiosResponse(500, { detail: "Motivo" })).formError).toBe("Motivo");
+  expect(parsePackingError(axiosResponse(409, { detail: "Motivo" })).formError).toBe("Motivo");
 });

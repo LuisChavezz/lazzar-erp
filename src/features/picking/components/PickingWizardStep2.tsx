@@ -1,12 +1,12 @@
 "use client";
 
-import { avancePorDestino } from "../utils/pickingProgramacionAvance";
 import { getProgramacionDestinoLabel } from "../utils/pickingDestino";
 import {
   FormSecondaryButton,
   FormSubmitButton,
 } from "@/src/components/FormButtons";
 import { Loader } from "@/src/components/Loader";
+import { PendingCreateNotice } from "@/src/components/PendingCreateNotice";
 import { StaleDataReloadNotice } from "@/src/components/StaleDataReloadNotice";
 import type { StaleDataReloadState } from "@/src/utils/staleDataReload";
 import { PickingLinesPanel } from "./PickingLinesPanel";
@@ -16,13 +16,19 @@ import {
 } from "@/src/components/Icons";
 import { plural } from "@/src/utils/plural";
 import { usePickingStep2Form } from "../hooks/usePickingStep2Form";
+import type { PickingPendingCreate } from "../hooks/useCreatePicking";
 import type { PickingHeaderValues } from "../schemas/picking.schema";
 
 interface PickingWizardStep2Props {
   header: PickingHeaderValues;
   onBack: () => void;
   onSuccess: () => void;
+  /** El alta pendiente de `PickingForm` (`usePickingPendingCreate`, EC-1082). */
+  pendingCreate: PickingPendingCreate;
 }
+
+/** Aviso del alta pendiente; lo nombran los botones que bloquea. */
+export const PICKING_PENDING_NOTE_ID = "surtido-sin-respuesta-note";
 
 /**
  * Aviso tras un rechazo por datos viejos (bajó el pendiente del pedido o la
@@ -42,6 +48,7 @@ export function PickingWizardStep2({
   header,
   onBack,
   onSuccess,
+  pendingCreate,
 }: PickingWizardStep2Props) {
   const {
     rows,
@@ -69,7 +76,12 @@ export function PickingWizardStep2({
     dismissReloadNotice,
     isPending,
     handleSubmit,
-  } = usePickingStep2Form({ header, onSuccess });
+    programacion,
+    capturado,
+    programacionExcede,
+    isBlocked,
+    retryPendingCreate,
+  } = usePickingStep2Form({ header, onSuccess, pendingCreate });
 
   if (isLoading) {
     return (
@@ -117,12 +129,6 @@ export function PickingWizardStep2({
 
   const noPending = rows.length === 0 || pendingRowsCount === 0;
 
-  // Avance de la programación elegida en el Paso 1 contra lo que se captura
-  // aquí. Pasarse NO bloquea (nucleo-erp#1279): solo se avisa.
-  const programacion = avancePorDestino(pedido?.programaciones ?? []).find(
-    (a) => a.destino === header.programacion_destino,
-  );
-  const capturado = Object.values(quantities).reduce((acc, v) => acc + (Number.parseFloat(v) || 0), 0);
   // El pedido SÍ tiene pendientes, pero ninguna línea tiene existencia con la
   // que surtirlos. Sin este caso la pantalla quedaría con todas las filas
   // deshabilitadas y el botón muerto, sin decir por qué.
@@ -153,6 +159,7 @@ export function PickingWizardStep2({
           programado={programacion.cantidad}
           yaSurtido={programacion.surtido}
           capturado={capturado}
+          excede={programacionExcede}
         />
       )}
 
@@ -207,7 +214,20 @@ export function PickingWizardStep2({
         </div>
       )}
 
-      <fieldset disabled={isPending} className="space-y-5">
+      {/* Sin respuesta del servidor: no se edita ni se reenvía otro surtido
+          hasta que «Reintentar envío» tenga una respuesta definitiva. */}
+      {isBlocked && (
+        <PendingCreateNotice
+          id={PICKING_PENDING_NOTE_ID}
+          documento="surtido"
+          isRetrying={pendingCreate.isRetrying}
+          lastAttempt={pendingCreate.lastAttempt}
+          hint={pendingCreate.hint}
+          onRetry={retryPendingCreate}
+        />
+      )}
+
+      <fieldset disabled={isPending || isBlocked} className="space-y-5">
         {noPending || sinExistencia ? (
           <div className="rounded-2xl border border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-900/20 p-6 flex items-start gap-4">
             <div className="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-500/10 flex items-center justify-center text-amber-600 dark:text-amber-400 shrink-0">
@@ -236,25 +256,43 @@ export function PickingWizardStep2({
             observaciones={observaciones}
             setQuantity={setQuantity}
             setObservacion={setObservacion}
+            locked={isPending || isBlocked}
           />
         )}
       </fieldset>
 
       {/* ── Botones ─────────────────────────────────────────────────────── */}
       <div className="flex items-center justify-between gap-3 pt-1">
-        <FormSecondaryButton label="Regresar" onClick={onBack} disabled={isPending} />
+        {/* Ni a media petición ni sin respuesta confirmada: volver a capturar
+            permitiría reenviar el mismo surtido con otra clave. */}
+        <FormSecondaryButton
+          label="Regresar"
+          onClick={() => {
+            if (isPending || isBlocked) return;
+            onBack();
+          }}
+          disabled={isPending || isBlocked}
+          aria-describedby={isBlocked ? PICKING_PENDING_NOTE_ID : undefined}
+        />
         {/* `disabled` DEBE incluir `isPending`: `FormSubmitButton` esparce
             `{...props}` después de su `disabled` interno, así que un `disabled`
             propio lo sobrescribe — hay que "hornear" el pending aquí para que el
             botón quede realmente inhabilitado durante el envío (sin doble POST). */}
-        {/* `overAllocations` bloquea el envío: ese payload lo rechazaría el
-            backend siempre, y su rechazo no se recupera recargando. */}
+        {/* `overAllocations` y el exceso sobre lo programado bloquean el
+            envío: ese payload lo rechazaría el backend siempre, y su rechazo no
+            se recupera recargando. */}
         <FormSubmitButton
           isPending={isPending}
           loadingLabel="Registrando..."
           disabled={
-            isPending || isReloadBlocking || selectedCount === 0 || overAllocations.length > 0
+            isPending ||
+            isBlocked ||
+            isReloadBlocking ||
+            selectedCount === 0 ||
+            overAllocations.length > 0 ||
+            programacionExcede > 0
           }
+          aria-describedby={isBlocked ? PICKING_PENDING_NOTE_ID : undefined}
         >
           Registrar surtido
         </FormSubmitButton>
@@ -266,21 +304,24 @@ export function PickingWizardStep2({
 /**
  * "Para Bordado: 10 ya surtidas + 8 en este surtido = 18 de 20". La barra
  * muestra lo previo (tenue) y lo de este surtido (fuerte); al pasarse se pone
- * ámbar y dice por cuánto, sin bloquear.
+ * ámbar y dice por cuánto. Pasarse ya no se permite (nucleo-erp#1814): el
+ * registro queda bloqueado hasta bajar las cantidades.
  */
 function ProgramacionCounter({
   label,
   programado,
   yaSurtido,
   capturado,
+  excede,
 }: {
   label: string;
   programado: number;
   yaSurtido: number;
   capturado: number;
+  /** Piezas de más sobre lo programado al destino (0 si no se pasa). */
+  excede: number;
 }) {
   const total = yaSurtido + capturado;
-  const excede = total - programado;
   const pendienteAntes = Math.max(0, programado - yaSurtido);
   const base = Math.max(programado, total, 1);
   const fmt = (n: number) => n.toLocaleString("es-MX", { maximumFractionDigits: 4 });
@@ -316,7 +357,7 @@ function ProgramacionCounter({
       </div>
       <p className={`mt-1.5 text-[11px] ${excede > 0 ? "font-semibold text-amber-700 dark:text-amber-300" : "text-slate-500 dark:text-slate-400"}`}>
         {excede > 0
-          ? `Te pasas por ${fmt(excede)} de lo programado. Se registrará igual.`
+          ? `Te pasas por ${fmt(excede)} de lo programado. No se puede surtir más de lo programado: baja las cantidades.`
           : capturado === 0
             ? `Faltan ${fmt(pendienteAntes)} por surtir para esta programación.`
             : total === programado

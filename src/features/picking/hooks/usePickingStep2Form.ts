@@ -3,9 +3,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { plural } from "@/src/utils/plural";
 import { useStaleDataReload } from "@/src/hooks/useStaleDataReload";
+import { isCreateOutcomeUnknown } from "@/src/utils/actionOutcome";
 import { usePickingOnboardingDetail } from "./usePickingOnboarding";
-import { useCreatePicking } from "./useCreatePicking";
-import type { ParsedPickingError } from "../utils/parsePickingError";
+import { useCreatePicking, type PickingPendingCreate } from "./useCreatePicking";
+import { avancePorDestino } from "../utils/pickingProgramacionAvance";
+import { parsePickingError, type ParsedPickingError } from "../utils/parsePickingError";
 import { PICKING_MIN_CANTIDAD, type PickingHeaderValues } from "../schemas/picking.schema";
 import type {
   CreatePickingDetalleLine,
@@ -16,6 +18,8 @@ import type { PickingOnboardingTalla } from "../interfaces/picking-onboarding.in
 interface UsePickingStep2FormParams {
   header: PickingHeaderValues;
   onSuccess: () => void;
+  /** El alta pendiente de `PickingForm` (`usePickingPendingCreate`, EC-1082). */
+  pendingCreate: PickingPendingCreate;
 }
 
 /**
@@ -42,15 +46,15 @@ function friendlyReservaMessage(
 
 /**
  * Normaliza una cantidad capturada contra el techo efectivo de la línea: la
- * clampa, la redondea a 4 decimales (precisión del backend) y devuelve "" si
- * queda por debajo del mínimo aceptado (0.0001). Con esto, lo que se MUESTRA, lo
- * que se CUENTA y lo que se ENVÍA siempre coinciden, y nunca se manda al backend
- * un valor que rechazaría por precisión o por mínimo.
+ * clampa y la deja en PIEZAS ENTERAS (nucleo-erp#1814 rechaza fracciones en
+ * `cantidad_asignada`: "Solo se aceptan piezas enteras."), y devuelve "" si no
+ * llega a una pieza. Con esto, lo que se MUESTRA, lo que se CUENTA y lo que se
+ * ENVÍA siempre coinciden, y nunca se manda al backend un valor que rechazaría.
  */
 function normalizeCantidad(raw: string, techo: number): string {
   const qty = Number.parseFloat(raw);
   if (Number.isNaN(qty) || qty <= 0) return "";
-  const clamped = Number(Math.min(qty, Math.max(0, techo)).toFixed(4));
+  const clamped = Math.floor(Math.min(qty, Math.max(0, techo)));
   return clamped >= PICKING_MIN_CANTIDAD ? String(clamped) : "";
 }
 
@@ -126,11 +130,12 @@ function buildLineLimits(
   const pendiente = Number.parseFloat(row.cantidad_pendiente) || 0;
   const stockKey = stockKeyOf(row);
 
+  // Techos en piezas enteras: el surtido no acepta fracciones (nucleo-erp#1814).
   if (!existenciaConfiable) {
     return {
       pendiente,
       disponible: null,
-      max: pendiente,
+      max: Math.floor(Math.max(0, pendiente)),
       limitedByStock: false,
       stockKey,
       sharedPool,
@@ -145,7 +150,7 @@ function buildLineLimits(
   return {
     pendiente,
     disponible,
-    max: Math.max(0, Math.min(pendiente, maximo)),
+    max: Math.floor(Math.max(0, Math.min(pendiente, maximo))),
     limitedByStock: disponible < pendiente,
     stockKey,
     sharedPool,
@@ -176,7 +181,7 @@ function buildPickingPayload(
   return payload;
 }
 
-export function usePickingStep2Form({ header, onSuccess }: UsePickingStep2FormParams) {
+export function usePickingStep2Form({ header, onSuccess, pendingCreate }: UsePickingStep2FormParams) {
   // ─── Onboarding del pedido elegido (pendiente por talla, caché mínima) ─────
   // Se pide contra el MISMO origen que viajará en el POST para que las
   // existencias anunciadas y las validadas al enviar sean del mismo almacén, y
@@ -370,6 +375,12 @@ export function usePickingStep2Form({ header, onSuccess }: UsePickingStep2FormPa
 
   // ─── Reparto del error del backend ─────────────────────────────────────────
   const handleServerError = (parsed: ParsedPickingError) => {
+    if (parsed.unconfirmed) {
+      // Sin respuesta: el surtido pudo registrarse. Lo explica el aviso del
+      // envío pendiente (`PendingCreateNotice`), con «Reintentar envío».
+      setServerBanner(null);
+      return;
+    }
     if (parsed.staleData) {
       // Dato desactualizado: NO es un error terminal. Cubre las DOS causas —
       // bajó el pendiente del pedido (otro surtido) o bajó la existencia
@@ -387,6 +398,23 @@ export function usePickingStep2Form({ header, onSuccess }: UsePickingStep2FormPa
 
   const { mutateAsync: createPicking, isPending } =
     useCreatePicking(handleServerError);
+
+  // ─── Avance de la programación elegida en el Paso 1 ────────────────────────
+  // nucleo-erp#1814: el backend ya NO deja surtir más de lo programado al
+  // destino (antes, nucleo-erp#1279, solo se avisaba). Se cuenta lo que se
+  // ENVIARÍA (cantidades normalizadas) y el exceso bloquea el registro. El tope
+  // del total del pedido lo valida el backend y su 400 se muestra tal cual.
+  const programacion =
+    avancePorDestino(pedido?.programaciones ?? []).find(
+      (a) => a.destino === header.programacion_destino,
+    ) ?? null;
+  const capturado = rows.reduce((acc, row) => {
+    const key = String(row.pedido_detalle_talla);
+    return acc + (Number.parseFloat(normalizeCantidad(quantities[key] ?? "", limits[key]?.max ?? 0)) || 0);
+  }, 0);
+  const programacionExcede = programacion
+    ? Math.max(0, programacion.surtido + capturado - programacion.cantidad)
+    : 0;
 
   // ─── Construcción de líneas + envío ────────────────────────────────────────
   /**
@@ -422,7 +450,7 @@ export function usePickingStep2Form({ header, onSuccess }: UsePickingStep2FormPa
   };
 
   const handleSubmit = async () => {
-    if (staleReload.isBlocking) return;
+    if (staleReload.isBlocking || pendingCreate.isBlocked) return;
     setServerBanner(null);
 
     const lines = buildLines();
@@ -447,20 +475,42 @@ export function usePickingStep2Form({ header, onSuccess }: UsePickingStep2FormPa
       return;
     }
 
+    if (programacionExcede > 0) {
+      setServerBanner(
+        `No se puede surtir más de lo programado: te pasas por ${programacionExcede} ${plural(programacionExcede, "pieza", "piezas")}. Baja las cantidades.`,
+      );
+      return;
+    }
+
     // `header.operador` ya viene validado (>0) por `PickingHeaderSchema` en el
     // Paso 1 antes de poder avanzar aquí — no hace falta un guard adicional.
     if (submitInFlight.current) return;
+    // La clave y el cuerpo se fijan AQUÍ, una sola vez: un reintento manda
+    // exactamente los mismos bytes. Con un envío pendiente no hay otro.
+    const submission = pendingCreate.begin(buildPickingPayload(header, lines), null);
+    if (!submission) return;
     submitInFlight.current = true;
     try {
-      await createPicking(buildPickingPayload(header, lines));
+      await createPicking(submission);
+      pendingCreate.clear();
       onSuccess();
-    } catch {
+    } catch (error) {
       // El error ya se repartió en `handleServerError` (banner / aviso stale) y
-      // el toast lo emitió la mutación.
+      // el toast lo emitió la mutación. Sin respuesta, el envío queda
+      // pendiente; cualquier otro error no consumió la clave y el siguiente
+      // envío lleva una nueva.
+      if (isCreateOutcomeUnknown(error)) pendingCreate.markLost();
+      else pendingCreate.clear();
     } finally {
       submitInFlight.current = false;
     }
   };
+
+  /** «Reintentar envío» desde el Paso 2: un error definitivo va al banner. */
+  const retryPendingCreate = () =>
+    void pendingCreate.retry({
+      onFailed: (error) => handleServerError(parsePickingError(error)),
+    });
 
   return {
     rows,
@@ -490,5 +540,10 @@ export function usePickingStep2Form({ header, onSuccess }: UsePickingStep2FormPa
     dismissReloadNotice: staleReload.clear,
     isPending,
     handleSubmit,
+    programacion,
+    capturado,
+    programacionExcede,
+    isBlocked: pendingCreate.isBlocked,
+    retryPendingCreate,
   };
 }

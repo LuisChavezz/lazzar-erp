@@ -3,7 +3,13 @@
 import { useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
 import { safeParseAmount } from "@/src/utils/formatCurrency";
 import { usePackingOnboarding } from "./usePackingOnboarding";
-import { useCreatePacking, type ParsedPackingError } from "./useCreatePacking";
+import { isCreateOutcomeUnknown } from "@/src/utils/actionOutcome";
+import {
+  parsePackingError,
+  useCreatePacking,
+  type PackingPendingCreate,
+  type ParsedPackingError,
+} from "./useCreatePacking";
 import {
   createEmptyPackingHeaderValues,
   PackingHeaderSchema,
@@ -30,6 +36,8 @@ import {
 interface UsePackingStep2FormParams {
   pickingId: number;
   onSuccess: () => void;
+  /** El alta pendiente de `PackingForm` (`usePackingPendingCreate`, EC-1082). */
+  pendingCreate: PackingPendingCreate;
 }
 
 /**
@@ -65,7 +73,10 @@ function buildPackingPayload(
   return payload;
 }
 
-export function usePackingStep2Form({ pickingId, onSuccess }: UsePackingStep2FormParams) {
+/** Lo pendiente de una línea en piezas enteras (una fracción no se puede empacar). */
+const wholePieces = (raw: string) => Math.max(0, Math.floor(Number.parseFloat(raw) || 0));
+
+export function usePackingStep2Form({ pickingId, onSuccess, pendingCreate }: UsePackingStep2FormParams) {
   // ─── Onboarding del picking elegido (pendiente por línea, caché mínima) ────
   // Primero el estado de la recarga tras datos viejos: mientras viaja o si
   // falló, la consulta calla su toast (el aviso ámbar ya lo dice).
@@ -117,11 +128,12 @@ export function usePackingStep2Form({ pickingId, onSuccess }: UsePackingStep2For
     if (serverBanner) setServerBanner(null);
   };
 
-  // Líneas con pendiente, en la forma que usa el reparto por cajas.
+  // Líneas con pendiente, en la forma que usa el reparto por cajas. En piezas
+  // enteras: el embarque no acepta fracciones (nucleo-erp#1814).
   const boxLines = useMemo<PackingBoxLine[]>(
     () =>
       rows
-        .map((r) => ({ key: String(r.picking_detalle), pendiente: Number.parseFloat(r.cantidad_pendiente_empacar) || 0 }))
+        .map((r) => ({ key: String(r.picking_detalle), pendiente: wholePieces(r.cantidad_pendiente_empacar) }))
         .filter((l) => l.pendiente > 0),
     [rows],
   );
@@ -140,13 +152,30 @@ export function usePackingStep2Form({ pickingId, onSuccess }: UsePackingStep2For
   const totals = useMemo(() => lineTotals(boxes, boxLines), [boxes, boxLines]);
   const pesoTotal = totalPeso(boxes);
   const selectedCount = Object.keys(totals).length;
+  // Surtidos anteriores a nucleo-erp#1814 pueden traer un pendiente fraccionario
+  // (2.5). El backend exige empacar la línea completa con `cajas`, pero ya no
+  // acepta fracciones: ese surtido no tiene embarque válido. Se avisa y no se
+  // envía (su 400 parecería "dato desactualizado" y recargaría sin fin).
+  const fraccionarias = rows
+    .filter((row) => {
+      const pendiente = Number.parseFloat(row.cantidad_pendiente_empacar) || 0;
+      return pendiente > 0 && !Number.isInteger(pendiente);
+    })
+    .map((row) => ({ etiqueta: packingLineEtiqueta(row), pendiente: row.cantidad_pendiente_empacar }));
+  const fraccionariasMensaje =
+    fraccionarias.length > 0
+      ? `Este surtido no se puede empacar: ${fraccionarias
+          .map((linea) => `${linea.etiqueta} tiene ${Number.parseFloat(linea.pendiente)} piezas pendientes`)
+          .join("; ")}. Los embarques solo aceptan piezas enteras; hay que corregir el surtido antes de empacarlo.`
+      : null;
+
   const incompletas = rows
     .filter((row) => status.incompletas.includes(String(row.picking_detalle)))
     .map((row) => ({
       etiqueta: packingLineEtiqueta(row),
       falta: remainingFor(boxes, {
         key: String(row.picking_detalle),
-        pendiente: Number.parseFloat(row.cantidad_pendiente_empacar) || 0,
+        pendiente: wholePieces(row.cantidad_pendiente_empacar),
       }),
       consejo: incompleteLineAdvice(
         selectedCount === 1,
@@ -161,6 +190,12 @@ export function usePackingStep2Form({ pickingId, onSuccess }: UsePackingStep2For
 
   // ─── Reparto del error del backend ──────────────────────────────────────────
   const handleServerError = (parsed: ParsedPackingError) => {
+    if (parsed.unconfirmed) {
+      // Sin respuesta: el embarque pudo registrarse. Lo explica el aviso del
+      // envío pendiente (`PendingCreateNotice`), con «Reintentar envío».
+      setServerBanner(null);
+      return;
+    }
     if (parsed.staleData) {
       // Dato desactualizado: NO es un error terminal. Se recargan los
       // pendientes y se avisa de forma informativa.
@@ -176,9 +211,13 @@ export function usePackingStep2Form({ pickingId, onSuccess }: UsePackingStep2For
 
   // ─── Construcción de líneas + envío ─────────────────────────────────────────
   const handleSubmit = async () => {
-    if (staleReload.isBlocking) return;
+    if (staleReload.isBlocking || pendingCreate.isBlocked) return;
     setServerBanner(null);
 
+    if (fraccionariasMensaje) {
+      setServerBanner(null);
+      return;
+    }
     // El encabezado se valida en el ENVÍO (no vive en TanStack Form como el
     // resto de formularios del proyecto, sino en `useState`, así que no hay
     // validación por campo al teclear). Sin esto, el schema sería solo un
@@ -217,17 +256,34 @@ export function usePackingStep2Form({ pickingId, onSuccess }: UsePackingStep2For
     }
 
     if (submitInFlight.current) return;
+    // La clave y el cuerpo se fijan AQUÍ, una sola vez: un reintento manda
+    // exactamente los mismos bytes. Con un envío pendiente no hay otro.
+    const submission = pendingCreate.begin(
+      buildPackingPayload(pickingId, parsedHeader.data.observaciones, cajas),
+      null,
+    );
+    if (!submission) return;
     submitInFlight.current = true;
     try {
-      await createPacking(buildPackingPayload(pickingId, parsedHeader.data.observaciones, cajas));
+      await createPacking(submission);
+      pendingCreate.clear();
       onSuccess();
-    } catch {
+    } catch (error) {
       // El error ya se repartió en `handleServerError` (banner / aviso stale) y
-      // el toast lo emitió la mutación.
+      // el toast lo emitió la mutación. Sin respuesta, el envío queda
+      // pendiente; cualquier otro error no consumió la clave.
+      if (isCreateOutcomeUnknown(error)) pendingCreate.markLost();
+      else pendingCreate.clear();
     } finally {
       submitInFlight.current = false;
     }
   };
+
+  /** «Reintentar envío» desde el Paso 2: un error definitivo va al banner. */
+  const retryPendingCreate = () =>
+    void pendingCreate.retry({
+      onFailed: (error) => handleServerError(parsePackingError(error)),
+    });
 
   return {
     rows,
@@ -247,12 +303,15 @@ export function usePackingStep2Form({ pickingId, onSuccess }: UsePackingStep2For
     pesoTotal,
     selectedCount,
     incompletas,
+    fraccionariasMensaje,
     serverBanner,
     dismissBanner: () => setServerBanner(null),
     reloadState,
     reloadPending,
     dismissReloadNotice: staleReload.clear,
     isPending,
+    isBlocked: pendingCreate.isBlocked,
+    retryPendingCreate,
     // Sin nada que se pueda registrar, tampoco hay captura que proteger.
     isDirty: wasEdited && !isUnavailable && pendingRowsCount > 0,
     handleSubmit,

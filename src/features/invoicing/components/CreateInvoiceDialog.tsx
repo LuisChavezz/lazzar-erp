@@ -34,17 +34,26 @@ import {
 } from "../constants/invoiceWizard";
 import { InvoiceOrderSelector } from "./InvoiceOrderSelector";
 import type { PedidoListItem } from "@/src/features/orders/interfaces/order.interface";
-import { InvoiceOnboardingStep2 } from "./InvoiceOnboardingStep2";
-import { createInvoiceFromOnboardingMutationKey } from "../hooks/useCreateInvoiceFromOnboarding";
+import { INVOICE_PENDING_NOTE_ID, InvoiceOnboardingStep2 } from "./InvoiceOnboardingStep2";
+import { PendingCreateNotice } from "@/src/components/PendingCreateNotice";
+import {
+  createInvoiceFromOnboardingMutationKey,
+  type InvoicePendingCreate,
+} from "../hooks/useCreateInvoiceFromOnboarding";
 
 interface CreateInvoiceDialogProps {
   /** Si el diálogo está abierto. Lo controla el padre. */
   open: boolean;
   /** Solicita abrir/cerrar el diálogo. */
   onOpenChange: (open: boolean) => void;
+  /**
+   * El alta pendiente de `InvoiceList` (`useInvoicePendingCreate`, EC-1082):
+   * vive fuera del diálogo, así que cerrar y volver a abrir no la borra.
+   */
+  pendingCreate: InvoicePendingCreate;
 }
 
-export function CreateInvoiceDialog({ open, onOpenChange }: CreateInvoiceDialogProps) {
+export function CreateInvoiceDialog({ open, onOpenChange, pendingCreate }: CreateInvoiceDialogProps) {
   return (
     <StepWizardDialog
       title={
@@ -67,7 +76,7 @@ export function CreateInvoiceDialog({ open, onOpenChange }: CreateInvoiceDialogP
         </Dialog.Description>
       }
     >
-      {(wizard) => <CreateInvoiceWizard {...wizard} />}
+      {(wizard) => <CreateInvoiceWizard {...wizard} pendingCreate={pendingCreate} />}
     </StepWizardDialog>
   );
 }
@@ -76,10 +85,12 @@ function CreateInvoiceWizard({
   currentStep,
   goToStep,
   submitLockRef,
+  pendingCreate,
 }: {
   currentStep: InvoiceWizardStep;
   goToStep: (step: InvoiceWizardStep) => void;
   submitLockRef: RefObject<boolean>;
+  pendingCreate: InvoicePendingCreate;
 }) {
   // El pedido elegido COMPLETO (del listado), no solo su id: al regresar al
   // Paso 1 el selector lo fija arriba aunque la búsqueda ya no lo traiga.
@@ -93,6 +104,19 @@ function CreateInvoiceWizard({
     <>
       {currentStep === "step-1" && (
         <>
+          {/* Con una factura sin respuesta no se avanza: el aviso y
+              «Reintentar envío» salen ya en el Paso 1 (al reabrir el diálogo,
+              el asistente arranca aquí). */}
+          {pendingCreate.isBlocked && (
+            <PendingCreateNotice
+              id={INVOICE_PENDING_NOTE_ID}
+              documento="factura"
+              isRetrying={pendingCreate.isRetrying}
+              lastAttempt={pendingCreate.lastAttempt}
+              hint={pendingCreate.hint}
+              onRetry={() => void pendingCreate.retry()}
+            />
+          )}
           {/* Selección de pedido sin <form>: Enter en la búsqueda no tiene
               envío implícito que prevenir. Avanzar no crea nada todavía. */}
           <InvoiceOrderSelector selectedOrder={selectedOrder} onSelect={setSelectedOrder} />
@@ -104,8 +128,12 @@ function CreateInvoiceWizard({
             </p>
             <Button
               variant="primary"
-              disabled={pedidoId <= 0}
-              onClick={() => goToStep("step-2")}
+              disabled={pedidoId <= 0 || pendingCreate.isBlocked}
+              aria-describedby={pendingCreate.isBlocked ? INVOICE_PENDING_NOTE_ID : undefined}
+              onClick={() => {
+                if (pendingCreate.isBlocked) return;
+                goToStep("step-2");
+              }}
             >
               Continuar
             </Button>
@@ -122,6 +150,7 @@ function CreateInvoiceWizard({
           monedaId={monedaId}
           onBack={() => goToStep("step-1")}
           submitLockRef={submitLockRef}
+          pendingCreate={pendingCreate}
         />
       )}
     </>

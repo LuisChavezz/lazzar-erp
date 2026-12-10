@@ -1,6 +1,11 @@
 import { AxiosError } from "axios";
 import { firstDrfMessage } from "@/src/utils/firstDrfMessage";
 import { drfLineMessages } from "@/src/utils/drfLineErrors";
+import { isCreateOutcomeUnknown } from "@/src/utils/actionOutcome";
+import { pendingCreateUnconfirmedMessage } from "@/src/utils/pendingCreateOutcome";
+import { readableTextBody } from "@/src/utils/requestFailureMessage";
+
+const GENERIC_ERROR = "Error al registrar el surtido.";
 
 /** Campos del encabezado que el backend puede señalar en un `400`. */
 export type PickingFormErrorField =
@@ -76,6 +81,12 @@ export interface ParsedPickingError {
   fieldErrors: Partial<Record<PickingFormErrorField, string>>;
   messages: string[];
   staleData: boolean;
+  /**
+   * El backend no respondió (`isCreateOutcomeUnknown`: red, timeout o 5xx): el
+   * surtido pudo haberse registrado. El envío queda pendiente de «Reintentar
+   * envío» con la misma `Idempotency-Key` (EC-1082).
+   */
+  unconfirmed: boolean;
 }
 
 /**
@@ -92,6 +103,7 @@ export function parsePickingError(error: unknown): ParsedPickingError {
     fieldErrors: {},
     messages: [],
     staleData: false,
+    unconfirmed: false,
   };
 
   const finalize = (): ParsedPickingError => {
@@ -102,16 +114,26 @@ export function parsePickingError(error: unknown): ParsedPickingError {
   };
 
   if (!(error instanceof AxiosError)) {
-    result.formError = "Error al registrar el surtido.";
+    result.formError = GENERIC_ERROR;
+    return finalize();
+  }
+
+  // Sin respuesta legible (red, timeout, 5xx): pudo registrarse. Nunca el texto
+  // crudo de axios ("Network Error", "timeout of 30000ms exceeded").
+  if (isCreateOutcomeUnknown(error)) {
+    result.formError = pendingCreateUnconfirmedMessage(error, "surtido");
+    result.messages.push(result.formError);
+    result.unconfirmed = true;
     return finalize();
   }
 
   const data = error.response?.data;
 
-  // Respuesta en texto plano (ej. 500 con string).
-  if (typeof data === "string" && data.trim().length > 0) {
-    result.formError = data;
-    result.messages.push(data);
+  // Respuesta en texto plano legible. Una página HTML no es un mensaje.
+  if (typeof data === "string") {
+    const text = readableTextBody(data);
+    result.formError = text ?? GENERIC_ERROR;
+    if (text) result.messages.push(text);
     return finalize();
   }
 
@@ -124,13 +146,13 @@ export function parsePickingError(error: unknown): ParsedPickingError {
       result.formError = messages[0];
       result.messages.push(...messages);
     } else {
-      result.formError = "Error al registrar el surtido.";
+      result.formError = GENERIC_ERROR;
     }
     return finalize();
   }
 
   if (!data || typeof data !== "object") {
-    result.formError = error.message || "Error al registrar el surtido.";
+    result.formError = GENERIC_ERROR;
     return finalize();
   }
 

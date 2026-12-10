@@ -8,6 +8,7 @@ import {
 } from "@/src/components/FormButtons";
 import { FormTextarea } from "@/src/components/FormTextarea";
 import { Loader } from "@/src/components/Loader";
+import { PendingCreateNotice } from "@/src/components/PendingCreateNotice";
 import {
   ExclamationTriangleIcon,
   InfoIcon,
@@ -21,6 +22,10 @@ import { StaleDataReloadNotice } from "@/src/components/StaleDataReloadNotice";
 import { isReloadBlocking, type StaleDataReloadState } from "@/src/utils/staleDataReload";
 import { PACKING_CAPTURE_CLEAN, type PackingCaptureState } from "../constants/packingCapture";
 import type { PackingStep1Values } from "../schemas/packing.schema";
+import type { PackingPendingCreate } from "../hooks/useCreatePacking";
+
+/** Aviso del alta pendiente; lo nombran los botones que bloquea. */
+export const PACKING_PENDING_NOTE_ID = "embarque-sin-respuesta-note";
 
 interface PackingWizardStep2Props {
   step1: PackingStep1Values;
@@ -29,6 +34,8 @@ interface PackingWizardStep2Props {
   onPickAnother: () => void;
   onSuccess: () => void;
   onCaptureChange: (capture: PackingCaptureState) => void;
+  /** El alta pendiente de `PackingForm` (`usePackingPendingCreate`, EC-1082). */
+  pendingCreate: PackingPendingCreate;
 }
 
 /**
@@ -67,6 +74,7 @@ export function PackingWizardStep2({
   onPickAnother,
   onSuccess,
   onCaptureChange,
+  pendingCreate,
 }: PackingWizardStep2Props) {
   const {
     rows,
@@ -86,6 +94,7 @@ export function PackingWizardStep2({
     pesoTotal,
     selectedCount,
     incompletas,
+    fraccionariasMensaje,
     serverBanner,
     dismissBanner,
     reloadState,
@@ -94,7 +103,9 @@ export function PackingWizardStep2({
     isPending,
     isDirty,
     handleSubmit,
-  } = usePackingStep2Form({ pickingId: step1.picking, onSuccess });
+    isBlocked,
+    retryPendingCreate,
+  } = usePackingStep2Form({ pickingId: step1.picking, onSuccess, pendingCreate });
   // Nota colapsada por defecto; abierta si ya trae texto.
   const [notaAbierta, setNotaAbierta] = useState(header.observaciones.trim() !== "");
 
@@ -164,7 +175,9 @@ export function PackingWizardStep2({
     ns.length === 1 ? `Caja ${ns[0]} ${uno}` : `Cajas ${ns.join(", ")} ${varios}`;
   // Primer motivo que impide registrar, dicho en el pie junto al botón.
   const bloqueo =
-    reloadState === "updating"
+    fraccionariasMensaje
+      ? "Piezas fraccionarias"
+      : reloadState === "updating"
       ? "Actualizando pendientes…"
       : reloadState === "failed"
       ? "Actualiza los pendientes para registrar"
@@ -222,6 +235,18 @@ export function PackingWizardStep2({
       />
 
       {/* ── Banner de error ─────────────────────────────────────────────── */}
+      {/* Pendiente fraccionario (surtido anterior a nucleo-erp#1814): no hay
+          embarque válido; se dice por qué en vez de enviar y recargar. */}
+      {fraccionariasMensaje && (
+        <div
+          role="alert"
+          className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 dark:border-amber-800/60 dark:bg-amber-900/20 px-4 py-3"
+        >
+          <ExclamationTriangleIcon className="w-5 h-5 shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" />
+          <p className="min-w-0 flex-1 text-sm font-semibold text-amber-800 dark:text-amber-200">{fraccionariasMensaje}</p>
+        </div>
+      )}
+
       {serverBanner && (
         <div
           role="alert"
@@ -242,7 +267,20 @@ export function PackingWizardStep2({
 
       {/* `min-w-0`: un fieldset no baja de su ancho mínimo, y en un teléfono la
           tabla lo sacaba del diálogo en vez de hacer scroll. */}
-      <fieldset disabled={isPending} className="min-w-0 space-y-4">
+      {/* Sin respuesta del servidor: no se edita ni se reenvía otro embarque
+          hasta que «Reintentar envío» tenga una respuesta definitiva. */}
+      {isBlocked && (
+        <PendingCreateNotice
+          id={PACKING_PENDING_NOTE_ID}
+          documento="embarque"
+          isRetrying={pendingCreate.isRetrying}
+          lastAttempt={pendingCreate.lastAttempt}
+          hint={pendingCreate.hint}
+          onRetry={retryPendingCreate}
+        />
+      )}
+
+      <fieldset disabled={isPending || isBlocked} className="min-w-0 space-y-4">
         {noPending ? (
           <div className="rounded-2xl border border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-900/20 p-6 flex items-start gap-4">
             <div className="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-500/10 flex items-center justify-center text-amber-600 dark:text-amber-400 shrink-0">
@@ -322,7 +360,17 @@ export function PackingWizardStep2({
 
       {/* ── Pie: resumen + acción ───────────────────────────────────────── */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 dark:border-white/10 pt-3">
-        <FormSecondaryButton label="Regresar" onClick={onBack} disabled={isPending} />
+        {/* Ni a media petición ni sin respuesta confirmada: volver a capturar
+            permitiría reenviar el mismo embarque con otra clave. */}
+        <FormSecondaryButton
+          label="Regresar"
+          onClick={() => {
+            if (isPending || isBlocked) return;
+            onBack();
+          }}
+          disabled={isPending || isBlocked}
+          aria-describedby={isBlocked ? PACKING_PENDING_NOTE_ID : undefined}
+        />
         <div className="flex items-center gap-3">
           {!noPending && (
             <p className="text-xs tabular-nums text-slate-500 dark:text-slate-400">
@@ -347,7 +395,8 @@ export function PackingWizardStep2({
           <FormSubmitButton
             isPending={isPending}
             loadingLabel="Registrando..."
-            disabled={isPending || selectedCount === 0 || bloqueado}
+            disabled={isPending || isBlocked || selectedCount === 0 || bloqueado}
+            aria-describedby={isBlocked ? PACKING_PENDING_NOTE_ID : undefined}
           >
             Registrar embarque
           </FormSubmitButton>

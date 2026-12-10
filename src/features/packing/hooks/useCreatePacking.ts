@@ -1,11 +1,17 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { AxiosError } from "axios";
 import { looksLikeHtml } from "@/src/utils/drfWriteErrors";
 import { firstDrfMessage } from "@/src/utils/firstDrfMessage";
 import { drfLineMessages, readDrfLineErrors } from "@/src/utils/drfLineErrors";
-import { isRequestTimeoutError, REQUEST_TIMEOUT_MESSAGE } from "@/src/utils/requestTimeout";
+import { isCreateOutcomeUnknown } from "@/src/utils/actionOutcome";
+import { usePendingCreate, type CreateSubmission, type PendingCreate } from "@/src/hooks/usePendingCreate";
+import {
+  pendingCreateCancelledMessage,
+  pendingCreateUnconfirmedMessage,
+} from "@/src/utils/pendingCreateOutcome";
 import { createPacking } from "../services/actions";
+import type { Packing } from "../interfaces/packing.interface";
 import { invalidateAfterPackingCreation } from "../utils/invalidateAfterPackingCreation";
 
 /**
@@ -115,25 +121,12 @@ export interface ParsedPackingError {
   formError?: string;
   messages: string[];
   staleData: boolean;
-  /** No se sabe si el backend guardó el embarque (red, tiempo o servidor). */
+  /**
+   * No se sabe si el backend guardó el embarque (`isCreateOutcomeUnknown`: red,
+   * tiempo o cualquier 5xx). El envío queda pendiente de «Reintentar envío» con
+   * la misma `Idempotency-Key` (EC-1082).
+   */
   unconfirmed: boolean;
-}
-
-const CHECK_LIST_FIRST =
-  "Antes de reintentar, revisa el listado: el embarque pudo quedar registrado.";
-
-/**
- * Mensaje de un envío del que no se sabe si se guardó, o `undefined` si el
- * backend sí respondió algo legible. Un 5xx con JSON conserva su mensaje.
- */
-function unconfirmedSendMessage(error: AxiosError): string | undefined {
-  if (isRequestTimeoutError(error)) return `${REQUEST_TIMEOUT_MESSAGE} ${CHECK_LIST_FIRST}`;
-  if (!error.response) return `Se perdió la conexión con el servidor. ${CHECK_LIST_FIRST}`;
-  const { status, data } = error.response;
-  if (status >= 500 && (!data || typeof data !== "object")) {
-    return `El servidor no pudo confirmar el registro. ${CHECK_LIST_FIRST}`;
-  }
-  return undefined;
 }
 
 /**
@@ -172,9 +165,10 @@ export function parsePackingError(error: unknown): ParsedPackingError {
     return finalize();
   }
 
-  const unconfirmed = unconfirmedSendMessage(error);
-  if (unconfirmed) {
-    result.formError = unconfirmed;
+  // Sin respuesta legible: pudo guardarse. Nunca el texto crudo de axios.
+  if (isCreateOutcomeUnknown(error)) {
+    result.formError = pendingCreateUnconfirmedMessage(error, "embarque");
+    result.messages.push(result.formError);
     result.unconfirmed = true;
     return finalize();
   }
@@ -281,8 +275,44 @@ export function parsePackingError(error: unknown): ParsedPackingError {
   return finalize();
 }
 
+/** Llave del alta (y de su reenvío): con ella en vuelo no se manda otro embarque. */
+export const createPackingMutationKey = ["create-packing"] as const;
+
 /**
- * Mutación para crear un packing. `onServerError` recibe el error ya
+ * Lo que sigue a un `201`, del alta o de su reenvío. El reenvío trae el
+ * embarque en su estado ACTUAL (nucleo-erp#1814): si ya se canceló, lo dice en
+ * vez de darlo por registrado.
+ */
+const announcePackingCreated = (queryClient: QueryClient, packing: Packing) => {
+  void invalidateAfterPackingCreation(queryClient, "saved");
+  if (packing.estado === "CANCELADO") toast(pendingCreateCancelledMessage("embarque"), { icon: "ℹ️" });
+  else toast.success("Embarque registrado correctamente");
+};
+
+/** Avisa el error de un alta o de un reenvío que falló sin registrar nada. */
+const announcePackingError = (queryClient: QueryClient, error: unknown, parsed: ParsedPackingError) => {
+  // Si el embarque pudo guardarse, se invalida lo mismo que tras un alta
+  // exitosa, pero sin releer el Paso 2: la captura sigue a la vista.
+  if (mayHaveSavedPacking(error)) void invalidateAfterPackingCreation(queryClient, "unconfirmed");
+
+  if (parsed.staleData) {
+    // La recarga apenas empieza: si termina bien o mal lo dice el Paso 2.
+    toast("Las cantidades pendientes cambiaron. Revisa las cajas antes de volver a registrar.", {
+      icon: "🔄",
+    });
+    return;
+  }
+
+  const toastMessage =
+    parsed.messages.length > 0
+      ? parsed.messages.join("\n")
+      : parsed.formError ?? "Error al registrar el embarque";
+  toast.error(toastMessage);
+};
+
+/**
+ * Mutación para crear un packing con su envío (clave y cuerpo ya serializado,
+ * de `usePackingPendingCreate`). `onServerError` recibe el error ya
  * normalizado para que el Paso 2 lo reparta entre el banner y —si
  * `staleData`— dispare la recarga del onboarding.
  *
@@ -295,32 +325,34 @@ export const useCreatePacking = (onServerError?: (parsed: ParsedPackingError) =>
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: createPacking,
-    onSuccess: () => {
-      void invalidateAfterPackingCreation(queryClient, "saved");
-      toast.success("Embarque registrado correctamente");
-    },
+    mutationKey: createPackingMutationKey,
+    mutationFn: (submission: CreateSubmission) => createPacking(submission),
+    onSuccess: (packing) => announcePackingCreated(queryClient, packing),
     onError: (error) => {
       const parsed = parsePackingError(error);
       onServerError?.(parsed);
-      // Si el embarque pudo guardarse, se invalida lo mismo que tras un alta
-      // exitosa, pero sin releer el Paso 2: el mensaje manda a revisar el
-      // listado y debe seguir a la vista, con la captura.
-      if (mayHaveSavedPacking(error)) void invalidateAfterPackingCreation(queryClient, "unconfirmed");
-
-      if (parsed.staleData) {
-        // La recarga apenas empieza: si termina bien o mal lo dice el Paso 2.
-        toast("Las cantidades pendientes cambiaron. Revisa las cajas antes de volver a registrar.", {
-          icon: "🔄",
-        });
-        return;
-      }
-
-      const toastMessage =
-        parsed.messages.length > 0
-          ? parsed.messages.join("\n")
-          : parsed.formError ?? "Error al registrar el embarque";
-      toast.error(toastMessage);
+      announcePackingError(queryClient, error, parsed);
     },
   });
 };
+
+/**
+ * El alta de embarque PENDIENTE (EC-1082, `usePendingCreate`): vive en
+ * `PackingForm`, fuera del diálogo, así que cerrar y volver a abrir no la
+ * borra. "Reintentar envío" reenvía el mismo cuerpo con la misma clave; si el
+ * embarque quedó registrado, `onDone` cierra el diálogo.
+ */
+export const usePackingPendingCreate = ({ onDone }: { onDone?: () => void } = {}) => {
+  const queryClient = useQueryClient();
+  return usePendingCreate<Packing, null>({
+    mutationKey: createPackingMutationKey,
+    documento: "embarque",
+    send: createPacking,
+    refresh: () => void invalidateAfterPackingCreation(queryClient, "unconfirmed"),
+    onCreated: (packing) => announcePackingCreated(queryClient, packing),
+    onFailed: (error) => announcePackingError(queryClient, error, parsePackingError(error)),
+    onDone,
+  });
+};
+
+export type PackingPendingCreate = PendingCreate<Packing, null>;

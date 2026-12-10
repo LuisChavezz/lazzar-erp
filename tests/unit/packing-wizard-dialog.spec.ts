@@ -83,6 +83,8 @@ const openWizard = async (page: Page) => {
     // `null`: se corta la conexión sin respuesta.
     create: async (): Promise<FakeResponse | null> => ok({ id: 1 }),
     requests: { catalog: 0, detail: 0, ids: 0 },
+    // Cada alta recibida: su `Idempotency-Key` y su cuerpo tal como viajó.
+    creates: [] as { key: string | undefined; body: string | null }[],
   };
   script ??= bundleForBrowser(
     [
@@ -121,6 +123,8 @@ const openWizard = async (page: Page) => {
       return reply(backend.detail);
     }
     if (url.pathname.endsWith("/wms/packings/")) {
+      const request = route.request();
+      backend.creates.push({ key: request.headers()["idempotency-key"], body: request.postData() });
       const response = await backend.create();
       return response ? reply(response) : route.abort("connectionreset");
     }
@@ -226,16 +230,15 @@ test.describe("salir del asistente", () => {
 });
 
 test.describe("después de enviar", () => {
-  const lostResponses: [string, FakeResponse | null, RegExp][] = [
-    ["se corta la conexión", null, /Se perdió la conexión con el servidor\. Antes de reintentar, revisa el listado/],
-    [
-      "responde un 502 ilegible",
-      { status: 502, body: "<html>Bad Gateway</html>" },
-      /El servidor no pudo confirmar el registro\. Antes de reintentar, revisa el listado/,
-    ],
+  // EC-1082: sin respuesta, el embarque queda PENDIENTE de «Reintentar envío»
+  // (misma `Idempotency-Key`, mismo cuerpo) en vez de mandar a revisar el listado.
+  const notice = /No llegó la respuesta del servidor: el embarque pudo haberse registrado/;
+  const lostResponses: [string, FakeResponse | null][] = [
+    ["se corta la conexión", null],
+    ["responde un 502 ilegible", { status: 502, body: "<html>Bad Gateway</html>" }],
   ];
-  for (const [name, response, notice] of lostResponses) {
-    test(`si ${name}, siguen el aviso de revisar el listado y la captura`, async ({ page }) => {
+  for (const [name, response] of lostResponses) {
+    test(`si ${name}, queda el aviso del envío pendiente y la captura`, async ({ page }) => {
       const backend = await openStep2(page);
       await weight(page, 1).fill("5");
       // El backend sí guardó el embarque: releer el surtido daría 400.
@@ -252,6 +255,77 @@ test.describe("después de enviar", () => {
       expect(backend.requests).toEqual(before);
     });
   }
+
+  test("«Reintentar envío» reusa la clave y el cuerpo, también tras cerrar y reabrir", async ({ page }) => {
+    const backend = await openStep2(page);
+    await weight(page, 1).fill("5");
+    backend.create = async () => null;
+    await submit(page).click();
+    await expect(wizard(page).getByText(notice)).toBeVisible();
+    await expect(submit(page)).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Regresar" })).toBeDisabled();
+
+    // Cerrar no pregunta «¿Descartar la captura?» (no se pierde nada) y volver
+    // a abrir no pierde el envío.
+    await page.keyboard.press("Escape");
+    await expect(wizard(page)).toHaveCount(0);
+    await expect(confirmation(page)).toHaveCount(0);
+    await page.getByRole("button", { name: "Nuevo embarque" }).click();
+    await expect(wizard(page).getByText(notice)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Continuar a empacar" })).toBeDisabled();
+
+    backend.create = async () => ok({ id: 9, estado: "PENDIENTE" });
+    await wizard(page).getByRole("button", { name: "Reintentar envío" }).click();
+    await expect(wizard(page)).toHaveCount(0);
+
+    expect(backend.creates).toHaveLength(2);
+    const [first, retry] = backend.creates;
+    expect(first.key).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(retry).toEqual(first);
+    // Piezas enteras en el contenido; el peso tal cual.
+    expect(JSON.parse(first.body ?? "{}")).toMatchObject({
+      picking: 1,
+      cajas: [
+        {
+          numero: 1,
+          peso: "5",
+          contenido: [
+            { picking_detalle: 11, cantidad: "10" },
+            { picking_detalle: 12, cantidad: "4" },
+          ],
+        },
+      ],
+    });
+  });
+
+  test("un pendiente fraccionario no se envía: lo explica y no recarga", async ({ page }) => {
+    const backend = await openWizard(page);
+    backend.detail = pending(2.5, 4);
+    await page.getByText("PICK-1", { exact: true }).click();
+    await page.getByRole("button", { name: "Continuar a empacar" }).click();
+    const aviso = wizard(page).getByText(/Este surtido no se puede empacar: .*2\.5 piezas pendientes/);
+    await expect(aviso).toBeVisible();
+    await expect(wizard(page).getByText("Piezas fraccionarias")).toBeVisible();
+    await weight(page, 1).fill("5");
+    await expect(submit(page)).toBeDisabled();
+    const before = { ...backend.requests };
+    await page.waitForTimeout(300);
+    expect(backend.creates).toHaveLength(0);
+    expect(backend.requests).toEqual(before);
+  });
+
+  test("tras un 400 la clave se descarta: el siguiente envío lleva otra", async ({ page }) => {
+    const backend = await openStep2(page);
+    await weight(page, 1).fill("5");
+    backend.create = async () => ({ status: 400, body: { picking: ["Error de prueba"] } });
+    await submit(page).click();
+    await expect(page.getByRole("alert")).toContainText("Error de prueba");
+    backend.create = async () => ok({ id: 9, estado: "PENDIENTE" });
+    await submit(page).click();
+    await expect(wizard(page)).toHaveCount(0);
+    expect(backend.creates).toHaveLength(2);
+    expect(backend.creates[1].key).not.toBe(backend.creates[0].key);
+  });
 
   test("al registrarlo no relee el surtido empacado, y el Paso 1 ya no lo ofrece", async ({ page }) => {
     const backend = await openStep2(page);

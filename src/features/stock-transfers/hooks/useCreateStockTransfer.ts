@@ -1,9 +1,19 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { invalidateStockQueries } from "@/src/features/stock/utils/invalidateStockQueries";
 import { AxiosError } from "axios";
 import { firstDrfMessage } from "@/src/utils/firstDrfMessage";
+import { isCreateOutcomeUnknown } from "@/src/utils/actionOutcome";
+import { readableTextBody } from "@/src/utils/requestFailureMessage";
+import { usePendingCreate, type CreateSubmission, type PendingCreate } from "@/src/hooks/usePendingCreate";
+import {
+  pendingCreateCancelledMessage,
+  pendingCreateUnconfirmedMessage,
+} from "@/src/utils/pendingCreateOutcome";
 import { createTransferencia } from "../services/actions";
+import type { Transferencia } from "../interfaces/stock-transfer.interface";
+
+const GENERIC_ERROR = "Error al registrar el traspaso.";
 
 /** Campos de cabecera que el backend puede señalar en un `400`. */
 export type TransferHeaderErrorField =
@@ -25,6 +35,12 @@ export interface ParsedTransferError {
   fieldErrors: Partial<Record<TransferHeaderErrorField, string>>;
   lineErrors: Record<number, Record<string, string>>;
   messages: string[];
+  /**
+   * El backend no respondió (`isCreateOutcomeUnknown`: red, timeout o 5xx): el
+   * traspaso pudo haberse registrado. El envío queda pendiente de «Reintentar
+   * envío» con la misma `Idempotency-Key` (EC-1082).
+   */
+  unconfirmed?: boolean;
 }
 
 const HEADER_FIELDS: TransferHeaderErrorField[] = [
@@ -59,16 +75,26 @@ export function parseStockTransferError(error: unknown): ParsedTransferError {
   };
 
   if (!(error instanceof AxiosError)) {
-    result.formError = "Error al registrar el traspaso.";
+    result.formError = GENERIC_ERROR;
+    return result;
+  }
+
+  // Sin respuesta legible (red, timeout, 5xx): pudo registrarse. Nunca el texto
+  // crudo de axios ("Network Error", "timeout of 30000ms exceeded").
+  if (isCreateOutcomeUnknown(error)) {
+    result.formError = pendingCreateUnconfirmedMessage(error, "traspaso");
+    result.messages.push(result.formError);
+    result.unconfirmed = true;
     return result;
   }
 
   const data = error.response?.data;
 
-  // Respuesta en texto plano (ej. 500 con string).
-  if (typeof data === "string" && data.trim().length > 0) {
-    result.formError = data;
-    result.messages.push(data);
+  // Respuesta en texto plano legible. Una página HTML no es un mensaje.
+  if (typeof data === "string") {
+    const text = readableTextBody(data);
+    result.formError = text ?? GENERIC_ERROR;
+    if (text) result.messages.push(text);
     return result;
   }
 
@@ -84,14 +110,13 @@ export function parseStockTransferError(error: unknown): ParsedTransferError {
       result.formError = messages[0];
       result.messages.push(...messages);
     } else {
-      result.formError = "Error al registrar el traspaso.";
+      result.formError = GENERIC_ERROR;
     }
     return result;
   }
 
   if (!data || typeof data !== "object") {
-    result.formError =
-      error.message || "Error al registrar el traspaso.";
+    result.formError = GENERIC_ERROR;
     return result;
   }
 
@@ -197,15 +222,46 @@ export function parseStockTransferError(error: unknown): ParsedTransferError {
   return result;
 }
 
+/** Llave del alta (y de su reenvío): con ella en vuelo no se manda otro traspaso. */
+export const createStockTransferMutationKey = ["create-transferencia"] as const;
+
 /**
- * Mutación para crear un traspaso. `onServerError` recibe el error ya
+ * Lo que mueve un traspaso: `["transferencias"]` (la lista del módulo y sus
+ * catálogos, ver `useStockTransfersTable`) y toda vista de existencias
+ * (`invalidateStockQueries`): el traspaso mueve stock entre almacenes y su
+ * `MovimientoInventario` también aparece en el historial general.
+ */
+const refreshStockTransferEffects = (queryClient: QueryClient) => {
+  void queryClient.invalidateQueries({ queryKey: ["transferencias"] });
+  void invalidateStockQueries(queryClient);
+};
+
+/**
+ * Lo que sigue a un `201`, del alta o de su reenvío. El reenvío trae el
+ * traspaso en su estado ACTUAL (nucleo-erp#1814): si ya se revirtió
+ * (`CANCELADA`), lo dice en vez de darlo por registrado.
+ */
+const announceStockTransferCreated = (queryClient: QueryClient, transferencia: Transferencia) => {
+  refreshStockTransferEffects(queryClient);
+  if (transferencia.status === "CANCELADA") toast(pendingCreateCancelledMessage("traspaso"), { icon: "ℹ️" });
+  else toast.success("Traspaso registrado correctamente");
+};
+
+/** Avisa el error de un alta o de un reenvío que falló sin registrar nada. */
+const announceStockTransferError = (queryClient: QueryClient, parsed: ParsedTransferError) => {
+  if (parsed.unconfirmed) refreshStockTransferEffects(queryClient);
+  toast.error(
+    parsed.messages.length > 0
+      ? parsed.messages.join("\n")
+      : parsed.formError ?? "Error al registrar el traspaso",
+  );
+};
+
+/**
+ * Mutación para crear un traspaso con su envío (clave y cuerpo ya serializado,
+ * de `useStockTransferPendingCreate`). `onServerError` recibe el error ya
  * normalizado para que el formulario lo reparta entre el banner de "todo o
  * nada", los campos de cabecera y las líneas.
- *
- * Invalida `["transferencias"]` (la lista del módulo y sus catálogos, ver
- * `useStockTransfersTable`) y toda vista de existencias (`invalidateStockQueries`):
- * el traspaso mueve stock entre almacenes y su `MovimientoInventario` también
- * aparece en el historial general.
  */
 export const useCreateStockTransfer = (
   onServerError?: (parsed: ParsedTransferError) => void,
@@ -213,21 +269,34 @@ export const useCreateStockTransfer = (
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: createTransferencia,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["transferencias"] });
-      void invalidateStockQueries(queryClient);
-      toast.success("Traspaso registrado correctamente");
-    },
+    mutationKey: createStockTransferMutationKey,
+    mutationFn: (submission: CreateSubmission) => createTransferencia(submission),
+    onSuccess: (transferencia) => announceStockTransferCreated(queryClient, transferencia),
     onError: (error) => {
       const parsed = parseStockTransferError(error);
       onServerError?.(parsed);
-
-      const toastMessage =
-        parsed.messages.length > 0
-          ? parsed.messages.join("\n")
-          : parsed.formError ?? "Error al registrar el traspaso";
-      toast.error(toastMessage);
+      announceStockTransferError(queryClient, parsed);
     },
   });
 };
+
+/**
+ * El alta de traspaso PENDIENTE (EC-1082, `usePendingCreate`): vive en
+ * `StockTransferForm`, fuera del diálogo, así que cerrar y volver a abrir no
+ * la borra. "Reintentar envío" reenvía el mismo cuerpo con la misma clave; si
+ * el traspaso quedó registrado, `onDone` cierra el diálogo.
+ */
+export const useStockTransferPendingCreate = ({ onDone }: { onDone?: () => void } = {}) => {
+  const queryClient = useQueryClient();
+  return usePendingCreate<Transferencia, null>({
+    mutationKey: createStockTransferMutationKey,
+    documento: "traspaso",
+    send: createTransferencia,
+    refresh: () => refreshStockTransferEffects(queryClient),
+    onCreated: (transferencia) => announceStockTransferCreated(queryClient, transferencia),
+    onFailed: (error) => announceStockTransferError(queryClient, parseStockTransferError(error)),
+    onDone,
+  });
+};
+
+export type StockTransferPendingCreate = PendingCreate<Transferencia, null>;

@@ -1,5 +1,6 @@
 import type { CfdiFileFormat, FacturamaCfdiFile } from "@/src/utils/officialCfdiFile";
 import { v1_api } from "@/src/api/v1.api";
+import type { CreateSubmission } from "@/src/hooks/usePendingCreate";
 import { SLOW_REQUEST_TIMEOUT_MS } from "@/src/constants/httpTimeouts";
 import { decimalToCents } from "@/src/features/orders/utils/orderAccounting";
 import type { SatCancelMotive } from "@/src/constants/satCancelMotives";
@@ -11,10 +12,7 @@ import type {
   InvoiceEmitResponse,
   InvoiceListRow,
 } from "../interfaces/invoice.interface";
-import type {
-  InvoiceOnboardingData,
-  InvoiceOnboardingPayload,
-} from "../interfaces/invoice-onboarding.interface";
+import type { InvoiceOnboardingData } from "../interfaces/invoice-onboarding.interface";
 import { invoiceOnboardingResponseSchema } from "../schemas/invoice-onboarding.schema";
 import type { InvoiceDesglose } from "../interfaces/invoice-desglose.interface";
 import { invoiceDesgloseResponseSchema } from "../schemas/invoice-desglose.schema";
@@ -91,17 +89,21 @@ export const getInvoiceOnboarding = async (
 
 /**
  * Crea UNA factura parcial en estatus `Borrador` con las piezas indicadas
- * (`POST /finanzas/facturas/onboarding/`, responde `200` con la factura
- * completa). No genera CxC ni póliza. El error se deja propagar tal cual: los
- * `400` traen el motivo bajo `factura_detalles` o `pedido`.
+ * (`InvoiceOnboardingPayload`; `POST /finanzas/facturas/onboarding/`, responde
+ * `200` con la factura completa). No genera CxC ni póliza. El error se deja
+ * propagar tal cual: los `400` traen el motivo bajo `factura_detalles` o
+ * `pedido`.
+ *
+ * Viaja con `Idempotency-Key` y el cuerpo YA SERIALIZADO (ver
+ * `usePendingCreate`): un reenvío lleva exactamente los mismos bytes y responde
+ * la factura ya creada (`200`, su estado actual), sin consumir otro folio
+ * (nucleo-erp#1814). La misma clave con otro cuerpo responde `400`. No
+ * `POST /finanzas/facturas/`, que responde `405`.
  */
-export const createInvoiceFromOnboarding = async (
-  payload: InvoiceOnboardingPayload,
-): Promise<Invoice> => {
-  const { data } = await v1_api.post<Invoice>(
-    "/finanzas/facturas/onboarding/",
-    payload,
-  );
+export const createInvoiceFromOnboarding = async ({ key, body }: CreateSubmission): Promise<Invoice> => {
+  const { data } = await v1_api.post<Invoice>("/finanzas/facturas/onboarding/", body, {
+    headers: { "Idempotency-Key": key },
+  });
   return data;
 };
 

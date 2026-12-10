@@ -18,9 +18,12 @@ import {
 } from "../schemas/stock-transfer.schema";
 import { buildTransferPayload } from "../utils/buildTransferPayload";
 import {
+  parseStockTransferError,
   useCreateStockTransfer,
   type ParsedTransferError,
+  type StockTransferPendingCreate,
 } from "./useCreateStockTransfer";
+import { isCreateOutcomeUnknown } from "@/src/utils/actionOutcome";
 import { useLateFieldDefault } from "@/src/hooks/useLateFieldDefault";
 import { useBranchWarehouseDefault } from "@/src/features/warehouses/hooks/useBranchWarehouseDefault";
 
@@ -69,7 +72,14 @@ const LINE_ERROR_PREFIX = "transferencia_detalle";
  */
 const LINE_FIELD_PATH_RE = new RegExp(`^${LINE_ERROR_PREFIX}\\.(\\d+)\\.(.+)$`);
 
-export function useStockTransferForm({ onSuccess }: { onSuccess?: () => void } = {}) {
+export function useStockTransferForm({
+  onSuccess,
+  pendingCreate,
+}: {
+  onSuccess?: () => void;
+  /** El alta pendiente de `StockTransferForm` (`useStockTransferPendingCreate`, EC-1082). */
+  pendingCreate: StockTransferPendingCreate;
+}) {
   // ─── Catálogos (se cargan bajo demanda al abrir el diálogo) ───────────────
   const {
     data: warehouses = [],
@@ -114,6 +124,10 @@ export function useStockTransferForm({ onSuccess }: { onSuccess?: () => void } =
   const [bannerErrorTick, setBannerErrorTick] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submitInFlight = useRef(false);
+  // ¿El envío pendiente salió de ESTE formulario? Al cerrar y reabrir el
+  // diálogo el formulario se monta vacío, pero el envío sigue en
+  // `StockTransferForm`: sus errores ya no corresponden a estos campos.
+  const sentFromThisForm = useRef(false);
 
   // Claves estables por línea para el `key` de React — desacoplan la
   // reconciliación del índice del arreglo, evitando que al eliminar una línea
@@ -203,6 +217,13 @@ export function useStockTransferForm({ onSuccess }: { onSuccess?: () => void } =
 
   // ─── Reparto del error del backend ────────────────────────────────────────
   const handleServerError = (parsed: ParsedTransferError) => {
+    if (parsed.unconfirmed) {
+      // Sin respuesta: el traspaso pudo registrarse, así que el banner de
+      // "no se realizó ningún traspaso" mentiría. Lo explica el aviso del
+      // envío pendiente (`PendingCreateNotice`), con «Reintentar envío».
+      setServerBanner(null);
+      return;
+    }
     const next: Record<string, string> = {};
 
     (Object.keys(parsed.fieldErrors) as (keyof typeof parsed.fieldErrors)[]).forEach(
@@ -274,11 +295,17 @@ export function useStockTransferForm({ onSuccess }: { onSuccess?: () => void } =
       setErrors({});
 
       if (submitInFlight.current) return;
+      // La clave y el cuerpo se fijan AQUÍ, una sola vez: un reintento manda
+      // exactamente los mismos bytes. Con un envío pendiente no hay otro.
+      const submission = pendingCreate.begin(buildTransferPayload(parsed.data), null);
+      if (!submission) return;
+      sentFromThisForm.current = true;
       submitInFlight.current = true;
       setIsSubmitting(true);
 
       try {
-        await createTransfer(buildTransferPayload(parsed.data));
+        await createTransfer(submission);
+        pendingCreate.clear();
         // Se recuerda solo tras un traspaso registrado.
         form.reset(resetValues(rememberWarehouse(parsed.data.almacen_origen)));
         setLineKeys([lineKeyCounter.current++]);
@@ -286,9 +313,13 @@ export function useStockTransferForm({ onSuccess }: { onSuccess?: () => void } =
         setErrors({});
         setServerBanner(null);
         onSuccess?.();
-      } catch {
+      } catch (error) {
         // El error del backend ya se repartió en `handleServerError` (banner +
-        // errores por campo/línea) y se mostró el toast desde la mutación.
+        // errores por campo/línea) y se mostró el toast desde la mutación. Sin
+        // respuesta, el envío queda pendiente; cualquier otro error no consumió
+        // la clave y el siguiente envío lleva una nueva.
+        if (isCreateOutcomeUnknown(error)) pendingCreate.markLost();
+        else pendingCreate.clear();
       } finally {
         setIsSubmitting(false);
         submitInFlight.current = false;
@@ -329,10 +360,33 @@ export function useStockTransferForm({ onSuccess }: { onSuccess?: () => void } =
   const handleFormSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     event.stopPropagation();
+    // El botón ya está deshabilitado; cubre un envío por otra vía.
+    if (pendingCreate.isBlocked) return;
     void form.handleSubmit();
   };
 
+  /**
+   * «Reintentar envío»: un error definitivo se reparte como el del alta si el
+   * envío salió de este formulario. Si el formulario se volvió a montar (vacío),
+   * solo el banner: sus campos y líneas no son los que se enviaron.
+   */
+  const retryPendingCreate = () =>
+    void pendingCreate.retry({
+      onFailed: (error) => {
+        const parsed = parseStockTransferError(error);
+        if (sentFromThisForm.current) {
+          handleServerError(parsed);
+          return;
+        }
+        setServerBanner(
+          `No se realizó ningún traspaso. ${parsed.formError ?? parsed.messages[0] ?? "Intenta de nuevo."}`,
+        );
+        setBannerErrorTick((tick) => tick + 1);
+      },
+    });
+
   const handleReset = () => {
+    if (pendingCreate.isBlocked) return;
     form.reset(resetValues());
     setLineKeys([lineKeyCounter.current++]);
     setKnownItems({});
@@ -360,5 +414,7 @@ export function useStockTransferForm({ onSuccess }: { onSuccess?: () => void } =
     removeLine,
     handleFormSubmit,
     handleReset,
+    isBlocked: pendingCreate.isBlocked,
+    retryPendingCreate,
   };
 }

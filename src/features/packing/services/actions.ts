@@ -1,7 +1,7 @@
 import { v1_api } from "@/src/api/v1.api";
+import type { CreateSubmission } from "@/src/hooks/usePendingCreate";
 import type { PaginatedListResponse } from "@/src/utils/serverListAdapters";
 import type {
-  CreatePackingPayload,
   Packing,
   PackingListItem,
   PackingsKpis,
@@ -86,12 +86,19 @@ export const getPickingSelector = async (
 };
 
 /**
- * Crea un packing (`POST /wms/packings/`, idéntico a
- * `POST .../onboarding/`). El payload lleva `picking_detalle`: la cantidad a
- * empacar por línea de picking.
+ * Crea un packing (`POST /wms/packings/`, idéntico a `POST .../onboarding/`).
+ * El payload (`CreatePackingPayload`) lleva `cajas`, cada una con su
+ * `contenido`: la cantidad, en piezas enteras, por línea de picking.
+ *
+ * Viaja con `Idempotency-Key` y el cuerpo YA SERIALIZADO (ver
+ * `usePendingCreate`): un reenvío lleva exactamente los mismos bytes y responde
+ * el embarque ya creado en su estado actual, sin otro folio (nucleo-erp#1814).
+ * La misma clave con otro cuerpo responde `400`.
  */
-export const createPacking = async (data: CreatePackingPayload): Promise<Packing> => {
-  const response = await v1_api.post<Packing>("/wms/packings/", data);
+export const createPacking = async ({ key, body }: CreateSubmission): Promise<Packing> => {
+  const response = await v1_api.post<Packing>("/wms/packings/", body, {
+    headers: { "Idempotency-Key": key },
+  });
   return response.data;
 };
 

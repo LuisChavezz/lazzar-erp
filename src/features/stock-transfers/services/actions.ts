@@ -1,7 +1,7 @@
 import { v1_api } from "@/src/api/v1.api";
+import type { CreateSubmission } from "@/src/hooks/usePendingCreate";
 import type { PaginatedListResponse } from "@/src/utils/serverListAdapters";
 import type {
-  CreateTransferenciaPayload,
   Transferencia,
   TransferenciaDetail,
   TransferenciaListItem,
@@ -9,17 +9,22 @@ import type {
 } from "../interfaces/stock-transfer.interface";
 
 /**
- * Crea un traspaso almacén→almacén.
+ * Crea un traspaso almacén→almacén (`CreateTransferenciaPayload`).
  *
  * `POST /wms/transferencias/` — el ViewSet solo implementa `create()`. La
  * operación es atómica: el backend valida la disponibilidad de stock de TODAS
  * las líneas antes de tocar nada; si una falla, rechaza toda la petición (sin
  * estado parcial). El manejo de errores vive en el hook (`useCreateStockTransfer`).
+ *
+ * Viaja con `Idempotency-Key` y el cuerpo YA SERIALIZADO (ver
+ * `usePendingCreate`): un reenvío lleva exactamente los mismos bytes y responde
+ * el traspaso ya creado en su estado actual, sin otro folio ni otro movimiento
+ * (nucleo-erp#1814). La misma clave con otro cuerpo responde `400`.
  */
-export const createTransferencia = async (
-  data: CreateTransferenciaPayload,
-): Promise<Transferencia> => {
-  const response = await v1_api.post<Transferencia>("/wms/transferencias/", data);
+export const createTransferencia = async ({ key, body }: CreateSubmission): Promise<Transferencia> => {
+  const response = await v1_api.post<Transferencia>("/wms/transferencias/", body, {
+    headers: { "Idempotency-Key": key },
+  });
   return response.data;
 };
 

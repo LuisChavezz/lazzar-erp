@@ -48,16 +48,23 @@ interface PickingWizardStep1Props {
   // necesita pedir para el pendiente por talla — pasar el pedido ya resuelto
   // aquí sería dato muerto, nunca consumido por el manager.
   onNext: (values: PickingHeaderValues) => void;
+  /**
+   * Id del aviso que impide avanzar (un surtido anterior quedó sin respuesta,
+   * EC-1082): el botón se deshabilita y lo nombra.
+   */
+  blockedBy?: string;
 }
 
 export function PickingWizardStep1({
   initialValues,
   onNext,
+  blockedBy,
 }: PickingWizardStep1Props) {
   const { data, isLoading, isInitialError, error, isFetching } = usePickingOnboardingCatalog();
   // Lo que falta por surtir de cada pedido (Σ pendiente de sus programaciones):
-  // los cubiertos (todo en 0) van al final y marcados. Siguen elegibles: pasarse
-  // de lo programado se avisa, no se bloquea (nucleo-erp#1279).
+  // los cubiertos (todo en 0) van al final y marcados. Siguen elegibles (otro
+  // destino puede tener pendiente), pero pasarse de lo programado a un destino
+  // ya no se permite: lo bloquea el Paso 2 y el backend (nucleo-erp#1814).
   const pendienteDe = (p: {
     programaciones: { cantidad: number; pendiente?: number }[];
   }) =>
@@ -123,6 +130,7 @@ export function PickingWizardStep1({
         return;
       }
       setErrors({});
+      if (blockedBy) return;
       onNext(parsed.data);
     },
   });
@@ -804,7 +812,11 @@ export function PickingWizardStep1({
         </section>
 
         <div className="flex items-center justify-end gap-3 pt-1">
-          <FormSubmitButton isPending={false} disabled={!canAdvance}>
+          <FormSubmitButton
+            isPending={false}
+            disabled={!canAdvance || Boolean(blockedBy)}
+            aria-describedby={blockedBy}
+          >
             Continuar a surtir tallas
           </FormSubmitButton>
         </div>

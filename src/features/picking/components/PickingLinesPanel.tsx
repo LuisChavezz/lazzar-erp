@@ -23,6 +23,12 @@ interface PickingLinesPanelProps {
   observaciones: Record<string, string>;
   setQuantity: (tallaId: number, value: string) => void;
   setObservacion: (tallaId: number, value: string) => void;
+  /**
+   * La captura está bloqueada (envío en curso o sin respuesta, EC-1082). El
+   * `<fieldset disabled>` del paso no alcanza a la antena RFID, que entrega sus
+   * lecturas por `onCode`: con esto se ignoran y no mueven las cantidades.
+   */
+  locked?: boolean;
 }
 
 const n = (value: string | undefined) => Number.parseFloat(value ?? "") || 0;
@@ -65,6 +71,7 @@ export function PickingLinesPanel({
   observaciones,
   setQuantity,
   setObservacion,
+  locked = false,
 }: PickingLinesPanelProps) {
   const scannable = anyScannable(rows);
   const [modo, setModo] = useState<ScanModo>(scannable ? "scanner" : "manual");
@@ -91,6 +98,9 @@ export function PickingLinesPanel({
     });
 
   const procesarLectura = (leido: string): ScanResult => {
+    if (locked) {
+      return { tone: "warn", title: "Captura bloqueada", detail: "Espera a que se resuelva el envío del surtido." };
+    }
     // Lo capturado hasta ESTA lectura: con las que la antena entregó antes en la
     // misma tanda, aunque su render no haya llegado (`PendingQuantities`).
     const capturadoAhora = (row: PickingOnboardingTalla) =>
@@ -267,9 +277,11 @@ export function PickingLinesPanel({
                               Todo ({fmt(max)})
                             </button>
                           )}
+                          {/* Piezas enteras: el surtido no acepta fracciones (nucleo-erp#1814). */}
                           <DecimalQuantityInput
                             value={qtyValue}
                             max={max}
+                            decimalPlaces={0}
                             disabled={max <= 0}
                             onChange={(next) => setQuantity(row.pedido_detalle_talla, next)}
                             label={`Cantidad a surtir de ${grupo.nombre} talla ${row.talla_nombre ?? ""}`}

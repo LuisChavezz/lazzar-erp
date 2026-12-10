@@ -1,9 +1,56 @@
 import { AxiosHeaders, isAxiosError } from "axios";
 import { isCreateOutcomeUnknown } from "./actionOutcome";
 import { firstDrfMessage } from "./firstDrfMessage";
+import { SERVER_ERROR_MESSAGE, requestFailureMessage } from "./requestFailureMessage";
 
-/** El documento de un alta con `Idempotency-Key`, para los textos (EC-1030). */
-export type PendingCreateDocument = "pago" | "cobro";
+/**
+ * El documento de un alta con `Idempotency-Key`, para los textos (EC-1030).
+ * Desde EC-1082 también surtido (picking), embarque (packing), traspaso y
+ * factura (onboarding), las altas que nucleo-erp#1814 hizo idempotentes.
+ */
+export type PendingCreateDocument = "pago" | "cobro" | "surtido" | "embarque" | "traspaso" | "factura";
+
+/** Las palabras que concuerdan con el documento: "el pago" / "la factura". */
+interface DocumentWords {
+  el: string;
+  este: string;
+  registrado: string;
+  cancelado: string;
+  eliminado: string;
+  otro: string;
+  /** "duplicarlo" / "duplicarla", "lo registra" / "la registra". */
+  lo: string;
+  /** "a él" / "a ella". */
+  el_pronombre: string;
+}
+
+const MASCULINE: DocumentWords = {
+  el: "el",
+  este: "Este",
+  registrado: "registrado",
+  cancelado: "cancelado",
+  eliminado: "eliminado",
+  otro: "otro",
+  lo: "lo",
+  el_pronombre: "él",
+};
+
+const FEMININE: DocumentWords = {
+  el: "la",
+  este: "Esta",
+  registrado: "registrada",
+  cancelado: "cancelada",
+  eliminado: "eliminada",
+  otro: "otra",
+  lo: "la",
+  el_pronombre: "ella",
+};
+
+const wordsFor = (documento: PendingCreateDocument): DocumentWords =>
+  documento === "factura" ? FEMININE : MASCULINE;
+
+/** Primera letra en mayúscula ("el pago" → "El pago"). */
+const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** Lo que dijo el reenvío de un alta que se quedó sin respuesta. */
 export type PendingRetryOutcome =
@@ -43,20 +90,51 @@ export const PENDING_RETRY_SERVER_ERROR_HINT =
 const CONCURRENT_OPERATION_MESSAGE =
   "Otra operación está modificando estos registros en este momento. Intente de nuevo.";
 
-/** Respaldo sin `X-Error-Code`: fin del texto del `409` de un documento ya eliminado (`MENSAJE_YA_NO_EXISTE`). */
-const DELETED_SUFFIX = "registrado con este envío ya fue eliminado.";
+/**
+ * Respaldo sin `X-Error-Code`: fin del texto del `409` de un documento ya
+ * eliminado (`MENSAJE_YA_NO_EXISTE`), en masculino y en femenino (factura).
+ */
+const DELETED_SUFFIXES = [
+  "registrado con este envío ya fue eliminado.",
+  "registrada con este envío ya fue eliminada.",
+];
+
+/** El texto del `409` de un documento ya eliminado, sin el del backend. */
+const pendingCreateDeletedMessage = (documento: PendingCreateDocument) => {
+  const w = wordsFor(documento);
+  return `${capitalize(w.el)} ${documento} ${w.registrado} con este envío ya fue ${w.eliminado}.`;
+};
 
 /** Aviso del bloqueo: por qué no se puede registrar otro documento. */
-export const pendingCreateNoticeText = (documento: PendingCreateDocument) =>
-  `No llegó la respuesta del servidor: el ${documento} pudo haberse registrado. Para no duplicarlo, no se puede registrar otro hasta reintentar este envío.`;
+export const pendingCreateNoticeText = (documento: PendingCreateDocument) => {
+  const w = wordsFor(documento);
+  // "pudo haberse registrado" no concuerda en género (pasiva refleja).
+  return `No llegó la respuesta del servidor: ${w.el} ${documento} pudo haberse registrado. Para no duplicar${w.lo}, no se puede registrar ${w.otro} hasta reintentar este envío.`;
+};
 
 /** `404` del reenvío: el documento existe, pero el usuario ya no lo ve (su sucursal). */
-export const pendingCreateNoAccessMessage = (documento: PendingCreateDocument) =>
-  `El ${documento} se registró, pero ya no tienes acceso a él.`;
+export const pendingCreateNoAccessMessage = (documento: PendingCreateDocument) => {
+  const w = wordsFor(documento);
+  return `${capitalize(w.el)} ${documento} se registró, pero ya no tienes acceso a ${w.el_pronombre}.`;
+};
 
 /** `201` del reenvío con el documento ya cancelado. */
-export const pendingCreateCancelledMessage = (documento: PendingCreateDocument) =>
-  `El ${documento} se registró, pero después fue cancelado.`;
+export const pendingCreateCancelledMessage = (documento: PendingCreateDocument) => {
+  const w = wordsFor(documento);
+  return `${capitalize(w.el)} ${documento} se registró, pero después fue ${w.cancelado}.`;
+};
+
+/**
+ * El primer envío de un alta con `Idempotency-Key` se quedó sin respuesta
+ * legible (`isCreateOutcomeUnknown`: red, timeout o 5xx): qué pasó, en
+ * español y nunca con el texto crudo de axios ("Network Error", "timeout of
+ * 30000ms exceeded"), y que «Reintentar envío» no lo duplica (EC-1082).
+ */
+export const pendingCreateUnconfirmedMessage = (error: unknown, documento: PendingCreateDocument) => {
+  const w = wordsFor(documento);
+  const cause = requestFailureMessage(error) ?? SERVER_ERROR_MESSAGE;
+  return `${cause} ${capitalize(w.el)} ${documento} pudo haberse registrado: usa «Reintentar envío», no ${w.lo} registra dos veces.`;
+};
 
 /** Códigos estables de `X-Error-Code` en las altas idempotentes (nucleo-erp#1767). */
 type IdempotentCreateErrorCode =
@@ -85,8 +163,10 @@ const errorCodeHeader = (headers: unknown): IdempotentCreateErrorCode | undefine
 };
 
 /** `idempotency_mismatch` sin texto en el cuerpo (no debería pasar). */
-const pendingCreateMismatchMessage = (documento: PendingCreateDocument) =>
-  `Este ${documento} ya se registró con otros datos. Revisa el listado antes de registrar otro.`;
+const pendingCreateMismatchMessage = (documento: PendingCreateDocument) => {
+  const w = wordsFor(documento);
+  return `${w.este} ${documento} ya se registró con otros datos. Revisa el listado antes de registrar ${w.otro}.`;
+};
 
 /** El texto de un `400 {"idempotency_key": [...]}`. */
 const idempotencyKeyText = (data: unknown): string | undefined =>
@@ -153,7 +233,7 @@ export function classifyPendingRetryError(
     case "operacion_concurrente":
       return { kind: "pending", message: conflictText(data) ?? CONCURRENT_OPERATION_MESSAGE };
     case "idempotency_conflict":
-      return { kind: "resolved", message: conflictText(data) ?? `El ${documento} ${DELETED_SUFFIX}` };
+      return { kind: "resolved", message: conflictText(data) ?? pendingCreateDeletedMessage(documento) };
     case "idempotency_mismatch":
       return { kind: "resolved", message: idempotencyKeyText(data) ?? pendingCreateMismatchMessage(documento) };
     case "idempotency_key_invalid":
@@ -166,7 +246,7 @@ export function classifyPendingRetryError(
   if (status === 409) {
     const text = conflictText(data);
     if (text === CONCURRENT_OPERATION_MESSAGE) return { kind: "pending", message: text };
-    if (text?.endsWith(DELETED_SUFFIX)) return { kind: "resolved", message: text };
+    if (text && DELETED_SUFFIXES.some((suffix) => text.endsWith(suffix))) return { kind: "resolved", message: text };
     return { kind: "failed" };
   }
   if (status === 400) {
