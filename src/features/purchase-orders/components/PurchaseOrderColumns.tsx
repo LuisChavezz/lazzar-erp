@@ -2,7 +2,12 @@
 
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { getPurchaseOrderProgress, progressBarClass } from "../utils/purchaseOrderProgress";
+import {
+  getPurchaseOrderProgress,
+  progressBarClass,
+  progressBarWidth,
+  progressSuffix,
+} from "../utils/purchaseOrderProgress";
 import { ColumnDef, createColumnHelper } from "@tanstack/react-table";
 import { ActionMenu, type ActionMenuItem } from "@/src/components/ActionMenu";
 import { ConfirmDialog } from "@/src/components/ConfirmDialog";
@@ -489,17 +494,25 @@ export const getColumns = (
               aria-valuenow={progress.pct}
               aria-valuemin={0}
               aria-valuemax={100}
-              aria-label={`Recibido ${progress.pct}%`}
+              aria-label={`${progress.saldoCerrado ? "Saldo cerrado: recibido" : "Recibido"} ${progress.pct}%`}
             >
               <div
-                className={`h-full rounded-full transition-all ${progressBarClass(progress.pct)}`}
-                style={{ width: `${progress.pct}%` }}
+                className={`h-full rounded-full transition-all ${progressBarClass(progress.pct, progress.saldoCerrado)}`}
+                style={{ width: progressBarWidth(progress) }}
               />
             </div>
             <span className="text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
               {formatQuantityValue(progress.recibidas)} / {formatQuantityValue(progress.solicitadas)} ·{" "}
-              <span className={progress.pct >= 100 ? "font-semibold text-emerald-600 dark:text-emerald-400" : ""}>
-                {progress.pct}%
+              <span
+                className={
+                  progress.saldoCerrado
+                    ? "font-semibold text-slate-600 dark:text-slate-300"
+                    : progress.pct >= 100
+                      ? "font-semibold text-emerald-600 dark:text-emerald-400"
+                      : ""
+                }
+              >
+                {progressSuffix(progress)}
               </span>
             </span>
           </div>
