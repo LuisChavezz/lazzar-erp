@@ -370,6 +370,7 @@ const DOCUMENTS: { name: string; tree: () => unknown; tables: Record<string, str
     tree: () =>
       SupplierReturnPdfDocument({
         company: COMPANY,
+        showAmounts: true,
         supplierReturn: {
           id: 1,
           folio: "DVP-00001",

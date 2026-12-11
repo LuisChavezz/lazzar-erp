@@ -21,7 +21,11 @@ export interface PurchaseNeedGroup {
   enTransito: number | null;
   proveedorHabitualId: number | null;
   proveedorHabitualNombre: string | null;
-  ultimoCosto: number | null;
+  /**
+   * `null`: el material nunca se ha comprado. `undefined`: la respuesta no trae
+   * la llave (el backend la quitará a quien no ve importes de compras, EC-1087).
+   */
+  ultimoCosto: number | null | undefined;
   necesidades: PurchaseNeed[];
 }
 
@@ -37,9 +41,17 @@ export interface RawNeedGroup {
   existencia: number | null;
   en_transito: number | null;
   proveedor_habitual: { id: number; nombre: string } | null;
-  ultimo_costo: number | null;
+  ultimo_costo?: number | null;
   necesidades: PurchaseNeed[];
 }
+
+/**
+ * ¿Se muestra "Último costo"? Solo con permiso de importes de compras
+ * (`usePurchaseAmountsVisibility`) y si la respuesta trae la llave; un `null`
+ * (nunca comprado) sí se muestra, como "—" (EC-1087).
+ */
+export const showsUltimoCosto = (canSeeAmounts: boolean, group: Pick<PurchaseNeedGroup, "ultimoCosto">): boolean =>
+  canSeeAmounts && group.ultimoCosto !== undefined;
 
 export function normalizeNeedGroup(raw: RawNeedGroup): PurchaseNeedGroup {
   return {

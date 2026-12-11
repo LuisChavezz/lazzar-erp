@@ -26,8 +26,12 @@ export interface SupplierReturnLine {
   producto_variante_color: string | null;
   variante_produccion: number | null;
   cantidad: string;
-  costo_unitario: string;
-  importe: string;
+  /**
+   * Importes: opcionales porque el backend los quitará a quien no ve importes
+   * de compras (EC-1087). Se muestran con `supplierReturnAmountText`.
+   */
+  costo_unitario?: string | null;
+  importe?: string | null;
 }
 
 export interface SupplierReturn {
@@ -54,8 +58,11 @@ export interface SupplierReturn {
   usuario: number | null;
   /** `get_full_name` del usuario: `""` si no tiene nombre capturado. */
   usuario_nombre: string | null;
-  /** Lo que se reclama al proveedor: Σ cantidad × costo MXN de la OC (2 decimales). */
-  total: string;
+  /**
+   * Lo que se reclama al proveedor: Σ cantidad × costo MXN de la OC (2
+   * decimales). Opcional como los importes del renglón (EC-1087).
+   */
+  total?: string | null;
   movimiento_inventario: number | null;
   /** `""` mientras no se cancele. */
   motivo_cancelacion: string;

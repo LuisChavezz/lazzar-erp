@@ -23,7 +23,8 @@ import {
   usePurchaseNeedGroups,
 } from "../hooks/usePurchaseNeeds";
 import { createdOcId } from "../services/actions";
-import type { PurchaseNeedGroup } from "../utils/normalizeNeedGroup";
+import { showsUltimoCosto, type PurchaseNeedGroup } from "../utils/normalizeNeedGroup";
+import { usePurchaseAmountsVisibility } from "@/src/features/purchase-orders/hooks/usePurchaseAmountsVisibility";
 import type { PurchaseNeed } from "@/src/features/pre-orders/interfaces/pre-order.interface";
 
 const LINK_CLASS = "font-mono text-xs font-semibold";
@@ -52,6 +53,8 @@ export function PurchaseNeedsView() {
   const { suppliers, isLoading: loadingSuppliers } = useSuppliers();
   const create = useCreateOcFromNeeds();
   const submitLock = useMutationLock(CREATE_OC_FROM_NEEDS_MUTATION_KEY);
+  // "Último costo" solo con permiso de importes de compras (EC-1087).
+  const { canSeeAmounts } = usePurchaseAmountsVisibility();
   // Crear la OC (`desde-necesidades/`) exige `C-COMPRAS-OC`, igual que "Nueva
   // Orden"; el backend lo valida desde nucleo-erp#1353 (EC-947).
   const { data: session } = useSession();
@@ -199,7 +202,9 @@ export function PurchaseNeedsView() {
                       {g.proveedorHabitualNombre ?? "—"}
                     </span>
                   </Stat>
-                  <Stat label="Último costo">{g.ultimoCosto === null ? "—" : formatCurrency(g.ultimoCosto, "MXN")}</Stat>
+                  {showsUltimoCosto(canSeeAmounts, g) && (
+                    <Stat label="Último costo">{g.ultimoCosto == null ? "—" : formatCurrency(g.ultimoCosto, "MXN")}</Stat>
+                  )}
                   <button
                     type="button"
                     onClick={() => toggleOpen(g.key)}

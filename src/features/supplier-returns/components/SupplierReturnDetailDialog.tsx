@@ -17,13 +17,15 @@ import {
   SectionTitle,
   textOrDash,
 } from "@/src/components/DetailDialogPrimitives";
-import { formatExactQuantityValue, formatMoneyValueOrDash } from "@/src/utils/formatCurrency";
+import { formatExactQuantityValue } from "@/src/utils/formatCurrency";
 import { formatShortDateTime } from "@/src/utils/formatDate";
 import { hasPermission } from "@/src/utils/permissions";
 import { canAccessRoute } from "@/src/utils/routeAccess";
 import { purchaseOrderDetailHref } from "@/src/features/purchase-orders/constants/purchaseOrderDetailOrigins";
 import { WmsCancelDialog } from "@/src/features/wms-cancellations/components/WmsCancelDialog";
 import { useSupplierReturnDetail } from "../hooks/useSupplierReturnDetail";
+import { usePurchaseAmountsVisibility } from "@/src/features/purchase-orders/hooks/usePurchaseAmountsVisibility";
+import { showsSupplierReturnTotal, supplierReturnAmountText } from "../utils/supplierReturnAmounts";
 import {
   SUPPLIER_RETURN_STATUS_CONFIG,
   SUPPLIER_RETURN_WRITE_PERMISSION,
@@ -51,17 +53,27 @@ interface SupplierReturnDetailDialogProps {
  * MXN, aquí y en el PDF: el backend valúa al costo MXN del renglón de la OC.
  * SKU, color y talla solo se muestran si algún renglón trae el dato, como en el
  * PDF (la materia prima no tiene variante).
+ *
+ * Importes (EC-1087): solo con permiso de importes de compras
+ * (`usePurchaseAmountsVisibility`) y si la respuesta los trae. Sin ellos, el
+ * bloque del total no sale y las celdas de costo e importe dicen "—"; el PDF
+ * tampoco los imprime.
  */
 export function SupplierReturnDetailDialog({ returnId, open, onOpenChange }: SupplierReturnDetailDialogProps) {
   const { data, isLoading, isInitialError, isNotFound, error } = useSupplierReturnDetail(returnId ?? 0);
   const { data: session } = useSession();
   const canWrite = hasPermission(SUPPLIER_RETURN_WRITE_PERMISSION, session?.user);
   const [isCancelOpen, setIsCancelOpen] = useState(false);
+  const { canSeeAmounts, isResolved: amountsResolved } = usePurchaseAmountsVisibility();
 
   const headerAction =
     data && !isNotFound ? (
       <div className="flex flex-wrap items-center justify-end gap-2">
-        <SupplierReturnPdfButton supplierReturn={data} />
+        <SupplierReturnPdfButton
+          supplierReturn={data}
+          showAmounts={canSeeAmounts}
+          amountsResolved={amountsResolved}
+        />
         {canWrite && data.estatus === "aplicada" && (
           <Button
             variant="secondary"
@@ -159,9 +171,11 @@ export function SupplierReturnDetailDialog({ returnId, open, onOpenChange }: Sup
             </InfoField>
             <InfoField label="Almacén">{textOrDash(data.almacen_nombre)}</InfoField>
             <InfoField label="Sucursal">{textOrDash(data.sucursal_nombre)}</InfoField>
-            <InfoField label="Total (MXN)">
-              <span className="tabular-nums font-semibold">{formatMoneyValueOrDash(data.total, "MXN")}</span>
-            </InfoField>
+            {showsSupplierReturnTotal(canSeeAmounts, data) && (
+              <InfoField label="Total (MXN)">
+                <span className="tabular-nums font-semibold">{supplierReturnAmountText(canSeeAmounts, data.total)}</span>
+              </InfoField>
+            )}
             <InfoField label="Motivo" className="col-span-2">
               <span className="whitespace-pre-line wrap-break-word">{textOrDash(data.motivo)}</span>
             </InfoField>
@@ -207,9 +221,11 @@ export function SupplierReturnDetailDialog({ returnId, open, onOpenChange }: Sup
                       {formatExactQuantityValue(line.cantidad)}
                     </td>
                     <td className="px-3 py-2 text-right tabular-nums">
-                      {formatMoneyValueOrDash(line.costo_unitario, "MXN")}
+                      {supplierReturnAmountText(canSeeAmounts, line.costo_unitario)}
                     </td>
-                    <td className="px-3 py-2 text-right tabular-nums">{formatMoneyValueOrDash(line.importe, "MXN")}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">
+                      {supplierReturnAmountText(canSeeAmounts, line.importe)}
+                    </td>
                   </tr>
                 ))}
               </LineItemsTable>

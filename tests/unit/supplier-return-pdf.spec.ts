@@ -71,8 +71,12 @@ const fileNameOf = (dev: SupplierReturn) => {
   return documentPdfFileName(descriptor.type, descriptor.folio, descriptor.id);
 };
 
-function documentOf(detail: SupplierReturn) {
-  const root = SupplierReturnPdfDocument({ supplierReturn: detail, company: { name: "LAZZAR MEXICO", rfc: null } });
+function documentOf(detail: SupplierReturn, showAmounts = true) {
+  const root = SupplierReturnPdfDocument({
+    supplierReturn: detail,
+    company: { name: "LAZZAR MEXICO", rfc: null },
+    showAmounts,
+  });
   const elements = elementsOf(root);
   const cardOf = (title: string) =>
     Object.fromEntries(pdfCardItems(elements, title).map((item) => [item.label, item.value]));
@@ -184,6 +188,24 @@ test.describe("SupplierReturnPdfDocument", () => {
     expect(doc.cellText("Cantidad", 1)).toBe("1.5");
     // Total de la respuesta, no Σ importes recalculada; etiqueta neutra (materia prima fraccionaria).
     expect(doc.totals).toEqual({ Renglones: "2", "Cantidad devuelta": "4.5", Total: "$1,376.50" });
+  });
+
+  test("sin permiso de importes: ni columnas de costo e importe ni fila del total (EC-1087)", () => {
+    const doc = documentOf(supplierReturn({ detalles: [linea()] }), false);
+    expect(doc.headers).not.toContain("Costo unitario");
+    expect(doc.headers).not.toContain("Importe");
+    // `PdfTotals` descarta la fila cuyo valor es `undefined`.
+    expect(doc.totals.Total).toBeUndefined();
+    expect(doc.totals["Cantidad devuelta"]).toBe("3");
+  });
+
+  test("con permiso pero sin las llaves de importe: nada de $0.00 (EC-1087)", () => {
+    const sinImportes = supplierReturn({ detalles: [linea({ costo_unitario: undefined, importe: undefined })] });
+    delete sinImportes.total;
+    const doc = documentOf(sinImportes, true);
+    expect(doc.headers).not.toContain("Costo unitario");
+    expect(doc.headers).not.toContain("Importe");
+    expect(doc.totals.Total).toBeUndefined();
   });
 
   test("costo unitario con hasta 4 decimales: 0.0040 no sale como 0.00", () => {
