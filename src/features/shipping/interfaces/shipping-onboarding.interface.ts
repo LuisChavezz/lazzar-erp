@@ -34,7 +34,7 @@ export interface ShipmentOnboardingPacking {
   picking_folio: string | null;
   /**
    * Almacén ORIGEN del picking (`picking.almacen`), no su almacén actual: el
-   * despacho saca la SALIDA del almacén actual (normalmente APARTADOS), que
+   * despacho saca la SALIDA del almacén actual (EMBARQUE desde nucleo-erp#1842; los packings creados antes en APARTADOS se despachan desde APARTADOS), que
    * este onboarding todavía no expone.
    */
   almacen: number;

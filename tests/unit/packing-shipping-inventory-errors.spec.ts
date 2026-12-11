@@ -19,9 +19,9 @@ const axiosResponse = (status: number, data: unknown) =>
   });
 const axios400 = (data: unknown) => axiosResponse(400, data);
 
-test("packing de un picking fuera de APARTADOS: el mensaje del backend, sin recarga", () => {
+test("packing de un picking fuera de EMBARQUE: el mensaje del backend, sin recarga", () => {
   const message =
-    "El picking PICK-000020 está en PRODUCTO TERMINADO; trasládalo a APARTADOS para empacarlo.";
+    "El picking PICK-000020 está en APARTADOS; trasládalo a EMBARQUE para empacarlo.";
   const parsed = parsePackingError(axios400({ picking: message }));
   expect(parsed.formError).toBe(message);
   expect(parsed.messages).toEqual([message]);
@@ -30,7 +30,7 @@ test("packing de un picking fuera de APARTADOS: el mensaje del backend, sin reca
 });
 
 test("despacho sin existencia en el almacén actual: el mensaje del backend, sin recarga", () => {
-  const message = "No hay existencia en APARTADOS para despachar BATA EJECUTIVA: faltan 2.";
+  const message = "No hay existencia en EMBARQUE para despachar BATA EJECUTIVA: faltan 2.";
   const parsed = parseShipmentError(axios400({ despacho_detalle: message }));
   expect(parsed.formError).toBe(message);
   expect(parsed.messages).toEqual([message]);

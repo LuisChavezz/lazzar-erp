@@ -33,9 +33,14 @@ export interface PackingOnboardingPicking {
   sucursal_nombre: string | null;
   operador: number;
   operador_nombre: string;
+  /** Almacén del picking (`picking.almacen`), no necesariamente donde están hoy las prendas. */
   almacen: number;
   almacen_nombre: string | null;
-  /** Dónde están hoy las prendas (#1287): el origen o, si su TR lo movió, el destino. */
+  /**
+   * Dónde están hoy las prendas (#1287): el origen o, si su TR lo movió, el
+   * destino. En el selector siempre es EMBARQUE: solo se ofrecen pickings que
+   * ya están ahí (nucleo-erp#1842).
+   */
   almacen_actual?: number | null;
   almacen_actual_nombre?: string | null;
   estado: string;

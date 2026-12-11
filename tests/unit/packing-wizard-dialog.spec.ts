@@ -51,7 +51,8 @@ const picking = (id: number) => ({
   pedido: id,
   pedido_folio: `P-${id}`,
   cliente_nombre: "Cliente",
-  almacen_nombre: "APARTADOS",
+  almacen_nombre: "PRODUCTO TERMINADO",
+  almacen_actual_nombre: "EMBARQUE",
 });
 
 /** `wms/pickings/selector/` (EC-996): los surtidos por empacar, paginados. */
@@ -161,6 +162,17 @@ const splitInTwoBoxes = async (page: Page) => {
   await weight(page, 1).fill("5");
   await weight(page, 2).fill("1");
 };
+
+test("los Pasos 1 y 2 muestran dónde están hoy las prendas, no el almacén del surtido", async ({ page }) => {
+  await openWizard(page);
+  await expect(wizard(page).getByRole("button", { name: /^PICK-1 / })).toContainText("Cliente · EMBARQUE");
+  await expect(wizard(page).getByText(/PRODUCTO TERMINADO/)).toHaveCount(0);
+  await page.getByText("PICK-1", { exact: true }).click();
+  await page.getByRole("button", { name: "Continuar a empacar" }).click();
+  await expect(cell(page, "Playera", 1)).toHaveValue("10");
+  await expect(wizard(page).getByText("EMBARQUE", { exact: true })).toBeVisible();
+  await expect(wizard(page).getByText(/PRODUCTO TERMINADO/)).toHaveCount(0);
+});
 
 test.describe("salir del asistente", () => {
   test("sin cambios del usuario se cierra sin preguntar", async ({ page }) => {
