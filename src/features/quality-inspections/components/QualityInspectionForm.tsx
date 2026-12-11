@@ -221,8 +221,7 @@ export function QualityInspectionForm({
             </button>
           </div>
           <p className="text-[11px] text-slate-500 dark:text-slate-400 ml-1 mb-2">
-            Ajusta solo lo que traiga defecto: al escribir lo aprobado, el resto pasa a rechazado. Si algo va a
-            cuarentena, deja la recepción sin inspeccionar hasta resolverlo.
+            Ajusta solo lo que traiga defecto: al escribir lo aprobado, el resto pasa a rechazado.
           </p>
           <form.Field name="lineas" mode="array">
             {(arrayField) => (
