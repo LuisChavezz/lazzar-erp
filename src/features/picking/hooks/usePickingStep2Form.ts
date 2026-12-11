@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { quantityIssue } from "@/src/utils/quantityInput";
 import { plural } from "@/src/utils/plural";
 import { useStaleDataReload } from "@/src/hooks/useStaleDataReload";
 import { isCreateOutcomeUnknown } from "@/src/utils/actionOutcome";
@@ -373,6 +374,17 @@ export function usePickingStep2Form({ header, onSuccess, pendingCreate }: UsePic
     [quantities],
   );
 
+  // Tallas con una cantidad inválida (EC-1087): un decimal ("1.5") o más piezas
+  // de las que se pueden surtir. El campo ya no las corrige en silencio: las
+  // muestra con su aviso y aquí se bloquea "Registrar surtido" hasta
+  // corregirlas, para no registrar las demás tallas omitiendo esa.
+  // `normalizeCantidad` sigue saneando al armar el envío, pero ya no se llega a
+  // enviar uno así.
+  const hasInvalidQuantity = Object.entries(quantities).some(([key, raw]) => {
+    const limit = limits[key];
+    return limit !== undefined && quantityIssue(raw, { decimalPlaces: 0, max: limit.max }) !== null;
+  });
+
   // ─── Reparto del error del backend ─────────────────────────────────────────
   const handleServerError = (parsed: ParsedPickingError) => {
     if (parsed.unconfirmed) {
@@ -452,6 +464,12 @@ export function usePickingStep2Form({ header, onSuccess, pendingCreate }: UsePic
   const handleSubmit = async () => {
     if (staleReload.isBlocking || pendingCreate.isBlocked) return;
     setServerBanner(null);
+    if (hasInvalidQuantity) {
+      setServerBanner(
+        "Hay tallas con una cantidad no válida (decimales o más de lo que se puede surtir). Corrígelas para continuar.",
+      );
+      return;
+    }
 
     const lines = buildLines();
     if (lines.length === 0) {
@@ -532,6 +550,7 @@ export function usePickingStep2Form({ header, onSuccess, pendingCreate }: UsePic
     setQuantity,
     setObservacion,
     selectedCount,
+    hasInvalidQuantity,
     serverBanner,
     dismissBanner: () => setServerBanner(null),
     reloadState: staleReload.reloadState,

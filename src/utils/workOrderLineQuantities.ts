@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { hasDecimalSeparator, wholePiecesLineIssue } from "./quantityInput";
 import { cleanText } from "./cleanText";
 import { plural } from "./plural";
 import type { WorkOrderSaldo } from "./formatWorkOrderProgramado";
@@ -57,16 +58,20 @@ export const workOrderLineDescripcion = (row: WorkOrderLineRow): string => {
 export const workOrderLineSampleSku = (row: WorkOrderLineRow): string | null =>
   row.producto_id === null ? cleanText(row.sku) : null;
 
+/** Banner de las líneas con un decimal en un campo de piezas enteras (EC-1087). */
+export const WHOLE_PIECES_BANNER = "Hay líneas con decimales: solo se aceptan piezas enteras. Corrígelas antes de continuar.";
+
 /**
  * Saneado de la cantidad capturada: solo dígitos, sin ceros a la izquierda.
  *
- * Es la barrera que hace IMPOSIBLE capturar un fraccionario, en vez de
- * detectarlo al enviar: `DecimalQuantityInput` se usa con `decimalPlaces={0}`,
- * pero su saneador interno deja un punto colgante ("1." al teclear "1.5"), y ese
- * valor a medias no debe llegar ni a la pantalla ni al payload.
+ * Un decimal ("1.5") NO se convierte en otro entero (antes quedaba 15): se
+ * conserva tal cual para que el campo lo marque y `validateWorkOrderLines` lo
+ * reporte como "solo piezas enteras" (EC-1087). Nunca llega al payload.
  */
 export const sanitizeIntegerInput = (raw: string): string =>
-  raw.replace(/[^0-9]/g, "").replace(/^0+(?=\d)/, "");
+  hasDecimalSeparator(raw)
+    ? raw.replace(/[^0-9.,]/g, "")
+    : raw.replace(/[^0-9]/g, "").replace(/^0+(?=\d)/, "");
 
 /**
  * Pendiente de la línea como entero de piezas: el backend rechaza cualquier
@@ -249,6 +254,7 @@ export const validateWorkOrderLines = ({
 }: ValidateWorkOrderLinesParams): WorkOrderLineSubmission => {
   const lines: WorkOrderLineOverride[] = [];
   const missing: string[] = [];
+  const decimals: string[] = [];
   const over: string[] = [];
 
   for (const row of rows) {
@@ -261,6 +267,11 @@ export const validateWorkOrderLines = ({
     const raw = quantities.get(id) ?? "";
     const cantidad = Number.parseInt(raw, 10);
     const nombre = workOrderLineDescripcion(row);
+    // Un decimal rechazado por el campo: no es "vacío" (EC-1087).
+    if (hasDecimalSeparator(raw)) {
+      decimals.push(wholePiecesLineIssue(nombre));
+      continue;
+    }
     if (!Number.isInteger(cantidad) || cantidad <= 0) {
       // Se distingue el input VACÍO del `0` explícito.
       missing.push(
@@ -283,6 +294,10 @@ export const validateWorkOrderLines = ({
       continue;
     }
     lines.push({ pedido_detalle_talla_id: id, cantidad });
+  }
+
+  if (decimals.length > 0) {
+    return { ok: false, banner: WHOLE_PIECES_BANNER, issueLines: decimals };
   }
 
   if (missing.length > 0) {

@@ -5,6 +5,7 @@ import { useState, type KeyboardEvent, type SetStateAction } from "react";
 import { SkuCode } from "@/src/components/SkuCode";
 import { BoxIcon, CheckIcon, PlusIcon } from "@/src/components/Icons";
 import { sanitizeDecimalInput } from "@/src/utils/decimal";
+import { readQuantityInput } from "@/src/utils/quantityInput";
 import { hasLineCode, type LineCodes } from "@/src/utils/sku";
 import { packingLineProductoNombre } from "../utils/packingLineLabel";
 import type { PackingOnboardingLine } from "../interfaces/packing-onboarding.interface";
@@ -54,6 +55,11 @@ export function PackingBoxesBoard({
 }: PackingBoxesBoardProps) {
   const [activa, setActiva] = useState(0);
   const [borrado, setBorrado] = useState<PackingBoxesUndo | null>(null);
+  // Aviso de la última celda tecleada (un decimal rechazado, EC-1087) y lo
+  // tecleado en cada celda rechazada, que se sigue mostrando ("1.5") mientras
+  // su cantidad quede vacía: así no se convierte en otro número.
+  const [celdaAviso, setCeldaAviso] = useState<string | null>(null);
+  const [rechazadas, setRechazadas] = useState<Record<string, string>>({});
   const deshacible = borrado !== null && canUndoBoxes(borrado, boxes, boxLines) ? borrado : null;
   const caja = Math.min(activa, boxes.length - 1);
 
@@ -76,11 +82,23 @@ export function PackingBoxesBoard({
   });
   const conCodigos = hasLineCode(visibles.map(codigosDe));
 
-  // Piezas enteras: el embarque no acepta fracciones (nucleo-erp#1814). El
-  // punto y lo que le sigue se descartan; el peso sí lleva 3 decimales.
+  // Piezas enteras: el embarque no acepta fracciones (nucleo-erp#1814). Un
+  // punto o una coma se rechazan con aviso y la celda conserva su valor (antes
+  // el punto se descartaba y "1.5" quedaba en 15, EC-1087). Sin tope aquí: lo
+  // que pasa de lo pendiente ya se marca como excedido. El peso sí lleva 3
+  // decimales.
   const setCelda = (boxIndex: number, line: PackingBoxLine, raw: string) => {
-    const limpio = sanitizeDecimalInput(raw, 0).split(".")[0];
-    setBoxes((prev) => setBoxLineQty(prev, boxIndex, line, limpio));
+    const previo = boxes[boxIndex]?.contenido[line.key] ?? "";
+    const { value, notice, rejectedText } = readQuantityInput(raw, { decimalPlaces: 0 });
+    const celda = `${boxIndex}:${line.key}`;
+    setCeldaAviso(notice);
+    setRechazadas((prev) => {
+      const next = { ...prev };
+      if (rejectedText !== undefined) next[celda] = rejectedText;
+      else delete next[celda];
+      return next;
+    });
+    if (value !== previo) setBoxes((prev) => setBoxLineQty(prev, boxIndex, line, value));
   };
   const setPeso = (boxIndex: number, raw: string) => {
     const limpio = sanitizeDecimalInput(raw, 3);
@@ -295,6 +313,12 @@ export function PackingBoxesBoard({
         </button>
       </div>
 
+      {celdaAviso && (
+        <p role="alert" className="text-xs text-amber-700 dark:text-amber-300">
+          {celdaAviso}
+        </p>
+      )}
+
       {/* ── Matriz prenda × caja ───────────────────────────────────────── */}
       <div className="max-h-[42vh] overflow-auto">
         <table className="w-full text-xs">
@@ -379,7 +403,9 @@ export function PackingBoxesBoard({
                   </td>
                   {columnas.map((i) => {
                     const box = boxes[i];
-                    const v = box.contenido[key] ?? "";
+                    const guardado = box.contenido[key] ?? "";
+                    const rechazada = guardado === "" ? rechazadas[`${i}:${key}`] : undefined;
+                    const v = rechazada ?? guardado;
                     return (
                       <td
                         key={box.id}
@@ -389,6 +415,7 @@ export function PackingBoxesBoard({
                           inputMode="numeric"
                           placeholder="0"
                           value={v}
+                          aria-invalid={rechazada !== undefined ? true : undefined}
                           onChange={(e) => setCelda(i, line, e.target.value)}
                           data-celda={`${i}:${rowIdx}`}
                           onKeyDown={(e) => {
