@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { AxiosError } from "axios";
 import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
 import { firstDrfMessage } from "@/src/utils/firstDrfMessage";
+import { readableTextBody, requestFailureMessage } from "@/src/utils/requestFailureMessage";
 import { getShippingOnboarding } from "../services/actions";
 import type { ShipmentOnboardingData } from "../interfaces/shipping-onboarding.interface";
 import { dropRejectedPacking } from "./usePackingSelector";
@@ -110,14 +111,20 @@ export const useShippingOnboarding = (
  * y con `400`, no `404`, tanto para un id inexistente como para uno fuera del
  * alcance del usuario. Sin este lector, el mensaje útil del backend se
  * perdería y solo se vería el texto de respaldo.
+ *
+ * Sin respuesta legible (red, timeout, 5xx con HTML) se dice eso en español
+ * (`requestFailureMessage`), nunca "Network Error" ni la página del 500, y no
+ * se sugiere que el embarque dejó de estar disponible (EC-1087).
  */
 export function shippingOnboardingErrorMessage(error: unknown): string {
   const fallback =
     "Puede que el embarque ya no esté disponible o que no tengas acceso a él. Elige otro embarque o vuelve a intentarlo.";
   if (!(error instanceof AxiosError)) return fallback;
+  const unreadable = requestFailureMessage(error);
+  if (unreadable) return unreadable;
 
   const data = error.response?.data;
-  if (typeof data === "string" && data.trim().length > 0) return data;
+  if (typeof data === "string") return readableTextBody(data) ?? fallback;
   if (data && typeof data === "object") {
     const record = data as Record<string, unknown>;
     return firstDrfMessage(record.packing) ?? firstDrfMessage(record.detail) ?? fallback;

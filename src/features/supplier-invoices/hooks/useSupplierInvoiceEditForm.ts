@@ -83,7 +83,8 @@ export function useSupplierInvoiceEditForm({
         ? parsed.fieldErrors[sinCampo[0] as keyof typeof parsed.fieldErrors]
         : undefined) ??
       (Object.keys(next).length > 0 ? "Revisa los campos marcados." : "Intenta de nuevo.");
-    setServerBanner(`No se guardaron los cambios. ${detail}`);
+    // Sin respuesta legible no se sabe si se guardaron (EC-1087).
+    setServerBanner(parsed.unconfirmed ? detail : `No se guardaron los cambios. ${detail}`);
   };
 
   const { mutateAsync: updateMutation, isPending: isUpdating } =

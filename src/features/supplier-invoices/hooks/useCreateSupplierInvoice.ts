@@ -10,6 +10,10 @@ import { invalidateSupplierInvoiceQueries } from "./invalidateSupplierInvoiceQue
 
 const FALLBACK = "Error al guardar la factura de proveedor";
 
+/** Sin respuesta legible: el alta pudo haberse guardado (no lleva `Idempotency-Key`). */
+const UNKNOWN_OUTCOME =
+  "La factura pudo haberse guardado: revisa el listado de facturas de proveedor antes de capturarla otra vez.";
+
 /**
  * Mutación de alta de factura de proveedor. `onServerError` recibe el error ya
  * normalizado para que el formulario lo reparta entre banner, cabecera y
@@ -39,9 +43,11 @@ export const useCreateSupplierInvoice = (
       );
     },
     onError: (error) => {
-      const parsed = parseSupplierInvoiceError(error, `${FALLBACK}.`);
+      const parsed = parseSupplierInvoiceError(error, `${FALLBACK}.`, UNKNOWN_OUTCOME);
       onServerError?.(parsed);
       toast.error(supplierInvoiceErrorToastMessage(parsed, FALLBACK));
+      // Pudo guardarse: el listado la muestra si quedó registrada.
+      if (parsed.unconfirmed) void queryClient.invalidateQueries({ queryKey: ["facturas-proveedor"] });
     },
   });
 };

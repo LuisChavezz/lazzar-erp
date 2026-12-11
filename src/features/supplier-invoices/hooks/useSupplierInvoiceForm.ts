@@ -125,9 +125,10 @@ export function useSupplierInvoiceForm({
     const detail =
       parsed.formError ??
       (hasFieldOrLine ? "Revisa los campos marcados." : "Intenta de nuevo.");
-    // El alta es atómica: NADA quedó guardado —ni la factura, ni sus partidas, ni
-    // una cuenta por pagar si se iba a registrar—.
-    setServerBanner(`No se guardó la factura. ${detail}`);
+    // Con respuesta, el alta es atómica: NADA quedó guardado —ni la factura, ni
+    // sus partidas, ni una cuenta por pagar si se iba a registrar—. Sin
+    // respuesta legible no se sabe: el mensaje dice que pudo guardarse (EC-1087).
+    setServerBanner(parsed.unconfirmed ? detail : `No se guardó la factura. ${detail}`);
     setBannerErrorTick((tick) => tick + 1);
   };
 
