@@ -80,11 +80,13 @@ export type PurchaseOrderEncabezadosFormValues = z.input<
 
 /**
  * Valida el precio unitario editable de un renglón de producto (Step 2 de
- * alta). El precio viaja como string numérico (mismo formato que
- * `PurchaseOrderDetalleItem.precio`).
+ * alta y edición). El precio viaja como string numérico (mismo formato que
+ * `PurchaseOrderDetalleItem.precio`). Es obligatorio: un renglón nuevo arranca
+ * vacío (EC-1091) y vacío se pide capturarlo.
  */
 export const PurchaseOrderDetallePrecioSchema = z
   .string()
+  .refine((v) => v.trim() !== "", { message: "Captura el precio unitario", abort: true })
   .refine((v) => !Number.isNaN(parseFloat(v)) && parseFloat(v) > 0, {
     message: "El precio debe ser mayor a 0",
   });

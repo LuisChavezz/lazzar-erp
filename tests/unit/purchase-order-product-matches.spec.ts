@@ -53,7 +53,9 @@ test.describe("pinSelectedProducts", () => {
   test("sin datos conocidos, el fijado se arma con los de su renglón", () => {
     const line = lineFromProducto(producto(1500, "ENTRETELA 2533F"));
     const [row] = pinSelectedProducts([], [line], known());
-    expect(row).toMatchObject({ id: 1500, nombre: "ENTRETELA 2533F", precio_base: 10 });
+    // El renglón nuevo ya no trae el `precio_base` del catálogo (EC-1091): la
+    // fila armada con sus datos no lo conoce.
+    expect(row).toMatchObject({ id: 1500, nombre: "ENTRETELA 2533F", precio_base: 0 });
   });
 
   test("los renglones por variante no se fijan como productos", () => {

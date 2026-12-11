@@ -11,6 +11,7 @@ import {
 } from "@/src/features/purchase-orders/utils/purchaseOrderLines";
 import type { PurchaseOrderDetalle } from "@/src/features/purchase-orders/interfaces/purchase-order.interface";
 import { linesStateFrom } from "@/src/features/purchase-orders/hooks/usePurchaseOrderLines";
+import { PurchaseOrderDetallePrecioSchema } from "@/src/features/purchase-orders/schemas/purchase-order-onboarding.schema";
 
 /**
  * Pruebas unitarias de EC-657: renglones de OC por producto o por variante
@@ -175,5 +176,31 @@ test.describe("hasVariantSku", () => {
     expect(hasVariantSku([detalle({}), detalle({ producto_variante_sku: "A" })])).toBe(true);
     expect(hasVariantSku([detalle({})])).toBe(false);
     expect(hasVariantSku([{}])).toBe(false);
+  });
+});
+
+test.describe("precio de un renglón nuevo (EC-1091)", () => {
+  test("no se precarga `precio_base` (precio de venta): arranca vacío", () => {
+    const producto = lineFromProducto({
+      id: 14339, codigo: null, cod_proscai: "", nombre: "ANTI-CUT", descripcion: null, precio_base: 270.02,
+    });
+    expect(producto.precioInicial).toBe("");
+    expect(lineFromVariante({ ...variante(161, "A", "2XG"), precio_base: 110.5 }).precioInicial).toBe("");
+  });
+
+  test("un renglón guardado conserva su precio", () => {
+    expect(lineFromDetalle(detalle({ precio: "99.50" })).precioInicial).toBe("99.50");
+    const state = linesStateFrom([{ line: lineFromDetalle(detalle({ precio: "99.50" })), cantidad: 2 }]);
+    expect(state.prices["p:8350"]).toBe("99.50");
+  });
+
+  test("el precio es obligatorio y mayor a 0", () => {
+    const message = (v: string) => {
+      const r = PurchaseOrderDetallePrecioSchema.safeParse(v);
+      return r.success ? null : r.error.issues.map((i) => i.message);
+    };
+    expect(message("")).toEqual(["Captura el precio unitario"]);
+    expect(message("0")).toEqual(["El precio debe ser mayor a 0"]);
+    expect(message("12.5")).toBeNull();
   });
 });
