@@ -52,7 +52,7 @@ export const pickingCancelDialogContent = (
 ): WmsCancelDialogContent<Picking> => ({
   action: pickingCancelAction(picking.id),
   title: "Cancelar surtido",
-  description: `El surtido ${picking.folio || `#${picking.id}`} quedará cancelado y sus piezas volverán a quedar por surtir en el pedido. No mueve inventario: si un traspaso ya movió las prendas, se quedan donde están hasta revertirlo.`,
+  description: `El surtido ${picking.folio || `#${picking.id}`} quedará cancelado y sus piezas volverán a quedar por surtir en el pedido. Si las prendas salieron de su almacén de origen, se regresarán ahí con un traspaso; si no están completas donde se encuentran ahora, el surtido no se cancelará.`,
   submitLabel: "Cancelar surtido",
   pendingLabel: "Cancelando…",
   motivoPlaceholder: "Explica por qué se cancela el surtido",
