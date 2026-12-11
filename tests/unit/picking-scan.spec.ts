@@ -5,6 +5,7 @@ import {
   groupByProduct,
   leerEnSurtido,
   normalizeScanCode,
+  skuBaseDelGrupo,
 } from "@/src/features/picking/utils/pickingScan";
 import { PendingQuantities } from "@/src/utils/pendingQuantities";
 import type { PickingOnboardingTalla } from "@/src/features/picking/interfaces/picking-onboarding.interface";
@@ -126,5 +127,27 @@ test.describe("tanda de lecturas de la antena (EC-997)", () => {
       ["warn", "Talla completa"],
     ]);
     expect(escritas).toEqual({ 1: "1", 2: "1", 845: "1" });
+  });
+});
+
+test.describe("skuBaseDelGrupo (EC-1088)", () => {
+  test("usa el sku_base del backend, no el SKU de la talla", () => {
+    expect(
+      skuBaseDelGrupo([
+        talla({ sku_base: "B00066ARE", producto_variante_sku: "B00066ARE2XC" }),
+        talla({ sku_base: "B00066ARE", producto_variante_sku: "B00066AREM" }),
+      ]),
+    ).toBe("B00066ARE");
+  });
+
+  test("sin sku_base no hay etiqueta (null), aunque haya SKU de talla", () => {
+    expect(skuBaseDelGrupo([talla({ sku_base: null, producto_variante_sku: "B00066ARE2XC" })])).toBeNull();
+    expect(skuBaseDelGrupo([talla({ producto_variante_sku: "1000503CH" })])).toBeNull();
+    expect(skuBaseDelGrupo([])).toBeNull();
+  });
+
+  test("ignora las filas sin valor y no elige entre valores distintos", () => {
+    expect(skuBaseDelGrupo([talla({ sku_base: null }), talla({ sku_base: "6003703" })])).toBe("6003703");
+    expect(skuBaseDelGrupo([talla({ sku_base: "6003703" }), talla({ sku_base: "6003300" })])).toBeNull();
   });
 });

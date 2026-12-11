@@ -96,3 +96,14 @@ export function groupByProduct<T extends PickingOnboardingTalla>(rows: readonly 
   }
   return [...groups.values()];
 }
+
+/**
+ * "SKU: modelo / color" del encabezado de un grupo: el `sku_base` que arma el
+ * backend por fila (EC-1093), nunca derivado aquí. `null` (sin etiqueta) si
+ * ninguna fila lo trae o si las filas del grupo traen valores distintos, para
+ * no rotular el grupo con el SKU de solo una de sus variantes.
+ */
+export function skuBaseDelGrupo(rows: readonly Pick<PickingOnboardingTalla, "sku_base">[]): string | null {
+  const valores = new Set(rows.map((r) => r.sku_base?.trim()).filter((v): v is string => !!v));
+  return valores.size === 1 ? [...valores][0] : null;
+}

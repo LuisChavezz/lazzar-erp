@@ -238,6 +238,13 @@ export interface PickingOnboardingTalla {
   producto_codigo?: string | null;
   producto_cod_proscai?: string | null;
   /**
+   * SKU de modelo/color (sin talla) de la VARIANTE que se surte en la fila
+   * (EC-1093): concuerda con `producto_variante_sku` y `color_nombre`. `null` en
+   * muestras, sin variante o si el backend no lo puede armar; opcional para
+   * tolerar un backend anterior.
+   */
+  sku_base?: string | null;
+  /**
    * Servicios que lleva la partida (BORDADO, REFLEJANTE, CORTE_MANGA), nucleo-erp#1593.
    * Con `?programacion_destino=` el backend ya devuelve solo las tallas de ese servicio.
    */
