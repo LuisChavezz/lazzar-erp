@@ -155,7 +155,8 @@ export const transferPicking = async (
  * hoy al almacén de origen (`transferencia_retorno`); si no hay TR viva o ya
  * están en el origen no mueve nada y `transferencia_retorno` es `null` (#1841).
  * Si las prendas no están completas donde están, responde `400 {"picking": …}`
- * y no cancela nada.
+ * y no cancela nada. También responde `400 {"picking": …}` con un packing vivo,
+ * órdenes de trabajo vivas o un surtido ya cancelado.
  * Responde el `PickingSerializer` (la forma del detalle) con `estado: "Cancelado"`.
  * Con un packing vivo u órdenes de trabajo vivas responde `400 {"picking": …}`.
  */
