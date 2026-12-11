@@ -4,7 +4,11 @@ import { createPurchaseOrderEncabezadosSchema } from "@/src/features/purchase-or
 import { createPurchaseOrderEditSchema } from "@/src/features/purchase-orders/schemas/purchase-order-edit.schema";
 import { buildPurchaseOrderUpdateBody } from "@/src/features/purchase-orders/utils/buildPurchaseOrderUpdateBody";
 import { readPurchaseOrderHeaderErrors } from "@/src/features/purchase-orders/utils/purchaseOrderHeaderErrors";
-import { getTipoCambioError } from "@/src/utils/tipoCambio";
+import { getTipoCambioError, requiresTipoCambio } from "@/src/utils/tipoCambio";
+import {
+  purchaseOrderRequiresTipoCambio,
+  purchaseOrderTipoCambioLabel,
+} from "@/src/features/purchase-orders/utils/purchaseOrderTipoCambio";
 
 /**
  * Tipo de cambio de la OC (EC-1091, #809 en el backend): obligatorio solo
@@ -14,7 +18,9 @@ import { getTipoCambioError } from "@/src/utils/tipoCambio";
 
 const MXN = 1;
 const USD = 2;
-const codigos: Record<number, string> = { [MXN]: "MXN", [USD]: "USD" };
+/** Moneda con `codigo_iso` vacío en el catálogo. */
+const VACIA = 3;
+const codigos: Record<number, string> = { [MXN]: "MXN", [USD]: "USD", [VACIA]: "" };
 const resolve = (id: number) => codigos[id] ?? null;
 
 const encabezados = (moneda: number, tipo_cambio: string) => ({
@@ -146,5 +152,36 @@ test.describe("regla compartida (cobros y facturas sin cambios)", () => {
     expect(getTipoCambioError("1000000", "USD", { maxIntegerDigits: 6 })).toBe(
       "Tipo de cambio inválido: debe ser mayor a 0, con hasta 6 enteros y 6 decimales",
     );
+  });
+});
+
+test.describe("código de moneda vacío o null = MXN (regla del backend)", () => {
+  test("el predicado de la OC difiere del compartido solo en el vacío", () => {
+    for (const codigo of ["", "  ", null, undefined]) {
+      expect(purchaseOrderRequiresTipoCambio(codigo)).toBe(false);
+    }
+    expect(purchaseOrderRequiresTipoCambio("MXN")).toBe(false);
+    expect(purchaseOrderRequiresTipoCambio("usd")).toBe(true);
+    // Cobros y facturas siguen igual: el vacío cuenta como otra moneda.
+    expect(requiresTipoCambio("")).toBe(true);
+  });
+
+  test("alta: no se pide ni viaja con código vacío", () => {
+    const result = altaSchema.safeParse(encabezados(VACIA, "18.5"));
+    expect(result.success).toBe(true);
+    expect(result.success && "tipo_cambio" in result.data.orden_compra).toBe(false);
+  });
+
+  test("edición: no se pide ni viaja con código vacío", () => {
+    const result = edicionSchema.safeParse(edicion(VACIA, ""));
+    expect(result.success).toBe(true);
+    expect(result.success && "tipo_cambio" in result.data).toBe(false);
+  });
+
+  test("el detalle sigue la misma regla que el formulario", () => {
+    for (const moneda_codigo of ["", "MXN"]) {
+      expect(purchaseOrderTipoCambioLabel({ moneda_codigo, tipo_cambio: null })).toBeNull();
+    }
+    expect(purchaseOrderTipoCambioLabel({ moneda_codigo: "USD", tipo_cambio: null })).toBe("Sin capturar");
   });
 });

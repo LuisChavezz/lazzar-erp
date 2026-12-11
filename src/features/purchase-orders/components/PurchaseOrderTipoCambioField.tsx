@@ -4,7 +4,7 @@ import { useId } from "react";
 import { MoneyInput } from "@/src/components/MoneyInput";
 import { sanitizeDecimalInput } from "@/src/utils/decimal";
 import type { FormFieldError } from "@/src/utils/getFieldError";
-import { requiresTipoCambio } from "@/src/utils/tipoCambio";
+import { purchaseOrderRequiresTipoCambio } from "../utils/purchaseOrderTipoCambio";
 
 interface PurchaseOrderTipoCambioFieldProps {
   /** Código ISO de la moneda elegida; `null` = todavía no se conoce. */
@@ -35,7 +35,7 @@ export function PurchaseOrderTipoCambioField({
 }: PurchaseOrderTipoCambioFieldProps) {
   const id = useId();
   const helpId = useId();
-  if (!requiresTipoCambio(monedaCodigo)) return null;
+  if (!purchaseOrderRequiresTipoCambio(monedaCodigo)) return null;
   const moneda = monedaCodigo || "unidad";
 
   return (

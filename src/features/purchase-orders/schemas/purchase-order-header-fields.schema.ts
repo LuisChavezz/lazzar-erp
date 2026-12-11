@@ -3,8 +3,8 @@ import { normalizeCapturedDecimal } from "@/src/utils/decimal";
 import {
   getTipoCambioError,
   PURCHASE_ORDER_TIPO_CAMBIO_INTEGER_DIGITS,
-  requiresTipoCambio,
 } from "@/src/utils/tipoCambio";
+import { purchaseOrderRequiresTipoCambio } from "../utils/purchaseOrderTipoCambio";
 import {
   DEFAULT_TIPO_COMPRA,
   TIPO_COMPRA_VALUES,
@@ -64,7 +64,7 @@ export const purchaseOrderTipoCambioError = (
   tipoCambio: string,
   monedaCodigo: string | null,
 ): string | null =>
-  requiresTipoCambio(monedaCodigo)
+  purchaseOrderRequiresTipoCambio(monedaCodigo)
     ? getTipoCambioError(tipoCambio, monedaCodigo || "unidad", {
         maxIntegerDigits: PURCHASE_ORDER_TIPO_CAMBIO_INTEGER_DIGITS,
       })
@@ -79,4 +79,4 @@ export const sendablePurchaseOrderTipoCambio = (
   tipoCambio: string,
   monedaCodigo: string | null,
 ): string | undefined =>
-  requiresTipoCambio(monedaCodigo) ? normalizeCapturedDecimal(tipoCambio) : undefined;
+  purchaseOrderRequiresTipoCambio(monedaCodigo) ? normalizeCapturedDecimal(tipoCambio) : undefined;
