@@ -17,6 +17,7 @@ import { QUALITY_LIST_PARAM, readQualityListParam } from "../utils/qualityListQu
 import { useQualityFilterMemory } from "./QualityFilterMemory";
 import Link from "next/link";
 import { DropdownMenu } from "@radix-ui/themes";
+import { MENU_ITEM_HIGHLIGHT_CLASS } from "@/src/components/menuItemStyles";
 import { useRouteAccess } from "@/src/hooks/useRouteAccess";
 import { pedidoDetailHref, pedidoDetailPath } from "@/src/features/orders/constants/pedidoDetailOrigins";
 import { PedidoFolioLink } from "@/src/features/orders/components/PedidoFolioLink";
@@ -113,11 +114,11 @@ function PedidoMenuItem({ pedido, isPrincipal }: { pedido: QualityPedidoRef; isP
   const { canOpen } = useRouteAccess();
   const query = useQualityPedidoQuery();
   const className =
-    "flex items-center justify-between gap-3 rounded-lg px-2 py-1.5 font-mono text-sm font-semibold text-slate-700 dark:text-slate-200";
+    "flex items-center justify-between gap-3 rounded-lg px-2 py-1.5 font-mono text-sm font-semibold";
   const content = (
     <>
       {pedido.folio ?? `#${pedido.id}`}
-      {isPrincipal && <span className="font-sans text-[10px] font-normal text-slate-400">principal</span>}
+      {isPrincipal && <span className="font-sans text-[10px] font-normal text-slate-500 dark:text-slate-400">principal</span>}
     </>
   );
   if (!canOpen(pedidoDetailPath(pedido.id))) {
@@ -136,7 +137,9 @@ function PedidoMenuItem({ pedido, isPrincipal }: { pedido: QualityPedidoRef; isP
     <DropdownMenu.Item asChild>
       <Link
         href={pedidoDetailHref(pedido.id, "quality", query)}
-        className={`${className} hover:bg-sky-50 dark:hover:bg-white/5 hover:text-sky-600 cursor-pointer`}
+        // El resaltado compartido de los menús (EC-1083), con `!`: sin él gana el
+        // sólido de Radix y "principal" quedaba gris sobre índigo.
+        className={`${className} cursor-pointer! text-slate-700! dark:text-slate-200! ${MENU_ITEM_HIGHLIGHT_CLASS}`}
       >
         {content}
       </Link>

@@ -11,6 +11,7 @@ import { useRef, useState, useMemo, lazy, Suspense } from "react";
 import { DropdownMenu } from "@radix-ui/themes";
 import Calendar from "@/src/components/Calendar";
 import { CheckIcon, ChevronDownIcon, PlusIcon } from "@/src/components/Icons";
+import { menuItemClassName } from "@/src/components/menuItemStyles";
 import { MainDialog } from "@/src/components/MainDialog";
 import { SectionErrorNotice } from "@/src/components/SectionErrorNotice";
 import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
@@ -224,12 +225,7 @@ export const GoogleCalendar = () => {
                   <DropdownMenu.Item
                     key={value}
                     onSelect={() => handleViewChange(value)}
-                    className={[
-                      "flex items-center gap-2 px-3 py-2 text-xs font-semibold rounded-lg cursor-pointer! outline-none transition-colors",
-                      currentView === value
-                        ? "text-sky-600 dark:text-sky-400 bg-sky-50 dark:bg-sky-950/30"
-                        : "text-slate-600 dark:text-slate-300 data-highlighted:bg-slate-50 dark:data-highlighted:bg-white/5 data-highlighted:text-sky-600 dark:data-highlighted:text-sky-400",
-                    ].join(" ")}
+                    className={`${menuItemClassName({ selected: currentView === value })} font-semibold`}
                   >
                     <span className="flex w-3 items-center justify-center">
                       {currentView === value && (

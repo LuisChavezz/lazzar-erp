@@ -2,6 +2,7 @@
 
 import { DropdownMenu } from "@radix-ui/themes";
 import { ChevronDownIcon, RefreshIcon } from "@/src/components/Icons";
+import { menuItemClassName } from "@/src/components/menuItemStyles";
 import { embroideryStatusEntry } from "../constants/embroideryStatus";
 import { getAvailableTransitions } from "../constants/embroideryStatusTransitions";
 import type { EmbroideryOrderStatus } from "../interfaces/embroidery.interface";
@@ -95,7 +96,7 @@ export function EmbroideryStatusSelect({
             <DropdownMenu.Item
               key={next}
               onSelect={() => onStatusChange(next)}
-              className="flex items-center gap-2 px-3 py-2 text-xs text-slate-600 dark:text-slate-300 rounded-lg cursor-pointer! outline-none data-highlighted:bg-slate-50 dark:data-highlighted:bg-white/5 data-highlighted:text-sky-600 dark:data-highlighted:text-sky-400 transition-colors ease-in-out"
+              className={menuItemClassName()}
             >
               <span
                 className={`w-1.5 h-1.5 rounded-full shrink-0 ${entry.dot}`}

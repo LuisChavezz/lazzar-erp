@@ -2,6 +2,7 @@
 
 import { useId, useMemo } from "react";
 import { DropdownMenu } from "@radix-ui/themes";
+import { menuItemClassName } from "@/src/components/menuItemStyles";
 import {
   WarehouseIcon,
   ChevronDownIcon,
@@ -126,7 +127,7 @@ export function WarehouseFilter({
               {allowClear && (
                 <DropdownMenu.Item
                   onClick={() => onChange(null)}
-                  className="flex min-w-52 cursor-pointer! items-center justify-between gap-3"
+                  className={`${menuItemClassName()} min-w-52 justify-between`}
                 >
                   <span
                     className={`text-xs ${value === null ? "font-bold" : "font-medium"}`}
@@ -134,7 +135,7 @@ export function WarehouseFilter({
                     Todos los almacenes
                   </span>
                   {value === null && (
-                    <CheckCircleIcon className="h-4 w-4 text-emerald-500" />
+                    <CheckCircleIcon className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
                   )}
                 </DropdownMenu.Item>
               )}
@@ -143,7 +144,7 @@ export function WarehouseFilter({
                 <DropdownMenu.Item
                   key={w.id_almacen}
                   onClick={() => onChange(w.id_almacen)}
-                  className="flex min-w-52 cursor-pointer! items-center justify-between gap-3"
+                  className={`${menuItemClassName()} min-w-52 justify-between`}
                 >
                   <span
                     className={`text-xs ${value === w.id_almacen ? "font-bold" : "font-medium"}`}
@@ -151,7 +152,7 @@ export function WarehouseFilter({
                     {w.nombre}
                   </span>
                   {value === w.id_almacen && (
-                    <CheckCircleIcon className="h-4 w-4 text-emerald-500" />
+                    <CheckCircleIcon className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
                   )}
                 </DropdownMenu.Item>
               ))}
@@ -172,7 +173,7 @@ export function WarehouseFilter({
                       event.preventDefault();
                       void refetch();
                     }}
-                    className="cursor-pointer! text-xs"
+                    className={menuItemClassName()}
                   >
                     <span className="text-xs font-semibold">Reintentar</span>
                   </DropdownMenu.Item>
