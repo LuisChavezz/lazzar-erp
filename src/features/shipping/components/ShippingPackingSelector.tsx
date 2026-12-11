@@ -5,6 +5,7 @@ import { renderRadioIndicator } from "@/src/components/RadioIndicator";
 import { selectorForbiddenMessage } from "@/src/utils/selectorForbiddenMessage";
 import { usePackingSearchField } from "../hooks/usePackingSelector";
 import type { ShipmentOnboardingPacking } from "../interfaces/shipping-onboarding.interface";
+import { packingAlmacenActual } from "../utils/packingAlmacen";
 
 interface ShippingPackingSelectorProps {
   selectedPackingId: number | null;
@@ -77,8 +78,8 @@ export function ShippingPackingSelector({
               )}
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-              {/* Almacén ORIGEN del picking (ver `ShippingCreateForm`). */}
-              {packing.cliente_nombre ?? "—"} · Origen: {packing.almacen_nombre ?? "—"}
+              {/* Almacén donde están hoy las prendas (ver `packingAlmacenActual`). */}
+              {packing.cliente_nombre ?? "—"} · {packingAlmacenActual(packing)}
             </p>
           </>
         )}

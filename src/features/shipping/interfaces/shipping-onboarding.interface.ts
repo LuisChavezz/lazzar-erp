@@ -33,12 +33,19 @@ export interface ShipmentOnboardingPacking {
   picking: number;
   picking_folio: string | null;
   /**
-   * Almacén ORIGEN del picking (`picking.almacen`), no su almacén actual: el
-   * despacho saca la SALIDA del almacén actual (EMBARQUE desde nucleo-erp#1842; los packings creados antes en APARTADOS se despachan desde APARTADOS), que
-   * este onboarding todavía no expone.
+   * Almacén ORIGEN del picking (`picking.almacen`), con el que se creó. No es
+   * de donde sale el despacho: ver `almacen_actual`.
    */
   almacen: number;
   almacen_nombre: string | null;
+  /**
+   * Almacén donde están HOY las prendas del picking, resuelto por el backend:
+   * de ahí sale la SALIDA del despacho (EMBARQUE desde nucleo-erp#1842; los
+   * packings creados antes en APARTADOS se despachan desde APARTADOS).
+   * Opcional para tolerar un backend anterior; la UI cae a `almacen_nombre`.
+   */
+  almacen_actual?: number | null;
+  almacen_actual_nombre?: string | null;
   estado: string;
 }
 
