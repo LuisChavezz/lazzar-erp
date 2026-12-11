@@ -138,6 +138,11 @@ export interface PurchaseOrderEncabezados {
     observaciones: string;
     tipo_compra: TipoCompra;
     pedidos: number[];
+    /**
+     * Pesos por unidad de `moneda` (#809), como decimal en texto. Solo fuera de
+     * MXN, donde el backend lo exige (400 sin él); en MXN no viaja.
+     */
+    tipo_cambio?: string;
   };
 }
 

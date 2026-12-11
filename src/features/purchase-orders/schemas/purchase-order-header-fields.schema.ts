@@ -1,4 +1,10 @@
 import { z } from "zod";
+import { normalizeCapturedDecimal } from "@/src/utils/decimal";
+import {
+  getTipoCambioError,
+  PURCHASE_ORDER_TIPO_CAMBIO_INTEGER_DIGITS,
+  requiresTipoCambio,
+} from "@/src/utils/tipoCambio";
 import {
   DEFAULT_TIPO_COMPRA,
   TIPO_COMPRA_VALUES,
@@ -34,3 +40,43 @@ export const tipoCompraSchema = z
  * backend; el campo legado `pedido` no se usa.
  */
 export const pedidosSchema = z.array(z.number().int().positive()).default([]);
+
+/**
+ * Código ISO de la moneda con ese id (`null` si no se conoce). Los schemas del
+ * encabezado solo tienen el id de la moneda y el tipo de cambio depende de su
+ * código: lo resuelve quien arma el formulario, con su catálogo.
+ */
+export type MonedaCodigoResolver = (monedaId: number) => string | null;
+
+/**
+ * Tipo de cambio capturado (pesos por unidad de la moneda de la orden), como
+ * texto del `MoneyInput`. Solo cuenta fuera de MXN; ver
+ * {@link purchaseOrderTipoCambioError} y {@link sendablePurchaseOrderTipoCambio}.
+ */
+export const tipoCambioSchema = z.string().default("");
+
+/**
+ * Error del tipo de cambio de una OC, o `null`: se exige solo si la moneda no
+ * es MXN (#809 en el backend: sin él, 400), con el tope de
+ * `OrdenCompra.tipo_cambio` (6 enteros, 6 decimales).
+ */
+export const purchaseOrderTipoCambioError = (
+  tipoCambio: string,
+  monedaCodigo: string | null,
+): string | null =>
+  requiresTipoCambio(monedaCodigo)
+    ? getTipoCambioError(tipoCambio, monedaCodigo || "unidad", {
+        maxIntegerDigits: PURCHASE_ORDER_TIPO_CAMBIO_INTEGER_DIGITS,
+      })
+    : null;
+
+/**
+ * Lo que viaja como `tipo_cambio`: el valor normalizado fuera de MXN y NADA en
+ * MXN (`undefined`, que el encabezado omite). En MXN el backend lo guarda como
+ * `null` aunque se mande, así que mandarlo sugeriría un control que no existe.
+ */
+export const sendablePurchaseOrderTipoCambio = (
+  tipoCambio: string,
+  monedaCodigo: string | null,
+): string | undefined =>
+  requiresTipoCambio(monedaCodigo) ? normalizeCapturedDecimal(tipoCambio) : undefined;

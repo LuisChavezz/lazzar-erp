@@ -16,6 +16,9 @@ export const PURCHASE_ORDER_HEADER_FIELDS = [
   "observaciones",
   "tipo_compra",
   "pedidos",
+  // Fuera de MXN (#809): el 400 "captura el tipo de cambio" llega plano y el
+  // de formato del serializer, anidado bajo `orden_compra` en el alta.
+  "tipo_cambio",
 ] as const;
 
 export type PurchaseOrderHeaderField = (typeof PURCHASE_ORDER_HEADER_FIELDS)[number];

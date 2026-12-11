@@ -17,6 +17,7 @@ import { useTipoCompraChange } from "../hooks/useTipoCompraChange";
 import type { PedidoSelectionMemory } from "../hooks/usePedidoSelectionMemory";
 import { almacenTrasCambioDeSucursal } from "../utils/purchaseOrderDelivery";
 import { PurchaseOrderAlmacenField } from "./PurchaseOrderAlmacenField";
+import { PurchaseOrderTipoCambioField } from "./PurchaseOrderTipoCambioField";
 
 interface PurchaseOrderEditStep1Props {
   /** Orden existente que se edita, leída fresca del detalle (pre-puebla el formulario). */
@@ -68,6 +69,7 @@ export function PurchaseOrderEditStep1({
     sucursalOptions,
     proveedorOptions,
     monedaOptions,
+    monedaCodigoDe,
     getError,
     clearFieldErrors,
     validateField,
@@ -205,6 +207,7 @@ export function PurchaseOrderEditStep1({
                 ) as number;
                 field.handleChange(nextValue);
                 clearFieldErrors("moneda");
+                clearFieldErrors("tipo_cambio");
               }}
               onBlur={() => {
                 field.handleBlur();
@@ -214,6 +217,32 @@ export function PurchaseOrderEditStep1({
             />
           )}
         </form.Field>
+
+        {/* ── Tipo de cambio (solo fuera de MXN, #809) ─────────────────────
+            Una orden en otra moneda guardada sin él lo trae vacío y no deja
+            continuar hasta capturarlo. */}
+        <form.Subscribe selector={(state) => state.values.moneda}>
+          {(monedaId) => (
+            <form.Field name="tipo_cambio">
+              {(field) => (
+                <PurchaseOrderTipoCambioField
+                  monedaCodigo={monedaCodigoDe(monedaId)}
+                  name={field.name}
+                  value={field.state.value ?? ""}
+                  onValueChange={(raw) => {
+                    field.handleChange(raw);
+                    clearFieldErrors("tipo_cambio");
+                  }}
+                  onBlur={() => {
+                    field.handleBlur();
+                    validateField("tipo_cambio");
+                  }}
+                  error={getError("tipo_cambio")}
+                />
+              )}
+            </form.Field>
+          )}
+        </form.Subscribe>
 
         {/* ── Tipo de compra ───────────────────────────────────────────────
             Bloqueado cuando la orden ya tiene folio (ver `isTipoCompraLocked`). */}

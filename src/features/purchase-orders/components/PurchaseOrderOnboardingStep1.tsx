@@ -18,6 +18,7 @@ import { onboardingLoadErrorMessage } from "../utils/onboardingLoadError";
 import type { PedidoSelectionMemory } from "../hooks/usePedidoSelectionMemory";
 import { almacenTrasCambioDeSucursal } from "../utils/purchaseOrderDelivery";
 import { PurchaseOrderAlmacenField } from "./PurchaseOrderAlmacenField";
+import { PurchaseOrderTipoCambioField } from "./PurchaseOrderTipoCambioField";
 
 export function PurchaseOrderOnboardingStep1({
   initialValues,
@@ -121,6 +122,7 @@ function Step1Form({
     sucursalOptions,
     proveedorOptions,
     monedaOptions,
+    monedaCodigoDe,
     getError,
     clearFieldErrors,
     validateField,
@@ -157,6 +159,8 @@ function Step1Form({
         if (nextMoneda !== null) {
           form.setFieldValue("orden_compra.moneda", nextMoneda);
           clearFieldErrors("orden_compra.moneda");
+          // El tipo de cambio pedido (o no) depende de la moneda nueva.
+          clearFieldErrors("orden_compra.tipo_cambio");
         }
       },
     });
@@ -276,6 +280,7 @@ function Step1Form({
                 ) as number;
                 field.handleChange(nextValue);
                 clearFieldErrors("orden_compra.moneda");
+                clearFieldErrors("orden_compra.tipo_cambio");
               }}
               onBlur={() => {
                 field.handleBlur();
@@ -285,6 +290,33 @@ function Step1Form({
             />
           )}
         </form.Field>
+
+        {/* ── Tipo de cambio (solo fuera de MXN, #809) ─────────────────────
+            Aparece y desaparece con la moneda, también cuando la fija el
+            proveedor. */}
+        <form.Subscribe selector={(state) => state.values.orden_compra.moneda}>
+          {(monedaId) => (
+            <form.Field name="orden_compra.tipo_cambio">
+              {(field) => (
+                <PurchaseOrderTipoCambioField
+                  monedaCodigo={monedaCodigoDe(monedaId)}
+                  className={COMPACT_FIELD_CLS}
+                  name={field.name}
+                  value={field.state.value ?? ""}
+                  onValueChange={(raw) => {
+                    field.handleChange(raw);
+                    clearFieldErrors("orden_compra.tipo_cambio");
+                  }}
+                  onBlur={() => {
+                    field.handleBlur();
+                    validateField("orden_compra.tipo_cambio");
+                  }}
+                  error={getError("orden_compra.tipo_cambio")}
+                />
+              )}
+            </form.Field>
+          )}
+        </form.Subscribe>
 
         {/* ── Tipo de compra ───────────────────────────────────────────────
             Decide la serie del folio al confirmar la orden. */}

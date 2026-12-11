@@ -11,6 +11,7 @@ import {
   type PurchaseOrderEditHeader,
 } from "../schemas/purchase-order-edit.schema";
 import type { PurchaseOrderHeaderFieldErrors } from "../utils/purchaseOrderHeaderErrors";
+import { onboardingMonedaCodigo } from "../utils/onboardingMonedaCodigo";
 
 interface UsePurchaseOrderEditFormParams {
   /**
@@ -49,7 +50,8 @@ export type EditFieldPath =
   | "referencia"
   | "observaciones"
   | "tipo_compra"
-  | "pedidos";
+  | "pedidos"
+  | "tipo_cambio";
 
 type EditErrorMap = Partial<Record<EditFieldPath, string>>;
 
@@ -76,9 +78,15 @@ export function usePurchaseOrderEditForm({
   // Fecha de generación de la orden (`fecha_oc`, solo lectura): piso de la
   // fecha de vencimiento, que no se exige sobre la fecha ya guardada.
   const fechaGeneracion = toDateInputValue(initialData.fecha_oc);
+  // Código de la moneda elegida: decide si se pide el tipo de cambio. La de la
+  // orden puede no estar en el catálogo (inactiva): entonces vale la suya.
+  const monedaCodigoDe = (monedaId: number) =>
+    onboardingMonedaCodigo(onboardingData, monedaId) ??
+    (monedaId === initialData.moneda ? initialData.moneda_codigo : null);
   const schema = createPurchaseOrderEditSchema(
     fechaGeneracion,
     toDateInputValue(initialData.fecha_vencimiento),
+    monedaCodigoDe,
   );
 
   // ── Default values ──────────────────────────────────────────────────────
@@ -91,6 +99,8 @@ export function usePurchaseOrderEditForm({
       return {
         ...initialHeader,
         fecha_vencimiento: initialHeader.fecha_vencimiento ?? "",
+        // En MXN no se guardó (no viaja): vuelve vacío.
+        tipo_cambio: initialHeader.tipo_cambio ?? "",
       };
     }
     return {
@@ -105,6 +115,9 @@ export function usePurchaseOrderEditForm({
       tipo_compra: initialData.tipo_compra,
       // Copia: el formulario no debe mutar el arreglo de la orden.
       pedidos: [...initialData.pedidos],
+      // `null` en MXN y en órdenes en otra moneda anteriores a #809: vacío, y
+      // fuera de MXN el schema no deja continuar hasta capturarlo.
+      tipo_cambio: initialData.tipo_cambio ?? "",
     };
   }, [initialData, initialHeader]);
 
@@ -233,6 +246,7 @@ export function usePurchaseOrderEditForm({
     sucursalOptions,
     proveedorOptions,
     monedaOptions,
+    monedaCodigoDe,
     getError,
     clearFieldErrors,
     validateField,
