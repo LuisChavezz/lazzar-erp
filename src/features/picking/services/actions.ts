@@ -150,8 +150,12 @@ export const transferPicking = async (
 
 /**
  * Cancela un surtido (`POST /wms/pickings/{id}/cancelar/`, #1348): sus líneas
- * quedan `CANCELADA` y las piezas vuelven a estar por surtir. No mueve
- * inventario: si una TR ya movió las prendas, se quedan ahí hasta revertirla.
+ * quedan `CANCELADA` y las piezas vuelven a estar por surtir. En la misma
+ * transacción crea una TR de retorno que regresa las prendas desde donde están
+ * hoy al almacén de origen (`transferencia_retorno`); si no hay TR viva o ya
+ * están en el origen no mueve nada y `transferencia_retorno` es `null` (#1841).
+ * Si las prendas no están completas donde están, responde `400 {"picking": …}`
+ * y no cancela nada.
  * Responde el `PickingSerializer` (la forma del detalle) con `estado: "Cancelado"`.
  * Con un packing vivo u órdenes de trabajo vivas responde `400 {"picking": …}`.
  */
