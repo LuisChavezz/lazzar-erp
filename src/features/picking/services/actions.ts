@@ -148,6 +148,11 @@ export const transferPicking = async (
   return response.data;
 };
 
+/** Respuesta de cancelar: el surtido y la TR de retorno (`null` si no movió nada). */
+export type PickingCancelado = Picking & {
+  transferencia_retorno: { id: number; folio: string } | null;
+};
+
 /**
  * Cancela un surtido (`POST /wms/pickings/{id}/cancelar/`, #1348): sus líneas
  * quedan `CANCELADA` y las piezas vuelven a estar por surtir. En la misma
@@ -157,10 +162,16 @@ export const transferPicking = async (
  * Si las prendas no están completas donde están, responde `400 {"picking": …}`
  * y no cancela nada. También responde `400 {"picking": …}` con un packing vivo,
  * órdenes de trabajo vivas o un surtido ya cancelado.
- * Responde el `PickingSerializer` (la forma del detalle) con `estado: "Cancelado"`.
- * Con un packing vivo u órdenes de trabajo vivas responde `400 {"picking": …}`.
+ * Responde el `PickingSerializer` (la forma del detalle) con `estado: "Cancelado"`
+ * más `transferencia_retorno` (`PickingCanceladoSerializer`).
  */
-export const cancelPicking = async ({ id, motivo }: { id: number; motivo: string }): Promise<Picking> => {
-  const response = await v1_api.post<Picking>(`/wms/pickings/${id}/cancelar/`, { motivo });
+export const cancelPicking = async ({
+  id,
+  motivo,
+}: {
+  id: number;
+  motivo: string;
+}): Promise<PickingCancelado> => {
+  const response = await v1_api.post<PickingCancelado>(`/wms/pickings/${id}/cancelar/`, { motivo });
   return response.data;
 };
