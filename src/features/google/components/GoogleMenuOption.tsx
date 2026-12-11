@@ -2,6 +2,7 @@
 
 import { DropdownMenu } from "@radix-ui/themes";
 import { GoogleIcon } from "@/src/components/Icons";
+import { menuItemClassName } from "@/src/components/menuItemStyles";
 import { useGoogleConnect } from "../hooks/useGoogleConnect";
 import { useGoogleStatus } from "../hooks/useGoogleStatus";
 import { useSettingsModal } from "@/src/features/settings/hooks/useSettingsModal";
@@ -39,12 +40,12 @@ export const GoogleMenuOption = () => {
     return (
       <DropdownMenu.Item
         onSelect={() => openSettings("integrations")}
-        className="flex items-center gap-2 px-3 py-2 text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-white/5 rounded-lg cursor-pointer! outline-none data-highlighted:bg-slate-50 dark:data-highlighted:bg-white/5 data-highlighted:text-sky-600 dark:data-highlighted:text-sky-400 transition-colors ease-in-out"
+        className={menuItemClassName({ size: "sm" })}
       >
         <GoogleIcon className="w-4 h-4 shrink-0" />
         <span className="flex-1">Google</span>
         {/* Pill de estado conectado */}
-        <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-400 shrink-0">
+        <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-400 shrink-0">
           <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
           Conectado
         </span>
@@ -57,7 +58,7 @@ export const GoogleMenuOption = () => {
     <DropdownMenu.Item
       onSelect={() => connectGoogle(window.location.href)}
       disabled={isConnecting}
-      className="flex items-center gap-2 px-3 py-2 text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-white/5 rounded-lg cursor-pointer! outline-none data-highlighted:bg-slate-50 dark:data-highlighted:bg-white/5 data-highlighted:text-sky-600 dark:data-highlighted:text-sky-400 disabled:opacity-50 disabled:cursor-not-allowed!"
+      className={menuItemClassName({ size: "sm" })}
     >
       <GoogleIcon className="w-4 h-4 shrink-0" />
       {isConnecting ? "Conectando…" : "Conectar con Google"}

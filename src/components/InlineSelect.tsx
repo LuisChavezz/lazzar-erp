@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { DropdownMenu } from "@radix-ui/themes";
 import { ChevronDownIcon, RefreshIcon } from "@/src/components/Icons";
+import { menuItemClassName } from "@/src/components/menuItemStyles";
 
 export interface InlineSelectOption {
   value: string;
@@ -79,7 +80,7 @@ export function InlineSelect({
             <DropdownMenu.Item
               key={option.value}
               onSelect={() => onSelect(option.value)}
-              className="flex items-center gap-2 px-3 py-2 text-xs text-slate-600 dark:text-slate-300 rounded-lg cursor-pointer! outline-none data-highlighted:bg-slate-50 dark:data-highlighted:bg-white/5 data-highlighted:text-sky-600 dark:data-highlighted:text-sky-400 transition-colors ease-in-out"
+              className={menuItemClassName()}
             >
               {option.dot && (
                 <span

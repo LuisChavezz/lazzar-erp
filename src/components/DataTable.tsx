@@ -42,6 +42,7 @@ import { LoadingSkeleton } from "./LoadingSkeleton";
 import { ErrorState } from "./ErrorState";
 import { ErrorDisplay } from "./ui/ErrorDisplay";
 import { DropdownMenu } from "@radix-ui/themes";
+import { menuItemClassName } from "./menuItemStyles";
 import {
   DataTableModeContext,
   SERVER_PAGINATION_TABLE_MODE,
@@ -1465,11 +1466,7 @@ export function DataTable<TData, TValue>({
                               )
                             );
                           }}
-                          className={`flex items-center px-3 py-2 text-xs rounded-lg cursor-pointer! outline-none data-highlighted:bg-slate-50 dark:data-highlighted:bg-white/5 data-highlighted:text-sky-600 dark:data-highlighted:text-sky-400 transition-colors ${
-                            opt.value === af.value
-                              ? "text-sky-600 dark:text-sky-400"
-                              : "text-slate-600 dark:text-slate-300"
-                          }`}
+                          className={menuItemClassName({ selected: opt.value === af.value })}
                         >
                           {opt.label}
                         </DropdownMenu.Item>
@@ -1521,7 +1518,7 @@ export function DataTable<TData, TValue>({
                           setPendingFilterId(null);
                           setIsValueDropdownOpen(false);
                         }}
-                        className="flex items-center px-3 py-2 text-xs text-slate-600 dark:text-slate-300 rounded-lg cursor-pointer! outline-none data-highlighted:bg-slate-50 dark:data-highlighted:bg-white/5 data-highlighted:text-sky-600 dark:data-highlighted:text-sky-400 transition-colors"
+                        className={menuItemClassName()}
                       >
                         {opt.label}
                       </DropdownMenu.Item>

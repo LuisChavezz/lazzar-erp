@@ -5,6 +5,7 @@ import { useSession } from "next-auth/react";
 import { DropdownMenu } from "@radix-ui/themes";
 import { LogoutIcon, SettingsIcon } from "./Icons";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { menuItemClassName } from "./menuItemStyles";
 import { GoogleMenuOption } from "@/src/features/google/components/GoogleMenuOption";
 import { useSettingsModal } from "@/src/features/settings/hooks/useSettingsModal";
 import { useLogout } from "@/src/features/auth/hooks/useLogout";
@@ -49,7 +50,7 @@ export const UserMenu = () => {
 
         <DropdownMenu.Item
           onSelect={() => openSettings("general")}
-          className="flex items-center gap-2 px-3 py-2 text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-white/5 rounded-lg cursor-pointer! outline-none data-highlighted:bg-slate-50 dark:data-highlighted:bg-white/5 data-highlighted:text-sky-600 dark:data-highlighted:text-sky-400 transition-colors ease-in-out"
+          className={menuItemClassName({ size: "sm" })}
         >
           <SettingsIcon className="w-4 h-4" />
           Ajustes
@@ -63,7 +64,7 @@ export const UserMenu = () => {
         <DropdownMenu.Item
           onSelect={() => setIsLogoutConfirmOpen(true)}
           disabled={isLoggingOut}
-          className="flex items-center gap-2 px-3 py-2 text-sm text-red-500 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/10 rounded-lg cursor-pointer! outline-none data-highlighted:bg-red-50 dark:data-highlighted:bg-red-900/10 data-highlighted:text-red-600 dark:data-highlighted:text-red-400 disabled:opacity-50 disabled:cursor-not-allowed! transition-colors ease-in-out"
+          className={menuItemClassName({ size: "sm", destructive: true })}
         >
           <LogoutIcon className="w-4 h-4 shrink-0" aria-hidden="true" />
           {isLoggingOut ? "Cerrando..." : "Cerrar sesión"}

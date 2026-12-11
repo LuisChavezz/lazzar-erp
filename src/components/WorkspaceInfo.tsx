@@ -9,6 +9,7 @@ import { pickValidBranchId } from "@/src/features/workspace/utils/pickValidBranc
 import { useIsSuperuser } from "@/src/features/users/hooks/useIsSuperuser";
 import { BancosIcon, BuildingIcon, CheckCircleIcon, ChevronDownIcon, LockIcon } from "./Icons";
 import { DropdownMenu } from "@radix-ui/themes";
+import { menuItemClassName } from "./menuItemStyles";
 import { Branch } from "../features/branches/interfaces/branch.interface";
 import { LoadingSpinnerIcon } from "./Icons";
 
@@ -165,13 +166,13 @@ export const WorkspaceInfo = () => {
                 key={branch.id}
                 disabled={branchSwitching}
                 onClick={() => handleBranchSelect(branch)}
-                className="flex items-center justify-between gap-3 min-w-30 cursor-pointer!"
+                className={`${menuItemClassName()} min-w-30 justify-between`}
               >
                 <span className={`text-xs ${selectedBranch?.id === branch.id ? "font-bold" : "font-medium"}`}>
                   {branch.nombre}
                 </span>
                 {selectedBranch?.id === branch.id && (
-                  <CheckCircleIcon className="w-4 h-4 text-emerald-500" />
+                  <CheckCircleIcon className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
                 )}
               </DropdownMenu.Item>
             ))}

@@ -3,6 +3,7 @@
 import { DropdownMenu } from "@radix-ui/themes";
 import { Button } from "@/src/components/Button";
 import { ChevronDownIcon, RefreshIcon } from "@/src/components/Icons";
+import { menuItemClassName } from "@/src/components/menuItemStyles";
 import { productionOrderStatusEntry } from "@/src/features/production-orders/constants/productionOrderStatus";
 import type { ProductionOrderStatusOption } from "../interfaces/production-order-status.interface";
 
@@ -55,12 +56,12 @@ export function ProductionOrderStatusMenu({
             <DropdownMenu.Item
               key={option.estatus_op}
               onSelect={() => onSelect(option)}
-              className="flex items-center gap-2 px-3 py-2 text-xs text-slate-600 dark:text-slate-300 rounded-lg cursor-pointer! outline-none data-highlighted:bg-slate-50 dark:data-highlighted:bg-white/5 data-highlighted:text-sky-600 dark:data-highlighted:text-sky-400 transition-colors ease-in-out"
+              className={menuItemClassName()}
             >
               <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${entry.dot}`} aria-hidden="true" />
               <span>{entry.label}</span>
               {!option.permitido && (
-                <span className="ml-auto pl-3 text-[10px] font-medium text-amber-600 dark:text-amber-400 whitespace-nowrap">
+                <span className="ml-auto pl-3 text-[10px] font-medium text-amber-700 dark:text-amber-400 whitespace-nowrap">
                   Requisitos pendientes
                 </span>
               )}
