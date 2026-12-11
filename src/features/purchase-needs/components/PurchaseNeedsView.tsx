@@ -11,7 +11,7 @@ import { FormSelect } from "@/src/components/FormSelect";
 import { StatusBadge } from "@/src/components/StatusBadge";
 import { useClientNow } from "@/src/hooks/useClientNow";
 import { useMutationLock } from "@/src/hooks/useMutationLock";
-import { formatCurrency, formatQuantityValue } from "@/src/utils/formatCurrency";
+import { formatQuantityValue } from "@/src/utils/formatCurrency";
 import { formatShortCalendarDate } from "@/src/utils/formatDate";
 import { getMexicoTodayDate } from "@/src/utils/mexicoTime";
 import { hasPermission } from "@/src/utils/permissions";
@@ -23,7 +23,7 @@ import {
   usePurchaseNeedGroups,
 } from "../hooks/usePurchaseNeeds";
 import { createdOcId } from "../services/actions";
-import { showsUltimoCosto, type PurchaseNeedGroup } from "../utils/normalizeNeedGroup";
+import { formatUltimoCosto, showsUltimoCosto, type PurchaseNeedGroup } from "../utils/normalizeNeedGroup";
 import { usePurchaseAmountsVisibility } from "@/src/features/purchase-orders/hooks/usePurchaseAmountsVisibility";
 import type { PurchaseNeed } from "@/src/features/pre-orders/interfaces/pre-order.interface";
 
@@ -203,7 +203,7 @@ export function PurchaseNeedsView() {
                     </span>
                   </Stat>
                   {showsUltimoCosto(canSeeAmounts, g) && (
-                    <Stat label="Último costo">{g.ultimoCosto == null ? "—" : formatCurrency(g.ultimoCosto, "MXN")}</Stat>
+                    <Stat label="Último costo">{formatUltimoCosto(g)}</Stat>
                   )}
                   <button
                     type="button"
