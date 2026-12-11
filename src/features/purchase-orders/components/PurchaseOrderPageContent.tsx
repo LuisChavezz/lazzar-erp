@@ -62,6 +62,7 @@ import {
   type PurchaseOrderBackParams,
 } from "../constants/purchaseOrderDetailOrigins";
 import { cleanText } from "@/src/utils/cleanText";
+import { purchaseOrderTipoCambioLabel } from "../utils/purchaseOrderTipoCambio";
 import { ACTIONABLE_TEXT_CLASS } from "@/src/components/folioStyles";
 
 /** Campos financieros que consume {@link TotalsFooter}, recortados de la cabecera. */
@@ -768,6 +769,7 @@ export function PurchaseOrderPageContent({
   const data = purchaseOrder;
   const progress = getPurchaseOrderProgress(data);
   const showAmounts = canSeeAmounts(data);
+  const tipoCambioLabel = purchaseOrderTipoCambioLabel(data);
   const money = (value: string | undefined) =>
     formatMoneyValueOrDash(value, data.moneda_codigo);
 
@@ -986,6 +988,12 @@ export function PurchaseOrderPageContent({
           {/* La moneda contextualiza TODOS los importes de la página, así que
               se muestra aunque los importes en sí no sean visibles. */}
           <InfoField label="Moneda">{textOrDash(data.moneda_codigo)}</InfoField>
+          {/* Solo fuera de MXN (EC-1091). */}
+          {tipoCambioLabel !== null && (
+            <InfoField label="Tipo de cambio">
+              <span className="tabular-nums">{tipoCambioLabel}</span>
+            </InfoField>
+          )}
           <InfoField label="Fecha de autorización">
             <span className="tabular-nums">
               {/* Datetime: su día de México, en cualquier zona (EC-936). */}

@@ -36,6 +36,7 @@ import type {
   PurchaseOrderReceipt,
 } from "../interfaces/purchase-order.interface";
 import { cleanText } from "@/src/utils/cleanText";
+import { purchaseOrderTipoCambioLabel } from "../utils/purchaseOrderTipoCambio";
 
 // ── Chrome de las rejillas ────────────────────────────────────────────────────
 // Clases propias del diálogo y NO el `InfoGrid` de `DetailDialogPrimitives`: ese
@@ -571,6 +572,14 @@ export function PurchaseOrderDetailDialog({
                 <InfoField label="Moneda">
                   {textOrDash(purchaseOrder.moneda_codigo)}
                 </InfoField>
+                {/* Solo fuera de MXN (EC-1091). */}
+                {purchaseOrderTipoCambioLabel(purchaseOrder) !== null && (
+                  <InfoField label="Tipo de cambio">
+                    <span className="tabular-nums">
+                      {purchaseOrderTipoCambioLabel(purchaseOrder)}
+                    </span>
+                  </InfoField>
+                )}
               </div>
             </div>
 

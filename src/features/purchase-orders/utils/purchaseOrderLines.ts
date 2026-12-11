@@ -44,7 +44,10 @@ export interface PurchaseOrderLine {
   atributos: string | null;
   /** Texto que viaja como `descripcion` del renglón. */
   descripcion: string;
-  /** Precio con el que se siembra el renglón al marcarlo. */
+  /**
+   * Precio con el que se siembra el renglón al marcarlo: el guardado en un
+   * renglón de la orden y `""` en uno nuevo (EC-1091), que el usuario captura.
+   */
   precioInicial: string;
 }
 
@@ -74,8 +77,13 @@ export const variantAttributesCaption = (
   return label && !descripcion?.endsWith(label) ? label : null;
 };
 
-const formatPrecioBase = (precioBase: number | string | null | undefined) =>
-  (Number(precioBase) || 0).toFixed(2);
+/**
+ * Un renglón NUEVO arranca sin precio (EC-1091): `precio_base` del catálogo es
+ * el precio de VENTA del producto, no un costo de compra, y no declara moneda.
+ * Sembrarlo hacía que una OC saliera con precios de venta (y en pesos aunque la
+ * orden fuera en USD). El precio es obligatorio, así que se captura a mano.
+ */
+const PRECIO_RENGLON_NUEVO = "";
 
 export const lineFromProducto = (p: PurchaseOrderOnboardingProducto): PurchaseOrderLine => ({
   key: lineKeyProducto(p.id),
@@ -85,7 +93,7 @@ export const lineFromProducto = (p: PurchaseOrderOnboardingProducto): PurchaseOr
   nombre: p.nombre,
   atributos: null,
   descripcion: p.nombre,
-  precioInicial: formatPrecioBase(p.precio_base),
+  precioInicial: PRECIO_RENGLON_NUEVO,
 });
 
 export const lineFromVariante = (v: PurchaseOrderOnboardingVariante): PurchaseOrderLine => ({
@@ -101,7 +109,7 @@ export const lineFromVariante = (v: PurchaseOrderOnboardingVariante): PurchaseOr
     .filter(Boolean)
     .join(" · ")
     .slice(0, DESCRIPCION_MAX),
-  precioInicial: formatPrecioBase(v.precio_base),
+  precioInicial: PRECIO_RENGLON_NUEVO,
 });
 
 /**

@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import type { PurchaseOrderOnboardingProducto } from "@/src/features/purchase-orders/interfaces/purchase-order-onboarding.interface";
 import { lineFromProducto, lineFromVariante } from "@/src/features/purchase-orders/utils/purchaseOrderLines";
 import {
+  catalogPriceLabel,
   mergeProductMatches,
   pinSelectedProducts,
   snapshotSelectedProducts,
@@ -53,7 +54,9 @@ test.describe("pinSelectedProducts", () => {
   test("sin datos conocidos, el fijado se arma con los de su renglón", () => {
     const line = lineFromProducto(producto(1500, "ENTRETELA 2533F"));
     const [row] = pinSelectedProducts([], [line], known());
-    expect(row).toMatchObject({ id: 1500, nombre: "ENTRETELA 2533F", precio_base: 10 });
+    // El renglón no sabe el precio de catálogo (EC-1091): ausente, nunca 0.
+    expect(row).toMatchObject({ id: 1500, nombre: "ENTRETELA 2533F", precio_base: null });
+    expect(catalogPriceLabel(row)).toBe("—");
   });
 
   test("los renglones por variante no se fijan como productos", () => {
@@ -81,5 +84,12 @@ test.describe("snapshotSelectedProducts", () => {
     );
     // Los del catálogo en su orden, después los que no están en él.
     expect(ids(snapshot)).toEqual([1, 3, 1500]);
+  });
+});
+
+test.describe("catalogPriceLabel", () => {
+  test("con precio de catálogo lo pinta sin símbolo; sin él, \"—\"", () => {
+    expect(catalogPriceLabel(producto(1))).not.toBe("—");
+    expect(catalogPriceLabel({ ...producto(1), precio_base: null })).toBe("—");
   });
 });

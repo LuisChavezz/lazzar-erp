@@ -1,7 +1,15 @@
 import { z } from "zod";
 import { formatShortCalendarDate, isValidDateKey } from "@/src/utils/formatDate";
 import { createFechaVencimientoSchema } from "./purchase-order-fecha-vencimiento.schema";
-import { pedidosSchema, referenciaSchema, tipoCompraSchema } from "./purchase-order-header-fields.schema";
+import {
+  pedidosSchema,
+  purchaseOrderTipoCambioError,
+  referenciaSchema,
+  sendablePurchaseOrderTipoCambio,
+  tipoCambioSchema,
+  tipoCompraSchema,
+  type MonedaCodigoResolver,
+} from "./purchase-order-header-fields.schema";
 
 /**
  * Schema para el formulario de edición de una orden de compra.
@@ -30,12 +38,17 @@ import { pedidosSchema, referenciaSchema, tipoCompraSchema } from "./purchase-or
  * poder editarse sin obligar a tocar esa fecha. Cambiarla a otra fecha anterior
  * sí se rechaza.
  *
+ * `tipo_cambio` (#809) se exige fuera de MXN, también en una orden en otra
+ * moneda guardada antes de que existiera (llega `null` y el PUT daría 400): la
+ * moneda se resuelve con `resolveMonedaCodigo`. En MXN la salida no lo trae.
+ *
  * El tipo de salida (`z.output`) es asignable a `UpdatePurchaseOrderHeader`
  * salvo `almacen`, que el Step 2 resuelve contra la orden cargada.
  */
 export const createPurchaseOrderEditSchema = (
   fechaGeneracion: string,
   fechaVencimientoGuardada: string,
+  resolveMonedaCodigo: MonedaCodigoResolver,
 ) => {
   const minDate = isValidDateKey(fechaGeneracion) ? fechaGeneracion : null;
 
@@ -62,7 +75,18 @@ export const createPurchaseOrderEditSchema = (
     observaciones: z.string().default(""),
     tipo_compra: tipoCompraSchema,
     pedidos: pedidosSchema,
-  });
+    // Pesos por unidad de `moneda`: el texto del `MoneyInput`.
+    tipo_cambio: tipoCambioSchema,
+  })
+    .superRefine((data, ctx) => {
+      const message = purchaseOrderTipoCambioError(data.tipo_cambio, resolveMonedaCodigo(data.moneda));
+      if (message) ctx.addIssue({ code: "custom", message, path: ["tipo_cambio"] });
+    })
+    // Fuera de MXN viaja normalizado (plano en el PUT); en MXN no viaja.
+    .transform(({ tipo_cambio, ...rest }): typeof rest & { tipo_cambio?: string } => {
+      const sendable = sendablePurchaseOrderTipoCambio(tipo_cambio, resolveMonedaCodigo(rest.moneda));
+      return sendable === undefined ? rest : { ...rest, tipo_cambio: sendable };
+    });
 };
 
 type PurchaseOrderEditSchema = ReturnType<typeof createPurchaseOrderEditSchema>;

@@ -196,6 +196,12 @@ export interface PurchaseOrder {
    * queda disponible para etiquetas donde se quiera mostrar el símbolo suelto.
    */
   moneda_simbolo: string | null;
+  /**
+   * Pesos por unidad de `moneda` (#809), decimal en texto con 6 decimales
+   * ("18.500000"). `null` en MXN y en órdenes en otra moneda guardadas antes de
+   * que existiera. No es un importe: lo ven todos los roles.
+   */
+  tipo_cambio: string | null;
   solicitud_compra: number | null;
   /**
    * FK LEGADO de un solo pedido. Una orden puede ligar VARIOS pedidos (ver
@@ -350,6 +356,11 @@ export type UpdatePurchaseOrderHeader = Pick<
    * backend rechace el PUT completo, y omitirlo lo deja como está.
    */
   almacen?: number | null;
+  /**
+   * Pesos por unidad de `moneda` (#809). Solo fuera de MXN, donde el backend
+   * lo exige si la orden no tiene uno guardado; en MXN no se manda.
+   */
+  tipo_cambio?: string;
 };
 
 /**

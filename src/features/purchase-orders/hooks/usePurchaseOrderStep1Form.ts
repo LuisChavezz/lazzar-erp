@@ -8,9 +8,10 @@ import type {
   PurchaseOrderOnboardingData,
 } from "../interfaces/purchase-order-onboarding.interface";
 import {
-  PurchaseOrderEncabezadosSchema,
+  createPurchaseOrderEncabezadosSchema,
   type PurchaseOrderEncabezadosFormValues,
 } from "../schemas/purchase-order-onboarding.schema";
+import { onboardingMonedaCodigo } from "../utils/onboardingMonedaCodigo";
 import { useValidWorkspaceBranchId } from "@/src/features/workspace/hooks/useValidWorkspaceBranchId";
 import { DEFAULT_TIPO_COMPRA } from "../constants/purchaseOrderTipoCompra";
 import type { PurchaseOrderHeaderFieldErrors } from "../utils/purchaseOrderHeaderErrors";
@@ -50,7 +51,8 @@ export type Step1FieldPath =
   | "orden_compra.referencia"
   | "orden_compra.observaciones"
   | "orden_compra.tipo_compra"
-  | "orden_compra.pedidos";
+  | "orden_compra.pedidos"
+  | "orden_compra.tipo_cambio";
 
 type Step1ErrorMap = Partial<Record<Step1FieldPath, string>>;
 
@@ -100,6 +102,9 @@ export function usePurchaseOrderStep1Form({
   // `fecha_vencimiento` validada es `null` cuando no hay fecha; el input la
   // necesita como `""`.
   const { branchId: workspaceBranchId } = useValidWorkspaceBranchId();
+  // Código de la moneda elegida: decide si se pide el tipo de cambio.
+  const monedaCodigoDe = (monedaId: number) => onboardingMonedaCodigo(onboardingData, monedaId);
+  const schema = createPurchaseOrderEncabezadosSchema(monedaCodigoDe);
   const defaultValues = useMemo<PurchaseOrderEncabezadosFormValues>(
     () =>
       initialValues
@@ -107,6 +112,8 @@ export function usePurchaseOrderStep1Form({
             orden_compra: {
               ...initialValues.orden_compra,
               fecha_vencimiento: initialValues.orden_compra.fecha_vencimiento ?? "",
+              // En MXN no se guardó (no viaja): vuelve vacío.
+              tipo_cambio: initialValues.orden_compra.tipo_cambio ?? "",
             },
           }
         : {
@@ -122,6 +129,7 @@ export function usePurchaseOrderStep1Form({
               observaciones: "",
               tipo_compra: DEFAULT_TIPO_COMPRA,
               pedidos: [],
+              tipo_cambio: "",
             },
           },
     [initialValues, onboardingData, workspaceBranchId],
@@ -187,7 +195,7 @@ export function usePurchaseOrderStep1Form({
     onSubmit: async ({ value }) => {
       clearServerErrors();
 
-      const parsed = PurchaseOrderEncabezadosSchema.safeParse(value);
+      const parsed = schema.safeParse(value);
       if (!parsed.success) {
         const nextErrors: Step1ErrorMap = {};
         parsed.error.issues.forEach((issue) => {
@@ -209,7 +217,7 @@ export function usePurchaseOrderStep1Form({
 
   const validateField = (path: Step1FieldPath) => {
     const fullValues = form.state.values;
-    const parsed = PurchaseOrderEncabezadosSchema.safeParse(fullValues);
+    const parsed = schema.safeParse(fullValues);
 
     if (parsed.success) {
       clearClientFieldError(path);
@@ -294,6 +302,7 @@ export function usePurchaseOrderStep1Form({
     sucursalOptions,
     proveedorOptions,
     monedaOptions,
+    monedaCodigoDe,
     getError,
     clearFieldErrors,
     validateField,
