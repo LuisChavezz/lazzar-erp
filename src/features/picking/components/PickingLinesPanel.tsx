@@ -13,7 +13,7 @@ import type { PickingLineLimits } from "../hooks/usePickingStep2Form";
 import { PendingQuantities } from "@/src/utils/pendingQuantities";
 import { RfidFeedMemory } from "@/src/features/rfid-scanner/utils/rfidScansParams";
 import type { RfidScan } from "@/src/features/rfid-scanner/interfaces/rfid-scanner.interface";
-import { anyScannable, groupByProduct, insigniaSkuDelGrupo, leerEnSurtido } from "../utils/pickingScan";
+import { anyScannable, groupByProduct, insigniaSkuDelGrupo, leerEnSurtido, raizDelGrupo } from "../utils/pickingScan";
 import { getProgramacionDestinoLabel } from "../utils/pickingDestino";
 
 interface PickingLinesPanelProps {
@@ -47,7 +47,7 @@ const codesOf = (row: PickingOnboardingTalla) => ({
  * de la talla, que en el catálogo de Proscai dejaba ver el SKU de una talla.
  */
 const codigosDelGrupo = (rows: readonly PickingOnboardingTalla[]) => {
-  const raiz = rows.find((r) => r.producto_codigo?.trim())?.producto_codigo?.trim() ?? null;
+  const raiz = raizDelGrupo(rows);
   const proscai = rows.find((r) => r.producto_cod_proscai?.trim())?.producto_cod_proscai?.trim() ?? null;
   return { raiz, insignia: insigniaSkuDelGrupo(rows), proscai };
 };

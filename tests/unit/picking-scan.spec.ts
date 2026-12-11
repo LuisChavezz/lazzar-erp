@@ -5,6 +5,7 @@ import {
   groupByProduct,
   leerEnSurtido,
   normalizeScanCode,
+  raizDelGrupo,
   insigniaSkuDelGrupo,
   skuBaseDelGrupo,
 } from "@/src/features/picking/utils/pickingScan";
@@ -168,5 +169,16 @@ test.describe("insigniaSkuDelGrupo", () => {
       titulo: "SKU: modelo / color",
     });
     expect(insigniaSkuDelGrupo([talla({ sku_base: null })])).toBeNull();
+  });
+});
+
+test.describe("raizDelGrupo", () => {
+  test("producto interno sin codigo: la raíz sale del SKU (1000503CH → 1000)", () => {
+    expect(raizDelGrupo([talla({ producto_codigo: "", producto_variante_sku: "1000503CH" })])).toBe("1000");
+  });
+
+  test("con producto_codigo, ese; sin código ni SKU interno, null", () => {
+    expect(raizDelGrupo([talla({ producto_codigo: "6003", producto_variante_sku: "1000503CH" })])).toBe("6003");
+    expect(raizDelGrupo([talla({ producto_codigo: null, producto_variante_sku: "B00066ARE2XC" })])).toBeNull();
   });
 });

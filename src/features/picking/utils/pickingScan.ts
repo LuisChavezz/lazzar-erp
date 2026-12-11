@@ -1,5 +1,6 @@
 import type { ScanResult } from "@/src/components/ScanCapture";
 import type { PickingOnboardingTalla } from "../interfaces/picking-onboarding.interface";
+import { splitSku } from "@/src/utils/sku";
 
 /**
  * Normaliza un código para comparar: sin espacios, guiones ni "/", en
@@ -106,6 +107,21 @@ export function groupByProduct<T extends PickingOnboardingTalla>(rows: readonly 
 export function skuBaseDelGrupo(rows: readonly Pick<PickingOnboardingTalla, "sku_base">[]): string | null {
   const valores = new Set(rows.map((r) => r.sku_base?.trim()).filter((v): v is string => !!v));
   return valores.size === 1 ? [...valores][0] : null;
+}
+
+/**
+ * "Raíz" (modelo) del encabezado de un grupo: el `producto_codigo`; si viene
+ * vacío, el modelo del SKU de la talla (`splitSku`). Hay productos del
+ * catálogo interno sin `codigo`. Solo para la raíz: el SKU de modelo/color
+ * sigue saliendo del `sku_base` del backend.
+ */
+export function raizDelGrupo(
+  rows: readonly Pick<PickingOnboardingTalla, "producto_codigo" | "producto_variante_sku" | "sku_muestra">[],
+): string | null {
+  const codigo = rows.find((r) => r.producto_codigo?.trim())?.producto_codigo?.trim();
+  if (codigo) return codigo;
+  const sku = rows.map((r) => r.producto_variante_sku ?? r.sku_muestra).find((v) => v?.trim());
+  return splitSku(sku)?.modelo ?? null;
 }
 
 /**
