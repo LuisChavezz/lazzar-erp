@@ -7,6 +7,7 @@ import {
   progressBarClass,
   progressBarWidth,
   progressSuffix,
+  progressValueText,
 } from "../utils/purchaseOrderProgress";
 import { ColumnDef, createColumnHelper } from "@tanstack/react-table";
 import { ActionMenu, type ActionMenuItem } from "@/src/components/ActionMenu";
@@ -494,6 +495,7 @@ export const getColumns = (
               aria-valuenow={progress.pct}
               aria-valuemin={0}
               aria-valuemax={100}
+              aria-valuetext={progressValueText(progress, formatQuantityValue)}
               aria-label={`${progress.saldoCerrado ? "Saldo cerrado: recibido" : "Recibido"} ${progress.pct}%`}
             >
               <div

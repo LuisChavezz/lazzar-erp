@@ -8,9 +8,15 @@ import { formatCurrency } from "@/src/utils/formatCurrency";
  * `null` si el material nunca se ha comprado.
  */
 export interface PurchaseNeedGroup {
-  /** Llave estable de la fila: material + sucursal. */
+  /**
+   * Llave estable de la fila: material + variante + sucursal. El backend agrupa
+   * también por variante (SKU de resurtido), así que dos variantes del mismo
+   * material en la misma sucursal son filas distintas.
+   */
   key: string;
   materialId: number;
+  /** SKU de la variante de la fila; `null` en materiales sin variante (BOM). */
+  sku: string | null;
   sucursal: number | null;
   codigo: string | null;
   nombre: string;
@@ -37,6 +43,9 @@ export interface PurchaseNeedGroup {
 
 export interface RawNeedGroup {
   material: number;
+  /** Variante de un SKU de resurtido; `null` en materiales de BOM. */
+  variante?: number | null;
+  sku?: string | null;
   material_nombre: string | null;
   material_codigo: string | null;
   unidad: string | null;
@@ -73,8 +82,9 @@ export const formatUltimoCosto = (
 
 export function normalizeNeedGroup(raw: RawNeedGroup): PurchaseNeedGroup {
   return {
-    key: `${raw.material}-${raw.sucursal ?? 0}`,
+    key: `${raw.material}-${raw.variante ?? 0}-${raw.sucursal ?? 0}`,
     materialId: raw.material,
+    sku: raw.variante ? raw.sku?.trim() || null : null,
     sucursal: raw.sucursal,
     codigo: raw.material_codigo,
     nombre: raw.material_nombre || "Material sin nombre",

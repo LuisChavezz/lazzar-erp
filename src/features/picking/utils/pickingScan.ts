@@ -107,3 +107,19 @@ export function skuBaseDelGrupo(rows: readonly Pick<PickingOnboardingTalla, "sku
   const valores = new Set(rows.map((r) => r.sku_base?.trim()).filter((v): v is string => !!v));
   return valores.size === 1 ? [...valores][0] : null;
 }
+
+/**
+ * Insignia de código del encabezado de un grupo: en una MUESTRA, su
+ * `sku_muestra` (el backend no le arma `sku_base`); en el resto, el SKU de
+ * modelo/color ({@link skuBaseDelGrupo}). `null` si no hay qué mostrar.
+ */
+export function insigniaSkuDelGrupo(
+  rows: readonly Pick<PickingOnboardingTalla, "sku_base" | "es_muestra" | "sku_muestra">[],
+): { texto: string; titulo: string } | null {
+  if (rows.some((r) => r.es_muestra)) {
+    const sku = rows.map((r) => r.sku_muestra?.trim()).find(Boolean);
+    return sku ? { texto: sku, titulo: "SKU de la muestra" } : null;
+  }
+  const base = skuBaseDelGrupo(rows);
+  return base ? { texto: base, titulo: "SKU: modelo / color" } : null;
+}

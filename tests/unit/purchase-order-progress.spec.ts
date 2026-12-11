@@ -4,6 +4,7 @@ import {
   progressBarClass,
   progressBarWidth,
   progressSuffix,
+  progressValueText,
 } from "@/src/features/purchase-orders/utils/purchaseOrderProgress";
 
 test.describe("getPurchaseOrderProgress", () => {
@@ -48,6 +49,9 @@ test.describe("getPurchaseOrderProgress", () => {
     expect(progressSuffix(progress!)).toBe("Saldo cerrado");
     expect(progressBarWidth(progress!)).toBe("100%");
     expect(progressBarClass(progress!.pct, progress!.saldoCerrado)).toBe("bg-slate-400 dark:bg-slate-500");
+    // La barra llena se anuncia como dice el texto, no como un 50 %.
+    expect(progressValueText(progress!, String)).toBe("Saldo cerrado, 10 de 20");
+    expect(progressValueText({ ...progress!, saldoCerrado: false }, String)).toBeUndefined();
   });
 
   test("sin saldo cerrado (false o sin la llave) sigue el porcentaje", () => {

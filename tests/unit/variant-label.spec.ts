@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { describeVariant } from "@/src/utils/variantLabel";
+import { colorNoRepetido, describeVariant } from "@/src/utils/variantLabel";
 
 test.describe("describeVariant", () => {
   test("nombre · color · talla con solo las partes conocidas", () => {
@@ -17,6 +17,14 @@ test.describe("describeVariant", () => {
     expect(describeVariant({ nombre: "Playera Rojos", color: "Rojo", talla: "CH" })).toBe(
       "Playera Rojos · Rojo · CH",
     );
+  });
+
+  test("colorNoRepetido: el chip de la factura no repite el color del nombre", () => {
+    // Paso 2 de la factura: nombre + chip "Color · Talla".
+    expect(colorNoRepetido("BATA EJECUTIVA DAMA BLANCO", "Blanco")).toBeNull();
+    expect(colorNoRepetido("Playera", " Azul ")).toBe("Azul");
+    expect(colorNoRepetido("Playera Rojos", "Rojo")).toBe("Rojo");
+    expect(colorNoRepetido("Playera", null)).toBeNull();
   });
 
   test("recorta espacios sobrantes", () => {

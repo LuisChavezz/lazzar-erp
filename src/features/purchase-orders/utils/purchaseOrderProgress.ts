@@ -43,6 +43,20 @@ export const progressBarClass = (pct: number, saldoCerrado = false) =>
 export const progressBarWidth = (progress: Pick<PurchaseOrderProgress, "pct" | "saldoCerrado">) =>
   `${progress.saldoCerrado ? 100 : progress.pct}%`;
 
+/**
+ * `aria-valuetext` de la barra: con el saldo cerrado la barra se pinta llena
+ * pero `aria-valuenow` sigue siendo lo recibido, así que se anuncia lo que dice
+ * el texto visible ("Saldo cerrado, 10 de 20"). `undefined` en el caso normal:
+ * basta el porcentaje.
+ */
+export const progressValueText = (
+  progress: Pick<PurchaseOrderProgress, "recibidas" | "solicitadas" | "saldoCerrado">,
+  formatQuantity: (value: number) => string,
+) =>
+  progress.saldoCerrado
+    ? `Saldo cerrado, ${formatQuantity(progress.recibidas)} de ${formatQuantity(progress.solicitadas)}`
+    : undefined;
+
 /** Lo que va tras "recibidas / solicitadas ·": el porcentaje o "Saldo cerrado". */
 export const progressSuffix = (progress: Pick<PurchaseOrderProgress, "pct" | "saldoCerrado">) =>
   progress.saldoCerrado ? "Saldo cerrado" : `${progress.pct}%`;

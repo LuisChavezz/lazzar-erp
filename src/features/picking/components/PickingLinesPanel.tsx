@@ -13,7 +13,7 @@ import type { PickingLineLimits } from "../hooks/usePickingStep2Form";
 import { PendingQuantities } from "@/src/utils/pendingQuantities";
 import { RfidFeedMemory } from "@/src/features/rfid-scanner/utils/rfidScansParams";
 import type { RfidScan } from "@/src/features/rfid-scanner/interfaces/rfid-scanner.interface";
-import { anyScannable, groupByProduct, leerEnSurtido, skuBaseDelGrupo } from "../utils/pickingScan";
+import { anyScannable, groupByProduct, insigniaSkuDelGrupo, leerEnSurtido } from "../utils/pickingScan";
 import { getProgramacionDestinoLabel } from "../utils/pickingDestino";
 
 interface PickingLinesPanelProps {
@@ -49,7 +49,7 @@ const codesOf = (row: PickingOnboardingTalla) => ({
 const codigosDelGrupo = (rows: readonly PickingOnboardingTalla[]) => {
   const raiz = rows.find((r) => r.producto_codigo?.trim())?.producto_codigo?.trim() ?? null;
   const proscai = rows.find((r) => r.producto_cod_proscai?.trim())?.producto_cod_proscai?.trim() ?? null;
-  return { raiz, base: skuBaseDelGrupo(rows), proscai };
+  return { raiz, insignia: insigniaSkuDelGrupo(rows), proscai };
 };
 
 /**
@@ -164,12 +164,12 @@ export function PickingLinesPanel({
                 />
                 <span className="min-w-0 flex-1">
                   <span className="flex min-w-0 items-center gap-2">
-                    {codigos.base && (
+                    {codigos.insignia && (
                       <span
                         className="shrink-0 rounded-md bg-slate-900 dark:bg-white/10 px-1.5 py-0.5 font-mono text-[11px] font-bold tracking-wide text-white"
-                        title="SKU: modelo / color"
+                        title={codigos.insignia.titulo}
                       >
-                        {codigos.base}
+                        {codigos.insignia.texto}
                       </span>
                     )}
                     <span className="truncate text-sm font-semibold text-slate-800 dark:text-slate-100">{grupo.nombre}</span>

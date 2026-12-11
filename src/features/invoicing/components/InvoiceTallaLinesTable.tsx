@@ -2,7 +2,7 @@
 
 import { DecimalQuantityInput } from "@/src/components/DecimalQuantityInput";
 import { LayersIcon } from "@/src/components/Icons";
-import { describeVariant } from "@/src/utils/variantLabel";
+import { colorNoRepetido, describeVariant } from "@/src/utils/variantLabel";
 import type { InvoiceOnboardingTalla } from "../interfaces/invoice-onboarding.interface";
 import { formatCentavos } from "../utils/invoiceEstimate";
 
@@ -94,7 +94,8 @@ export function InvoiceTallaLinesTable({
             const productoNombre = talla.producto_nombre ?? "Producto externo";
             // Color junto a la talla: dos colores del mismo producto y talla se
             // distinguen a la vista y en la etiqueta del campo (EC-1088).
-            const color = talla.color_nombre?.trim() || null;
+            // Sin repetir el que el nombre ya trae, como en la etiqueta.
+            const color = colorNoRepetido(productoNombre, talla.color_nombre);
             const fueraDeCatalogo = talla.producto === null;
             const sinPrecio = talla.precio_unitario_centavos === 0;
 

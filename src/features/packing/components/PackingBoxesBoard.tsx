@@ -224,6 +224,9 @@ export function PackingBoxesBoard({
           const activaEsta = i === caja;
           const piezas = pendingBoxPieces(box, boxLines);
           const sinPeso = !(Number.parseFloat(box.peso) > 0);
+          // El aviso por caja solo cuando ya lleva piezas: una caja recién
+          // creada o vacía no lo muestra (el pie sigue diciendo qué bloquea).
+          const avisoPeso = sinPeso && piezas > 0;
           return (
             <div
               key={box.id}
@@ -271,7 +274,7 @@ export function PackingBoxesBoard({
                   placeholder="0"
                   aria-required="true"
                   aria-invalid={sinPeso}
-                  aria-describedby={sinPeso ? `${box.id}-peso-falta` : undefined}
+                  aria-describedby={avisoPeso ? `${box.id}-peso-falta` : undefined}
                   value={box.peso}
                   onChange={(e) => setPeso(i, e.target.value)}
                   onFocus={(e) => {
@@ -287,7 +290,7 @@ export function PackingBoxesBoard({
                 />
                 <span aria-hidden="true">kg</span>
               </span>
-              {sinPeso && (
+              {avisoPeso && (
                 <p
                   id={`${box.id}-peso-falta`}
                   className="mt-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-400"

@@ -28,8 +28,7 @@ test.describe("formatUltimoCosto", () => {
   });
 });
 
-test("normalizeNeedGroup lleva la moneda del último costo", () => {
-  const raw = (extra: Partial<RawNeedGroup>): RawNeedGroup => ({
+const raw = (extra: Partial<RawNeedGroup>): RawNeedGroup => ({
     material: 1,
     material_nombre: "Hilo",
     material_codigo: null,
@@ -44,7 +43,22 @@ test("normalizeNeedGroup lleva la moneda del último costo", () => {
     necesidades: [],
     ...extra,
   });
+
+test("normalizeNeedGroup lleva la moneda del último costo", () => {
   expect(normalizeNeedGroup(raw({ ultimo_costo: 3.25, ultimo_costo_moneda: "USD" })).ultimoCostoMoneda).toBe("USD");
   expect(normalizeNeedGroup(raw({ ultimo_costo: null, ultimo_costo_moneda: null })).ultimoCostoMoneda).toBeNull();
   expect(normalizeNeedGroup(raw({})).ultimoCostoMoneda).toBeNull();
+});
+
+test("dos variantes del mismo material y sucursal: llaves distintas, cada una con su SKU", () => {
+  const a = normalizeNeedGroup(raw({ variante: 501, sku: "PL1093CH", ultimo_costo: 3, ultimo_costo_moneda: "USD" }));
+  const b = normalizeNeedGroup(raw({ variante: 502, sku: "PL1093M", ultimo_costo: 50, ultimo_costo_moneda: "MXN" }));
+  const bom = normalizeNeedGroup(raw({ variante: null, sku: null }));
+  expect(new Set([a.key, b.key, bom.key]).size).toBe(3);
+  expect([a.sku, b.sku, bom.sku]).toEqual(["PL1093CH", "PL1093M", null]);
+
+  // "Ver N" abre por llave (un Set, como `toggleOpen`): abrir una no abre la otra.
+  const open = new Set<string>([a.key]);
+  expect(open.has(a.key)).toBe(true);
+  expect(open.has(b.key)).toBe(false);
 });

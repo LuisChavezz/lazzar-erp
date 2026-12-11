@@ -48,6 +48,7 @@ import {
   progressBarClass,
   progressBarWidth,
   progressSuffix,
+  progressValueText,
 } from "../utils/purchaseOrderProgress";
 import { VariantAttributesCaption } from "./VariantAttributesCaption";
 import { usePurchaseOrder } from "../hooks/usePurchaseOrder";
@@ -861,6 +862,7 @@ export function PurchaseOrderPageContent({
                     aria-valuenow={progress.pct}
                     aria-valuemin={0}
                     aria-valuemax={100}
+                    aria-valuetext={progressValueText(progress, formatQuantityValue)}
                     aria-label={`${progress.saldoCerrado ? "Saldo cerrado: recibido" : "Recibido"} ${progress.pct}%`}
                   >
                     <span

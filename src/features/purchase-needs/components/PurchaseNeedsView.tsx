@@ -166,7 +166,7 @@ export function PurchaseNeedsView() {
                   <input
                     type="checkbox"
                     className="h-4 w-4 accent-sky-600 cursor-pointer"
-                    aria-label={`Seleccionar las necesidades pendientes de ${g.nombre}`}
+                    aria-label={`Seleccionar las necesidades pendientes de ${g.nombre}${g.sku ? ` (SKU ${g.sku})` : ""}`}
                     checked={allOn}
                     ref={(el) => {
                       if (el) el.indeterminate = someOn && !allOn;
@@ -176,7 +176,11 @@ export function PurchaseNeedsView() {
                   />
                   <div className="min-w-48 flex-1">
                     <p className="font-semibold text-slate-900 dark:text-white">{g.nombre}</p>
-                    <p className="font-mono text-[11px] text-slate-400">{g.codigo ?? "—"}</p>
+                    <p className="font-mono text-[11px] text-slate-400">
+                      {g.codigo ?? "—"}
+                      {/* La variante distingue dos filas del mismo material. */}
+                      {g.sku && <span className="ml-2 text-slate-500 dark:text-slate-300">SKU {g.sku}</span>}
+                    </p>
                   </div>
                   <Stat label="Total a pedir" strong>
                     {formatQuantityValue(g.total)} {g.unidad ?? ""}

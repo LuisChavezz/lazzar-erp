@@ -5,6 +5,7 @@ import {
   groupByProduct,
   leerEnSurtido,
   normalizeScanCode,
+  insigniaSkuDelGrupo,
   skuBaseDelGrupo,
 } from "@/src/features/picking/utils/pickingScan";
 import { PendingQuantities } from "@/src/utils/pendingQuantities";
@@ -149,5 +150,23 @@ test.describe("skuBaseDelGrupo (EC-1088)", () => {
   test("ignora las filas sin valor y no elige entre valores distintos", () => {
     expect(skuBaseDelGrupo([talla({ sku_base: null }), talla({ sku_base: "6003703" })])).toBe("6003703");
     expect(skuBaseDelGrupo([talla({ sku_base: "6003703" }), talla({ sku_base: "6003300" })])).toBeNull();
+  });
+});
+
+test.describe("insigniaSkuDelGrupo", () => {
+  test("una muestra muestra su sku_muestra, con su propio título", () => {
+    expect(insigniaSkuDelGrupo([talla({ es_muestra: true, sku_muestra: "MU-0042", sku_base: null })])).toEqual({
+      texto: "MU-0042",
+      titulo: "SKU de la muestra",
+    });
+    expect(insigniaSkuDelGrupo([talla({ es_muestra: true, sku_muestra: null, sku_base: null })])).toBeNull();
+  });
+
+  test("el resto usa el SKU de modelo/color del backend", () => {
+    expect(insigniaSkuDelGrupo([talla({ sku_base: "6003703" })])).toEqual({
+      texto: "6003703",
+      titulo: "SKU: modelo / color",
+    });
+    expect(insigniaSkuDelGrupo([talla({ sku_base: null })])).toBeNull();
   });
 });
