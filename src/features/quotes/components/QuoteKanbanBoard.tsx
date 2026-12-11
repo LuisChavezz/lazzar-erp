@@ -9,6 +9,7 @@ import { useSession } from "next-auth/react";
 import { Loader } from "@/src/components/Loader";
 import { useDebounce } from "@/src/hooks/useDebounce";
 import { useQuoteBoard } from "../hooks/useQuoteBoard";
+import { normalizeQuoteBoardSearch } from "../utils/quoteListParams";
 import { useSubmitQuoteForReview } from "../hooks/useSubmitQuoteForReview";
 import { validateQuoteForReviewMutationKey } from "../hooks/useValidateQuoteForReview";
 import { useQuoteReviewValidationFlow } from "../hooks/useQuoteReviewValidationFlow";
@@ -53,7 +54,11 @@ interface PendingDrop {
  */
 export function QuoteKanbanBoard() {
   const [searchQuery, setSearchQuery] = useState("");
-  const debouncedSearch = useDebounce(searchQuery.trim(), 300);
+  // Normalizada UNA vez, antes del debounce, a la misma `q` que manda el
+  // listado: "#01850" busca "01850" y un "#" solo no cuenta como búsqueda. Este
+  // mismo valor va a la consulta (tablero y "cargar más"), a la llave de las
+  // columnas y al rótulo.
+  const debouncedSearch = useDebounce(normalizeQuoteBoardSearch(searchQuery), 300);
   const board = useQuoteBoard(debouncedSearch);
   const { data: session } = useSession();
 

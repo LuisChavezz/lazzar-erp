@@ -33,10 +33,12 @@ import { formatCalendarMonth } from "@/src/utils/formatDate";
  * 30 días".
  *
  * "Nuevos este mes" es el `clientes_nuevos` de la misma respuesta (EC-828):
- * clientes activos dados de alta en el mes calendario que fija el backend, con
- * el mismo alcance que "Clientes activos". Antes mostraba el total de clientes
- * y bajaba la lista completa para contarlos. "Pedidos críticos" se quitó hasta
- * EC-818.
+ * clientes con `activo=true` dados de alta en el mes calendario que fija el
+ * backend. Con "Clientes activos" comparte solo el alcance de visibilidad
+ * (`clientes_visibles`), no la regla de actividad por venta real: no exige
+ * compras (el `criterio` del backend dice "activos"; ver nucleo-erp#1862). Antes mostraba el total de clientes
+ * y bajaba la lista completa para contarlos. "Pedidos críticos" no se muestra
+ * aquí: ver la nota en `SalesKpiGrid`.
  */
 
 /**
@@ -108,8 +110,11 @@ export const SalesKpiGrid = () => {
     activeCustomersCard(customerKpis.data, customerKpis.isInitialError),
     newCustomersCard(customerKpis.data, customerKpis.isInitialError),
     buildRecentQuotesCard({ data: recent.data, isInitialError: recent.isInitialError }),
-    // "Pedidos críticos" vuelve con EC-818: hoy `pedidos/kpis/` reporta
-    // `pedidos_en_riesgo` como no disponible y la tarjeta mostraba un 0 fijo.
+    // Sin "Pedidos críticos" a propósito (EC-1092): el backend ya calcula
+    // `pedidos_en_riesgo` (EC-818), pero vive en `pedidos/kpis/`, que pide uno
+    // de los códigos de pedidos (`CODIGOS_PEDIDOS` del backend), no `R-CRM`
+    // (lo único que exige esta portada), y cuenta solo los pedidos del vendedor. Ya se muestra como "Pedidos en riesgo" en
+    // `/sales/orders` (`PedidoKpisSection`).
   ];
 
   return <KpiGrid compact items={items} />;

@@ -1,5 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
-import { useHasLoadedQuery } from "@/src/hooks/useHasLoadedQuery";
+import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
 import { getCustomerKpis } from "../services/actions";
 import type { CustomerKpis } from "../interfaces/customer-kpis.interface";
 
@@ -24,19 +23,17 @@ export const customerKpisQueryKey = ["customer-kpis"] as const;
  * fallo SIN datos (`isInitialError`) se pinta como error en la sección.
  */
 export const useCustomerKpis = () => {
-  const { data, isError, isFetching, errorUpdatedAt, refetch } = useQuery<CustomerKpis>({
-    queryKey: customerKpisQueryKey,
-    queryFn: () => getCustomerKpis(),
-    refetchOnMount: "always",
-  });
-
-  const { isInitialError } = useHasLoadedQuery({
-    data,
-    isError,
-    errorUpdatedAt,
-    toastId: "customer-kpis-refetch-error",
-    errorMessage: "No se pudieron actualizar los indicadores. Mostrando datos anteriores.",
-  });
+  const { data, isInitialError, isFetching, refetch } = useGuardedQuery(
+    {
+      queryKey: customerKpisQueryKey,
+      queryFn: (): Promise<CustomerKpis> => getCustomerKpis(),
+      refetchOnMount: "always",
+    },
+    {
+      toastId: "customer-kpis-refetch-error",
+      errorMessage: "No se pudieron actualizar los indicadores. Mostrando datos anteriores.",
+    },
+  );
 
   return { data, isInitialError, isFetching, refetch };
 };
