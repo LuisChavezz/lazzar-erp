@@ -18,7 +18,7 @@
  * vez y se aplican a todas las filas seleccionadas.
  */
 import { memo, useEffect, useRef } from "react";
-import { FormInput } from "@/src/components/FormInput";
+import { MoneyInput } from "@/src/components/MoneyInput";
 import { FormSelect } from "@/src/components/FormSelect";
 import { FormTextarea } from "@/src/components/FormTextarea";
 import { PlusIcon } from "@/src/components/Icons";
@@ -260,24 +260,19 @@ export const StepDescribe = memo(function StepDescribe({
                   </FormSelect>
                 </div>
                 <div className="w-44">
-                  <FormInput
+                  <MoneyInput
                     variant="compact"
-                    type="number"
-                    inputMode="decimal"
-                    min="0.01"
-                    step="0.01"
                     name={`muestra-precio-${index}`}
                     aria-label={`Precio unitario del producto de muestra ${index + 1}`}
                     value={draft.precio}
-                    onChange={(event) => {
-                      const next = Number(event.target.value);
+                    onValueChange={(raw) => {
+                      const next = Number(raw);
                       onUpdateDraft(draft.id, {
                         precio: Number.isNaN(next) ? 0 : next,
                       });
                     }}
                     aria-invalid={Boolean(precioError)}
                     error={precioError ? { message: precioError } : undefined}
-                    forceUppercase={false}
                     leading={monedaCodigo ?? undefined}
                     className="text-right"
                   />

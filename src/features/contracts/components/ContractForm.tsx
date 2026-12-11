@@ -2,6 +2,7 @@
 
 import SelectorOverflowNotice from "@/src/components/SelectorOverflowNotice";
 import { FormInput } from "@/src/components/FormInput";
+import { MoneyInput } from "@/src/components/MoneyInput";
 import { FormSelect } from "@/src/components/FormSelect";
 import { FormTextarea } from "@/src/components/FormTextarea";
 import { FormCancelButton, FormSubmitButton } from "@/src/components/FormButtons";
@@ -169,16 +170,14 @@ export default function ContractForm({ onSuccess, contractToEdit }: ContractForm
           <div className="group/field">
             <form.Field name="salario">
               {(field) => (
-                <FormInput
+                <MoneyInput
+                  allowNegative
                   label="Salario"
-                  type="number"
-                  step="0.01"
-                  min="0"
                   placeholder="0.00"
                   name={field.name}
                   value={field.state.value}
-                  onChange={(event) => {
-                    field.handleChange(event.target.value);
+                  onValueChange={(raw) => {
+                    field.handleChange(raw);
                     clearFieldErrors("salario");
                   }}
                   onBlur={() => {
@@ -186,7 +185,7 @@ export default function ContractForm({ onSuccess, contractToEdit }: ContractForm
                     validateField("salario", field.state.value);
                   }}
                   error={getError("salario")}
-                  className={`${COMPACT_FIELD_CLS} dark:scheme-dark`}
+                  className={COMPACT_FIELD_CLS}
                 />
               )}
             </form.Field>

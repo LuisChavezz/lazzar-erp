@@ -1,6 +1,7 @@
 "use client";
 
 import { FormInput } from "@/src/components/FormInput";
+import { MoneyInput } from "@/src/components/MoneyInput";
 import { FormSelect } from "@/src/components/FormSelect";
 import { FormCancelButton, FormSubmitButton } from "@/src/components/FormButtons";
 import { Button } from "@/src/components/Button";
@@ -193,15 +194,14 @@ export default function ProductOnboardingForm() {
 
             <form.Field name="precio_base">
               {(field) => (
-                <FormInput
+                <MoneyInput
                   label="Precio Base"
                   className="py-2!"
-                  inputMode="decimal"
                   placeholder="0.00"
                   name={field.name}
                   value={field.state.value}
-                  onChange={(event) => {
-                    field.handleChange(sanitizeDecimalInput(event.target.value, 2));
+                  onValueChange={(raw) => {
+                    field.handleChange(sanitizeDecimalInput(raw, 2));
                     clearFieldErrors("precio_base");
                   }}
                   onBlur={() => {

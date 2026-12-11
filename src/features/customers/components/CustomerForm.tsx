@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { useStore } from "@tanstack/react-form";
 import { Button } from "@/src/components/Button";
 import { FormInput } from "@/src/components/FormInput";
+import { MoneyInput } from "@/src/components/MoneyInput";
 import { FormSelect } from "@/src/components/FormSelect";
 import { FormCancelButton, FormSubmitButton } from "@/src/components/FormButtons";
 import { FormErrorBanner } from "@/src/components/FormErrorBanner";
@@ -569,14 +570,14 @@ export default function CustomerForm({
               <form.Field name="limite_credito">
                 {(field) => (
                   <div className="space-y-2">
-                    <FormInput
+                    <MoneyInput
+                      allowNegative
                       name={field.name}
                       className={COMPACT_FIELD_CLS}
-                      inputMode="decimal"
                       value={field.state.value}
-                      onChange={(event) => {
+                      onValueChange={(raw) => {
                         field.handleChange(
-                          sanitizeDecimalInput(event.target.value, 2, { keepLeadingMinus: true })
+                          sanitizeDecimalInput(raw, 2, { keepLeadingMinus: true })
                         );
                         clearFieldErrors("limite_credito");
                       }}

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { useStore } from "@tanstack/react-form";
 import { FormInput } from "@/src/components/FormInput";
+import { MoneyInput } from "@/src/components/MoneyInput";
 import { FormTextarea } from "@/src/components/FormTextarea";
 import {
   FormCancelButton,
@@ -398,15 +399,14 @@ export default function SupplierInvoiceForm({
                                 name={`factura_proveedor_detalles[${index}].precio_unitario`}
                               >
                                 {(field) => (
-                                  <FormInput
+                                  <MoneyInput
                                     label="Precio unitario"
-                                    inputMode="decimal"
                                     placeholder="0.00"
                                     name={field.name}
                                     value={field.state.value}
-                                    onChange={(event) => {
+                                    onValueChange={(raw) => {
                                       field.handleChange(
-                                        sanitizeDecimalInput(event.target.value, 2),
+                                        sanitizeDecimalInput(raw, 2),
                                       );
                                       clearError(
                                         `factura_proveedor_detalles.${index}.precio_unitario`,
@@ -422,15 +422,14 @@ export default function SupplierInvoiceForm({
 
                               <form.Field name={`factura_proveedor_detalles[${index}].descuento`}>
                                 {(field) => (
-                                  <FormInput
+                                  <MoneyInput
                                     label="Descuento (importe)"
-                                    inputMode="decimal"
                                     placeholder={line.descuento_manual_requerido ? "Capturar" : "0.00"}
                                     name={field.name}
                                     value={field.state.value}
-                                    onChange={(event) => {
+                                    onValueChange={(raw) => {
                                       field.handleChange(
-                                        sanitizeDecimalInput(event.target.value, 2),
+                                        sanitizeDecimalInput(raw, 2),
                                       );
                                       clearError(`factura_proveedor_detalles.${index}.descuento`);
                                     }}

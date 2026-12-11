@@ -2,6 +2,7 @@
 
 import type { RefObject } from "react";
 import { FormInput } from "@/src/components/FormInput";
+import { MoneyInput } from "@/src/components/MoneyInput";
 import { FormSelect } from "@/src/components/FormSelect";
 import { FormSection } from "@/src/components/FormSection";
 import {
@@ -187,17 +188,17 @@ export default function PrepararConciliacionForm({
             <div className="md:col-span-2">
               <form.Field name="saldo_estado_cuenta">
                 {(field) => (
-                  <FormInput
+                  <MoneyInput
+                    allowNegative
                     label="Saldo del estado de cuenta"
-                    inputMode="decimal"
-                    placeholder="Ej. 125430.50"
+                    placeholder="Ej. 125,430.50"
                     name={field.name}
                     value={field.state.value}
-                    onChange={(event) => {
-                      // Entra CRUDO y lo juzga el esquema: filtrar caracteres
-                      // aquí pegaría los que quedan y convertiría un importe en
-                      // otro que el usuario nunca capturó.
-                      field.handleChange(event.target.value);
+                    onValueChange={(raw) => {
+                      // Entra tal como lo entrega `MoneyInput` (sin comas) y lo
+                      // juzga el esquema: no se sanea aquí para no convertir un
+                      // importe en otro que el usuario nunca capturó.
+                      field.handleChange(raw);
                       clearFieldError("saldo_estado_cuenta");
                     }}
                     error={getError("saldo_estado_cuenta")}

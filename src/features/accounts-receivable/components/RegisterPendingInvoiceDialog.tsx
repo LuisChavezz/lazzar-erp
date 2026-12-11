@@ -22,6 +22,7 @@ import { DialogHeader } from "@/src/components/DialogHeader";
 import { Button } from "@/src/components/Button";
 import { Loader } from "@/src/components/Loader";
 import { FormInput } from "@/src/components/FormInput";
+import { MoneyInput } from "@/src/components/MoneyInput";
 import { FormSelect } from "@/src/components/FormSelect";
 import { FormTextarea } from "@/src/components/FormTextarea";
 import { FormCancelButton, FormSubmitButton } from "@/src/components/FormButtons";
@@ -270,17 +271,17 @@ function RegisterPendingInvoiceForm({
             <form.Field name="tipo_cambio">
               {(field) => (
                 <div>
-                  <FormInput
+                  <MoneyInput
+                    decimals={6}
                     id={tipoCambioId}
                     label={`Tipo de cambio (MXN por ${monedaCodigo || "unidad"}) *`}
                     aria-describedby={tipoCambioHelpId}
-                    inputMode="decimal"
                     placeholder="0.000000"
                     autoComplete="off"
                     name={field.name}
                     value={field.state.value}
-                    onChange={(event) => {
-                      field.handleChange(sanitizeDecimalInput(event.target.value, 6));
+                    onValueChange={(raw) => {
+                      field.handleChange(sanitizeDecimalInput(raw, 6));
                       clearFieldErrors("tipo_cambio");
                     }}
                     onBlur={field.handleBlur}
@@ -368,16 +369,16 @@ function RegisterPendingInvoiceForm({
           <div className="grid grid-cols-1 md:grid-cols-4 gap-x-4 gap-y-3">
             <form.Field name="subtotal">
               {(field) => (
-                <FormInput
+                <MoneyInput
+                  allowNegative
                   label="Subtotal *"
-                  inputMode="decimal"
                   placeholder="0.00"
                   leading={amountPrefix}
                   className={amountClass}
                   name={field.name}
                   value={field.state.value}
-                  onChange={(event) => {
-                    field.handleChange(event.target.value);
+                  onValueChange={(raw) => {
+                    field.handleChange(raw);
                     clearFieldErrors("subtotal");
                   }}
                   onBlur={field.handleBlur}
@@ -388,16 +389,16 @@ function RegisterPendingInvoiceForm({
 
             <form.Field name="descuento">
               {(field) => (
-                <FormInput
+                <MoneyInput
+                  allowNegative
                   label="Descuento"
-                  inputMode="decimal"
                   placeholder="0.00"
                   leading={amountPrefix}
                   className={amountClass}
                   name={field.name}
                   value={field.state.value}
-                  onChange={(event) => {
-                    field.handleChange(event.target.value);
+                  onValueChange={(raw) => {
+                    field.handleChange(raw);
                     clearFieldErrors("descuento");
                   }}
                   onBlur={field.handleBlur}
@@ -408,16 +409,16 @@ function RegisterPendingInvoiceForm({
 
             <form.Field name="impuestos">
               {(field) => (
-                <FormInput
+                <MoneyInput
+                  allowNegative
                   label="Impuestos"
-                  inputMode="decimal"
                   placeholder="0.00"
                   leading={amountPrefix}
                   className={amountClass}
                   name={field.name}
                   value={field.state.value}
-                  onChange={(event) => {
-                    field.handleChange(event.target.value);
+                  onValueChange={(raw) => {
+                    field.handleChange(raw);
                     clearFieldErrors("impuestos");
                   }}
                   onBlur={field.handleBlur}
@@ -428,16 +429,16 @@ function RegisterPendingInvoiceForm({
 
             <form.Field name="total">
               {(field) => (
-                <FormInput
+                <MoneyInput
+                  allowNegative
                   label="Total *"
-                  inputMode="decimal"
                   placeholder="0.00"
                   leading={amountPrefix}
                   className={amountClass}
                   name={field.name}
                   value={field.state.value}
-                  onChange={(event) => {
-                    field.handleChange(event.target.value);
+                  onValueChange={(raw) => {
+                    field.handleChange(raw);
                     clearFieldErrors("total");
                   }}
                   onBlur={field.handleBlur}

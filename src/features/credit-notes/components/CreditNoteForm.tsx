@@ -6,6 +6,7 @@ import type { CuentaPorCobrar } from "@/src/features/accounts-receivable/interfa
 import { useStore } from "@tanstack/react-form";
 import { useSession } from "next-auth/react";
 import { FormInput } from "@/src/components/FormInput";
+import { MoneyInput } from "@/src/components/MoneyInput";
 import { FormTextarea } from "@/src/components/FormTextarea";
 import {
   FormCancelButton,
@@ -45,7 +46,10 @@ interface CreditNoteFormProps {
   submitLockRef: RefObject<boolean>;
 }
 
-/** Campos de importe de una línea, para pintarlos sin repetir el mismo bloque. */
+/**
+ * Campos numéricos de una línea, para pintarlos sin repetir el mismo bloque.
+ * Todos menos `cantidad` son importes: llevan separador de miles (`MoneyInput`).
+ */
 const LINE_MONEY_FIELDS = [
   { key: "cantidad", label: "Cantidad" },
   { key: "precio_unitario", label: "Precio unitario" },
@@ -298,15 +302,14 @@ export default function CreditNoteForm({
                   `total` deja de valer al corregir cualquiera de los dos. */}
               <form.Field name="subtotal">
                 {(field) => (
-                  <FormInput
+                  <MoneyInput
                     label="Subtotal"
-                    inputMode="decimal"
                     placeholder="0.00"
                     className={COMPACT_FIELD_CLS}
                     name={field.name}
                     value={field.state.value}
-                    onChange={(event) => {
-                      field.handleChange(sanitizeDecimalInput(event.target.value, 2));
+                    onValueChange={(raw) => {
+                      field.handleChange(sanitizeDecimalInput(raw, 2));
                       clearError("subtotal");
                       clearError("total");
                     }}
@@ -317,15 +320,14 @@ export default function CreditNoteForm({
 
               <form.Field name="impuestos">
                 {(field) => (
-                  <FormInput
+                  <MoneyInput
                     label="Impuestos"
-                    inputMode="decimal"
                     placeholder="0.00"
                     className={COMPACT_FIELD_CLS}
                     name={field.name}
                     value={field.state.value}
-                    onChange={(event) => {
-                      field.handleChange(sanitizeDecimalInput(event.target.value, 2));
+                    onValueChange={(raw) => {
+                      field.handleChange(sanitizeDecimalInput(raw, 2));
                       clearError("impuestos");
                       clearError("total");
                     }}
@@ -446,27 +448,37 @@ export default function CreditNoteForm({
                                   key={key}
                                   name={`nota_credito_detalles[${index}].${key}`}
                                 >
-                                  {(field) => (
-                                    <FormInput
-                                      label={label}
-                                      inputMode="decimal"
-                                      placeholder="0.00"
-                                      className={COMPACT_FIELD_CLS}
-                                      name={field.name}
-                                      value={field.state.value}
-                                      onChange={(event) => {
-                                        field.handleChange(
-                                          sanitizeDecimalInput(event.target.value, 2),
-                                        );
-                                        clearError(
-                                          `nota_credito_detalles.${index}.${key}`,
-                                        );
-                                      }}
-                                      error={getError(
-                                        `nota_credito_detalles.${index}.${key}`,
-                                      )}
-                                    />
-                                  )}
+                                  {(field) => {
+                                    const onValue = (raw: string) => {
+                                      field.handleChange(sanitizeDecimalInput(raw, 2));
+                                      clearError(`nota_credito_detalles.${index}.${key}`);
+                                    };
+                                    const error = getError(
+                                      `nota_credito_detalles.${index}.${key}`,
+                                    );
+                                    return key === "cantidad" ? (
+                                      <FormInput
+                                        label={label}
+                                        inputMode="decimal"
+                                        placeholder="0.00"
+                                        className={COMPACT_FIELD_CLS}
+                                        name={field.name}
+                                        value={field.state.value}
+                                        onChange={(event) => onValue(event.target.value)}
+                                        error={error}
+                                      />
+                                    ) : (
+                                      <MoneyInput
+                                        label={label}
+                                        placeholder="0.00"
+                                        className={COMPACT_FIELD_CLS}
+                                        name={field.name}
+                                        value={field.state.value}
+                                        onValueChange={onValue}
+                                        error={error}
+                                      />
+                                    );
+                                  }}
                                 </form.Field>
                               ))}
                             </div>

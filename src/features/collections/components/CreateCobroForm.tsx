@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { RefObject } from "react";
 import { useStore } from "@tanstack/react-form";
 import { FormInput } from "@/src/components/FormInput";
+import { MoneyInput } from "@/src/components/MoneyInput";
 import { FormSelect } from "@/src/components/FormSelect";
 import { FormTextarea } from "@/src/components/FormTextarea";
 import { FormCancelButton, FormSecondaryButton, FormSubmitButton } from "@/src/components/FormButtons";
@@ -300,14 +301,14 @@ export function CreateCobroForm({
               {requiresTipoCambio(moneda) && (
                 <form.Field name="tipo_cambio">
                   {(field) => (
-                    <FormInput
+                    <MoneyInput
+                      decimals={6}
                       label={`Tipo de cambio (MXN por ${moneda})`}
-                      inputMode="decimal"
                       placeholder="0.000000"
                       name={field.name}
                       value={field.state.value}
-                      onChange={(event) => {
-                        field.handleChange(sanitizeDecimalInput(event.target.value, 6));
+                      onValueChange={(raw) => {
+                        field.handleChange(sanitizeDecimalInput(raw, 6));
                         clearError("tipo_cambio");
                       }}
                       error={getError("tipo_cambio")}
@@ -523,16 +524,15 @@ export function CreateCobroForm({
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-3">
                               <form.Field name={`cobro_detalles[${index}].importe_aplicado`}>
                                 {(field) => (
-                                  <FormInput
+                                  <MoneyInput
                                     label="Importe a aplicar"
-                                    inputMode="decimal"
                                     placeholder="0.00"
                                     name={field.name}
                                     value={field.state.value}
-                                    onChange={(event) => {
+                                    onValueChange={(raw) => {
                                       // Se sanea a 2 decimales; NO se clampa al saldo
                                       // al teclear (el techo lo valida el schema).
-                                      field.handleChange(sanitizeDecimalInput(event.target.value, 2));
+                                      field.handleChange(sanitizeDecimalInput(raw, 2));
                                       clearError(`cobro_detalles.${index}.importe_aplicado`);
                                     }}
                                     error={getError(`cobro_detalles.${index}.importe_aplicado`)}

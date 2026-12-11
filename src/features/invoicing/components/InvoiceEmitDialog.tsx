@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { MainDialog } from "@/src/components/MainDialog";
-import { FormInput } from "@/src/components/FormInput";
+import { MoneyInput } from "@/src/components/MoneyInput";
 import { FormCancelButton, FormSubmitButton } from "@/src/components/FormButtons";
 import { FormErrorBanner } from "@/src/components/FormErrorBanner";
 import { useDialogSession } from "@/src/hooks/useDialogSession";
@@ -162,19 +162,19 @@ function InvoiceEmitForm({ target, isPending, onClose, onSubmit }: InvoiceEmitFo
       )}
       {needsTipoCambio && (
         <div>
-          <FormInput
+          <MoneyInput
+            decimals={6}
             id={tipoCambioId}
             label={`Tipo de cambio (MXN por ${moneda || "unidad"})`}
             aria-describedby={tipoCambioHelpId}
-            inputMode="decimal"
             placeholder="0.000000"
             name="tipo_cambio"
             autoComplete="off"
             value={tipoCambio}
             disabled={isPending}
             error={getError("tipo_cambio")}
-            onChange={(event) => {
-              setTipoCambio(sanitizeDecimalInput(event.target.value, 6));
+            onValueChange={(raw) => {
+              setTipoCambio(sanitizeDecimalInput(raw, 6));
               clearFieldErrors("tipo_cambio");
             }}
           />

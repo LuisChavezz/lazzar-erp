@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { PriceInput } from "@/src/components/PriceInput";
+import { LinePriceInput } from "@/src/features/purchase-orders/components/PurchaseOrderLineRow";
 import { formatInCurrency } from "@/src/utils/currencyTotals";
 import { formatMxn } from "@/src/utils/formatCurrency";
 import {
@@ -12,7 +12,8 @@ import { formatMoneyOrDash } from "@/src/features/payroll/components/PayrollColu
 
 /**
  * Pruebas unitarias de EC-606 sobre cómo se muestra el dinero fuera de los
- * helpers base: nómina (MXN explícito), el prefijo de `PriceInput` y los 2
+ * helpers base: nómina (MXN explícito), el prefijo del precio de renglón de OC
+ * (`LinePriceInput`, antes `PriceInput`) y los 2
  * decimales fijos de los indicadores. Sin navegador ni sesión.
  */
 
@@ -35,28 +36,21 @@ test.describe("importes de nómina en pesos", () => {
   });
 });
 
-test.describe("prefijo de PriceInput", () => {
+test.describe("prefijo del precio de renglón de OC", () => {
   // El runner de Playwright reescribe el JSX de los `.tsx` importados, así que
-  // no se puede renderizar con react-dom: se recorre el árbol de elementos que
-  // devuelve el componente y se juntan los textos de sus `<span>`.
-  type Node = { type?: unknown; props?: { children?: unknown } } | string | null | undefined | false;
-  const spanTexts = (node: unknown): string[] => {
-    if (Array.isArray(node)) return node.flatMap(spanTexts);
-    if (!node || typeof node !== "object") return [];
-    const { type, props } = node as Exclude<Node, string | null | undefined | false>;
-    const children = props?.children;
-    const own = type === "span" && typeof children === "string" ? [children] : [];
-    return [...own, ...spanTexts(children)];
-  };
+  // no se puede renderizar con react-dom: se lee el `leading` que el componente
+  // le pasa a su `MoneyInput` (lo que `FormInput` pinta como prefijo).
+  type Element = { props: { children: { props: { leading?: unknown } } } };
   const prefixOf = (monedaCodigo: string | null) =>
-    spanTexts(PriceInput({ value: "12.50", onChange: () => {}, monedaCodigo }));
+    (LinePriceInput({ value: "12.50", onChange: () => {}, monedaCodigo, label: "Precio" }) as unknown as Element)
+      .props.children.props.leading;
 
   test("con moneda muestra su código como prefijo", () => {
-    expect(prefixOf("USD")).toEqual(["USD"]);
+    expect(prefixOf("USD")).toBe("USD");
   });
 
   test("sin moneda no lleva prefijo (nunca un \"$\")", () => {
-    expect(prefixOf(null)).toEqual([]);
+    expect(prefixOf(null)).toBeUndefined();
   });
 });
 

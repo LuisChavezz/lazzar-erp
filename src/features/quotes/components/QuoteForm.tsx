@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import dynamic from "next/dynamic";
 import { FormInput } from "@/src/components/FormInput";
+import { MoneyInput } from "@/src/components/MoneyInput";
 import { FormSelect } from "@/src/components/FormSelect";
 import { COMPACT_FIELD_CLS, READ_ONLY_INPUT_CLS } from "@/src/constants/formStyles";
 import { FormSection } from "@/src/components/FormSection";
@@ -291,6 +292,14 @@ export function QuoteFormContent({
    * exponen los tres hooks y limpia el error de la fila.
    */
   const [colorAssignIndex, setColorAssignIndex] = useState<number | null>(null);
+  // "Limpiar" remonta los importes (`key`): un `MoneyInput` con estado numérico
+  // solo se repinta si cambia el número, así que una captura a medias ("0.",
+  // "5.0") seguiría a la vista aunque el formulario ya se restableció.
+  const [resetCount, setResetCount] = useState(0);
+  const handleClear = () => {
+    handleReset();
+    setResetCount((count) => count + 1);
+  };
   // Etiqueta y color de la partida de muestra: MISMA fuente que el badge de la
   // columna "Tipo" del listado (`getTipoPedidoConfig`), no un estilo nuevo.
   const muestraBadge = getTipoPedidoConfig(TIPO_PEDIDO.MUESTRA);
@@ -945,17 +954,16 @@ export function QuoteFormContent({
             <form.Field name="condicionPagoMonto">
               {(field) => (
                 <div>
-                  <FormInput
+                  <MoneyInput
+                    key={resetCount}
                     label="Especificar monto"
-                    type="number"
                     placeholder={formatQuoteAmount(0, monedaCodigo)}
                     className={`${COMPACT_FIELD_CLS} text-right`}
-                    forceUppercase={false}
                     disabled={watchedCondicionPago !== "otra_cantidad"}
                     name={field.name}
                     value={field.state.value}
-                    onChange={(event) => {
-                      const nextValue = Number(event.target.value);
+                    onValueChange={(raw) => {
+                      const nextValue = Number(raw);
                       field.handleChange(Number.isNaN(nextValue) ? 0 : nextValue);
                       clearFieldErrors("condicionPagoMonto");
                     }}
@@ -1585,7 +1593,7 @@ export function QuoteFormContent({
                 <th className="p-2 text-[10px] font-bold text-slate-400 uppercase tracking-wider w-24 text-right">
                   Cantidad
                 </th>
-                <th className="p-2 text-[10px] font-bold text-slate-400 uppercase tracking-wider w-24 text-right">
+                <th className="p-2 text-[10px] font-bold text-slate-400 uppercase tracking-wider w-32 text-right">
                   Precio
                 </th>
                 <th className="p-2 text-[10px] font-bold text-slate-400 uppercase tracking-wider w-20 text-right">
@@ -1887,14 +1895,13 @@ export function QuoteFormContent({
                                 {monedaCodigo}
                               </span>
                             )}
-                            <input
-                              type="number"
+                            <MoneyInput
+                              key={resetCount}
+                              plain
                               aria-label={monedaCodigo ? `Precio unitario en ${monedaCodigo}` : "Precio unitario"}
-                              min="0.01"
-                              step="0.01"
                               value={precio}
-                              onChange={(event) => {
-                                const nextValue = Number(event.target.value);
+                              onValueChange={(raw) => {
+                                const nextValue = Number(raw);
                                 const nextPrecio = Number.isNaN(nextValue) ? 0 : nextValue;
                                 if (currentItem) {
                                   update(index, { ...currentItem, precio: nextPrecio });
@@ -1906,7 +1913,7 @@ export function QuoteFormContent({
                                   update(index, { ...currentItem });
                                 }
                               }}
-                              className={`w-24 bg-transparent border rounded px-2 py-0.5 text-xs text-right text-slate-600 dark:text-slate-300 focus:outline-none focus:ring-1 focus:ring-sky-500 ${
+                              className={`w-28 bg-transparent border rounded px-2 py-0.5 text-xs text-right text-slate-600 dark:text-slate-300 focus:outline-none focus:ring-1 focus:ring-sky-500 ${
                                 precioError
                                   ? "border-rose-400 dark:border-rose-500 text-rose-600 dark:text-rose-400"
                                   : "border-slate-300 dark:border-slate-700"
@@ -2057,8 +2064,9 @@ export function QuoteFormContent({
                             <span className="absolute left-2 top-1.5 text-xs text-slate-400">
                               {monedaCodigo ?? ""}
                             </span>
-                            <input
-                              type="number"
+                            <MoneyInput
+                              key={resetCount}
+                              plain
                               aria-label="Flete"
                               aria-invalid={Boolean(amountError)}
                               aria-describedby={amountError ? "flete-error" : undefined}
@@ -2069,8 +2077,8 @@ export function QuoteFormContent({
                               }`}
                               name={field.name}
                               value={field.state.value}
-                              onChange={(event) => {
-                                const nextValue = Number(event.target.value);
+                              onValueChange={(raw) => {
+                                const nextValue = Number(raw);
                                 field.handleChange(Number.isNaN(nextValue) ? 0 : nextValue);
                                 clearFieldErrors("flete");
                               }}
@@ -2103,8 +2111,9 @@ export function QuoteFormContent({
                             <span className="absolute left-2 top-1.5 text-xs text-slate-400">
                               {monedaCodigo ?? ""}
                             </span>
-                            <input
-                              type="number"
+                            <MoneyInput
+                              key={resetCount}
+                              plain
                               aria-label="Seguros"
                               aria-invalid={Boolean(amountError)}
                               aria-describedby={amountError ? "seguros-error" : undefined}
@@ -2115,8 +2124,8 @@ export function QuoteFormContent({
                               }`}
                               name={field.name}
                               value={field.state.value}
-                              onChange={(event) => {
-                                const nextValue = Number(event.target.value);
+                              onValueChange={(raw) => {
+                                const nextValue = Number(raw);
                                 field.handleChange(Number.isNaN(nextValue) ? 0 : nextValue);
                                 clearFieldErrors("seguros");
                               }}
@@ -2149,8 +2158,9 @@ export function QuoteFormContent({
                             <span className="absolute left-2 top-1.5 text-xs text-slate-400">
                               {monedaCodigo ?? ""}
                             </span>
-                            <input
-                              type="number"
+                            <MoneyInput
+                              key={resetCount}
+                              plain
                               aria-label="Anticipo"
                               aria-invalid={Boolean(amountError)}
                               aria-describedby={amountError ? "anticipo-error" : undefined}
@@ -2161,8 +2171,8 @@ export function QuoteFormContent({
                               }`}
                               name={field.name}
                               value={field.state.value}
-                              onChange={(event) => {
-                                const nextValue = Number(event.target.value);
+                              onValueChange={(raw) => {
+                                const nextValue = Number(raw);
                                 field.handleChange(Number.isNaN(nextValue) ? 0 : nextValue);
                                 clearFieldErrors("anticipo");
                               }}
@@ -2220,17 +2230,13 @@ export function QuoteFormContent({
                           forceUppercase
                         />
                       </div>
-                      <div className="shrink-0 w-28">
-                        <FormInput
+                      <div className="shrink-0 w-36">
+                        <MoneyInput
                           variant="compact"
-                          type="number"
-                          inputMode="decimal"
                           name={`servicios_extras.${index}.monto`}
                           aria-label="Monto del servicio"
-                          step="0.01"
                           value={service.monto}
-                          onChange={(e) => {
-                            const rawValue = e.target.value;
+                          onValueChange={(rawValue) => {
                             const nextValue = rawValue === "" ? 0 : Number(rawValue);
                             setExtraServices((prev) =>
                               prev.map((current) =>
@@ -2246,7 +2252,6 @@ export function QuoteFormContent({
                           }}
                           aria-invalid={Boolean(montoError)}
                           error={montoError}
-                          forceUppercase={false}
                           leading={monedaCodigo ?? undefined}
                           className="text-right"
                         />
@@ -2403,7 +2408,7 @@ export function QuoteFormContent({
 
       <div className="flex justify-end gap-3 pb-8">
         <FormCancelButton
-          onClick={handleReset}
+          onClick={handleClear}
           disabled={isPending}
         />
         <FormSubmitButton

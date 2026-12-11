@@ -3,6 +3,7 @@
 import type { RefObject } from "react";
 import { useStore } from "@tanstack/react-form";
 import { FormInput } from "@/src/components/FormInput";
+import { MoneyInput } from "@/src/components/MoneyInput";
 import { FormSelect } from "@/src/components/FormSelect";
 import { FormTextarea } from "@/src/components/FormTextarea";
 import {
@@ -361,13 +362,12 @@ export default function PaymentForm({
                                 name={`pago_detalles[${index}].importe_aplicado`}
                               >
                                 {(field) => (
-                                  <FormInput
+                                  <MoneyInput
                                     label="Importe a aplicar"
-                                    inputMode="decimal"
                                     placeholder="0.00"
                                     name={field.name}
                                     value={field.state.value}
-                                    onChange={(event) => {
+                                    onValueChange={(raw) => {
                                       // Dinero: se sanea a 2 decimales con el
                                       // helper compartido. NO se clampa al saldo
                                       // al teclear —eso impediría corregir un
@@ -375,7 +375,7 @@ export default function PaymentForm({
                                       // valida el `superRefine` de la línea y lo
                                       // reconfirma el backend.
                                       field.handleChange(
-                                        sanitizeDecimalInput(event.target.value, 2),
+                                        sanitizeDecimalInput(raw, 2),
                                       );
                                       clearError(
                                         `pago_detalles.${index}.importe_aplicado`,
