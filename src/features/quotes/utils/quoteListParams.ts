@@ -3,6 +3,7 @@ import { parsePositiveId } from "@/src/utils/parsePositiveId";
 import {
   csvEnumParam,
   defineServerTable,
+  normalizeServerTableSearch,
   type ServerTableParam,
 } from "@/src/utils/serverTableParams";
 import { KANBAN_COLUMNS } from "../constants/kanbanColumns";
@@ -71,6 +72,30 @@ export const quotesTable = defineServerTable({
     omitDefault: true,
   },
 });
+
+/**
+ * Búsqueda del tablero (EC-1092): la MISMA `q` que manda el listado por el
+ * mismo texto. Sin NUL, sin espacios en los extremos, con tope de largo y sin
+ * el "#" inicial del folio; un "#" solo queda vacío, es decir, sin búsqueda.
+ *
+ * El listado normaliza al teclear (`normalizeServerTableSearch`), guarda ese
+ * valor en la URL y lo vuelve a normalizar al leerla (`readServerTableState`).
+ * Como quitar el "#" no es idempotente, "##01850" termina en `q=01850`. Aquí
+ * se reproducen esas dos pasadas en UN solo lugar: el tablero llama a esta
+ * función una vez y nadie la vuelve a aplicar (`quoteBoardSearchParams` no
+ * normaliza).
+ */
+export const normalizeQuoteBoardSearch = (raw: string): string =>
+  normalizeServerTableSearch(quotesTable, normalizeServerTableSearch(quotesTable, raw));
+
+/**
+ * Parámetros de búsqueda de `tablero/` y de su "cargar más": `{ q }` con la
+ * búsqueda YA normalizada (`normalizeQuoteBoardSearch`), o nada si está vacía.
+ * No vuelve a normalizar: el ajuste del "#" no es idempotente, así que otra
+ * pasada cambiaría la `q` ("###01850" pasaría de "#01850" a "01850").
+ */
+export const quoteBoardSearchParams = (normalizedSearch: string): Record<string, string> =>
+  normalizedSearch ? { q: normalizedSearch } : {};
 
 /** Días que abarca el indicador "Cotizaciones · 30 días", hoy incluido. */
 export const QUOTE_RECENT_DAYS = 30;

@@ -17,6 +17,7 @@ import {
   moveQuoteInBoard,
   removeQuoteFromPage,
 } from "../utils/quoteBoardCache";
+import { quoteBoardSearchParams } from "../utils/quoteListParams";
 
 /**
  * Filas por tanda: las primeras de cada columna (`?por_columna=`, el default del
@@ -109,7 +110,8 @@ const useBoardColumnBatches = (
  *
  * - UNA consulta a `tablero/` (`["quotes", "tablero", params]`) con las
  *   primeras `QUOTE_BOARD_BATCH_SIZE` filas y el `total` de cada estatus, con
- *   la búsqueda `q`. No usa `useServerTable`: el listado está montado a la vez
+ *   la búsqueda `q` ya normalizada como la del listado. No usa
+ *   `useServerTable`: el listado está montado a la vez
  *   y la URL es suya.
  * - "Cargar más" por columna con el listado (`?estatus=N&limit=20&offset=k`),
  *   una consulta por tanda (`["quotes", "tablero-columna", params, N, k]`): el
@@ -123,9 +125,11 @@ const useBoardColumnBatches = (
  *   devuelve cómo deshacerlo. El servidor reconcilia al terminar la mutación
  *   (`useSubmitQuoteForReview` invalida `["quotes"]`).
  */
-export const useQuoteBoard = (search: string) => {
+export const useQuoteBoard = (normalizedSearch: string) => {
   const queryClient = useQueryClient();
-  const params: Record<string, string> = search ? { q: search } : {};
+  // Recibe la búsqueda YA normalizada (`normalizeQuoteBoardSearch`, en el
+  // tablero): la misma que usan la llave de las columnas y el rótulo.
+  const params = quoteBoardSearchParams(normalizedSearch);
   const paramsKey = JSON.stringify(params);
   const boardKey = quoteBoardQueryKey(params);
 
