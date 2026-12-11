@@ -7,7 +7,6 @@ import { CheckIcon, LoadingSpinnerIcon } from "@/src/components/Icons";
 import { QuantitySelector } from "@/src/components/QuantitySelector";
 
 import { useServerSearchTerm } from "@/src/hooks/useServerSearchTerm";
-import { formatMoneyValue } from "@/src/utils/formatCurrency";
 import type { PurchaseOrderOnboardingProducto } from "../interfaces/purchase-order-onboarding.interface";
 import type { PurchaseOrderLinesState } from "../hooks/usePurchaseOrderLines";
 import { usePurchaseOrderProductSearch } from "../hooks/usePurchaseOrderProductSearch";
@@ -18,6 +17,7 @@ import {
   type PurchaseOrderLine,
 } from "../utils/purchaseOrderLines";
 import {
+  catalogPriceLabel,
   isProductoLine,
   mergeProductMatches,
   pinSelectedProducts,
@@ -450,8 +450,7 @@ export function PurchaseOrderProductLinesList({
                   {/* Price (read-only, before selection) */}
                   {!selected && (
                     <span className="shrink-0 text-xs font-bold text-slate-600 dark:text-slate-300">
-                      {/* Sin símbolo: `precio_base` no declara moneda (EC-606). */}
-                      {formatMoneyValue(product.precio_base, null)}
+                      {catalogPriceLabel(product)}
                     </span>
                   )}
                 </div>

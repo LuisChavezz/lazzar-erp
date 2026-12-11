@@ -1,3 +1,4 @@
+import { formatMoneyValueOrDash } from "@/src/utils/formatCurrency";
 import type { PurchaseOrderOnboardingProducto } from "../interfaces/purchase-order-onboarding.interface";
 import { lineKeyProducto, type PurchaseOrderLine } from "./purchaseOrderLines";
 
@@ -13,7 +14,9 @@ export const isProductoLine = (line: PurchaseOrderLine) => line.key === lineKeyP
 
 /**
  * Fila para un renglón por producto que no está en lo cargado (guardado en la
- * orden, o elegido de una búsqueda que ya cambió): lo que el renglón sabe.
+ * orden, o elegido de una búsqueda que ya cambió): lo que el renglón sabe. No
+ * sabe el precio de catálogo (el del renglón es el de COMPRA, y vacío en uno
+ * nuevo, EC-1091): `precio_base` queda `null` y se pinta "—", nunca 0.
  */
 export const productFromLine = (line: PurchaseOrderLine): PurchaseOrderOnboardingProducto => ({
   id: line.producto,
@@ -21,8 +24,12 @@ export const productFromLine = (line: PurchaseOrderLine): PurchaseOrderOnboardin
   cod_proscai: "",
   nombre: line.descripcion || `Producto #${line.producto}`,
   descripcion: null,
-  precio_base: Number(line.precioInicial) || 0,
+  precio_base: null,
 });
+
+/** Precio de catálogo de una fila del selector, sin símbolo (EC-606); "—" sin él. */
+export const catalogPriceLabel = (product: PurchaseOrderOnboardingProducto): string =>
+  formatMoneyValueOrDash(product.precio_base, null);
 
 /**
  * Las coincidencias del catálogo cargado y, después, las del servidor que no

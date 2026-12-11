@@ -73,7 +73,12 @@ export interface PurchaseOrderOnboardingProducto {
   cod_proscai: string;
   nombre: string;
   descripcion: string | null;
-  precio_base: number;
+  /**
+   * Precio de lista del catálogo (`null=True` en el backend). `null` también en
+   * la fila armada con los datos de un renglón (`productFromLine`), que no lo
+   * conoce: se pinta "—".
+   */
+  precio_base: number | null;
 }
 
 /**
