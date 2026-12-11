@@ -13,10 +13,13 @@
  *   trae el dato, como la talla de la recepción.
  * - Importes en MXN, como en el detalle: la respuesta no trae `moneda`, pero el
  *   backend valúa SIEMPRE en pesos (`_costo_oc` convierte la OC en otra moneda
- *   con su `tipo_cambio`). No los quita por rol; se imprimen tal cual, sin
- *   recalcular (el total es el `total` de la respuesta). El costo unitario llega
- *   con 8 decimales y se imprime con hasta 4, para que cantidad × costo cuadre
- *   con el importe (0.0040 no sale como 0.00).
+ *   con su `tipo_cambio`). Se imprimen tal cual, sin recalcular (el total es el
+ *   `total` de la respuesta). El costo unitario llega con 8 decimales y se
+ *   imprime con hasta 4, para que cantidad × costo cuadre con el importe
+ *   (0.0040 no sale como 0.00).
+ * - Sin permiso de importes (`showAmounts`, regla de compras) o sin las llaves
+ *   en la respuesta, no salen las columnas de costo e importe ni la fila del
+ *   total: nunca "$0.00" (EC-1087).
  */
 import type {
   SupplierReturn,
@@ -24,7 +27,13 @@ import type {
 } from "@/src/features/supplier-returns/interfaces/supplier-return.interface";
 import { supplierReturnStatusEntry } from "@/src/features/supplier-returns/constants/supplierReturns";
 import { supplierReturnPdfDescriptor } from "@/src/features/supplier-returns/utils/supplierReturnPdf";
-import { formatExactQuantityValue, formatMoneyValue, safeParseAmount } from "@/src/utils/formatCurrency";
+import { formatExactQuantityValue, safeParseAmount } from "@/src/utils/formatCurrency";
+import {
+  SUPPLIER_RETURN_MONEDA,
+  showsSupplierReturnLineAmounts,
+  showsSupplierReturnTotal,
+  supplierReturnAmountText,
+} from "@/src/features/supplier-returns/utils/supplierReturnAmounts";
 import { formatShortDateTime } from "@/src/utils/formatDate";
 import { textOrDash } from "@/src/utils/textOrDash";
 import {
@@ -38,19 +47,14 @@ import {
 } from "./shared/DocumentPdfLayout";
 import { conditionalColumn } from "./shared/documentPdfColumns";
 import type { PdfCompany } from "./shared/documentPdfModel";
-import { pdfCurrencyItems, pdfMoney } from "./shared/financeDocumentPdf";
+import { pdfCurrencyItems } from "./shared/financeDocumentPdf";
 
 type SupplierReturnPdfDocumentProps = {
   supplierReturn: SupplierReturn;
   company: PdfCompany | null;
+  /** El usuario ve importes de compras (`usePurchaseAmountsVisibility`). */
+  showAmounts: boolean;
 };
-
-/** Moneda de los importes: el backend valúa la devolución en pesos (`_costo_oc`). */
-const SUPPLIER_RETURN_MONEDA = "MXN";
-const money = pdfMoney(SUPPLIER_RETURN_MONEDA);
-/** Costo unitario con hasta 4 decimales (llega con 8). */
-const unitCost = (value: string): string =>
-  formatMoneyValue(value, SUPPLIER_RETURN_MONEDA, { maximumFractionDigits: 4 });
 
 /**
  * Σ cantidades a 4 decimales (la escala del backend), como texto decimal: cada
@@ -64,8 +68,13 @@ export const totalCantidadDevuelta = (detalles: readonly Pick<SupplierReturnLine
   return `${units < 0 ? "-" : ""}${digits.slice(0, -4)}.${digits.slice(-4)}`;
 };
 
-export const SupplierReturnPdfDocument = ({ supplierReturn, company }: SupplierReturnPdfDocumentProps) => {
+export const SupplierReturnPdfDocument = ({
+  supplierReturn,
+  company,
+  showAmounts,
+}: SupplierReturnPdfDocumentProps) => {
   const detalles = supplierReturn.detalles ?? [];
+  const showLineAmounts = showsSupplierReturnLineAmounts(showAmounts, detalles);
   const recepcionText = `Recepción ${textOrDash(supplierReturn.recepcion_folio)}`;
 
   const columns: PdfColumn<SupplierReturnLine>[] = [
@@ -102,20 +111,25 @@ export const SupplierReturnPdfDocument = ({ supplierReturn, company }: SupplierR
       bold: true,
       cell: (linea) => formatExactQuantityValue(linea.cantidad),
     },
-    {
-      id: "costo_unitario",
-      header: "Costo unitario",
-      flex: 5.6,
-      align: "right",
-      cell: (linea) => unitCost(linea.costo_unitario),
-    },
-    {
-      id: "importe",
-      header: "Importe",
-      flex: 6,
-      align: "right",
-      cell: (linea) => money(linea.importe),
-    },
+    ...(showLineAmounts
+      ? ([
+          {
+            id: "costo_unitario",
+            header: "Costo unitario",
+            flex: 5.6,
+            align: "right",
+            // Hasta 4 decimales (llega con 8).
+            cell: (linea) => supplierReturnAmountText(showAmounts, linea.costo_unitario, { maximumFractionDigits: 4 }),
+          },
+          {
+            id: "importe",
+            header: "Importe",
+            flex: 6,
+            align: "right",
+            cell: (linea) => supplierReturnAmountText(showAmounts, linea.importe),
+          },
+        ] satisfies PdfColumn<SupplierReturnLine>[])
+      : []),
   ];
 
   return (
@@ -159,7 +173,14 @@ export const SupplierReturnPdfDocument = ({ supplierReturn, company }: SupplierR
         rows={[
           { label: "Renglones", value: detalles.length.toLocaleString("es-MX") },
           { label: "Cantidad devuelta", value: formatExactQuantityValue(totalCantidadDevuelta(detalles)) },
-          { label: "Total", value: money(supplierReturn.total), emphasis: true },
+          // Sin permiso o sin `total`, la fila no sale (`PdfTotals` descarta `undefined`).
+          {
+            label: "Total",
+            value: showsSupplierReturnTotal(showAmounts, supplierReturn)
+              ? supplierReturnAmountText(showAmounts, supplierReturn.total)
+              : undefined,
+            emphasis: true,
+          },
         ]}
       />
 

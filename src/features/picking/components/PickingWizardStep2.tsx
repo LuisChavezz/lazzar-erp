@@ -68,6 +68,7 @@ export function PickingWizardStep2({
     setQuantity,
     setObservacion,
     selectedCount,
+    hasInvalidQuantity,
     serverBanner,
     dismissBanner,
     reloadState,
@@ -289,6 +290,7 @@ export function PickingWizardStep2({
             isBlocked ||
             isReloadBlocking ||
             selectedCount === 0 ||
+            hasInvalidQuantity ||
             overAllocations.length > 0 ||
             programacionExcede > 0
           }

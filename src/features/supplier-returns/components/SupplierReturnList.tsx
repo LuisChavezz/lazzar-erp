@@ -9,7 +9,8 @@ import { PlusIcon } from "@/src/components/Icons";
 import { hasPermission } from "@/src/utils/permissions";
 import { WmsCancelDialog } from "@/src/features/wms-cancellations/components/WmsCancelDialog";
 import { useDialogSession } from "@/src/hooks/useDialogSession";
-import { supplierReturnColumns } from "./SupplierReturnColumns";
+import { supplierReturnColumns, supplierReturnColumnsWithoutAmounts } from "./SupplierReturnColumns";
+import { usePurchaseAmountsVisibility } from "@/src/features/purchase-orders/hooks/usePurchaseAmountsVisibility";
 import { SupplierReturnDetailDialog } from "./SupplierReturnDetailDialog";
 import { SupplierReturnCreateDialog } from "./SupplierReturnCreateDialog";
 import { SupplierReturnRowActionsProvider } from "../hooks/supplierReturnRowActionsContext";
@@ -28,9 +29,16 @@ import type { SupplierReturn } from "../interfaces/supplier-return.interface";
  * la fila (puede salir de una vista filtrada por estatus con el diálogo
  * abierto). "Nueva devolución" y "Cancelar" exigen `C-WMS-RECEPCIONES`; sin él
  * la pantalla es de solo lectura.
+ *
+ * "Total (MXN)" y su orden solo con permiso de importes de compras
+ * (`usePurchaseAmountsVisibility`, EC-1087).
  */
 export function SupplierReturnList() {
-  const table = useSupplierReturnsTable();
+  const { canSeeAmounts, isResolved: amountsResolved } = usePurchaseAmountsVisibility();
+  // Hasta saber si ve importes no se consulta ni se decide la columna del
+  // total: se muestra como cargando (EC-1087). Si la bandera falla, falla
+  // cerrado (sin importes) y se consulta.
+  const table = useSupplierReturnsTable({ canSeeAmounts, enabled: amountsResolved });
   const queryClient = useQueryClient();
   const { data: session } = useSession();
   const canWrite = hasPermission(SUPPLIER_RETURN_WRITE_PERMISSION, session?.user);
@@ -54,8 +62,9 @@ export function SupplierReturnList() {
       }}
     >
       <DataTable
-        columns={supplierReturnColumns}
+        columns={canSeeAmounts ? supplierReturnColumns : supplierReturnColumnsWithoutAmounts}
         {...table.tableProps}
+        isLoading={table.tableProps.isLoading || !amountsResolved}
         onRefetch={() => queryClient.invalidateQueries({ queryKey: SUPPLIER_RETURNS_KEY })}
         getRowId={(row) => String(row.id)}
         searchPlaceholder="Buscar por folio, recepción, orden de compra o proveedor..."

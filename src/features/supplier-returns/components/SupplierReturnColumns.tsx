@@ -7,10 +7,10 @@ import { FilterHeader } from "@/src/components/ColumnHeaderFilter";
 import { StatusBadge } from "@/src/components/StatusBadge";
 import { BanIcon, ViewIcon } from "@/src/components/Icons";
 import { ALL_FILTER_OPTION } from "@/src/utils/columnFilterOptions";
-import { formatMoneyValueOrDash } from "@/src/utils/formatCurrency";
 import { formatShortDateTime } from "@/src/utils/formatDate";
 import { SupplierCatalogHeaderFilter } from "@/src/features/suppliers/components/SupplierCatalogHeaderFilter";
 import type { SupplierReturn } from "../interfaces/supplier-return.interface";
+import { supplierReturnAmountText } from "../utils/supplierReturnAmounts";
 import {
   SUPPLIER_RETURN_ESTATUS_VALUES,
   SUPPLIER_RETURN_STATUS_CONFIG,
@@ -121,10 +121,20 @@ export const supplierReturnColumns: ColumnDef<SupplierReturn>[] = [
     header: "Total (MXN)",
     // El backend valúa al costo MXN del renglón de la OC.
     meta: { label: "Total (MXN)", align: "right", serverSort: "total" },
+    // Solo está en `supplierReturnColumns` (con permiso de importes); sin la
+    // llave en la respuesta, "—" y no "$0.00" (EC-1087).
     cell: ({ row }) => (
       <span className="tabular-nums font-semibold text-slate-800 dark:text-white">
-        {formatMoneyValueOrDash(row.original.total, "MXN")}
+        {supplierReturnAmountText(true, row.original.total)}
       </span>
     ),
   },
 ];
+
+/**
+ * Las mismas columnas sin "Total (MXN)", para quien no ve importes de compras
+ * (EC-1087). A nivel de módulo: una referencia estable entre renders.
+ */
+export const supplierReturnColumnsWithoutAmounts: ColumnDef<SupplierReturn>[] = supplierReturnColumns.filter(
+  (column) => !("accessorKey" in column && column.accessorKey === "total"),
+);

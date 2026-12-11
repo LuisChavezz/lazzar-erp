@@ -1,6 +1,8 @@
 "use client";
 
 import { getWorkOrderSaldo } from "@/src/utils/formatWorkOrderProgramado";
+import { sanitizeIntegerInput as sanitizeWorkOrderIntegerInput, WHOLE_PIECES_BANNER } from "@/src/utils/workOrderLineQuantities";
+import { hasDecimalSeparator, wholePiecesLineIssue } from "@/src/utils/quantityInput";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { isInitialLoadError } from "@/src/utils/isInitialLoadError";
 import { plural } from "@/src/utils/plural";
@@ -71,18 +73,10 @@ const STEP1_FIELD_LABELS: Record<string, string> = {
 const ceilingOf = (row: EmbroideryOnboardingDetalle): number =>
   Math.max(0, Math.floor(row.cantidad_pendiente));
 
-/**
- * Saneado de la cantidad capturada: solo dígitos, sin ceros a la izquierda.
- *
- * Es la barrera que hace IMPOSIBLE capturar un fraccionario, en vez de
- * detectarlo al enviar: `DecimalQuantityInput` se usa con `decimalPlaces={0}`,
- * pero su saneador interno deja un punto colgante ("1." al teclear "1.5"), y
- * ese valor a medias no debe llegar ni a la pantalla ni al payload. La
- * validación de Zod al enviar (`.int()`) queda como segunda red, no como
- * primera.
- */
-const sanitizeIntegerInput = (raw: string): string =>
-  raw.replace(/[^0-9]/g, "").replace(/^0+(?=\d)/, "");
+// Un decimal ("1.5") se conserva tal cual para que el campo lo marque y el
+// envío lo reporte como "solo piezas enteras", no como vacío (EC-1087). Es la
+// misma regla que el saneador de las órdenes de trabajo.
+const sanitizeIntegerInput = sanitizeWorkOrderIntegerInput;
 
 /**
  * Paso 2 del alta de orden de bordado: qué líneas del pedido entran en esta
@@ -408,6 +402,7 @@ export function useEmbroideryStep2Form({
 
     const lines: EmbroideryOrderDetalleOverride[] = [];
     const missing: string[] = [];
+    const decimals: string[] = [];
     const over: string[] = [];
 
     for (const row of rows) {
@@ -420,6 +415,11 @@ export function useEmbroideryStep2Form({
       const raw = quantities.get(id) ?? "";
       const cantidad = Number.parseInt(raw, 10);
       const nombre = embroideryLineDescripcion(row);
+      // Un decimal rechazado por el campo: no es "vacío" (EC-1087).
+      if (hasDecimalSeparator(raw)) {
+        decimals.push(wholePiecesLineIssue(nombre));
+        continue;
+      }
       if (!Number.isInteger(cantidad) || cantidad <= 0) {
         // Se distingue el input VACÍO del `0` explícito: decirle "sin cantidad
         // capturada" a quien está viendo un 0 en pantalla lo manda a buscar un
@@ -441,6 +441,12 @@ export function useEmbroideryStep2Form({
         continue;
       }
       lines.push({ pedido_detalle_talla_id: id, cantidad });
+    }
+
+    if (decimals.length > 0) {
+      setServerBanner(WHOLE_PIECES_BANNER);
+      setIssueLines(decimals);
+      return;
     }
 
     if (missing.length > 0) {

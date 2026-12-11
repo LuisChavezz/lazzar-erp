@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { quantityIssue } from "@/src/utils/quantityInput";
 import type { RefObject } from "react";
 import { runWithSubmitLock } from "@/src/utils/actionLocks";
 import { isCreateOutcomeUnknown } from "@/src/utils/actionOutcome";
@@ -87,6 +88,18 @@ export function useInvoiceOnboardingStep2(
   }
   const estimate = estimateInvoice(tallas, numericQuantities, data?.porcentaje_impuesto ?? 0);
 
+  // Tallas con una cantidad inválida (EC-1087): un decimal ("1.5") o más piezas
+  // que su pendiente. El campo ya no las corrige en silencio: las muestra con su
+  // aviso y aquí se bloquea el envío hasta corregirlas, para no facturar las
+  // demás tallas omitiendo esa. Mismo techo que pinta `InvoiceTallaLinesTable`.
+  const hasInvalidQuantity = tallas.some(
+    (talla) =>
+      quantityIssue(quantities.get(talla.pedido_detalle_talla) ?? "", {
+        decimalPlaces: 0,
+        max: talla.facturable ? talla.cantidad_pendiente : 0,
+      }) !== null,
+  );
+
   const setQuantity = (pedidoDetalleTallaId: number, value: string) => {
     setErrorMessages([]);
     setQuantities((prev) => {
@@ -126,7 +139,7 @@ export function useInvoiceOnboardingStep2(
   };
 
   const submitUnlocked = async () => {
-    if (!data || onboarding.isFetching || staleReload.isBlocking || pendingCreate.isBlocked) return;
+    if (!data || onboarding.isFetching || staleReload.isBlocking || pendingCreate.isBlocked || hasInvalidQuantity) return;
     staleReload.clear();
     const parsed = invoiceOnboardingPayloadSchema.safeParse({
       pedido: data.pedido,
@@ -182,6 +195,7 @@ export function useInvoiceOnboardingStep2(
     // Tampoco si esa recarga falló: se capturaría contra pendientes viejos.
     canSubmit:
       estimate.piezas > 0 &&
+      !hasInvalidQuantity &&
       !isPending &&
       !onboarding.isFetching &&
       !staleReload.isBlocking &&

@@ -26,7 +26,6 @@ import {
   useConfirmPurchaseOrder,
 } from "../hooks/useConfirmPurchaseOrder";
 import { isRecordMutating } from "@/src/utils/mutationRecordId";
-import { useDeletePurchaseOrder } from "../hooks/useDeletePurchaseOrder";
 import { usePurchaseOrderEmailStatus } from "../hooks/useSendPurchaseOrderEmail";
 import { usePurchaseOrderRowActionsContext } from "../hooks/purchaseOrderRowActionsContext";
 import {
@@ -84,16 +83,17 @@ const FolioCell = ({
   onCloseBalance: (order: PurchaseOrder) => void;
   onCriticalPath: (order: PurchaseOrder) => void;
 }) => {
-  const { onSendEmail, emailPendingCompany, confirmPendingIds } =
+  const { onSendEmail, emailPendingCompany, confirmPendingIds, onDelete, deletePendingIds } =
     usePurchaseOrderRowActionsContext();
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
-  const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const queryClient = useQueryClient();
   const { mutate: confirmOrder } = useConfirmPurchaseOrder();
   // Desde la MutationCache (contexto de la vista), no del `isPending` de esta
   // instancia: sobrevive a que la celda se remonte con la confirmación en vuelo.
   const isPending = confirmPendingIds.includes(order.id);
-  const { mutate: deleteOrder, isPending: isDeletePending } = useDeletePurchaseOrder();
+  // Borrado en curso desde la `MutationCache` (contexto de la vista): la
+  // confirmación vive en la vista y sobrevive a que la celda se remonte.
+  const isDeletePending = deletePendingIds.includes(order.id);
   const { isPreparingEmail, isSendingEmail } = usePurchaseOrderEmailStatus(order.id);
   const isEmailBusy = isPreparingEmail || isSendingEmail;
 
@@ -228,7 +228,7 @@ const FolioCell = ({
     menuItems.push({
       label: "Eliminar",
       icon: DeleteIcon,
-      onSelect: () => setIsDeleteOpen(true),
+      onSelect: () => onDelete(order),
       disabled: isDeletePending || isPending,
       permission: "D-COMPRAS-OC",
     });
@@ -330,23 +330,6 @@ const FolioCell = ({
               confirmOrder(order.id);
             }
             setIsConfirmOpen(false);
-          }}
-        />
-      )}
-      {unconfirmed && (
-        <ConfirmDialog
-          open={isDeleteOpen}
-          onOpenChange={setIsDeleteOpen}
-          title="Eliminar Orden de Compra"
-          description={`¿Estás seguro de que deseas eliminar la orden de compra ${orderLabel}? Esta acción no se puede deshacer.`}
-          confirmText={isDeletePending ? "Eliminando..." : "Eliminar"}
-          // "Volver" y no el "Cancelar" por defecto: "Cancelar" es también
-          // una acción del menú de esta fila (anular la orden).
-          cancelText="Volver"
-          confirmColor="red"
-          onConfirm={() => {
-            deleteOrder(order.id);
-            setIsDeleteOpen(false);
           }}
         />
       )}

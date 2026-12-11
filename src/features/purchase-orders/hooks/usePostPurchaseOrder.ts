@@ -18,12 +18,20 @@ interface UsePostPurchaseOrderOptions {
   onHeaderFieldErrors?: (errors: PurchaseOrderHeaderFieldErrors) => void;
 }
 
+/**
+ * Llave fija: el paso 2 del alta la consulta de forma síncrona
+ * (`useMutationLock`) antes de cada POST, así un doble clic no crea dos
+ * encabezados de OC (EC-1087).
+ */
+export const POST_PURCHASE_ORDER_MUTATION_KEY = ["post-purchase-order"] as const;
+
 export const usePostPurchaseOrder = ({
   onHeaderFieldErrors,
 }: UsePostPurchaseOrderOptions = {}) => {
   const queryClient = useQueryClient();
 
   return useMutation({
+    mutationKey: POST_PURCHASE_ORDER_MUTATION_KEY,
     mutationFn: (data: PurchaseOrderOnboardingPayload) =>
       postPurchaseOrder(data),
     onSuccess: () => {

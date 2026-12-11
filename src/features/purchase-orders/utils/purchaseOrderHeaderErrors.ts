@@ -1,5 +1,6 @@
 import { AxiosError } from "axios";
 import { firstDrfMessage } from "@/src/utils/firstDrfMessage";
+import { forbiddenDetailMessage } from "@/src/utils/drfWriteErrors";
 
 /**
  * Campos del encabezado de la orden de compra que el formulario muestra (con
@@ -69,13 +70,17 @@ const fieldMessage = (value: unknown): string | undefined => {
  * Toast: el mensaje GENERAL (`non_field_errors`/`detail`, plano o anidado) si
  * lo hay; si no, el de una clave que el formulario no muestra; si todo quedó
  * bajo sus campos, un aviso que remite a ellos; y el respaldo en cualquier
- * otro caso (red, 5xx, 400 sin mensajes legibles).
+ * otro caso (red, 5xx, 400 sin mensajes legibles). Un 403 (sin `C-COMPRAS-OC`
+ * en el alta, sin `E-COMPRAS-OC` en la edición) muestra el motivo del backend
+ * tal cual (`forbiddenDetailMessage`, EC-1087) y no pinta campos.
  */
 export function readPurchaseOrderHeaderErrors(
   error: unknown,
   fallback: string,
 ): { fieldErrors: PurchaseOrderHeaderFieldErrors; toastMessage: string } {
   const fieldErrors: PurchaseOrderHeaderFieldErrors = {};
+  const forbidden = forbiddenDetailMessage(error);
+  if (forbidden) return { fieldErrors, toastMessage: forbidden };
   const data =
     error instanceof AxiosError && error.response?.status === 400
       ? error.response.data

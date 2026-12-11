@@ -5,7 +5,11 @@ import type { PurchaseOrderOnboardingData } from "../interfaces/purchase-order-o
 import type { PurchaseOrder } from "../interfaces/purchase-order.interface";
 import type { PurchaseOrderEditHeader } from "../schemas/purchase-order-edit.schema";
 import type { PurchaseOrderLinesState } from "../hooks/usePurchaseOrderLines";
-import { useUpdatePurchaseOrder } from "../hooks/useUpdatePurchaseOrder";
+import {
+  UPDATE_PURCHASE_ORDER_MUTATION_KEY,
+  useUpdatePurchaseOrder,
+} from "../hooks/useUpdatePurchaseOrder";
+import { useMutationLock } from "@/src/hooks/useMutationLock";
 import { buildPurchaseOrderDetalle } from "../utils/buildPurchaseOrderDetalle";
 import type { PurchaseOrderLine } from "../utils/purchaseOrderLines";
 import { PurchaseOrderVariantLinesPicker } from "./PurchaseOrderVariantLinesPicker";
@@ -87,6 +91,8 @@ export function PurchaseOrderEditStep2({
     onOrderNoLongerEditable,
     onHeaderFieldErrors,
   });
+  // Candado síncrono: `isPending` llega un render tarde (EC-1087).
+  const saveLock = useMutationLock(UPDATE_PURCHASE_ORDER_MUTATION_KEY);
   // Producto terminado se compra por SKU (EC-657); materia prima, por producto.
   const isProductoTerminado = header.tipo_compra === "PT";
 
@@ -96,6 +102,7 @@ export function PurchaseOrderEditStep2({
   // ── Guardar ───────────────────────────────────────────────────────────────
   const handleSave = () => {
     if (selectedCount === 0 || hasPriceErrors) return;
+    if (!saveLock.isIdle()) return;
 
     const detalle = buildPurchaseOrderDetalle(lines);
 

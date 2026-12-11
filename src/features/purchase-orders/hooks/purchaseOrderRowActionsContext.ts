@@ -1,6 +1,7 @@
 "use client";
 
 import { createRowActionsContext } from "@/src/hooks/createRowActionsContext";
+import type { PurchaseOrder } from "../interfaces/purchase-order.interface";
 
 // ─── Contexto para el menú de fila ────────────────────────────────────────────
 // "Enviar correo" llega al menú por contexto, NO por la factoría de columnas
@@ -21,6 +22,10 @@ export interface PurchaseOrderRowActionsContextValue {
    * `isPending` de la mutación de la celda se pierde si la celda se remonta.
    */
   confirmPendingIds: readonly number[];
+  /** Abre la confirmación de "Eliminar", montada en la vista y no en la celda (EC-1087). */
+  onDelete: (order: PurchaseOrder) => void;
+  /** Órdenes con un borrado EN CURSO (`deletePurchaseOrderMutationKey`). */
+  deletePendingIds: readonly number[];
 }
 
 const { Provider, useRowActionsContext } =

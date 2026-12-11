@@ -42,6 +42,19 @@ const RELOAD_COPY: Record<Exclude<StaleDataReloadState, "idle">, string> = {
 };
 
 /**
+ * El mismo aviso cuando en este diálogo hubo antes un envío sin respuesta: lo
+ * "ya enviado" es, muy probablemente, ese intento del propio usuario (EC-1087).
+ */
+const OWN_ATTEMPT_RELOAD_COPY: Record<Exclude<StaleDataReloadState, "idle">, string> = {
+  updating:
+    "Esas líneas ya salieron, muy probablemente con tu intento anterior (su respuesta no llegó). Actualizando los datos…",
+  updated:
+    "Esas líneas ya salieron, muy probablemente con tu intento anterior (su respuesta no llegó). Se actualizaron los datos: revisa el listado de envíos antes de registrar otro.",
+  failed:
+    "Esas líneas ya salieron, muy probablemente con tu intento anterior (su respuesta no llegó), y no se pudieron actualizar los datos. Revisa el listado de envíos.",
+};
+
+/**
  * Captura de despacho en UN SOLO PASO: embarque → qué sale → cómo sale.
  *
  * Un envío NO sale sin saber cómo: por paquetería exige paquetería + guía
@@ -71,6 +84,10 @@ export function ShippingCreateForm({ onSuccess }: ShippingCreateFormProps) {
     serverBanner,
     dismissBanner,
     reloadState,
+    staleFromOwnAttempt,
+    isVerifyingAttempt,
+    isVerifyAttemptBlocked,
+    retryVerifyAttempt,
     isReloadBlocking,
     reloadData,
     dismissReloadNotice,
@@ -156,7 +173,7 @@ export function ShippingCreateForm({ onSuccess }: ShippingCreateFormProps) {
 
           <StaleDataReloadNotice
             state={reloadState}
-            copy={RELOAD_COPY}
+            copy={staleFromOwnAttempt ? OWN_ATTEMPT_RELOAD_COPY : RELOAD_COPY}
             onRetry={() => void reloadData()}
             onDismiss={dismissReloadNotice}
           />
@@ -164,6 +181,28 @@ export function ShippingCreateForm({ onSuccess }: ShippingCreateFormProps) {
             <Notice tone="rose" role="alert" onDismiss={dismissBanner}>
               {serverBanner}
             </Notice>
+          )}
+          {/* Tras un envío sin respuesta (EC-1087): no se puede registrar otro
+              hasta saber si el anterior salió. */}
+          {isVerifyingAttempt && (
+            <p role="status" className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
+              <RefreshIcon className="w-4 h-4 animate-spin" aria-hidden="true" />
+              Comprobando si el envío se registró…
+            </p>
+          )}
+          {isVerifyAttemptBlocked && !isVerifyingAttempt && (
+            <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 dark:border-amber-800/60 dark:bg-amber-900/20 px-4 py-3 text-sm text-amber-800 dark:text-amber-200">
+              <span className="min-w-0 flex-1">
+                No se pudo comprobar si el envío se registró. Compruébalo antes de registrarlo otra vez.
+              </span>
+              <button
+                type="button"
+                onClick={retryVerifyAttempt}
+                className="shrink-0 font-semibold text-sky-700 dark:text-sky-300 hover:underline cursor-pointer"
+              >
+                Comprobar de nuevo
+              </button>
+            </div>
           )}
 
           {isLoading ? (
@@ -442,7 +481,7 @@ export function ShippingCreateForm({ onSuccess }: ShippingCreateFormProps) {
               <FormSubmitButton
                 isPending={isPending}
                 loadingLabel="Registrando..."
-                disabled={isPending || isReloadBlocking || !listo}
+                disabled={isPending || isReloadBlocking || isVerifyingAttempt || isVerifyAttemptBlocked || !listo}
               >
                 Registrar envío
               </FormSubmitButton>

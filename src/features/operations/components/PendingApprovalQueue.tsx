@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useMutationState } from "@tanstack/react-query";
+import { useMutationState, useQueryClient } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import toast from "react-hot-toast";
@@ -21,10 +21,14 @@ import { SectionErrorNotice } from "@/src/components/SectionErrorNotice";
 import { ConfirmDialog } from "@/src/components/ConfirmDialog";
 import { MainDialog } from "@/src/components/MainDialog";
 import { DialogHeader } from "@/src/components/DialogHeader";
-import { useApproveOperationsQuote } from "@/src/features/operations/hooks/useApproveOperationsQuote";
+import {
+  approveOperationsQuoteMutationKey,
+  useApproveOperationsQuote,
+} from "@/src/features/operations/hooks/useApproveOperationsQuote";
 import { rejectOperationsQuoteMutationKey } from "@/src/features/operations/hooks/useRejectOperationsQuote";
 import { RejectQuoteDialog } from "@/src/features/operations/components/RejectQuoteDialog";
-import { selectMutationRecordId } from "@/src/utils/mutationRecordId";
+import { isRecordMutating, selectMutationRecordId } from "@/src/utils/mutationRecordId";
+import { useIsRecordMutating } from "@/src/hooks/useIsRecordMutating";
 import { useDialogSession } from "@/src/hooks/useDialogSession";
 import { useCanActAsMesaControl } from "@/src/hooks/useCanActAsMesaControl";
 import {
@@ -73,6 +77,7 @@ export const PendingApprovalQueue = () => {
   // bandeja se ve igual.
   const canAuthorize = useCanActAsMesaControl(MESA_CONTROL_AUTHORIZE_QUOTE_PERMISSION);
   const canReject = useCanActAsMesaControl(MESA_CONTROL_REJECT_QUOTE_PERMISSION);
+  const queryClient = useQueryClient();
   const approveOperationsQuote = useApproveOperationsQuote();
   const rejectingOperationsQuoteIds = useMutationState({
     filters: { mutationKey: [...rejectOperationsQuoteMutationKey], status: "pending" },
@@ -91,6 +96,15 @@ export const PendingApprovalQueue = () => {
   // Rechazo: copia de la cotización tomada al abrir; el diálogo sigue montado
   // (anima al cerrar) aunque la fila salga de la cola.
   const isRejectOpen = pendingOperationsQuoteAction?.type === "reject";
+  // Autorizar: el diálogo sigue abierto (`busy`) hasta que el backend responde,
+  // así Confirmar no se puede pulsar otra vez durante la animación de salida
+  // (EC-1087).
+  const isApproving = useIsRecordMutating(
+    approveOperationsQuoteMutationKey,
+    pendingOperationsQuoteAction?.type === "approve"
+      ? pendingOperationsQuoteAction.operationsQuote.id
+      : null,
+  );
   const rejectSession = useDialogSession(
     isRejectOpen,
     isRejectOpen ? pendingOperationsQuoteAction.operationsQuote : null
@@ -145,11 +159,15 @@ export const PendingApprovalQueue = () => {
       toast.error(montosError);
       return;
     }
+    // Candado síncrono: `isApproving` llega un render tarde (EC-1087).
+    if (isRecordMutating(queryClient, [approveOperationsQuoteMutationKey], operationsQuote.id)) return;
     markProcessing(operationsQuote.id);
-    setPendingOperationsQuoteAction(null);
 
     approveOperationsQuote.mutate(operationsQuote.id, {
-      onSettled: () => unmarkProcessing(operationsQuote.id),
+      onSettled: () => {
+        unmarkProcessing(operationsQuote.id);
+        setPendingOperationsQuoteAction(null);
+      },
     });
   };
 
@@ -385,7 +403,9 @@ export const PendingApprovalQueue = () => {
             : ""
         }
         onConfirm={handleConfirmApprove}
-        confirmText="Autorizar"
+        closeOnConfirm={false}
+        busy={isApproving}
+        confirmText={isApproving ? "Autorizando..." : "Autorizar"}
         cancelText="Cancelar"
         confirmColor="green"
       />

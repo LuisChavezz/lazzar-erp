@@ -19,6 +19,12 @@ interface DocumentPdfButtonProps {
    * de una página va el tamaño normal, junto a los demás botones.
    */
   compact?: boolean;
+  /**
+   * Algo que el documento necesita aún está cargando (p. ej. la bandera de
+   * importes de una devolución a proveedor, EC-1087): no se puede descargar
+   * todavía. `title` explica por qué.
+   */
+  waitingFor?: string;
 }
 
 /**
@@ -30,7 +36,7 @@ interface DocumentPdfButtonProps {
  * pasó su puerta. Lo que el usuario no puede ver del documento lo resuelve la
  * fuente, que arma el PDF con la respuesta YA filtrada del backend.
  */
-export function DocumentPdfButton({ descriptor, source, compact = false }: DocumentPdfButtonProps) {
+export function DocumentPdfButton({ descriptor, source, compact = false, waitingFor }: DocumentPdfButtonProps) {
   const { download, isPending, companyPending } = useDocumentPdfDownload(descriptor, source);
   const folioLabel = documentPdfFolioLabel(descriptor.folio, descriptor.id);
 
@@ -38,10 +44,10 @@ export function DocumentPdfButton({ descriptor, source, compact = false }: Docum
     <Button
       variant="secondary"
       onClick={download}
-      disabled={isPending || companyPending}
+      disabled={isPending || companyPending || waitingFor !== undefined}
       aria-busy={isPending || undefined}
       aria-label={isPending ? `Generando PDF de ${folioLabel}` : `Descargar PDF de ${folioLabel}`}
-      title={companyPending ? "Cargando los datos de la empresa…" : undefined}
+      title={companyPending ? "Cargando los datos de la empresa…" : waitingFor}
       className={compact ? "px-3! py-1.5! text-xs!" : undefined}
     >
       {isPending ? (

@@ -1,6 +1,8 @@
 import { AxiosError } from "axios";
 import { firstDrfMessage } from "@/src/utils/firstDrfMessage";
 import { isWholeArrayDrfError } from "@/src/utils/isWholeArrayDrfError";
+import { isCreateOutcomeUnknown, unknownOutcomeCauseWithDetail } from "@/src/utils/actionOutcome";
+import { readableTextBody } from "@/src/utils/requestFailureMessage";
 
 /**
  * Campos que el formulario puede marcar con un error del backend. Incluye los
@@ -32,7 +34,17 @@ export interface ParsedSupplierInvoiceError {
   fieldErrors: Partial<Record<SupplierInvoiceFieldErrorKey, string>>;
   lineErrors: Record<number, Record<string, string>>;
   messages: string[];
+  /**
+   * Sin respuesta legible (`isCreateOutcomeUnknown`: red, timeout o 5xx): la
+   * operación pudo haberse aplicado. Estas escrituras no llevan
+   * `Idempotency-Key`, así que el banner NO afirma que no se guardó nada
+   * (EC-1087).
+   */
+  unconfirmed: boolean;
 }
+
+/** Qué pudo pasar cuando no llegó una respuesta legible, si el llamador no lo dice. */
+const DEFAULT_UNKNOWN_OUTCOME = "La operación pudo haberse aplicado: revisa los datos actualizados antes de volver a intentarlo.";
 
 const FIELD_KEYS: SupplierInvoiceFieldErrorKey[] = [
   "oc",
@@ -122,15 +134,22 @@ const BANNER_KEYS = [
  *
  * Siempre devuelve un objeto: ante un error inesperado deja un `formError`
  * genérico para que el banner siempre aparezca.
+ *
+ * Sin respuesta legible (red, timeout, 5xx) el mensaje es la causa en español
+ * (`unknownOutcomeCause`) seguida de `unknownOutcome` (qué pudo haber pasado
+ * con ESTA operación) y `unconfirmed` queda en `true`; nunca "Network Error"
+ * ni la página HTML del 500 (EC-1087).
  */
 export function parseSupplierInvoiceError(
   error: unknown,
   fallback = "Error al guardar la factura de proveedor.",
+  unknownOutcome: string = DEFAULT_UNKNOWN_OUTCOME,
 ): ParsedSupplierInvoiceError {
   const result: ParsedSupplierInvoiceError = {
     fieldErrors: {},
     lineErrors: {},
     messages: [],
+    unconfirmed: false,
   };
 
   const pushLineError = (index: number, field: string, message: string) => {
@@ -151,11 +170,21 @@ export function parseSupplierInvoiceError(
     return result;
   }
 
+  if (isCreateOutcomeUnknown(error)) {
+    // Un 5xx con mensaje legible lo muestra junto al aviso (EC-1087).
+    result.formError = `${unknownOutcomeCauseWithDetail(error)} ${unknownOutcome}`;
+    result.messages.push(result.formError);
+    result.unconfirmed = true;
+    return result;
+  }
+
   const data = error.response?.data;
 
-  if (typeof data === "string" && data.trim().length > 0) {
-    result.formError = data;
-    result.messages.push(data);
+  // Texto plano legible. Una página HTML no es un mensaje.
+  if (typeof data === "string") {
+    const text = readableTextBody(data);
+    result.formError = text ?? fallback;
+    if (text) result.messages.push(text);
     return result;
   }
 
@@ -174,7 +203,7 @@ export function parseSupplierInvoiceError(
   }
 
   if (!data || typeof data !== "object") {
-    result.formError = error.message || fallback;
+    result.formError = fallback;
     return result;
   }
 

@@ -8,7 +8,8 @@ import type { FormEvent } from "react";
 import type { FormFieldError } from "@/src/utils/getFieldError";
 import { buildReceiptFormSchema, type ReceiptFormValues } from "../schemas/receipt.schema";
 import { receiptOnboardingQueryKey, useReceiptOnboardingData } from "./useReceiptOnboardingData";
-import { useCreateReceipt } from "./useCreateReceipt";
+import { CREATE_RECEIPT_MUTATION_KEY, useCreateReceipt } from "./useCreateReceipt";
+import { useMutationLock } from "@/src/hooks/useMutationLock";
 import type {
   ReceiptOnboardingData,
   ReceiptOrderCandidate,
@@ -222,6 +223,9 @@ export function useReceiptForm({
 
   // ── Mutación ──────────────────────────────────────────────────────────
   const createReceiptMutation = useCreateReceipt();
+  // Candado síncrono: `isPending` llega un render tarde y el `isSubmitting`
+  // del form se suelta en cuanto se llama a `mutate` (EC-1087).
+  const submitLock = useMutationLock(CREATE_RECEIPT_MUTATION_KEY);
 
   // ── Referencia del formulario ─────────────────────────────────────────
   const formRef = useRef<HTMLFormElement | null>(null);
@@ -328,6 +332,7 @@ export function useReceiptForm({
     defaultValues,
     onSubmitMeta: { encuadreRfid: null } as ReceiptSubmitMeta,
     onSubmit: async ({ value, meta }) => {
+      if (!submitLock.isIdle()) return;
       if (!validateForm(value)) return;
 
       const payload = buildReceiptPayload(candidate, value, undefined, meta.encuadreRfid);

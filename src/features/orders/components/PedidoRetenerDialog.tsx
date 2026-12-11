@@ -6,7 +6,7 @@ import { MainDialog } from "@/src/components/MainDialog";
 import { FormCancelButton, FormSubmitButton } from "@/src/components/FormButtons";
 import { useDialogSession } from "@/src/hooks/useDialogSession";
 import { useFormFieldErrors } from "@/src/hooks/useFormFieldErrors";
-import { isDrfActionRejection, isNotFoundError } from "@/src/utils/drfWriteErrors";
+import { closesPedidoActionDialog } from "../utils/pedidoActionDialogClose";
 import { useRetenerPedido } from "../hooks/usePedidoRetencion";
 import {
   PedidoRetenerFormSchema,
@@ -35,9 +35,10 @@ interface PedidoRetenerDialogProps {
  * No se cierra a media petición. Al terminar:
  * - éxito: se cierra;
  * - 400 de `motivo`: se queda abierto con el error bajo el campo;
- * - otro rechazo (`permiso`, `pedido` "ya está retenido") o 404: se cierra, el
- *   toast trae el motivo;
- * - red o 5xx: se queda abierto con el motivo escrito para reintentar.
+ * - rechazo en `permiso` o `pedido` ("ya está retenido", "está cancelado") o
+ *   404: se cierra, el toast trae el motivo (`closesPedidoActionDialog`);
+ * - cualquier otro error (otro 400, 403, 409, red o 5xx): se queda abierto con
+ *   el motivo escrito (EC-1087).
  */
 export function PedidoRetenerDialog({
   pedido,
@@ -110,10 +111,11 @@ function PedidoRetenerForm({ isRetaining, onClose, onSubmit }: PedidoRetenerForm
       clearClientFieldError("motivo");
       onSubmit(parsed.data.motivo, {
         onMotivoError: (message) => setServerFieldError("motivo", message),
-        // Un rechazo de negocio o un 404 no se arreglan reintentando: se cierra
-        // y el toast trae el motivo. Red o 5xx: sigue abierto con lo escrito.
+        // Solo un 404 o un rechazo en `permiso`/`pedido` (ya retenido,
+        // cancelado, no es Mesa de Control) cierran: el toast trae el motivo.
+        // Cualquier otro error deja abierto lo escrito (EC-1087).
         onError: (error) => {
-          if (isDrfActionRejection(error) || isNotFoundError(error)) onClose();
+          if (closesPedidoActionDialog(error)) onClose();
         },
       });
     },

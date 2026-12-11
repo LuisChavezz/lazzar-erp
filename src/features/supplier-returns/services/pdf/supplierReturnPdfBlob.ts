@@ -10,8 +10,9 @@ import type { SupplierReturn } from "../../interfaces/supplier-return.interface"
 export const generateSupplierReturnPdfBlob = (
   supplierReturn: SupplierReturn,
   company: PdfCompany | null,
+  showAmounts: boolean,
 ): Promise<Blob> =>
   renderPdfBlob(
     () => import("@/src/pdfs/SupplierReturnPdfDocument").then((m) => m.SupplierReturnPdfDocument),
-    { supplierReturn, company },
+    { supplierReturn, company, showAmounts },
   );

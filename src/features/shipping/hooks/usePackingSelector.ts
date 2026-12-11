@@ -5,6 +5,7 @@ import {
 } from "@/src/hooks/createCatalogSelectorHooks";
 import type { PaginatedListResponse } from "@/src/utils/serverListAdapters";
 import {
+  CATALOG_SELECTOR_PAGE_SIZE,
   toCatalogSelectorQuery,
   type CatalogSelectorParams,
 } from "@/src/utils/catalogSelectorQuery";
@@ -21,6 +22,11 @@ export const PACKING_SELECTOR_KEY = ["shipping-onboarding", "packings-selector"]
 
 export const packingSelectorQueryKey = (params: CatalogSelectorParams) =>
   [...PACKING_SELECTOR_KEY, toCatalogSelectorQuery(params)] as const;
+
+/** La búsqueda con que abre "Nuevo envío" (sin texto): la que se relee tras enviar. */
+export const DEFAULT_PACKING_SELECTOR_KEY = packingSelectorQueryKey({
+  limit: CATALOG_SELECTOR_PAGE_SIZE,
+});
 
 const packingSelector = createCatalogSelectorHooks<ShipmentOnboardingPacking, CatalogSelectorParams>({
   queryKey: packingSelectorQueryKey,

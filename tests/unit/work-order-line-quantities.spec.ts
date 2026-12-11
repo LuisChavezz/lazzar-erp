@@ -6,6 +6,7 @@ import {
   reconcileLineQuantities,
   sanitizeIntegerInput,
   seedLineSelection,
+  WHOLE_PIECES_BANNER,
   shouldRefreshWorkOrderBalances,
   validateWorkOrderLines,
   workOrderStaleBalancesNotice,
@@ -111,6 +112,24 @@ test.describe("validateWorkOrderLines", () => {
   const ceilings = buildLineCeilings(rows, 6);
   const base = { rows, ceilings, saldo: saldo(6, 0), destinoLabel: "Corte de manga" };
 
+  test("un decimal en una línea marcada se reporta como 'solo piezas enteras', no como vacía (EC-1087)", () => {
+    const result = validateWorkOrderLines({
+      ...base,
+      checkedIds: new Set([1, 2]),
+      quantities: new Map([
+        [1, "1.5"],
+        [2, "3"],
+      ]),
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.banner).toBe(WHOLE_PIECES_BANNER);
+      expect(result.issueLines).toHaveLength(1);
+      expect(result.issueLines[0]).toMatch(/: solo piezas enteras, no se aceptan decimales\.$/);
+      expect(result.issueLines[0]).not.toMatch(/sin cantidad/);
+    }
+  });
+
   test("manda solo las líneas marcadas, con ids numéricos", () => {
     const result = validateWorkOrderLines({
       ...base,
@@ -215,8 +234,10 @@ test("una muestra con SKU se rotula con su nombre y muestra el SKU", () => {
   expect(workOrderLineSampleSku(row(8, 1, { sku: "X" }))).toBeNull();
 });
 
-test("sanitizeIntegerInput deja solo dígitos sin ceros a la izquierda", () => {
-  expect(sanitizeIntegerInput("1.5")).toBe("15");
+test("sanitizeIntegerInput deja solo dígitos sin ceros a la izquierda; un decimal se conserva (EC-1087)", () => {
+  // Antes "1.5" quedaba en 15: ahora se conserva para que se marque inválido.
+  expect(sanitizeIntegerInput("1.5")).toBe("1.5");
+  expect(sanitizeIntegerInput("1,5")).toBe("1,5");
   expect(sanitizeIntegerInput("007")).toBe("7");
   expect(sanitizeIntegerInput("0")).toBe("0");
 });

@@ -7,6 +7,9 @@ import { invalidateSupplierInvoiceQueries } from "./invalidateSupplierInvoiceQue
 
 const FALLBACK = "Error al eliminar la factura de proveedor";
 
+/** Sin respuesta legible: el borrado pudo haberse aplicado. */
+const UNKNOWN_OUTCOME = "El borrador pudo haberse eliminado: revisa el listado antes de volver a intentarlo.";
+
 /** Llave del borrado: la lista lee de ella las facturas en vuelo (la variable es la factura). */
 export const deleteSupplierInvoiceMutationKey = ["delete-supplier-invoice"] as const;
 
@@ -27,7 +30,7 @@ export const useDeleteSupplierInvoice = () => {
       toast.success(`Borrador ${factura.folio || `#${factura.id}`} eliminado`);
     },
     onError: (error) => {
-      toast.error(supplierInvoiceErrorToastMessage(parseSupplierInvoiceError(error, `${FALLBACK}.`), FALLBACK));
+      toast.error(supplierInvoiceErrorToastMessage(parseSupplierInvoiceError(error, `${FALLBACK}.`, UNKNOWN_OUTCOME), FALLBACK));
     },
     // La promesa del refetch: la confirmación se cierra sobre datos frescos.
     onSettled: (_data, _error, factura) =>

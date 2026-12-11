@@ -111,6 +111,14 @@ const isEstadoRejection = (error: unknown): boolean => {
  * - El resto (403 incluido) lo pinta el diálogo (`parseTransferPickingError`),
  *   sin toast.
  */
+/**
+ * Llave POR picking: el diálogo la consulta de forma síncrona antes de llamar a
+ * `mutate` (`useMutationLock`), así un doble clic no manda dos traslados
+ * (EC-1087), y con ella impide cerrarse mientras el traslado está en curso.
+ */
+export const transferPickingMutationKey = (pickingId: number) =>
+  ["picking-transfer", pickingId] as const;
+
 export const useTransferPicking = (pickingId: number) => {
   const queryClient = useQueryClient();
 
@@ -124,7 +132,7 @@ export const useTransferPicking = (pickingId: number) => {
   };
 
   return useMutation({
-    mutationKey: ["picking-transfer", pickingId],
+    mutationKey: transferPickingMutationKey(pickingId),
     mutationFn: (payload: TransferPickingPayload) => transferPicking(pickingId, payload),
     onSuccess: (picking: Picking) => {
       queryClient.setQueryData<PickingDetailData>(

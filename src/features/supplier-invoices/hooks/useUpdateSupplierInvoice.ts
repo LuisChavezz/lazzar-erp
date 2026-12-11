@@ -14,6 +14,9 @@ import { invalidateSupplierInvoiceQueries } from "./invalidateSupplierInvoiceQue
 
 const FALLBACK = "Error al actualizar la factura de proveedor";
 
+/** Sin respuesta legible: el PATCH pudo haberse aplicado. */
+const UNKNOWN_OUTCOME = "Los cambios pudieron haberse guardado: revisa la factura antes de volver a intentarlo.";
+
 /**
  * Llave de la mutación. La usa `SupplierInvoiceList` para saber si hay una
  * EDICIÓN en vuelo de una factura sin confundirla con otras mutaciones cuyas
@@ -94,7 +97,7 @@ export const useUpdateSupplierInvoice = (
     // falso. Se devuelve la promesa, igual que en el éxito: el diálogo de la acción
     // de fila se cierra sobre datos frescos.
     onError: (error) => {
-      const parsed = parseSupplierInvoiceError(error, `${FALLBACK}.`);
+      const parsed = parseSupplierInvoiceError(error, `${FALLBACK}.`, UNKNOWN_OUTCOME);
       onServerError?.(parsed);
       toast.error(supplierInvoiceErrorToastMessage(parsed, FALLBACK));
       return queryClient.invalidateQueries({ queryKey: ["facturas-proveedor"] });

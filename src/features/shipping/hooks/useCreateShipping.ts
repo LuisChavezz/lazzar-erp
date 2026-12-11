@@ -3,6 +3,8 @@ import toast from "react-hot-toast";
 import { AxiosError } from "axios";
 import { firstDrfMessage } from "@/src/utils/firstDrfMessage";
 import { drfLineMessages } from "@/src/utils/drfLineErrors";
+import { isCreateOutcomeUnknown, unknownOutcomeCauseWithDetail } from "@/src/utils/actionOutcome";
+import { readableTextBody } from "@/src/utils/requestFailureMessage";
 import { createShipment } from "../services/actions";
 import { invalidateAfterShipmentCreation } from "../utils/invalidateAfterShipmentCreation";
 
@@ -56,7 +58,24 @@ export interface ParsedShipmentError {
   formError?: string;
   messages: string[];
   staleData: boolean;
+  /**
+   * Sin respuesta legible (`isCreateOutcomeUnknown`: red, timeout o 5xx): el
+   * envío pudo haberse registrado. El alta no lleva `Idempotency-Key`, así que
+   * se pide revisar el listado antes de registrarlo otra vez (EC-1087).
+   */
+  unconfirmed: boolean;
 }
+
+/** Banner y toast de un envío cuyo resultado no se sabe. */
+export const shipmentUnconfirmedMessage = (error: unknown) =>
+  `${unknownOutcomeCauseWithDetail(error)} El envío pudo haberse registrado: no lo registres otra vez hasta comprobar si sus líneas ya salieron.`;
+
+/**
+ * Toast del 400 "ya fue despachado" cuando en ESTE diálogo hubo antes un envío
+ * sin respuesta: lo más probable es que ese intento sí se registrara.
+ */
+export const SHIPMENT_OWN_ATTEMPT_STALE_TOAST =
+  "Esas líneas ya salieron, muy probablemente con tu intento anterior, cuya respuesta no llegó. Revisa el listado de envíos.";
 
 /**
  * Normaliza el error de `POST /wms/despachos/`. Cubre las TRES formas del
@@ -81,6 +100,7 @@ export function parseShipmentError(error: unknown): ParsedShipmentError {
   const result: ParsedShipmentError = {
     messages: [],
     staleData: false,
+    unconfirmed: false,
   };
 
   const finalize = (): ParsedShipmentError => {
@@ -93,12 +113,22 @@ export function parseShipmentError(error: unknown): ParsedShipmentError {
     return finalize();
   }
 
+  // Sin respuesta legible: pudo registrarse. Nunca el texto crudo de axios
+  // ("Network Error") ni la página HTML de un 500 (EC-1087).
+  if (isCreateOutcomeUnknown(error)) {
+    result.formError = shipmentUnconfirmedMessage(error);
+    result.messages.push(result.formError);
+    result.unconfirmed = true;
+    return finalize();
+  }
+
   const data = error.response?.data;
 
-  // Respuesta en texto plano (ej. un 500 con string).
-  if (typeof data === "string" && data.trim().length > 0) {
-    result.formError = data;
-    result.messages.push(data);
+  // Respuesta en texto plano legible. Una página HTML no es un mensaje.
+  if (typeof data === "string") {
+    const text = readableTextBody(data);
+    result.formError = text ?? "Error al registrar el envío.";
+    if (text) result.messages.push(text);
     return finalize();
   }
 
@@ -117,7 +147,7 @@ export function parseShipmentError(error: unknown): ParsedShipmentError {
   }
 
   if (!data || typeof data !== "object") {
-    result.formError = error.message || "Error al registrar el envío.";
+    result.formError = "Error al registrar el envío.";
     return finalize();
   }
 
@@ -187,7 +217,16 @@ export function parseShipmentError(error: unknown): ParsedShipmentError {
  * `{"despacho_detalle": "No hay existencia en … faltan N."}` (string plano,
  * forma C de `parseShipmentError`), que llega tal cual al banner y al toast.
  */
-export const useCreateShipping = (onServerError?: (parsed: ParsedShipmentError) => void) => {
+export const useCreateShipping = (
+  onServerError?: (parsed: ParsedShipmentError) => void,
+  options: {
+    /**
+     * ¿Hubo en este diálogo un envío sin respuesta? Cambia el aviso del 400 "ya
+     * fue despachado": el registro "ajeno" es muy probablemente ese intento.
+     */
+    hadUnconfirmedAttempt?: () => boolean;
+  } = {},
+) => {
   const queryClient = useQueryClient();
 
   return useMutation({
@@ -199,11 +238,17 @@ export const useCreateShipping = (onServerError?: (parsed: ParsedShipmentError) 
     onError: (error) => {
       const parsed = parseShipmentError(error);
       onServerError?.(parsed);
+      // Pudo registrarse: se relee lo que cambia con un envío para que el
+      // listado lo muestre si quedó guardado.
+      if (parsed.unconfirmed) void invalidateAfterShipmentCreation(queryClient);
 
       if (parsed.staleData) {
-        toast("Alguna línea ya había sido enviada. Revisa la selección antes de volver a registrar.", {
-          icon: "🔄",
-        });
+        toast(
+          options.hadUnconfirmedAttempt?.()
+            ? SHIPMENT_OWN_ATTEMPT_STALE_TOAST
+            : "Alguna línea ya había sido enviada. Revisa la selección antes de volver a registrar.",
+          { icon: "🔄" },
+        );
         return;
       }
 
