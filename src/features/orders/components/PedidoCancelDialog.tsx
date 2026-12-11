@@ -8,7 +8,7 @@ import { MainDialog } from "@/src/components/MainDialog";
 import { FormCancelButton, FormSubmitButton } from "@/src/components/FormButtons";
 import { useDialogSession } from "@/src/hooks/useDialogSession";
 import { useFormFieldErrors } from "@/src/hooks/useFormFieldErrors";
-import { isDrfActionRejection } from "@/src/utils/drfWriteErrors";
+import { closesPedidoCancelDialog } from "../utils/pedidoActionDialogClose";
 import { canAccessRoute } from "@/src/utils/routeAccess";
 import { purchaseOrderDetailHref } from "@/src/features/purchase-orders/constants/purchaseOrderDetailOrigins";
 import { purchaseOrderStatusEntry } from "@/src/features/purchase-orders/constants/purchaseOrderStatus";
@@ -60,9 +60,10 @@ interface PedidoCancelDialogProps {
  * - 400 de OC en borrador o por autorizar (`ordenes_compra_bloqueantes`,
  *   EC-973): se queda abierto y lista esas OC, cada una ligada a su detalle
  *   si el usuario puede abrirlo; compras las cancela o autoriza y se reintenta;
- * - otro rechazo de negocio (`isDrfActionRejection`: `permiso`, `pedido`): se
- *   cierra, el toast trae el motivo;
- * - red o 5xx: se queda abierto con el motivo escrito para reintentar.
+ * - cualquier otro 400, 403 o 409 (p. ej. `pedido` "Tiene documentos vivos…
+ *   Cancélalos primero.", que se corrige cancelando esos documentos), red o
+ *   5xx: se queda abierto con el motivo escrito y el toast trae el mensaje del
+ *   backend (`closesPedidoCancelDialog`, EC-1087).
  */
 export function PedidoCancelDialog({
   pedido,
@@ -149,11 +150,10 @@ function PedidoCancelForm({ isCancelling, onClose, onSubmit }: PedidoCancelFormP
       onSubmit(parsed.data.motivo, {
         onMotivoError: (message) => setServerFieldError("motivo", message),
         onBlockingOcs: setBlockingOcs,
-        // Un rechazo de negocio (`permiso`, `pedido`) no se arregla
-        // reintentando: se cierra y el toast trae el motivo. Red o 5xx: sigue
-        // abierto con lo escrito.
+        // Solo un 404 cierra (y `useCancelPedido` ya lo trata como
+        // cancelado). Cualquier otro error deja abierto lo escrito (EC-1087).
         onError: (error) => {
-          if (isDrfActionRejection(error)) onClose();
+          if (closesPedidoCancelDialog(error)) onClose();
         },
       });
     },
