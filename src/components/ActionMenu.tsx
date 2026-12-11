@@ -62,7 +62,7 @@ const ItemText = ({ label, description }: { label: string; description?: string 
   description ? (
     <span className="flex flex-col gap-0.5 min-w-0">
       <span>{label}</span>
-      <span className="max-w-64 whitespace-normal text-[11px] leading-snug text-slate-400 dark:text-slate-500">
+      <span className="max-w-64 whitespace-normal text-[11px] leading-snug text-slate-500 dark:text-slate-400">
         {description}
       </span>
     </span>
