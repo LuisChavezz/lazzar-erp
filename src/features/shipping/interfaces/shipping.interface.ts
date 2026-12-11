@@ -8,7 +8,7 @@ import type { WmsCancellationFields } from "@/src/features/wms-cancellations/int
  * Representa "estas cajas se entregaron a este transportista para este
  * envío". Al crearse, el backend saca lo despachado del inventario: un
  * `MovimientoInventario` SALIDA ligado al pedido, desde el almacén donde está
- * hoy el picking (normalmente APARTADOS), que descuenta `Existencia` y se costea
+ * hoy el picking (EMBARQUE desde nucleo-erp#1842; los packings creados antes en APARTADOS se despachan desde APARTADOS), que descuenta `Existencia` y se costea
  * al promedio. La respuesta del despacho no cambia de forma por eso.
  *
  * Los nombres de campo se conservan en español, tal cual el contrato del API.

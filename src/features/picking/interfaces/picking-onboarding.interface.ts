@@ -26,8 +26,10 @@
 
 /**
  * Almacén hacia el que el backend sugiere surtir una programación. Lo resuelve
- * él a partir del `destino` (hoy APARTADO → APARTADOS y BORDADO → BORDADOS, en
- * la empresa y sucursal del pedido); el frontend nunca lo deduce por nombre.
+ * él a partir del `destino` para los cinco destinos (p. ej. APARTADO → APARTADOS,
+ * EMBARQUE → EMBARQUE, BORDADO → BORDADOS, en la empresa y sucursal del pedido;
+ * nucleo-erp#1842). Solo si falta o no es opción, el front cae al mapa por nombre
+ * de `conAlmacenPorDestino` (`pickingProgramacionAvance.ts`).
  */
 export interface PickingOnboardingAlmacenSugerido {
   id: number;

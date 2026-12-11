@@ -57,11 +57,13 @@ export function destinoSugerido(avance: readonly ProgramacionAvance[]): string {
 }
 
 /**
- * Almacén al que va cada destino cuando el backend no sugiere uno (hoy solo
- * sugiere Bordado y Apartado). Se busca por nombre entre las opciones del pedido.
+ * Almacén al que va cada destino cuando el backend no sugiere uno: hoy el
+ * backend sugiere los cinco (nucleo-erp#1842), así que el mapa es solo respaldo
+ * para una respuesta sin `almacen_sugerido` o con uno que no está entre las
+ * opciones. Se busca por nombre entre las opciones del pedido.
  */
 const ALMACEN_POR_DESTINO: Record<string, string> = {
-  EMBARQUE: "APARTADOS",
+  EMBARQUE: "EMBARQUE",
   APARTADO: "APARTADOS",
   BORDADO: "BORDADOS",
   CORTE_MANGA: "CORTE DE MANGA",
