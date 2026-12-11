@@ -23,7 +23,8 @@ import {
   type AjusteCampo,
   type AjusteLineaValores,
 } from "../utils/ajusteMaquila";
-import { useAjustarFacturaMaquila } from "../hooks/useAjustarFacturaMaquila";
+import { ajustarFacturaMaquilaMutationKey, useAjustarFacturaMaquila } from "../hooks/useAjustarFacturaMaquila";
+import { useMutationLock } from "@/src/hooks/useMutationLock";
 
 /** Renglón del formulario: los importes capturados y el id de su línea. */
 type AjusteFormLinea = AjusteLineaValores & { id: number };
@@ -68,6 +69,9 @@ function MaquilaLinesEditor({ factura, onDone }: { factura: FacturaProveedor; on
   const lineas = factura.factura_proveedor_detalles;
   const lineaPorId = new Map(lineas.map((l) => [l.id, l]));
   const ajustar = useAjustarFacturaMaquila();
+  // Candado síncrono: `isPending` llega un render tarde y el `isSubmitting` del
+  // form se suelta en cuanto se llama a `mutate` (EC-1087).
+  const ajusteLock = useMutationLock(ajustarFacturaMaquilaMutationKey);
   const money = (cents: number) => formatMoneyValueOrDash(String(cents / 100), factura.moneda_codigo);
 
   const form = useForm({
@@ -86,6 +90,7 @@ function MaquilaLinesEditor({ factura, onDone }: { factura: FacturaProveedor; on
         toast("Sin cambios que guardar.", { id: `ajuste-maquila-sin-cambios-${factura.id}` });
         return;
       }
+      if (!ajusteLock.isIdle()) return;
       ajustar.mutate({ id: factura.id, payload: { lineas: cambios } }, { onSuccess: onDone });
     },
   });

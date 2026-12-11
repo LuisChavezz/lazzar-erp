@@ -17,10 +17,17 @@ import { QUALITY_INSPECTION_ONBOARDING_KEY } from "@/src/features/quality-inspec
 import { RFID_RECONCILIATIONS_KEY } from "@/src/features/rfid-reconciliations/constants/rfidReconciliations";
 import { reconciliationLinkRejection } from "../utils/receiptReconciliationLink";
 
+/**
+ * Llave fija: el formulario la consulta de forma síncrona (`useMutationLock`)
+ * antes de llamar a `mutate`, así un doble clic no manda dos altas (EC-1087).
+ */
+export const CREATE_RECEIPT_MUTATION_KEY = ["create-receipt"] as const;
+
 export const useCreateReceipt = () => {
   const queryClient = useQueryClient();
 
   return useMutation({
+    mutationKey: CREATE_RECEIPT_MUTATION_KEY,
     mutationFn: (payload: ReceiptCreatePayload) => createReceipt(payload),
     onSuccess: (_data, payload) => {
       queryClient.invalidateQueries({ queryKey: ["receipts"] });

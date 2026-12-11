@@ -16,6 +16,7 @@ import { ErrorState } from "@/src/components/ErrorState";
 import { EmptyLines, LineItemsTable, textOrDash } from "@/src/components/DetailDialogPrimitives";
 import { useDialogSession } from "@/src/hooks/useDialogSession";
 import { useFormFieldErrors } from "@/src/hooks/useFormFieldErrors";
+import { useMutationLock } from "@/src/hooks/useMutationLock";
 import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
 import { formatLocalDate } from "@/src/utils/formatDate";
 import { CancelReasonFormSchema } from "@/src/features/document-cancellation/schemas/cancel-reason.schema";
@@ -152,6 +153,9 @@ function SupplierReturnCreateForm({ presetInspection, onClose, onCreated }: Supp
     onSuccess: onCreated,
   });
   const isPending = create.isPending;
+  // Candado síncrono: `isPending` llega un render tarde y el `isSubmitting` del
+  // form se suelta en cuanto se llama a `mutate` (EC-1087).
+  const submitLock = useMutationLock(createSupplierReturnMutationKey);
 
   const form = useForm({
     defaultValues: { motivo: "" },
@@ -177,6 +181,7 @@ function SupplierReturnCreateForm({ presetInspection, onClose, onCreated }: Supp
         clearClientFieldError("motivo");
       }
       if (invalid || inspectionId === null || !parsed.success) return;
+      if (!submitLock.isIdle()) return;
       create.mutate({ calidad_inspeccion: inspectionId, motivo: parsed.data.motivo, detalles });
     },
   });

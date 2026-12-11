@@ -7,11 +7,15 @@ import type { FormFieldError } from "@/src/utils/getFieldError";
 import { toSendableDecimal } from "@/src/utils/decimal";
 import { fieldNameFromIssuePath } from "@/src/utils/fieldNameFromIssuePath";
 import { scrollToFirstValidationError } from "@/src/utils/scrollToFirstValidationError";
+import { useMutationLock } from "@/src/hooks/useMutationLock";
 import {
   buildQualityInspectionSchema,
   type QualityInspectionFormValues,
 } from "../schemas/quality-inspection.schema";
-import { useCreateQualityInspection } from "./useCreateQualityInspection";
+import {
+  CREATE_QUALITY_INSPECTION_MUTATION_KEY,
+  useCreateQualityInspection,
+} from "./useCreateQualityInspection";
 import { QUALITY_DECIMAL_PLACES } from "../utils/qualityQuantities";
 import type {
   CreateQualityInspectionPayload,
@@ -135,9 +139,15 @@ export function useQualityInspectionForm({
     );
   };
 
+  // Candado síncrono contra el doble envío: `isPending` (el `disabled` del
+  // botón) llega un render tarde y el `isSubmitting` del form se suelta en
+  // cuanto se llama a `mutate` (EC-1087).
+  const submitLock = useMutationLock(CREATE_QUALITY_INSPECTION_MUTATION_KEY);
+
   const form = useForm({
     defaultValues,
     onSubmit: ({ value }) => {
+      if (!submitLock.isIdle()) return;
       // Defensa: el botón no se habilita con el form inválido.
       const parsed = schema.safeParse(value);
       if (!parsed.success) {

@@ -11,11 +11,13 @@ import { FormTextarea } from "@/src/components/FormTextarea";
 import { FormCancelButton, FormSubmitButton } from "@/src/components/FormButtons";
 import { useDialogSession } from "@/src/hooks/useDialogSession";
 import { useFormFieldErrors } from "@/src/hooks/useFormFieldErrors";
+import { useMutationLock } from "@/src/hooks/useMutationLock";
 import { isNotFoundError } from "@/src/utils/drfWriteErrors";
 import { useWarehouses } from "@/src/features/warehouses/hooks/useWarehouses";
 import type { Warehouse } from "@/src/features/warehouses/interfaces/warehouse.interface";
 import {
   parseTransferPickingError,
+  transferPickingMutationKey,
   useTransferPicking,
   type TransferPickingField,
 } from "../hooks/useTransferPicking";
@@ -54,6 +56,7 @@ const PickingTransferForm = ({ picking, onClose }: PickingTransferFormProps) => 
   const { data: warehouses, isLoading, isFetching, isInitialError, refetch } = useWarehouses();
   const transfer = useTransferPicking(picking.id);
   const isPending = transfer.isPending;
+  const transferLock = useMutationLock(transferPickingMutationKey(picking.id));
 
   const [almacenId, setAlmacenId] = useState(0);
   const [observaciones, setObservaciones] = useState("");
@@ -76,7 +79,10 @@ const PickingTransferForm = ({ picking, onClose }: PickingTransferFormProps) => 
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (isPending) return;
+    // Candado síncrono: `isPending` llega un render tarde y un doble clic
+    // mandaba un segundo traslado (400 "ya está en ese almacén") junto con el
+    // toast de éxito del primero (EC-1087).
+    if (!transferLock.isIdle()) return;
     if (almacenId <= 0) {
       setClientFieldError("almacen", "Selecciona el almacén al que se traslada el surtido.");
       return;
@@ -214,7 +220,7 @@ interface PickingTransferDialogProps {
 export function PickingTransferDialog({ picking, open, onOpenChange }: PickingTransferDialogProps) {
   const session = useDialogSession(open, picking);
   // La mutación vive en el formulario; aquí se lee por su llave por registro.
-  const transferring = useIsMutating({ mutationKey: ["picking-transfer", picking.id] }) > 0;
+  const transferring = useIsMutating({ mutationKey: [...transferPickingMutationKey(picking.id)] }) > 0;
 
   return (
     <MainDialog

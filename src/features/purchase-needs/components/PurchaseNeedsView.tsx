@@ -10,13 +10,18 @@ import { ErrorState } from "@/src/components/ErrorState";
 import { FormSelect } from "@/src/components/FormSelect";
 import { StatusBadge } from "@/src/components/StatusBadge";
 import { useClientNow } from "@/src/hooks/useClientNow";
+import { useMutationLock } from "@/src/hooks/useMutationLock";
 import { formatCurrency, formatQuantityValue } from "@/src/utils/formatCurrency";
 import { formatShortCalendarDate } from "@/src/utils/formatDate";
 import { getMexicoTodayDate } from "@/src/utils/mexicoTime";
 import { hasPermission } from "@/src/utils/permissions";
 import { useSuppliers } from "@/src/features/suppliers/hooks/useSuppliers";
 import { NEED_STATUS_CFG } from "@/src/features/pre-orders/components/PreOrderTracking";
-import { useCreateOcFromNeeds, usePurchaseNeedGroups } from "../hooks/usePurchaseNeeds";
+import {
+  CREATE_OC_FROM_NEEDS_MUTATION_KEY,
+  useCreateOcFromNeeds,
+  usePurchaseNeedGroups,
+} from "../hooks/usePurchaseNeeds";
 import { createdOcId } from "../services/actions";
 import type { PurchaseNeedGroup } from "../utils/normalizeNeedGroup";
 import type { PurchaseNeed } from "@/src/features/pre-orders/interfaces/pre-order.interface";
@@ -46,6 +51,7 @@ export function PurchaseNeedsView() {
   const { groups, hasLoaded, isInitialError, refetch, isFetching } = usePurchaseNeedGroups();
   const { suppliers, isLoading: loadingSuppliers } = useSuppliers();
   const create = useCreateOcFromNeeds();
+  const submitLock = useMutationLock(CREATE_OC_FROM_NEEDS_MUTATION_KEY);
   // Crear la OC (`desde-necesidades/`) exige `C-COMPRAS-OC`, igual que "Nueva
   // Orden"; el backend lo valida desde nucleo-erp#1353 (EC-947).
   const { data: session } = useSession();
@@ -82,6 +88,9 @@ export function PurchaseNeedsView() {
 
   const submit = () => {
     if (!proveedorId || selected.size === 0) return;
+    // Candado síncrono: `create.isPending` (el `disabled` del botón) llega un
+    // render tarde y un doble clic mandaba dos POST (EC-1087).
+    if (!submitLock.isIdle()) return;
     create.mutate(
       { proveedor: proveedorId, necesidades: [...selected] },
       {

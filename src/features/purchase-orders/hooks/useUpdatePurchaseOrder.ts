@@ -48,6 +48,13 @@ interface UseUpdatePurchaseOrderOptions {
   onHeaderFieldErrors?: (errors: PurchaseOrderHeaderFieldErrors) => void;
 }
 
+/**
+ * Llave fija: el paso 2 de la edición la consulta de forma síncrona
+ * (`useMutationLock`) antes del PUT, así un doble clic no lo manda dos veces
+ * (EC-1087).
+ */
+export const UPDATE_PURCHASE_ORDER_MUTATION_KEY = ["update-purchase-order"] as const;
+
 export const useUpdatePurchaseOrder = ({
   onOrderNoLongerEditable,
   onHeaderFieldErrors,
@@ -55,6 +62,7 @@ export const useUpdatePurchaseOrder = ({
   const queryClient = useQueryClient();
 
   return useMutation({
+    mutationKey: UPDATE_PURCHASE_ORDER_MUTATION_KEY,
     mutationFn: ({ pk, body }: UpdatePurchaseOrderParams) =>
       updatePurchaseOrder({ pk, body }),
     onSuccess: () => {

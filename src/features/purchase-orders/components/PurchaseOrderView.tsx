@@ -25,6 +25,8 @@ import { PurchaseOrderRowActionsProvider } from "../hooks/purchaseOrderRowAction
 import { usePdfCompany } from "@/src/hooks/usePdfCompany";
 import { usePendingRecordIds } from "@/src/hooks/usePendingRecordIds";
 import { confirmPurchaseOrderMutationKey } from "../hooks/useConfirmPurchaseOrder";
+import { deletePurchaseOrderMutationKey } from "../hooks/useDeletePurchaseOrder";
+import { PurchaseOrderDeleteDialog } from "./PurchaseOrderDeleteDialog";
 import type { PurchaseOrderCriticalPathTarget } from "../interfaces/purchase-order-critical-path.interface";
 
 // ─── Vista principal ─────────────────────────────────────────────────────────
@@ -102,7 +104,16 @@ export function PurchaseOrderView({ extraRefetchQueryKeys }: PurchaseOrderViewPr
   const email = usePurchaseOrderEmailConfirmation();
   const { pending: emailPendingCompany } = usePdfCompany();
   const confirmPendingIds = usePendingRecordIds(confirmPurchaseOrderMutationKey);
-  const rowActions = { onSendEmail: email.request, emailPendingCompany, confirmPendingIds };
+  // "Eliminar": la confirmación vive aquí y no en la celda (EC-1087).
+  const [deleteTarget, setDeleteTarget] = useState<PurchaseOrder | null>(null);
+  const deletePendingIds = usePendingRecordIds(deletePurchaseOrderMutationKey);
+  const rowActions = {
+    onSendEmail: email.request,
+    emailPendingCompany,
+    confirmPendingIds,
+    onDelete: setDeleteTarget,
+    deletePendingIds,
+  };
 
   // Callbacks inline (solo setters, estables): la factoría no se recalcula.
   const columns = getColumns(
@@ -265,6 +276,8 @@ export function PurchaseOrderView({ extraRefetchQueryKeys }: PurchaseOrderViewPr
       {email.dialog && (
         <PurchaseOrderSendEmailConfirmDialog key={email.dialog.sessionId} {...email.dialog.props} />
       )}
+
+      <PurchaseOrderDeleteDialog order={deleteTarget} onClose={() => setDeleteTarget(null)} />
     </div>
     </PurchaseOrderRowActionsProvider>
   );

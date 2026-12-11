@@ -6,7 +6,11 @@ import type {
   PurchaseOrderEncabezados,
   PurchaseOrderOnboardingData,
 } from "../interfaces/purchase-order-onboarding.interface";
-import { usePostPurchaseOrder } from "../hooks/usePostPurchaseOrder";
+import {
+  POST_PURCHASE_ORDER_MUTATION_KEY,
+  usePostPurchaseOrder,
+} from "../hooks/usePostPurchaseOrder";
+import { useMutationLock } from "@/src/hooks/useMutationLock";
 import type { PurchaseOrderLinesState } from "../hooks/usePurchaseOrderLines";
 import { buildPurchaseOrderDetalle } from "../utils/buildPurchaseOrderDetalle";
 import { PurchaseOrderVariantLinesPicker } from "./PurchaseOrderVariantLinesPicker";
@@ -52,6 +56,11 @@ export function PurchaseOrderOnboardingStep2({
   const { hasPriceErrors } = lines;
   const selectedCount = lines.count;
   const { mutateAsync: postDetalles, isPending } = usePostPurchaseOrder({ onHeaderFieldErrors });
+  // Candado síncrono: `isPending` (el `disabled` del botón) llega un render
+  // tarde y un doble clic creaba dos encabezados de OC (EC-1087). El encadenado
+  // encabezado → renglones corre en microtareas, así que ningún clic cabe entre
+  // los dos POST.
+  const submitLock = useMutationLock(POST_PURCHASE_ORDER_MUTATION_KEY);
   // Encabezado ya creado por un intento previo cuyo segundo POST (detalles)
   // falló. Se conserva para reintentar solo ese POST en lugar de crear un
   // encabezado duplicado.
@@ -63,6 +72,7 @@ export function PurchaseOrderOnboardingStep2({
   // ── Submit ───────────────────────────────────────────────────────────────
   const handleSubmit = () => {
     if (selectedCount === 0 || hasPriceErrors) return;
+    if (!submitLock.isIdle()) return;
 
     const detalle = buildPurchaseOrderDetalle(lines);
 

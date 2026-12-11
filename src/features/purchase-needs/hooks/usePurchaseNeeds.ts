@@ -24,11 +24,17 @@ export const usePurchaseNeedGroups = () => {
   return { groups: data ?? [], hasLoaded, isLoading, isFetching, isInitialError, refetch };
 };
 
-/** Crea UNA OC consolidada. Llave fija: un solo envío a la vez. */
+/**
+ * Llave fija: un solo envío a la vez. La vista la consulta de forma síncrona
+ * (`useMutationLock`) antes de llamar a `mutate` (EC-1087).
+ */
+export const CREATE_OC_FROM_NEEDS_MUTATION_KEY = ["create-oc-from-needs"] as const;
+
+/** Crea UNA OC consolidada. */
 export const useCreateOcFromNeeds = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationKey: ["create-oc-from-needs"],
+    mutationKey: CREATE_OC_FROM_NEEDS_MUTATION_KEY,
     mutationFn: createOcFromNeeds,
     onSuccess: (res) => {
       toast.success(

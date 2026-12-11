@@ -1,19 +1,31 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { ConfirmDialog } from "@/src/components/ConfirmDialog";
 import { DialogHeader } from "@/src/components/DialogHeader";
 import { MainDialog } from "@/src/components/MainDialog";
 import { useDialogSession } from "@/src/hooks/useDialogSession";
+import { useIsRecordMutating } from "@/src/hooks/useIsRecordMutating";
+import { isRecordMutating } from "@/src/utils/mutationRecordId";
 import {
   canAcceptQuoteChanges as canAcceptOperationsQuoteChangesStatus,
   canManageQuoteAuthorization as canManageOperationsQuoteAuthorization,
 } from "../../quotes/utils/quoteStatusRules";
 import { QuoteDetailsLoadingSkeleton } from "../../quotes/components/QuoteDetailsLoadingSkeleton";
-import { useAcceptChangesOperationsQuote } from "../hooks/useAcceptChangesOperationsQuote";
-import { useApproveOperationsQuote } from "../hooks/useApproveOperationsQuote";
-import { useRejectChangesOperationsQuote } from "../hooks/useRejectChangesOperationsQuote";
+import {
+  acceptChangesOperationsQuoteMutationKey,
+  useAcceptChangesOperationsQuote,
+} from "../hooks/useAcceptChangesOperationsQuote";
+import {
+  approveOperationsQuoteMutationKey,
+  useApproveOperationsQuote,
+} from "../hooks/useApproveOperationsQuote";
+import {
+  rejectChangesOperationsQuoteMutationKey,
+  useRejectChangesOperationsQuote,
+} from "../hooks/useRejectChangesOperationsQuote";
 import type { OperationsQuote } from "../interfaces/operations-quote.interface";
 import { getListRowMontosError } from "../utils/operationsQuoteMontos";
 import type { OperationsQuoteRowAction } from "./OperationsQuoteColumns";
@@ -77,12 +89,18 @@ export function OperationsQuoteActionDialogs({
       snapshot.operationsQuote)
     : null;
 
+  const queryClient = useQueryClient();
   const { mutate: authorizeOperationsQuote } = useApproveOperationsQuote();
   const { mutate: acceptChangesOperationsQuote } = useAcceptChangesOperationsQuote();
   const { mutate: rejectChangesOperationsQuote } = useRejectChangesOperationsQuote();
-  // Sin etiqueta de "en curso" en los diálogos: cierran al confirmar
-  // (`closeOnConfirm`), así que nunca se pintaría. La retroalimentación es el
-  // overlay de la tabla y el estado por fila (`OperationsQuoteList`).
+  const recordId = snapshot?.operationsQuote.id ?? null;
+  // Los diálogos de confirmación siguen abiertos (`busy`) hasta que el backend
+  // responde y se cierran en `onSettled`: con `closeOnConfirm`, Confirmar
+  // seguía clicable durante la animación de salida y un doble clic mandaba
+  // dos peticiones (EC-1087).
+  const isAuthorizing = useIsRecordMutating(approveOperationsQuoteMutationKey, recordId);
+  const isAcceptingChanges = useIsRecordMutating(acceptChangesOperationsQuoteMutationKey, recordId);
+  const isRejectingChanges = useIsRecordMutating(rejectChangesOperationsQuoteMutationKey, recordId);
 
   if (!snapshot || !operationsQuote) return null;
 
@@ -127,19 +145,24 @@ export function OperationsQuoteActionDialogs({
           onOpenChange={handleOpenChange}
           title="Autorizar cotización operativa"
           description={`¿Deseas autorizar la cotización #${id}?`}
-          confirmText="Autorizar"
           confirmColor="blue"
+          closeOnConfirm={false}
+          busy={isAuthorizing}
+          confirmText={isAuthorizing ? "Autorizando..." : "Autorizar"}
           onConfirm={() => {
             if (!canAuthorizeOperationsQuote) return;
+            // Candado síncrono: el `busy` llega un render tarde (EC-1087).
+            if (isRecordMutating(queryClient, [approveOperationsQuoteMutationKey], id)) return;
             // Mismas reglas de montos que el backend revisa al autorizar
             // (EC-563, CO-03): se avisan aquí en vez de mandar una petición
             // que va a rechazar. Sobre la fila viva, la más reciente.
             const montosError = getListRowMontosError(operationsQuote);
             if (montosError) {
               toast.error(montosError);
+              onClose();
               return;
             }
-            authorizeOperationsQuote(id);
+            authorizeOperationsQuote(id, { onSettled: onClose });
           }}
         />
       );
@@ -163,11 +186,14 @@ export function OperationsQuoteActionDialogs({
           onOpenChange={handleOpenChange}
           title="Aceptar cambios de la cotización operativa"
           description={`¿Deseas aceptar los cambios de la cotización #${id}?`}
-          confirmText="Aceptar cambios"
+          confirmText={isAcceptingChanges ? "Aceptando..." : "Aceptar cambios"}
           confirmColor="green"
+          closeOnConfirm={false}
+          busy={isAcceptingChanges}
           onConfirm={() => {
             if (!canAcceptOperationsQuoteChanges) return;
-            acceptChangesOperationsQuote(id);
+            if (isRecordMutating(queryClient, [acceptChangesOperationsQuoteMutationKey], id)) return;
+            acceptChangesOperationsQuote(id, { onSettled: onClose });
           }}
         />
       );
@@ -179,11 +205,14 @@ export function OperationsQuoteActionDialogs({
           onOpenChange={handleOpenChange}
           title="Rechazar cambios de la cotización operativa"
           description={`¿Deseas rechazar los cambios de la cotización #${id}?`}
-          confirmText="Rechazar cambios"
+          confirmText={isRejectingChanges ? "Rechazando..." : "Rechazar cambios"}
           confirmColor="red"
+          closeOnConfirm={false}
+          busy={isRejectingChanges}
           onConfirm={() => {
             if (!canAcceptOperationsQuoteChanges) return;
-            rejectChangesOperationsQuote(id);
+            if (isRecordMutating(queryClient, [rejectChangesOperationsQuoteMutationKey], id)) return;
+            rejectChangesOperationsQuote(id, { onSettled: onClose });
           }}
         />
       );
