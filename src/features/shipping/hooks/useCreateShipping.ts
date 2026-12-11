@@ -71,7 +71,8 @@ export interface ParsedShipmentError {
  *  C. Objeto con clave y STRING plano (rechazos de servicio):
  *     `{"despacho_detalle": "Debe enviar al menos una línea para despachar."}`,
  *     o la falta de existencia al sacar las prendas del inventario
- *     (`"No hay existencia en APARTADOS para despachar …: faltan N."`).
+ *     (`"No hay existencia en EMBARQUE para despachar …: faltan N."`; EMBARQUE
+ *     desde nucleo-erp#1842, APARTADOS en packings creados antes).
  *
  * Siempre devuelve un objeto (nunca `null`): ante un error inesperado deja un
  * `formError` genérico para que el banner siempre aparezca.

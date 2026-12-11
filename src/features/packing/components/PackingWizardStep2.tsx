@@ -222,7 +222,7 @@ export function PackingWizardStep2({
           {picking?.cliente_nombre ?? "—"}
         </span>
         <span className="ml-auto rounded-full bg-white dark:bg-white/10 border border-slate-200 dark:border-white/10 px-2 py-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-          {picking?.almacen_nombre ?? "—"}
+          {picking?.almacen_actual_nombre ?? "—"}
         </span>
       </div>
 

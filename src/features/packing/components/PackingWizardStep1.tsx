@@ -88,7 +88,7 @@ export function PackingWizardStep1({ initialSelected, onNext, blockedBy }: Packi
         getKey={(picking) => picking.id}
         isSelected={(picking) => picking.id === selected?.id}
         onSelect={(picking) => setSelected((prev) => (prev?.id === picking.id ? null : picking))}
-        emptyMessage="No hay surtidos disponibles para empacar."
+        emptyMessage="No hay surtidos en EMBARQUE para empacar. Para empacar un surtido, trasládalo a EMBARQUE desde su detalle."
         noResultsMessage="No se encontraron surtidos"
         errorMessage={forbidden ?? "No se pudieron cargar los surtidos."}
         maxHeightClassName="max-h-80"
@@ -111,7 +111,7 @@ export function PackingWizardStep1({ initialSelected, onNext, blockedBy }: Packi
               )}
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-              {picking.cliente_nombre ?? "—"} · {picking.almacen_nombre ?? "—"}
+              {picking.cliente_nombre ?? "—"} · {picking.almacen_actual_nombre ?? "—"}
             </p>
           </>
         )}
