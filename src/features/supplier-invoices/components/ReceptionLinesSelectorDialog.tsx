@@ -14,6 +14,18 @@ import {
   recepcionesFacturables,
   type ReceptionLineOption,
 } from "../utils/receptionLineOptions";
+import { describeVariant } from "@/src/utils/variantLabel";
+
+/**
+ * Producto con color y talla: dos partidas del mismo producto ya no se ven
+ * iguales en el selector, y se pueden buscar por color o talla (EC-1088).
+ */
+const partidaNombre = ({ recepcionDetalle, ocDetalle }: ReceptionLineOption) =>
+  describeVariant({
+    nombre: recepcionDetalle.producto_nombre || ocDetalle.producto_nombre,
+    color: recepcionDetalle.producto_variante_color ?? ocDetalle.producto_variante_color,
+    talla: recepcionDetalle.producto_variante_talla ?? ocDetalle.producto_variante_talla,
+  });
 
 interface ReceptionLinesSelectorDialogProps {
   open: boolean;
@@ -115,7 +127,7 @@ function ReceptionLinesSelectorContent({
       errorMessage="No se pudo calcular lo ya facturado de esta recepción. Intenta de nuevo."
       searchPlaceholder="Buscar por producto..."
       filterPredicate={(option, term) =>
-        `${option.recepcionDetalle.producto_nombre} ${option.ocDetalle.descripcion ?? ""}`
+        `${partidaNombre(option)} ${option.ocDetalle.descripcion ?? ""}`
           .toLowerCase()
           .includes(term)
       }
@@ -132,8 +144,11 @@ function ReceptionLinesSelectorContent({
       renderContent={(option) => (
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">
-              {option.recepcionDetalle.producto_nombre}
+            <p
+              className="text-sm font-semibold text-slate-800 dark:text-slate-100 truncate"
+              title={partidaNombre(option)}
+            >
+              {partidaNombre(option)}
             </p>
             <p className="text-xs text-slate-500 dark:text-slate-400">
               Recibido {formatExactQuantityValue(unitsToQty(option.recibidaUnits))}

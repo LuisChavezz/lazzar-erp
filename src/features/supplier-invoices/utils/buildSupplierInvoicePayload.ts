@@ -47,7 +47,7 @@ const optional = (raw: string, uppercase = false): string | null => {
  * (`proveedor_nombre`, `moneda_codigo`), el FK padre de cada renglón, ni los
  * campos que el formulario arrastra solo para la vista o para validar
  * (`oc_folio`, `recepcion_folio`, `tasa_iva`, `producto_nombre`,
- * `cantidad_recibida`, `cantidad_facturada_previa`, `precio_oc_oculto`).
+ * `producto_variante_color`, `producto_variante_talla`, `cantidad_recibida`, `cantidad_facturada_previa`, `precio_oc_oculto`).
  *
  * Lanza si algún importe no se puede calcular: con valores ya validados eso es
  * un error de programación, y mandar `NaN` al API sería peor que fallar aquí.

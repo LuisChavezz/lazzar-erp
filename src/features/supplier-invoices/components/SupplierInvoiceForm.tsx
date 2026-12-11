@@ -39,6 +39,7 @@ import type {
 } from "@/src/features/purchase-orders/interfaces/purchase-order.interface";
 import { useSupplierInvoiceForm } from "../hooks/useSupplierInvoiceForm";
 import { ReceptionLinesSelectorDialog } from "./ReceptionLinesSelectorDialog";
+import { describeVariant } from "@/src/utils/variantLabel";
 
 interface SupplierInvoiceFormProps {
   /** OC y recepción elegidas en el Paso 1 del asistente. */
@@ -314,6 +315,13 @@ export default function SupplierInvoiceForm({
                           `factura_proveedor_detalles.${index}._form`,
                         );
                         const importes = calcularImportesLinea(line, tasaIva);
+                        // Con color y talla: dos partidas del mismo producto no
+                        // se ven ni se anuncian igual (EC-1088).
+                        const prenda = describeVariant({
+                          nombre: line.producto_nombre,
+                          color: line.producto_variante_color,
+                          talla: line.producto_variante_talla,
+                        });
                         return (
                           <div
                             key={lineKeys[index] ?? index}
@@ -325,8 +333,11 @@ export default function SupplierInvoiceForm({
                                   {index + 1}
                                 </span>
                                 <div className="min-w-0">
-                                  <p className="text-sm font-semibold text-slate-800 dark:text-white truncate">
-                                    {line.producto_nombre}
+                                  <p
+                                    className="text-sm font-semibold text-slate-800 dark:text-white truncate"
+                                    title={prenda}
+                                  >
+                                    {prenda}
                                   </p>
                                   <p className="text-xs text-slate-500 dark:text-slate-400">
                                     Recibido {formatExactQuantityValue(line.cantidad_recibida)}
@@ -338,7 +349,7 @@ export default function SupplierInvoiceForm({
                               <button
                                 type="button"
                                 onClick={() => removeLine(index)}
-                                aria-label={`Quitar ${line.producto_nombre}`}
+                                aria-label={`Quitar ${prenda}`}
                                 className="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors cursor-pointer"
                               >
                                 <DeleteIcon className="w-4 h-4" aria-hidden="true" />
@@ -374,6 +385,7 @@ export default function SupplierInvoiceForm({
                                 {(field) => (
                                   <FormInput
                                     label="Cantidad"
+                                    aria-label={`Cantidad de ${prenda}`}
                                     inputMode="decimal"
                                     placeholder="0.00"
                                     name={field.name}

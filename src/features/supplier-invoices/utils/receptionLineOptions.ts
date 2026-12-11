@@ -241,6 +241,10 @@ export const lineFromReceptionOption = (
     oc_detalle: ocDetalle.id,
     producto: recepcionDetalle.producto,
     producto_nombre: recepcionDetalle.producto_nombre || ocDetalle.producto_nombre,
+    producto_variante_color:
+      recepcionDetalle.producto_variante_color ?? ocDetalle.producto_variante_color ?? null,
+    producto_variante_talla:
+      recepcionDetalle.producto_variante_talla ?? ocDetalle.producto_variante_talla ?? null,
     cantidad_recibida: unitsToQty(recibidaUnits),
     cantidad_facturada_previa: unitsToQty(facturadaUnits),
     precio_oc_oculto: precioOculto,
