@@ -1,7 +1,19 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { isAxiosError } from "axios";
+import toast from "react-hot-toast";
 import { useStaleDataReload } from "@/src/hooks/useStaleDataReload";
+import { useLostResponseCheck } from "@/src/hooks/useLostResponseCheck";
+import { isCreateOutcomeUnknown } from "@/src/utils/actionOutcome";
+import { getShippingOnboarding } from "../services/actions";
+import {
+  isStaleShipmentAttempt,
+  shipmentAttemptOutcome,
+  shipmentAttemptToast,
+} from "../utils/shipmentAttemptOutcome";
+import { invalidateAfterShipmentCreation } from "../utils/invalidateAfterShipmentCreation";
 import { useShippingOnboarding } from "./useShippingOnboarding";
 import { useCreateShipping, type ParsedShipmentError } from "./useCreateShipping";
 import {
@@ -28,6 +40,10 @@ interface UseShippingFormParams {
  */
 export function useShippingForm({ onSuccess }: UseShippingFormParams) {
   const [selectedPackingId, setSelectedPackingId] = useState<number | null>(null);
+  // El embarque elegido AHORA, para que una comprobación tardía sepa si el
+  // formulario sigue en el embarque que comprobó (EC-1087).
+  const selectedPackingRef = useRef<number | null>(null);
+  selectedPackingRef.current = selectedPackingId;
   const [serverBanner, setServerBanner] = useState<string | null>(null);
   const [guia, setGuiaState] = useState("");
   // Cómo sale: por paquetería (paquetería + guía obligatorias) o local (chofer
@@ -38,6 +54,30 @@ export function useShippingForm({ onSuccess }: UseShippingFormParams) {
   const [guiasPorCaja, setGuiasPorCajaState] = useState<Record<number, string>>({});
   const [chofer, setChoferState] = useState<number | null>(null);
   const submitInFlight = useRef(false);
+  /**
+   * El último envío cuya respuesta no llegó (EC-1087): el despacho no lleva
+   * `Idempotency-Key`, así que pudo registrarse. Se conserva mientras siga en
+   * duda, para que un 400 "ya fue despachado" posterior se explique como ese
+   * intento y no como "otro registro".
+   */
+  const unconfirmedAttempt = useRef<{ id: number; packing: number; folio: string; lines: number[] } | null>(
+    null,
+  );
+  const attemptCounter = useRef(0);
+  // Para descartar el resultado de una comprobación que llega tarde: el
+  // formulario ya se cerró o cambió de embarque (EC-1087).
+  const isMounted = useRef(true);
+  useEffect(() => {
+    isMounted.current = true;
+    return () => {
+      isMounted.current = false;
+    };
+  }, []);
+  const queryClient = useQueryClient();
+  const [staleFromOwnAttempt, setStaleFromOwnAttempt] = useState(false);
+  // Comprobación tras una respuesta perdida: bloquea el registro mientras se
+  // relee el embarque, y si la relectura falla, hasta reintentarla.
+  const lostResponse = useLostResponseCheck();
 
   // Onboarding con alcance al packing elegido (elegibilidad por línea, caché
   // mínima). Con `selectedPackingId` en `null` no consulta: el selector busca
@@ -98,6 +138,7 @@ export function useShippingForm({ onSuccess }: UseShippingFormParams) {
     setGuiasPorCajaState({});
     setChoferState(null);
     setServerBanner(null);
+    setStaleFromOwnAttempt(false);
     staleReload.clear();
   };
 
@@ -176,7 +217,9 @@ export function useShippingForm({ onSuccess }: UseShippingFormParams) {
     if (parsed.staleData) {
       // Dato desactualizado: NO es un error terminal. Se recarga la
       // elegibilidad por línea (la casilla afectada quedará deshabilitada y
-      // marcada como "Ya enviada") y se avisa de forma informativa.
+      // marcada como "Ya enviada") y se avisa de forma informativa. Tras un
+      // envío sin respuesta en este diálogo, lo "ya enviado" es ese intento.
+      setStaleFromOwnAttempt(unconfirmedAttempt.current?.packing === selectedPackingId);
       setServerBanner(null);
       void staleReload.reload();
       return;
@@ -185,7 +228,65 @@ export function useShippingForm({ onSuccess }: UseShippingFormParams) {
     setServerBanner(parsed.formError ?? parsed.messages[0] ?? "Error al registrar el envío.");
   };
 
-  const { mutateAsync: createShipment, isPending } = useCreateShipping(handleServerError);
+  const { mutateAsync: createShipment, isPending } = useCreateShipping(handleServerError, {
+    hadUnconfirmedAttempt: () => unconfirmedAttempt.current?.packing === selectedPackingId,
+  });
+
+  /**
+   * Relee el embarque tras un envío sin respuesta y dice qué pasó (EC-1087).
+   * Lee por el servicio, no por la consulta que observa el diálogo: un 400
+   * `packing` (el embarque ya salió completo) cambiaría el diálogo por "ya no
+   * está disponible" antes de poder decir que el envío sí se registró.
+   */
+  const verifyUnconfirmedAttempt = async () => {
+    const attempt = unconfirmedAttempt.current;
+    if (!attempt) return;
+    let lines: Awaited<ReturnType<typeof getShippingOnboarding>>["despacho_detalle"] | null;
+    try {
+      lines = (await getShippingOnboarding(attempt.packing)).despacho_detalle;
+    } catch (error) {
+      // 400 `packing`: el embarque ya no es candidato. No basta para afirmar
+      // que el envío salió (pudo retenerse o cancelarse el pedido).
+      if (isAxiosError(error) && error.response?.status === 400) lines = null;
+      else throw error;
+    }
+    const outcome = shipmentAttemptOutcome(lines, attempt.lines);
+    const message = shipmentAttemptToast(outcome, attempt.folio);
+    // Resultado tardío: el diálogo ya se cerró, o se eligió otro embarque, o
+    // hubo otro intento. Solo se avisa (con el folio) y se releen los envíos;
+    // nada de `onSuccess` ni de estado de un formulario que ya es otro.
+    const isStale = isStaleShipmentAttempt({
+      isMounted: isMounted.current,
+      attempt,
+      currentAttemptId: unconfirmedAttempt.current?.id,
+      selectedPackingId: selectedPackingRef.current,
+    });
+    if (isStale) {
+      if (outcome === "registered") toast.success(message);
+      else toast(message, { icon: "⚠️" });
+      void invalidateAfterShipmentCreation(queryClient);
+      return;
+    }
+    if (outcome === "registered") {
+      unconfirmedAttempt.current = null;
+      setServerBanner(null);
+      toast.success(message);
+      onSuccess();
+      return;
+    }
+    if (outcome === "unconfirmed") {
+      // El embarque ya no se puede enviar: el diálogo lo dirá al releerlo.
+      setServerBanner(message);
+      void refetch();
+      return;
+    }
+    // Sigue pendiente. Se conserva el intento: el servidor aún pudo estar
+    // procesándolo, y un "ya fue despachado" posterior sería ese intento.
+    setServerBanner(
+      "La respuesta no llegó, pero las líneas de este envío siguen pendientes: no se registró. Puedes volver a registrarlo.",
+    );
+    void refetch();
+  };
 
   /**
    * Líneas a enviar. Se recorren las FILAS (no el conjunto de marcados), así
@@ -259,17 +360,29 @@ export function useShippingForm({ onSuccess }: UseShippingFormParams) {
     submitInFlight.current = true;
     try {
       await createShipment(payload);
+      unconfirmedAttempt.current = null;
       onSuccess();
-    } catch {
+    } catch (error) {
       // El error ya se repartió en `handleServerError` (banner / aviso stale) y
-      // el toast lo emitió la mutación.
+      // el toast lo emitió la mutación. Sin respuesta legible, se comprueba si
+      // el envío se registró antes de dejar reintentar (EC-1087).
+      if (isCreateOutcomeUnknown(error)) {
+        attemptCounter.current += 1;
+        unconfirmedAttempt.current = {
+          id: attemptCounter.current,
+          packing: payload.packing,
+          folio: packing?.folio ?? `#${payload.packing}`,
+          lines: payload.despacho_detalle.map((line) => line.packing_detalle),
+        };
+        void lostResponse.check(verifyUnconfirmedAttempt);
+      }
     } finally {
       submitInFlight.current = false;
     }
   };
 
   const handleSubmit = async () => {
-    if (staleReload.isBlocking) return;
+    if (staleReload.isBlocking || lostResponse.isChecking || lostResponse.isBlocked) return;
     setServerBanner(null);
     const payload = buildPayload();
     if (!payload) return;
@@ -295,6 +408,10 @@ export function useShippingForm({ onSuccess }: UseShippingFormParams) {
     serverBanner,
     dismissBanner: () => setServerBanner(null),
     reloadState: staleReload.reloadState,
+    staleFromOwnAttempt,
+    isVerifyingAttempt: lostResponse.isChecking,
+    isVerifyAttemptBlocked: lostResponse.isBlocked,
+    retryVerifyAttempt: lostResponse.retry,
     isReloadBlocking: staleReload.isBlocking,
     reloadData: staleReload.reload,
     dismissReloadNotice: staleReload.clear,

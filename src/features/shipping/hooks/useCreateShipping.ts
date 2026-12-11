@@ -68,7 +68,14 @@ export interface ParsedShipmentError {
 
 /** Banner y toast de un envío cuyo resultado no se sabe. */
 export const shipmentUnconfirmedMessage = (error: unknown) =>
-  `${unknownOutcomeCauseWithDetail(error)} El envío pudo haberse registrado: revisa el listado de envíos antes de registrarlo otra vez.`;
+  `${unknownOutcomeCauseWithDetail(error)} El envío pudo haberse registrado: no lo registres otra vez hasta comprobar si sus líneas ya salieron.`;
+
+/**
+ * Toast del 400 "ya fue despachado" cuando en ESTE diálogo hubo antes un envío
+ * sin respuesta: lo más probable es que ese intento sí se registrara.
+ */
+export const SHIPMENT_OWN_ATTEMPT_STALE_TOAST =
+  "Esas líneas ya salieron, muy probablemente con tu intento anterior, cuya respuesta no llegó. Revisa el listado de envíos.";
 
 /**
  * Normaliza el error de `POST /wms/despachos/`. Cubre las TRES formas del
@@ -210,7 +217,16 @@ export function parseShipmentError(error: unknown): ParsedShipmentError {
  * `{"despacho_detalle": "No hay existencia en … faltan N."}` (string plano,
  * forma C de `parseShipmentError`), que llega tal cual al banner y al toast.
  */
-export const useCreateShipping = (onServerError?: (parsed: ParsedShipmentError) => void) => {
+export const useCreateShipping = (
+  onServerError?: (parsed: ParsedShipmentError) => void,
+  options: {
+    /**
+     * ¿Hubo en este diálogo un envío sin respuesta? Cambia el aviso del 400 "ya
+     * fue despachado": el registro "ajeno" es muy probablemente ese intento.
+     */
+    hadUnconfirmedAttempt?: () => boolean;
+  } = {},
+) => {
   const queryClient = useQueryClient();
 
   return useMutation({
@@ -227,9 +243,12 @@ export const useCreateShipping = (onServerError?: (parsed: ParsedShipmentError) 
       if (parsed.unconfirmed) void invalidateAfterShipmentCreation(queryClient);
 
       if (parsed.staleData) {
-        toast("Alguna línea ya había sido enviada. Revisa la selección antes de volver a registrar.", {
-          icon: "🔄",
-        });
+        toast(
+          options.hadUnconfirmedAttempt?.()
+            ? SHIPMENT_OWN_ATTEMPT_STALE_TOAST
+            : "Alguna línea ya había sido enviada. Revisa la selección antes de volver a registrar.",
+          { icon: "🔄" },
+        );
         return;
       }
 
