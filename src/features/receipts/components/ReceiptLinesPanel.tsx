@@ -5,6 +5,7 @@ import { QuantitySelector } from "@/src/components/QuantitySelector";
 import { ScanCapture, SizeProgressChip, type ScanModo, type ScanResult } from "@/src/components/ScanCapture";
 import { SkuCode } from "@/src/components/SkuCode";
 import { splitSku } from "@/src/utils/sku";
+import { describeVariant } from "@/src/utils/variantLabel";
 import { formatExactQuantityValue } from "@/src/utils/formatCurrency";
 import { capturaManualRecepcion, sumarCantidades } from "../utils/receiptQuantities";
 import { RfidFeedStrip } from "@/src/features/rfid-scanner/components/RfidFeedStrip";
@@ -229,6 +230,13 @@ export function ReceiptLinesPanel({ lines, cantidades, setCantidad, notice, line
                     const qty = qtyOf(line);
                     const lleno = qty >= line.tope;
                     const talla = tallaDe(line);
+                    // Con color: dos colores del mismo producto y talla ya no
+                    // comparten nombre accesible (EC-1088).
+                    const prenda = describeVariant({
+                      nombre: line.nombre,
+                      color: line.color,
+                      talla: talla ? `talla ${talla}` : null,
+                    });
                     const error = lineErrors[line.id];
                     return (
                       <li
@@ -290,7 +298,8 @@ export function ReceiptLinesPanel({ lines, cantidades, setCantidad, notice, line
                             setCantidad(line.id, String(capturaManualRecepcion(next, qty, line.tope, origin === "input")))
                           }
                           min={0}
-                          label={`Cantidad recibida de ${line.nombre}${talla ? ` talla ${talla}` : ""}`}
+                          label={`Cantidad recibida de ${prenda}`}
+                          itemLabel={prenda}
                         />
                       </li>
                     );
