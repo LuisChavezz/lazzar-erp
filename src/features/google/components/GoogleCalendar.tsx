@@ -225,9 +225,7 @@ export const GoogleCalendar = () => {
                   <DropdownMenu.Item
                     key={value}
                     onSelect={() => handleViewChange(value)}
-                    className={`${menuItemClassName({ selected: currentView === value })} font-semibold${
-                      currentView === value ? " bg-sky-50 dark:bg-sky-950/30" : ""
-                    }`}
+                    className={`${menuItemClassName({ selected: currentView === value })} font-semibold`}
                   >
                     <span className="flex w-3 items-center justify-center">
                       {currentView === value && (

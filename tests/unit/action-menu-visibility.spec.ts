@@ -75,7 +75,7 @@ test.describe("separador y acción destructiva (EC-1079)", () => {
     );
     expect(className).toContain("text-(--red-11)!");
     expect(className).not.toContain("amber");
-    expect(className).not.toContain("sky-600");
+    expect(className).not.toContain("sky-");
   });
 
   test("con `tone` va solo su resaltado; sin él, el de siempre (ambos con `!`)", () => {
