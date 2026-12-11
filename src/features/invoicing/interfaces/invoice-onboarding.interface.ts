@@ -26,6 +26,11 @@ export interface InvoiceOnboardingApiTalla {
   producto_nombre: string | null;
   talla: number;
   talla_nombre: string;
+  /**
+   * Color del renglón del pedido; `null` si no tiene (p. ej. algunas muestras).
+   * Opcional para tolerar un backend anterior a EC-1093.
+   */
+  color_nombre?: string | null;
   /** Precio SIN IVA como string decimal ("269.00"); "0" si la línea no tiene precio. */
   precio_unitario: string;
   cantidad_pedida: number;

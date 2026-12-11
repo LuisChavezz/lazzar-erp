@@ -15,6 +15,7 @@ const invoiceOnboardingTallaSchema = z.object({
   producto_nombre: z.string().nullable(),
   talla: z.number().int(),
   talla_nombre: z.string(),
+  color_nombre: z.string().nullish(),
   precio_unitario: decimalString,
   cantidad_pedida: z.number(),
   cantidad_facturada: z.number(),
