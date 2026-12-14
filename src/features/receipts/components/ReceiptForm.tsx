@@ -32,10 +32,14 @@ import {
 import { useOpParaSalidaMaquila } from "@/src/features/maquila-outputs/hooks/useOpParaSalidaMaquila";
 import { describeRenglon } from "@/src/features/maquila-outputs/utils/salidaMaquilaDraft";
 import type { RfidReconciliationBase } from "@/src/features/rfid-reconciliations/interfaces/rfid-reconciliation.interface";
+import type { ReceiptPendingCreate } from "../hooks/useCreateReceipt";
+import { RECEIPT_PENDING_NOTE_ID } from "../constants/receiptPendingCreate";
 import { ReceiptReconciliationOffer } from "./ReceiptReconciliationOffer";
 
 interface ReceiptFormProps {
   onSuccess: () => void;
+  /** La recepción pendiente (`useReceiptPendingCreate`), de la vista. */
+  pendingCreate: ReceiptPendingCreate;
   /** La OC, OP o SM elegida dejó de ser recibible (`isReceiptSourceRejection`). */
   onSourceRejected?: () => void;
   /** Candidato rearmado tras un 400 por renglón; `null` si ya no se puede recibir (EC-919). */
@@ -69,6 +73,7 @@ const receiptFormSubtitle = (candidate: ReceiptOrderCandidate): string => {
 
 export default function ReceiptForm({
   onSuccess,
+  pendingCreate,
   onSourceRejected,
   onCandidateRefreshed,
   candidate,
@@ -94,8 +99,10 @@ export default function ReceiptForm({
     handleFormSubmit,
     reconciliation,
     handleAlmacenChange,
+    isBlocked,
   } = useReceiptForm({
     onSuccess,
+    pendingCreate,
     candidate,
     onboardingParams,
     onSourceRejected,
@@ -580,7 +587,8 @@ export default function ReceiptForm({
             isPending={isPending}
             // Mientras se buscan encuadres no se registra: lo enviado podría no
             // llevar el que se iba a ligar.
-            disabled={seriesDisponibles.length === 0 || reconciliation.isLoading}
+            disabled={seriesDisponibles.length === 0 || reconciliation.isLoading || isBlocked || isPending}
+            aria-describedby={isBlocked ? RECEIPT_PENDING_NOTE_ID : undefined}
             loadingLabel="Registrando..."
           >
             Registrar Recepción

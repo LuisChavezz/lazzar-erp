@@ -38,6 +38,8 @@ import type {
   PurchaseOrderReceipt,
 } from "@/src/features/purchase-orders/interfaces/purchase-order.interface";
 import { useSupplierInvoiceForm } from "../hooks/useSupplierInvoiceForm";
+import type { SupplierInvoicePendingCreate } from "../hooks/useCreateSupplierInvoice";
+import { SUPPLIER_INVOICE_PENDING_NOTE_ID } from "../constants/supplierInvoiceWizard";
 import { ReceptionLinesSelectorDialog } from "./ReceptionLinesSelectorDialog";
 import { describeVariant } from "@/src/utils/variantLabel";
 
@@ -51,6 +53,8 @@ interface SupplierInvoiceFormProps {
   onSuccess?: (factura: FacturaProveedor) => void;
   /** Candado del envío, del asistente (ver `useSupplierInvoiceForm`). */
   submitLockRef: RefObject<boolean>;
+  /** El alta pendiente (`useSupplierInvoicePendingCreate`), de la lista. */
+  pendingCreate: SupplierInvoicePendingCreate;
 }
 
 /** Copy único de lo que implica registrar, pintado junto a los botones de envío. */
@@ -68,6 +72,7 @@ export default function SupplierInvoiceForm({
   onBack,
   onSuccess,
   submitLockRef,
+  pendingCreate,
 }: SupplierInvoiceFormProps) {
   const {
     form,
@@ -89,6 +94,7 @@ export default function SupplierInvoiceForm({
     recepcion: recepcionElegida,
     onSuccess,
     submitLockRef,
+    pendingCreate,
   });
 
   const [isLinesPickerOpen, setIsLinesPickerOpen] = useState(false);
@@ -548,6 +554,9 @@ export default function SupplierInvoiceForm({
                 type="button"
                 onClick={() => submitAs("Borrador")}
                 isPending={isPending && objetivo === "Borrador"}
+                // Con un alta sin respuesta no se registra otra (ver el aviso).
+                disabled={isPending || pendingCreate.isBlocked}
+                aria-describedby={pendingCreate.isBlocked ? SUPPLIER_INVOICE_PENDING_NOTE_ID : undefined}
                 loadingLabel="Guardando..."
                 className="bg-slate-600! hover:bg-slate-700! focus:ring-slate-500!"
               >
@@ -557,6 +566,8 @@ export default function SupplierInvoiceForm({
                 type="button"
                 onClick={() => submitAs("Registrada")}
                 isPending={isPending && objetivo === "Registrada"}
+                disabled={isPending || pendingCreate.isBlocked}
+                aria-describedby={pendingCreate.isBlocked ? SUPPLIER_INVOICE_PENDING_NOTE_ID : undefined}
                 loadingLabel="Registrando..."
                 className="bg-amber-600! hover:bg-amber-700! focus:ring-amber-500!"
               >

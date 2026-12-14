@@ -11,6 +11,9 @@ import {
 } from "../utils/supplierInvoiceDocument";
 import { SupplierInvoiceDocumentStep } from "./SupplierInvoiceDocumentStep";
 import SupplierInvoiceForm from "./SupplierInvoiceForm";
+import { PendingCreateNotice } from "@/src/components/PendingCreateNotice";
+import { SUPPLIER_INVOICE_PENDING_NOTE_ID } from "../constants/supplierInvoiceWizard";
+import type { SupplierInvoicePendingCreate } from "../hooks/useCreateSupplierInvoice";
 
 /**
  * Contenido del asistente de alta de factura de proveedor. El documento (OC y
@@ -22,32 +25,55 @@ export function SupplierInvoiceCreateWizard({
   goToStep,
   submitLockRef,
   onCreated,
+  pendingCreate,
 }: {
   currentStep: SupplierInvoiceWizardStep;
   goToStep: (step: SupplierInvoiceWizardStep) => void;
   submitLockRef: RefObject<boolean>;
   onCreated: (factura: FacturaProveedor) => void;
+  /** El alta pendiente (`useSupplierInvoicePendingCreate`), de la lista. */
+  pendingCreate: SupplierInvoicePendingCreate;
 }) {
+  // Con un alta sin respuesta no se registra otra factura: el aviso y
+  // "Reintentar envío" salen en los dos pasos (al reabrir el diálogo, el
+  // asistente arranca en el Paso 1).
+  const notice = pendingCreate.isBlocked && (
+    <PendingCreateNotice
+      id={SUPPLIER_INVOICE_PENDING_NOTE_ID}
+      documento="factura de proveedor"
+      isRetrying={pendingCreate.isRetrying}
+      lastAttempt={pendingCreate.lastAttempt}
+      hint={pendingCreate.hint}
+      onRetry={() => void pendingCreate.retry()}
+    />
+  );
   const [documento, setDocumento] = useState<SupplierInvoiceDocumento>(
     EMPTY_SUPPLIER_INVOICE_DOCUMENTO,
   );
 
   if (currentStep === "step-2" && canContinueFromDocumentStep(documento)) {
     return (
-      <SupplierInvoiceForm
-        oc={documento.oc}
-        recepcion={documento.recepcion}
-        onBack={() => goToStep("step-1")}
-        onSuccess={onCreated}
-        submitLockRef={submitLockRef}
-      />
+      <div className="flex flex-col gap-4">
+        {notice}
+        <SupplierInvoiceForm
+          oc={documento.oc}
+          recepcion={documento.recepcion}
+          onBack={() => goToStep("step-1")}
+          onSuccess={onCreated}
+          submitLockRef={submitLockRef}
+          pendingCreate={pendingCreate}
+        />
+      </div>
     );
   }
   return (
-    <SupplierInvoiceDocumentStep
-      documento={documento}
-      onChange={setDocumento}
-      onContinue={() => goToStep("step-2")}
-    />
+    <div className="flex flex-col gap-4">
+      {notice}
+      <SupplierInvoiceDocumentStep
+        documento={documento}
+        onChange={setDocumento}
+        onContinue={() => goToStep("step-2")}
+      />
+    </div>
   );
 }

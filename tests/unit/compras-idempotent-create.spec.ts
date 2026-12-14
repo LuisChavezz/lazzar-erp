@@ -4,6 +4,9 @@ import { v1_api } from "@/src/api/v1.api";
 import { newIdempotencyKey } from "@/src/utils/idempotencyKey";
 import { postPurchaseOrder } from "@/src/features/purchase-orders/services/actions";
 import { createOcFromNeeds } from "@/src/features/purchase-needs/services/actions";
+import { createReceipt } from "@/src/features/receipts/services/actions";
+import { createSupplierInvoice } from "@/src/features/supplier-invoices/services/actions";
+import { parseSupplierInvoiceCreateError } from "@/src/features/supplier-invoices/hooks/useCreateSupplierInvoice";
 import { distributePurchaseOrderCreateError } from "@/src/features/purchase-orders/hooks/usePostPurchaseOrder";
 import { linesStateFrom } from "@/src/features/purchase-orders/hooks/usePurchaseOrderLines";
 import { lineFromProducto } from "@/src/features/purchase-orders/utils/purchaseOrderLines";
@@ -138,6 +141,8 @@ test.describe("servicios de Compras: clave y cuerpo exactos, 200 y 201", () => {
     // El reenvío de los `onboarding/` responde 200, como el alta; los demás, 201.
     { name: "orden de compra", url: "/compras/ordenes/onboarding/", send: postPurchaseOrder, replay: 200 },
     { name: "OC desde necesidades", url: "/compras/ordenes/desde-necesidades/", send: createOcFromNeeds, replay: 201 },
+    { name: "recepción", url: "/compras/recepciones/onboarding/", send: createReceipt, replay: 200 },
+    { name: "factura de proveedor", url: "/finanzas/facturas-proveedor/", send: createSupplierInvoice, replay: 201 },
   ];
 
   for (const { name, url, send, replay } of cases) {
@@ -274,5 +279,30 @@ test.describe("alta de OC en un solo POST", () => {
       handlers,
     );
     expect(onlyLines.toastMessage).toBe("TELA AZUL: Número no válido.");
+  });
+});
+
+// ── Factura de proveedor: respuesta perdida ──────────────────────────────────
+
+test.describe("factura de proveedor sin respuesta", () => {
+  test("el aviso remite a «Reintentar envío», no a revisar el listado", () => {
+    const parsed = parseSupplierInvoiceCreateError(new AxiosError("Network Error", "ERR_NETWORK"));
+    expect(parsed.unconfirmed).toBe(true);
+    expect(parsed.formError).toContain(
+      "La factura de proveedor pudo haberse registrado: usa «Reintentar envío», no la registra dos veces.",
+    );
+    expect(parsed.formError).not.toMatch(/Network Error|revisa el listado/i);
+  });
+
+  test("los 400 del alta se siguen repartiendo igual (por renglón, folio, proveedor, moneda)", () => {
+    const parsed = parseSupplierInvoiceCreateError(
+      httpError(400, {
+        folio: ["La recepción ya tiene una factura vigente con el folio F-1."],
+        factura_proveedor_detalles: { "1": { cantidad: ["Solo quedan 4 por facturar (recibido 10, ya facturado 6)."] } },
+      }),
+    );
+    expect(parsed.unconfirmed).toBe(false);
+    expect(parsed.fieldErrors.folio).toBe("La recepción ya tiene una factura vigente con el folio F-1.");
+    expect(parsed.lineErrors[1]).toEqual({ cantidad: "Solo quedan 4 por facturar (recibido 10, ya facturado 6)." });
   });
 });

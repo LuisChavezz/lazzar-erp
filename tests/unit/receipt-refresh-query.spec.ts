@@ -22,7 +22,8 @@ const STUBS = {
   `,
   "@/src/features/receipts/services/actions": `
     exports.getReceiptOnboargingData = function (params) { return window.__onboarding(params); };
-    exports.createReceipt = function (payload) { return window.__create(payload); };
+    // EC-1098: el alta viaja como { key, body } (Idempotency-Key + cuerpo serializado).
+    exports.createReceipt = function (submission) { return window.__create(JSON.parse(submission.body)); };
   `,
 };
 
@@ -38,7 +39,10 @@ const HARNESS = `
   var Theme = window.__modules[3].Theme;
   var Manager = window.__modules[4].ReceiptStepManager;
   var Toaster = window.__modules[5].Toaster;
+  var useReceiptPendingCreate = window.__modules[6].useReceiptPendingCreate;
   var h = React.createElement;
+  // La recepción pendiente vive en la vista (EC-1098); aquí, en un envoltorio.
+  var Root = function () { return h(Manager, { pendingCreate: useReceiptPendingCreate({}) }); };
 
   var oc = function (id, pendiente) {
     return {
@@ -84,7 +88,7 @@ const HARNESS = `
     defaultOptions: { queries: { staleTime: 900000, retry: false, refetchOnWindowFocus: false } }
   });
   ReactDOMClient.createRoot(document.getElementById("root")).render(
-    h(Theme, null, h(Query.QueryClientProvider, { client: client }, h(Manager), h(Toaster))));
+    h(Theme, null, h(Query.QueryClientProvider, { client: client }, h(Root), h(Toaster))));
 `;
 
 interface HarnessWindow {
@@ -106,6 +110,7 @@ const open = async (page: Page) => {
       "@radix-ui/themes",
       "@/src/features/receipts/components/ReceiptStepManager",
       "react-hot-toast",
+      "@/src/features/receipts/hooks/useCreateReceipt",
     ],
     { aliases: { axios: "node_modules/axios/dist/browser/axios.cjs" }, stubs: STUBS },
   );

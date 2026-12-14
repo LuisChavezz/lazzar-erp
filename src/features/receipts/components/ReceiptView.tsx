@@ -13,6 +13,7 @@ import { MainDialog } from "@/src/components/MainDialog";
 import { DialogHeader } from "@/src/components/DialogHeader";
 import { Button } from "@/src/components/Button";
 import { ReceiptStepManager } from "./ReceiptStepManager";
+import { useReceiptPendingCreate } from "../hooks/useCreateReceipt";
 import {
   parseReceiptTab,
   RECEIPT_DEFAULT_TAB,
@@ -97,6 +98,10 @@ export function ReceiptView() {
     setEntryReconciliationId(null);
     removeEntryParam();
   };
+  // La recepción sin respuesta vive aquí y no en el diálogo, que se desmonta al
+  // cerrar: cerrarlo y volver a abrirlo no la borra (EC-1098). Si "Reintentar
+  // envío" confirma que quedó registrada, cierra el diálogo.
+  const pendingCreate = useReceiptPendingCreate({ onDone: () => handleDialogOpenChange(false) });
 
   // Ver el listado exige `R-WMS-RECEPCIONES` (ver `routePermissions`); dar de
   // alta exige además `C-WMS-RECEPCIONES`. `hasPermission` ya cortocircuita
@@ -187,6 +192,7 @@ export function ReceiptView() {
                 onClose={() => handleDialogOpenChange(false)}
                 onSelectionChange={setSelectedCandidate}
                 entryReconciliationId={entryReconciliationId}
+                pendingCreate={pendingCreate}
               />
             </MainDialog>
           )

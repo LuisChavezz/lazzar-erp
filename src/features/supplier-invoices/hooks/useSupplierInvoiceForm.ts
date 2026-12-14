@@ -28,7 +28,8 @@ import {
   lineFromReceptionOption,
   type ReceptionLineOption,
 } from "../utils/receptionLineOptions";
-import { useCreateSupplierInvoice } from "./useCreateSupplierInvoice";
+import { useCreateSupplierInvoice, type SupplierInvoicePendingCreate } from "./useCreateSupplierInvoice";
+import { isCreateOutcomeUnknown } from "@/src/utils/actionOutcome";
 
 const LINE_ERROR_PREFIX = "factura_proveedor_detalles";
 
@@ -55,11 +56,17 @@ export function useSupplierInvoiceForm({
   recepcion,
   onSuccess,
   submitLockRef,
+  pendingCreate,
 }: {
   oc: PurchaseOrder;
   recepcion: PurchaseOrderReceipt;
   onSuccess?: (factura: FacturaProveedor) => void;
   submitLockRef: RefObject<boolean>;
+  /**
+   * El alta pendiente (`useSupplierInvoicePendingCreate`), de la lista: con una
+   * respuesta perdida no se registra otra factura hasta "Reintentar envío".
+   */
+  pendingCreate: SupplierInvoicePendingCreate;
 }) {
   // ── Estado de UI ─────────────────────────────────────────────────────────
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -125,10 +132,12 @@ export function useSupplierInvoiceForm({
     const detail =
       parsed.formError ??
       (hasFieldOrLine ? "Revisa los campos marcados." : "Intenta de nuevo.");
-    // Con respuesta, el alta es atómica: NADA quedó guardado —ni la factura, ni
-    // sus partidas, ni una cuenta por pagar si se iba a registrar—. Sin
-    // respuesta legible no se sabe: el mensaje dice que pudo guardarse (EC-1087).
-    setServerBanner(parsed.unconfirmed ? detail : `No se guardó la factura. ${detail}`);
+    // Sin respuesta legible no se sabe si se guardó: lo dice el aviso del envío
+    // pendiente (`PendingCreateNotice`, con "Reintentar envío"), no un banner
+    // (EC-1098). Con respuesta, el alta es atómica: NADA quedó guardado —ni la
+    // factura, ni sus partidas, ni una cuenta por pagar si se iba a registrar—.
+    if (parsed.unconfirmed) return;
+    setServerBanner(`No se guardó la factura. ${detail}`);
     setBannerErrorTick((tick) => tick + 1);
   };
 
@@ -193,11 +202,17 @@ export function useSupplierInvoiceForm({
       // anterior contradiría al envío en curso.
       toast.dismiss(TOAST_ID_BLOQUEO_REGISTRO_ALTA);
 
+      // La clave y el cuerpo se fijan AQUÍ, una sola vez: un reintento manda
+      // exactamente los mismos bytes. Con un envío pendiente no hay otro.
+      const submission = pendingCreate.begin(buildSupplierInvoicePayload(parsed.data), null);
+      if (!submission) return;
+
       setErrors({});
       setIsSubmitting(true);
 
       try {
-        const factura = await createMutation(buildSupplierInvoicePayload(parsed.data));
+        const factura = await createMutation(submission);
+        pendingCreate.clear();
         // Valores frescos en cada limpieza (ver `usePolizaForm`).
         form.reset(supplierInvoiceFormFromDocumento(oc, recepcion));
         setLineKeys([]);
@@ -206,17 +221,21 @@ export function useSupplierInvoiceForm({
         // La factura CREADA (respuesta del POST): quien monta el formulario puede
         // necesitar sus datos, p. ej. el listado para mostrar su proveedor.
         onSuccess?.(factura);
-      } catch {
+      } catch (error) {
         // El error ya se repartió en `handleServerError` y el toast salió de la
         // mutación. Se captura para que el rechazo de `mutateAsync` no escape por
-        // `void form.handleSubmit()` como unhandled rejection.
+        // `void form.handleSubmit()` como unhandled rejection. Sin respuesta, la
+        // factura pudo registrarse: el envío queda pendiente. Cualquier otro
+        // error no consumió la clave y el siguiente envío lleva una nueva.
+        if (isCreateOutcomeUnknown(error)) pendingCreate.markLost();
+        else pendingCreate.clear();
       } finally {
         setIsSubmitting(false);
       }
     },
   });
 
-  const isPending = isSubmitting || isCreating;
+  const isPending = isSubmitting || isCreating || pendingCreate.isRetrying;
 
   // ── Renglones ────────────────────────────────────────────────────────────
   /** Agrega de golpe las partidas que devolvió el selector. */
@@ -247,7 +266,7 @@ export function useSupplierInvoiceForm({
   const submitAs = (objetivo: SupplierInvoiceFormValues["estatus_objetivo"]) => {
     // Con un envío en curso no se toca ni la intención: la etiqueta de pendiente
     // sigue en el botón que se pulsó.
-    if (submitLockRef.current) return;
+    if (submitLockRef.current || pendingCreate.isBlocked) return;
     form.setFieldValue("estatus_objetivo", objetivo);
     void runWithSubmitLock(submitLockRef, () => form.handleSubmit());
   };

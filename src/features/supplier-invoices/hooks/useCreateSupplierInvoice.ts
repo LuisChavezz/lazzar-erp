@@ -1,6 +1,9 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
+import { usePendingCreate, type CreateSubmission, type PendingCreate } from "@/src/hooks/usePendingCreate";
+import { pendingCreateCancelledMessage } from "@/src/utils/pendingCreateOutcome";
 import { createSupplierInvoice } from "../services/actions";
+import type { FacturaProveedor } from "../interfaces/supplier-invoice.interface";
 import {
   parseSupplierInvoiceError,
   supplierInvoiceErrorToastMessage,
@@ -10,21 +13,46 @@ import { invalidateSupplierInvoiceQueries } from "./invalidateSupplierInvoiceQue
 
 const FALLBACK = "Error al guardar la factura de proveedor";
 
-/** Sin respuesta legible: el alta pudo haberse guardado (no lleva `Idempotency-Key`). */
-const UNKNOWN_OUTCOME =
-  "La factura pudo haberse guardado: revisa el listado de facturas de proveedor antes de capturarla otra vez.";
+/**
+ * Sin respuesta legible: la factura pudo haberse registrado. Desde EC-1098 el
+ * alta lleva `Idempotency-Key`, así que «Reintentar envío» no la duplica.
+ */
+export const SUPPLIER_INVOICE_UNKNOWN_OUTCOME =
+  "La factura de proveedor pudo haberse registrado: usa «Reintentar envío», no la registra dos veces.";
+
+/** El error de un alta, normalizado como lo reparte el formulario. */
+export const parseSupplierInvoiceCreateError = (error: unknown): ParsedSupplierInvoiceError =>
+  parseSupplierInvoiceError(error, `${FALLBACK}.`, SUPPLIER_INVOICE_UNKNOWN_OUTCOME);
 
 /**
- * Mutación de alta de factura de proveedor. `onServerError` recibe el error ya
- * normalizado para que el formulario lo reparta entre banner, cabecera y
- * renglones.
- *
- * El toast de éxito lo decide la RESPUESTA, no la intención: si la factura quedó
- * `Registrada` se dice que se generó la cuenta por pagar.
+ * Lo que sigue a la respuesta del alta o de su reenvío. El toast lo decide la
+ * RESPUESTA, no la intención: si la factura quedó `Registrada` se dice que se
+ * generó la cuenta por pagar. El reenvío trae la factura en su estado ACTUAL:
+ * si ya se canceló, lo dice.
  */
+const announceCreated = (queryClient: QueryClient, factura: FacturaProveedor) => {
+  void invalidateSupplierInvoiceQueries(queryClient, factura);
+  if (factura.estatus === "Cancelada") {
+    toast(pendingCreateCancelledMessage("factura de proveedor"), { icon: "ℹ️" });
+    return;
+  }
+  const etiqueta = factura.folio || `#${factura.id}`;
+  toast.success(
+    factura.estatus === "Registrada"
+      ? `Factura ${etiqueta} registrada: se generó su cuenta por pagar`
+      : `Borrador de factura ${etiqueta} guardado`,
+  );
+};
+
 /** Llave del alta: con ella en vuelo el asistente no se cierra (`StepWizardDialog`). */
 export const createSupplierInvoiceMutationKey = ["create-supplier-invoice"] as const;
 
+/**
+ * Mutación de alta de factura de proveedor (primer envío; ver
+ * `useSupplierInvoicePendingCreate`). `onServerError` recibe el error ya
+ * normalizado para que el formulario lo reparta entre banner, cabecera y
+ * renglones.
+ */
 export const useCreateSupplierInvoice = (
   onServerError?: (parsed: ParsedSupplierInvoiceError) => void,
 ) => {
@@ -32,18 +60,10 @@ export const useCreateSupplierInvoice = (
 
   return useMutation({
     mutationKey: createSupplierInvoiceMutationKey,
-    mutationFn: createSupplierInvoice,
-    onSuccess: (factura) => {
-      void invalidateSupplierInvoiceQueries(queryClient, factura);
-      const etiqueta = factura.folio || `#${factura.id}`;
-      toast.success(
-        factura.estatus === "Registrada"
-          ? `Factura ${etiqueta} registrada: se generó su cuenta por pagar`
-          : `Borrador de factura ${etiqueta} guardado`,
-      );
-    },
+    mutationFn: (submission: CreateSubmission) => createSupplierInvoice(submission),
+    onSuccess: (factura) => announceCreated(queryClient, factura),
     onError: (error) => {
-      const parsed = parseSupplierInvoiceError(error, `${FALLBACK}.`, UNKNOWN_OUTCOME);
+      const parsed = parseSupplierInvoiceCreateError(error);
       onServerError?.(parsed);
       toast.error(supplierInvoiceErrorToastMessage(parsed, FALLBACK));
       // Pudo guardarse: el listado la muestra si quedó registrada.
@@ -51,3 +71,37 @@ export const useCreateSupplierInvoice = (
     },
   });
 };
+
+/**
+ * El alta de factura de proveedor PENDIENTE (EC-1098, `usePendingCreate`): vive
+ * en `SupplierInvoiceList`, fuera del diálogo, así que cerrarlo y volver a
+ * abrirlo no la borra. "Reintentar envío" reenvía el mismo cuerpo con la misma
+ * clave y responde la factura ya creada (`201`, como el alta). `onCreated`
+ * recibe esa factura, como tras el alta normal (cierra el diálogo).
+ */
+export const useSupplierInvoicePendingCreate = ({
+  onCreated,
+}: {
+  onCreated: (factura: FacturaProveedor) => void;
+}) => {
+  const queryClient = useQueryClient();
+  return usePendingCreate<FacturaProveedor, null>({
+    mutationKey: createSupplierInvoiceMutationKey,
+    documento: "factura de proveedor",
+    send: createSupplierInvoice,
+    // Pudo registrarse (y, si se registraba, con su CxP): sin la respuesta no
+    // se sabe ni el estatus ni la OC, así que se releen ambos casos.
+    refresh: () => {
+      void queryClient.invalidateQueries({ queryKey: ["facturas-proveedor"] });
+      void queryClient.invalidateQueries({ queryKey: ["cuentas-por-pagar"] });
+    },
+    onCreated: (factura) => {
+      announceCreated(queryClient, factura);
+      onCreated(factura);
+    },
+    onFailed: (error) =>
+      toast.error(supplierInvoiceErrorToastMessage(parseSupplierInvoiceCreateError(error), FALLBACK)),
+  });
+};
+
+export type SupplierInvoicePendingCreate = PendingCreate<FacturaProveedor, null>;

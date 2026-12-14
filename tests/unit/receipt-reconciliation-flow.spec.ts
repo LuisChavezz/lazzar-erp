@@ -68,7 +68,8 @@ const STUBS = {
     exports.getReceiptsFiltros = function () { return Promise.resolve({ pedidos: [], proveedores: [] }); };
     exports.getReceiptDetail = function () { return new Promise(function () {}); };
     exports.getReceiptOnboargingData = function (params) { return window.__onboarding(params); };
-    exports.createReceipt = function (payload) { return window.__create(payload); };
+    // EC-1098: el alta viaja como { key, body } (Idempotency-Key + cuerpo serializado).
+    exports.createReceipt = function (submission) { return window.__create(JSON.parse(submission.body)); };
   `,
   "@/src/features/rfid-reconciliations/services/actions": `
     exports.getRfidReconciliation = function (id) { return Promise.resolve(window.__reconciliation(id)); };

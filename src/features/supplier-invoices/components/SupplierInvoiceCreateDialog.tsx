@@ -11,7 +11,10 @@ import {
   SUPPLIER_INVOICE_WIZARD_STEPS,
   SUPPLIER_INVOICE_WIZARD_STEP_LABELS,
 } from "../constants/supplierInvoiceWizard";
-import { createSupplierInvoiceMutationKey } from "../hooks/useCreateSupplierInvoice";
+import {
+  createSupplierInvoiceMutationKey,
+  type SupplierInvoicePendingCreate,
+} from "../hooks/useCreateSupplierInvoice";
 import { SupplierInvoiceCreateWizard } from "./SupplierInvoiceCreateWizard";
 
 interface SupplierInvoiceCreateDialogProps {
@@ -19,6 +22,11 @@ interface SupplierInvoiceCreateDialogProps {
   onOpenChange: (open: boolean) => void;
   /** Recibe la factura recién creada (respuesta del POST). */
   onCreated: (factura: FacturaProveedor) => void;
+  /**
+   * El alta pendiente (`useSupplierInvoicePendingCreate`): vive en la lista, así
+   * que cerrar y volver a abrir el diálogo no la borra (EC-1098).
+   */
+  pendingCreate: SupplierInvoicePendingCreate;
 }
 
 /**
@@ -35,6 +43,7 @@ export function SupplierInvoiceCreateDialog({
   open,
   onOpenChange,
   onCreated,
+  pendingCreate,
 }: SupplierInvoiceCreateDialogProps) {
   return (
     <StepWizardDialog
@@ -64,7 +73,7 @@ export function SupplierInvoiceCreateDialog({
         </Dialog.Description>
       }
     >
-      {(wizard) => <SupplierInvoiceCreateWizard {...wizard} onCreated={onCreated} />}
+      {(wizard) => <SupplierInvoiceCreateWizard {...wizard} onCreated={onCreated} pendingCreate={pendingCreate} />}
     </StepWizardDialog>
   );
 }

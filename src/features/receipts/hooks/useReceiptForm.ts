@@ -8,7 +8,8 @@ import type { FormEvent } from "react";
 import type { FormFieldError } from "@/src/utils/getFieldError";
 import { buildReceiptFormSchema, type ReceiptFormValues } from "../schemas/receipt.schema";
 import { receiptOnboardingQueryKey, useReceiptOnboardingData } from "./useReceiptOnboardingData";
-import { CREATE_RECEIPT_MUTATION_KEY, useCreateReceipt } from "./useCreateReceipt";
+import { CREATE_RECEIPT_MUTATION_KEY, useCreateReceipt, type ReceiptPendingCreate } from "./useCreateReceipt";
+import { isCreateOutcomeUnknown } from "@/src/utils/actionOutcome";
 import { useMutationLock } from "@/src/hooks/useMutationLock";
 import type {
   ReceiptOnboardingData,
@@ -58,6 +59,11 @@ interface ReceiptSubmitMeta {
 
 interface UseReceiptFormParams {
   onSuccess: () => void;
+  /**
+   * La recepción pendiente (`useReceiptPendingCreate`), de la vista: con una
+   * respuesta perdida no se registra otra hasta "Reintentar envío".
+   */
+  pendingCreate: ReceiptPendingCreate;
   candidate: ReceiptOrderCandidate;
   /**
    * Filtros de la consulta de la que salió la orden (`?q=&tipo_compra=`). El
@@ -136,6 +142,7 @@ const scrollToFirstValidationError = (
 
 export function useReceiptForm({
   onSuccess,
+  pendingCreate,
   candidate,
   onboardingParams,
   onSourceRejected,
@@ -333,18 +340,32 @@ export function useReceiptForm({
     onSubmitMeta: { encuadreRfid: null } as ReceiptSubmitMeta,
     onSubmit: async ({ value, meta }) => {
       if (!submitLock.isIdle()) return;
+      if (pendingCreate.isBlocked) return;
       if (!validateForm(value)) return;
 
       const payload = buildReceiptPayload(candidate, value, undefined, meta.encuadreRfid);
+      // La clave y el cuerpo se fijan AQUÍ, una sola vez: un reintento manda
+      // exactamente los mismos bytes. Con un envío pendiente no hay otro.
+      const submission = pendingCreate.begin(payload, payload);
+      if (!submission) return;
       setLineErrors({});
       setReconciliationError(null);
 
-      createReceiptMutation.mutate(payload, {
+      createReceiptMutation.mutate({ submission, payload }, {
         onSuccess: () => {
+          pendingCreate.clear();
           form.reset(defaultValues);
           onSuccess();
         },
         onError: (error) => {
+          // Sin respuesta, la recepción pudo registrarse: el envío queda
+          // pendiente. Otro error no consumió la clave y el siguiente envío
+          // lleva una nueva.
+          if (isCreateOutcomeUnknown(error)) {
+            pendingCreate.markLost();
+            return;
+          }
+          pendingCreate.clear();
           if (isReceiptSourceRejection(error)) {
             onSourceRejected?.();
             return;
@@ -483,7 +504,9 @@ export function useReceiptForm({
     formRef,
     cantidadesRef,
     formKey,
-    isPending: createReceiptMutation.isPending,
+    isPending: createReceiptMutation.isPending || pendingCreate.isRetrying,
+    /** Respuesta perdida: no se registra otra recepción hasta reintentar el envío. */
+    isBlocked: pendingCreate.isBlocked,
     warehouses,
     almacenFijo,
     seriesDisponibles,
