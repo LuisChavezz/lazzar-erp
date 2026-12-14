@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { detectBrowserPrintDevices } from "../utils/detectBrowserPrintDevices";
 
 /**
  * Detección de impresoras Zebra vía Browser Print.
@@ -115,6 +116,9 @@ export function useBrowserPrintDevices(): UseBrowserPrintDevicesResult {
     };
   }, []);
 
+  /** Número de la detección en curso; ver `detect`. */
+  const detectionAttemptRef = useRef(0);
+
   const detect = () => {
     const sdk = typeof window === "undefined" ? undefined : window.BrowserPrint;
     if (!sdk) {
@@ -126,56 +130,22 @@ export function useBrowserPrintDevices(): UseBrowserPrintDevicesResult {
     setStatus("detectando");
     setErrorDetail(null);
 
-    // Acumulador local: los dos callbacks del SDK se encadenan y necesitan ver
-    // la lista combinada antes de que React haya re-renderizado.
-    const found: BrowserPrintDevice[] = [];
-    const addDevice = (device: BrowserPrintDevice | null | undefined) => {
-      if (!device) return;
-      if (!found.some((item) => deviceKey(item) === deviceKey(device))) {
-        found.push(device);
+    // La cadena del SDK con su watchdog de 15 s (EC-1104) vive en
+    // `detectBrowserPrintDevices`. Solo la ÚLTIMA detección escribe estado: un
+    // "Reintentar" mientras la anterior seguía pendiente no se pisa con ella.
+    const attempt = ++detectionAttemptRef.current;
+    void detectBrowserPrintDevices(sdk).then((result) => {
+      if (!aliveRef.current || attempt !== detectionAttemptRef.current) return;
+      if (result.failure) {
+        console.error("[BrowserPrint] detección fallida", result.failure.detail);
       }
-    };
-
-    const fail = (detail: unknown) => {
-      if (!aliveRef.current) return;
-      console.error("[BrowserPrint] detección fallida", detail);
-      // Si `getDefaultDevice` sí respondió y el que falló fue
-      // `getLocalDevices`, el agente está vivo: se conserva lo detectado en
-      // vez de degradar a "no detectado", que diría algo falso.
-      if (found.length > 0) {
-        setDevices([...found]);
-        setSelectedKey(deviceKey(found[0]));
-        setStatus("detectado");
-      } else {
-        setDevices([]);
-        setSelectedKey(null);
-        setStatus("no-detectado");
-      }
-      setErrorDetail(errorToText(detail));
-    };
-
-    sdk.getDefaultDevice(
-      "printer",
-      (defaultDevice) => {
-        if (!aliveRef.current) return;
-        addDevice(defaultDevice);
-
-        sdk.getLocalDevices(
-          (deviceList) => {
-            if (!aliveRef.current) return;
-            (deviceList ?? []).forEach(addDevice);
-            setDevices([...found]);
-            // La predeterminada del sistema queda preseleccionada por venir
-            // primera en `found`; si no había, se toma la primera local.
-            setSelectedKey(found.length > 0 ? deviceKey(found[0]) : null);
-            setStatus(found.length > 0 ? "detectado" : "sin-impresoras");
-          },
-          fail,
-          "printer"
-        );
-      },
-      fail
-    );
+      setDevices(result.devices);
+      // La predeterminada del sistema queda preseleccionada por venir primera;
+      // si no había, se toma la primera local.
+      setSelectedKey(result.devices.length > 0 ? deviceKey(result.devices[0]) : null);
+      setStatus(result.status);
+      setErrorDetail(result.failure ? errorToText(result.failure.detail) : null);
+    });
   };
 
   // La detección arranca cuando el SDK avisa que cargó (`onReady` del
