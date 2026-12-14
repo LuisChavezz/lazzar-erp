@@ -28,7 +28,7 @@ import {
 import { isOrderConfirmed } from "@/src/features/orders/utils/pedidoConfirmacion";
 import { pedidoRetencionAction } from "@/src/features/orders/utils/pedidoRetencion";
 import { PedidoRetenidoBadge } from "@/src/features/orders/components/PedidoRetenidoBadge";
-import { formatFolioCorto, hasMeaningfulOc } from "@/src/features/orders/utils/pedidoFormat";
+import { hasMeaningfulOc } from "@/src/features/orders/utils/pedidoFormat";
 import { getProgramacionesValidas } from "@/src/features/orders/utils/pedidoProgramacion";
 import { getPedidoProgramadoProgress } from "@/src/features/orders/utils/pedidoProgramadoProgress";
 import { pedidoDetailHref, pedidoDetailPath } from "@/src/features/orders/constants/pedidoDetailOrigins";
@@ -276,7 +276,7 @@ const FolioCell = ({
             title="Ver detalle"
             className={`group inline-flex items-center gap-1 font-mono text-[13px] font-bold rounded-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${ACTIONABLE_TEXT_CLASS}`}
           >
-            <span title={order.folio || undefined}>{formatFolioCorto(order.folio) || "—"}</span>
+            <span>{order.folio || "—"}</span>
             <ChevronRightIcon
               className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 group-hover:text-sky-500 dark:group-hover:text-sky-400 group-hover:translate-x-0.5 transition-all"
               aria-hidden="true"

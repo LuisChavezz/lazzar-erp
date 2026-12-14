@@ -7,6 +7,7 @@ import { BoxIcon, CheckIcon, PlusIcon } from "@/src/components/Icons";
 import { sanitizeDecimalInput } from "@/src/utils/decimal";
 import { readQuantityInput } from "@/src/utils/quantityInput";
 import { hasLineCode, type LineCodes } from "@/src/utils/sku";
+import { describeVariant } from "@/src/utils/variantLabel";
 import { packingLineProductoNombre } from "../utils/packingLineLabel";
 import type { PackingOnboardingLine } from "../interfaces/packing-onboarding.interface";
 import {
@@ -223,6 +224,9 @@ export function PackingBoxesBoard({
           const activaEsta = i === caja;
           const piezas = pendingBoxPieces(box, boxLines);
           const sinPeso = !(Number.parseFloat(box.peso) > 0);
+          // El aviso por caja solo cuando ya lleva piezas: una caja recién
+          // creada o vacía no lo muestra (el pie sigue diciendo qué bloquea).
+          const avisoPeso = sinPeso && piezas > 0;
           return (
             <div
               key={box.id}
@@ -255,13 +259,22 @@ export function PackingBoxesBoard({
                   {piezas > 0 ? `${miles(piezas)} pzas` : "vacía"}
                 </span>
               </button>
-              <label className="mt-1.5 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
-                <span className="sr-only">Peso de la caja {i + 1}</span>
+              {/* Etiqueta visible (el placeholder se borraba al escribir) y el
+                  aviso de peso faltante ligado al campo (EC-1088). */}
+              <label
+                htmlFor={`${box.id}-peso`}
+                className="mt-1.5 block text-[11px] font-medium text-slate-500 dark:text-slate-400"
+              >
+                Peso (kg)<span className="sr-only"> de la caja {i + 1}</span>
+              </label>
+              <span className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
                 <input
+                  id={`${box.id}-peso`}
                   inputMode="decimal"
-                  placeholder="Peso"
+                  placeholder="0"
                   aria-required="true"
                   aria-invalid={sinPeso}
+                  aria-describedby={avisoPeso ? `${box.id}-peso-falta` : undefined}
                   value={box.peso}
                   onChange={(e) => setPeso(i, e.target.value)}
                   onFocus={(e) => {
@@ -275,8 +288,16 @@ export function PackingBoxesBoard({
                       : "border-slate-200 dark:border-white/10"
                   }`}
                 />
-                kg
-              </label>
+                <span aria-hidden="true">kg</span>
+              </span>
+              {avisoPeso && (
+                <p
+                  id={`${box.id}-peso-falta`}
+                  className="mt-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-400"
+                >
+                  Falta el peso
+                </p>
+              )}
               {piezas === 0 && faltaTotal > 0 && (
                 <button
                   type="button"
@@ -434,7 +455,7 @@ export function PackingBoxesBoard({
                             setActiva(i);
                             e.currentTarget.select();
                           }}
-                          aria-label={`Piezas de ${nombre}${row.talla_nombre ? ` ${row.talla_nombre}` : ""} en la caja ${i + 1}`}
+                          aria-label={`Piezas de ${describeVariant({ nombre, color: row.color_nombre, talla: row.talla_nombre })} en la caja ${i + 1}`}
                           className={`mx-auto block h-8 w-14 rounded-lg border bg-white dark:bg-zinc-900 text-center text-sm font-semibold tabular-nums focus:outline-none focus:ring-2 focus:ring-accent/30 ${
                             boxQty(box, key) > 0
                               ? "border-accent/50 text-slate-900 dark:text-white"

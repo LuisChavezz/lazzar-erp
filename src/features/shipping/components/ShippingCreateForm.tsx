@@ -9,6 +9,7 @@ import { shippingOnboardingErrorMessage } from "../hooks/useShippingOnboarding";
 import { useShippingForm } from "../hooks/useShippingForm";
 import { ShippingLinesTable } from "./ShippingLinesTable";
 import { ShippingPackingSelector } from "./ShippingPackingSelector";
+import { packingAlmacenActual } from "../utils/packingAlmacen";
 import {
   SHIPMENT_GUIA_MAX_LENGTH,
   SHIPMENT_PAQUETERIAS,
@@ -154,11 +155,10 @@ export function ShippingCreateForm({ onSuccess }: ShippingCreateFormProps) {
               {packing?.cliente_nombre ?? "—"}
             </span>
             <span className="ml-auto flex items-center gap-2">
-              {/* `almacen_nombre` es el almacén ORIGEN del picking, no de donde
-                  sale hoy la SALIDA del despacho (su almacén actual, que el
-                  onboarding aún no expone): se rotula como origen. */}
+              {/* Almacén donde están hoy las prendas, de donde sale el despacho
+                  (`almacen_actual_nombre`), como en el paso del empaque. */}
               <span className="rounded-full bg-white dark:bg-white/10 border border-slate-200 dark:border-white/10 px-2 py-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-                Origen: {packing?.almacen_nombre ?? "—"}
+                {packingAlmacenActual(packing)}
               </span>
               <button
                 type="button"

@@ -2,6 +2,7 @@
 
 import { DecimalQuantityInput } from "@/src/components/DecimalQuantityInput";
 import { LayersIcon } from "@/src/components/Icons";
+import { colorNoRepetido, describeVariant } from "@/src/utils/variantLabel";
 import type { InvoiceOnboardingTalla } from "../interfaces/invoice-onboarding.interface";
 import { formatCentavos } from "../utils/invoiceEstimate";
 
@@ -91,6 +92,10 @@ export function InvoiceTallaLinesTable({
             const id = talla.pedido_detalle_talla;
             // Un renglón externo puede no traer nombre (`producto_nombre: null`).
             const productoNombre = talla.producto_nombre ?? "Producto externo";
+            // Color junto a la talla: dos colores del mismo producto y talla se
+            // distinguen a la vista y en la etiqueta del campo (EC-1088).
+            // Sin repetir el que el nombre ya trae, como en la etiqueta.
+            const color = colorNoRepetido(productoNombre, talla.color_nombre);
             const fueraDeCatalogo = talla.producto === null;
             const sinPrecio = talla.precio_unitario_centavos === 0;
 
@@ -107,7 +112,7 @@ export function InvoiceTallaLinesTable({
                       {productoNombre}
                     </p>
                     <span className="inline-flex items-center rounded-full bg-slate-50 dark:bg-slate-500/10 px-2 py-0.5 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
-                      Talla {talla.talla_nombre}
+                      {color ? `${color} · ` : ""}Talla {talla.talla_nombre}
                     </span>
                     {fueraDeCatalogo ? (
                       <span className="inline-flex items-center rounded-full bg-slate-100 dark:bg-white/10 px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
@@ -151,7 +156,7 @@ export function InvoiceTallaLinesTable({
                   decimalPlaces={0}
                   disabled={disabled || !talla.facturable}
                   onChange={(next) => onQuantityChange(id, next)}
-                  label={`Piezas a facturar de ${productoNombre} talla ${talla.talla_nombre}`}
+                  label={`Piezas a facturar de ${describeVariant({ nombre: productoNombre, color, talla: `talla ${talla.talla_nombre}` })}`}
                 />
               </div>
             );

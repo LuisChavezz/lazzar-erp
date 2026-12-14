@@ -151,7 +151,7 @@ const confirmation = (page: Page) => page.getByRole("dialog", { name: "¿Descart
 const cell = (page: Page, garment: string, box: number) =>
   page.getByRole("textbox", { name: `Piezas de ${garment} en la caja ${box}` });
 const weight = (page: Page, box: number) =>
-  page.getByRole("textbox", { name: `Peso de la caja ${box}` });
+  page.getByRole("textbox", { name: `Peso (kg) de la caja ${box}` });
 const submit = (page: Page) => page.getByRole("button", { name: "Registrar embarque" });
 const undo = (page: Page) => page.getByRole("button", { name: "Deshacer" });
 

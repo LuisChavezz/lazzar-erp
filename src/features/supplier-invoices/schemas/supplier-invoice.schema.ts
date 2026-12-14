@@ -248,7 +248,8 @@ const money = z.preprocess((value) => {
  *
  * `recepcion_detalle`, `oc_detalle` y `producto` los siembra el selector y no se
  * editan. `cantidad_recibida` y `cantidad_facturada_previa` viajan solo para
- * validar el tope; `producto_nombre` y `precio_oc_oculto`, solo para pintar.
+ * validar el tope; `producto_nombre`, `producto_variante_color`,
+ * `producto_variante_talla` y `precio_oc_oculto`, solo para pintar.
  */
 export const SupplierInvoiceLineFormSchema = z
   .object({
@@ -259,6 +260,12 @@ export const SupplierInvoiceLineFormSchema = z
     /** FK al producto. El backend exige que coincida con el de ambos detalles. */
     producto: z.number().int().positive(),
     producto_nombre: z.string(),
+    /**
+     * Color y talla de la variante recibida, solo para pintar (EC-1088): con
+     * ellos dos renglones del mismo producto se distinguen. `null` sin variante.
+     */
+    producto_variante_color: z.string().nullish(),
+    producto_variante_talla: z.string().nullish(),
     /** Lo recibido en la recepción, tal cual llega (4 decimales). */
     cantidad_recibida: z.string(),
     /** Lo ya facturado de este renglón en facturas NO canceladas (4 decimales). */

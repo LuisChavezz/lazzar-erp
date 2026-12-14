@@ -7,13 +7,13 @@ import { ScanCapture, SizeProgressChip, type ScanModo, type ScanResult } from "@
 import { RfidFeedStrip } from "@/src/features/rfid-scanner/components/RfidFeedStrip";
 import { SkuCode } from "@/src/components/SkuCode";
 import { formatExactQuantityValue } from "@/src/utils/formatCurrency";
-import { hasLineCode, splitSku } from "@/src/utils/sku";
+import { hasLineCode } from "@/src/utils/sku";
 import type { PickingOnboardingTalla } from "../interfaces/picking-onboarding.interface";
 import type { PickingLineLimits } from "../hooks/usePickingStep2Form";
 import { PendingQuantities } from "@/src/utils/pendingQuantities";
 import { RfidFeedMemory } from "@/src/features/rfid-scanner/utils/rfidScansParams";
 import type { RfidScan } from "@/src/features/rfid-scanner/interfaces/rfid-scanner.interface";
-import { anyScannable, groupByProduct, leerEnSurtido } from "../utils/pickingScan";
+import { anyScannable, groupByProduct, insigniaSkuDelGrupo, leerEnSurtido, raizDelGrupo } from "../utils/pickingScan";
 import { getProgramacionDestinoLabel } from "../utils/pickingDestino";
 
 interface PickingLinesPanelProps {
@@ -43,13 +43,13 @@ const codesOf = (row: PickingOnboardingTalla) => ({
 /**
  * Códigos del producto + color para el encabezado del grupo: el código raíz
  * (modelo), el SKU base modelo/color y el Proscai, para no tener que abrirlo.
+ * El SKU base es el `sku_base` del backend (EC-1093): ya no se deriva del SKU
+ * de la talla, que en el catálogo de Proscai dejaba ver el SKU de una talla.
  */
 const codigosDelGrupo = (rows: readonly PickingOnboardingTalla[]) => {
-  const sku = rows.map((r) => r.producto_variante_sku ?? r.sku_muestra).find((v) => v?.trim());
-  const parts = splitSku(sku);
-  const raiz = rows.find((r) => r.producto_codigo?.trim())?.producto_codigo?.trim() ?? parts?.modelo ?? null;
+  const raiz = raizDelGrupo(rows);
   const proscai = rows.find((r) => r.producto_cod_proscai?.trim())?.producto_cod_proscai?.trim() ?? null;
-  return { raiz, base: parts ? `${parts.modelo} / ${parts.color}` : (sku?.trim() ?? null), proscai };
+  return { raiz, insignia: insigniaSkuDelGrupo(rows), proscai };
 };
 
 /**
@@ -164,12 +164,12 @@ export function PickingLinesPanel({
                 />
                 <span className="min-w-0 flex-1">
                   <span className="flex min-w-0 items-center gap-2">
-                    {codigos.base && (
+                    {codigos.insignia && (
                       <span
                         className="shrink-0 rounded-md bg-slate-900 dark:bg-white/10 px-1.5 py-0.5 font-mono text-[11px] font-bold tracking-wide text-white"
-                        title="SKU: modelo / color"
+                        title={codigos.insignia.titulo}
                       >
-                        {codigos.base}
+                        {codigos.insignia.texto}
                       </span>
                     )}
                     <span className="truncate text-sm font-semibold text-slate-800 dark:text-slate-100">{grupo.nombre}</span>

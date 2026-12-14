@@ -5,6 +5,9 @@ import {
   groupByProduct,
   leerEnSurtido,
   normalizeScanCode,
+  raizDelGrupo,
+  insigniaSkuDelGrupo,
+  skuBaseDelGrupo,
 } from "@/src/features/picking/utils/pickingScan";
 import { PendingQuantities } from "@/src/utils/pendingQuantities";
 import type { PickingOnboardingTalla } from "@/src/features/picking/interfaces/picking-onboarding.interface";
@@ -126,5 +129,56 @@ test.describe("tanda de lecturas de la antena (EC-997)", () => {
       ["warn", "Talla completa"],
     ]);
     expect(escritas).toEqual({ 1: "1", 2: "1", 845: "1" });
+  });
+});
+
+test.describe("skuBaseDelGrupo (EC-1088)", () => {
+  test("usa el sku_base del backend, no el SKU de la talla", () => {
+    expect(
+      skuBaseDelGrupo([
+        talla({ sku_base: "B00066ARE", producto_variante_sku: "B00066ARE2XC" }),
+        talla({ sku_base: "B00066ARE", producto_variante_sku: "B00066AREM" }),
+      ]),
+    ).toBe("B00066ARE");
+  });
+
+  test("sin sku_base no hay etiqueta (null), aunque haya SKU de talla", () => {
+    expect(skuBaseDelGrupo([talla({ sku_base: null, producto_variante_sku: "B00066ARE2XC" })])).toBeNull();
+    expect(skuBaseDelGrupo([talla({ producto_variante_sku: "1000503CH" })])).toBeNull();
+    expect(skuBaseDelGrupo([])).toBeNull();
+  });
+
+  test("ignora las filas sin valor y no elige entre valores distintos", () => {
+    expect(skuBaseDelGrupo([talla({ sku_base: null }), talla({ sku_base: "6003703" })])).toBe("6003703");
+    expect(skuBaseDelGrupo([talla({ sku_base: "6003703" }), talla({ sku_base: "6003300" })])).toBeNull();
+  });
+});
+
+test.describe("insigniaSkuDelGrupo", () => {
+  test("una muestra muestra su sku_muestra, con su propio título", () => {
+    expect(insigniaSkuDelGrupo([talla({ es_muestra: true, sku_muestra: "MU-0042", sku_base: null })])).toEqual({
+      texto: "MU-0042",
+      titulo: "SKU de la muestra",
+    });
+    expect(insigniaSkuDelGrupo([talla({ es_muestra: true, sku_muestra: null, sku_base: null })])).toBeNull();
+  });
+
+  test("el resto usa el SKU de modelo/color del backend", () => {
+    expect(insigniaSkuDelGrupo([talla({ sku_base: "6003703" })])).toEqual({
+      texto: "6003703",
+      titulo: "SKU: modelo / color",
+    });
+    expect(insigniaSkuDelGrupo([talla({ sku_base: null })])).toBeNull();
+  });
+});
+
+test.describe("raizDelGrupo", () => {
+  test("producto interno sin codigo: la raíz sale del SKU (1000503CH → 1000)", () => {
+    expect(raizDelGrupo([talla({ producto_codigo: "", producto_variante_sku: "1000503CH" })])).toBe("1000");
+  });
+
+  test("con producto_codigo, ese; sin código ni SKU interno, null", () => {
+    expect(raizDelGrupo([talla({ producto_codigo: "6003", producto_variante_sku: "1000503CH" })])).toBe("6003");
+    expect(raizDelGrupo([talla({ producto_codigo: null, producto_variante_sku: "B00066ARE2XC" })])).toBeNull();
   });
 });

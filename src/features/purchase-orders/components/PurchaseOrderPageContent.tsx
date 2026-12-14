@@ -43,7 +43,13 @@ import {
   purchaseOrderStatusEntry,
 } from "../constants/purchaseOrderStatus";
 import { canSeeAmounts, formatIvaPercent } from "../utils/purchaseOrderFinance";
-import { getPurchaseOrderProgress, progressBarClass } from "../utils/purchaseOrderProgress";
+import {
+  getPurchaseOrderProgress,
+  progressBarClass,
+  progressBarWidth,
+  progressSuffix,
+  progressValueText,
+} from "../utils/purchaseOrderProgress";
 import { VariantAttributesCaption } from "./VariantAttributesCaption";
 import { usePurchaseOrder } from "../hooks/usePurchaseOrder";
 import type { PurchaseOrderCriticalPathTarget } from "../interfaces/purchase-order-critical-path.interface";
@@ -838,8 +844,16 @@ export function PurchaseOrderPageContent({
                   <span className="tabular-nums">
                     <span className="font-semibold">{formatQuantityValue(progress.recibidas)}</span> de{" "}
                     {formatQuantityValue(progress.solicitadas)} ·{" "}
-                    <span className={progress.pct >= 100 ? "font-semibold text-emerald-600 dark:text-emerald-400" : "font-semibold"}>
-                      {progress.pct}%
+                    <span
+                      className={
+                        progress.saldoCerrado
+                          ? "font-semibold text-slate-600 dark:text-slate-300"
+                          : progress.pct >= 100
+                            ? "font-semibold text-emerald-600 dark:text-emerald-400"
+                            : "font-semibold"
+                      }
+                    >
+                      {progressSuffix(progress)}
                     </span>
                   </span>
                   <span
@@ -848,11 +862,12 @@ export function PurchaseOrderPageContent({
                     aria-valuenow={progress.pct}
                     aria-valuemin={0}
                     aria-valuemax={100}
-                    aria-label={`Recibido ${progress.pct}%`}
+                    aria-valuetext={progressValueText(progress, formatQuantityValue)}
+                    aria-label={`${progress.saldoCerrado ? "Saldo cerrado: recibido" : "Recibido"} ${progress.pct}%`}
                   >
                     <span
-                      className={`block h-full rounded-full ${progressBarClass(progress.pct)}`}
-                      style={{ width: `${progress.pct}%` }}
+                      className={`block h-full rounded-full ${progressBarClass(progress.pct, progress.saldoCerrado)}`}
+                      style={{ width: progressBarWidth(progress) }}
                     />
                   </span>
                 </span>

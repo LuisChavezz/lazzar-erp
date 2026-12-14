@@ -11,7 +11,7 @@ import { FormSelect } from "@/src/components/FormSelect";
 import { StatusBadge } from "@/src/components/StatusBadge";
 import { useClientNow } from "@/src/hooks/useClientNow";
 import { useMutationLock } from "@/src/hooks/useMutationLock";
-import { formatCurrency, formatQuantityValue } from "@/src/utils/formatCurrency";
+import { formatQuantityValue } from "@/src/utils/formatCurrency";
 import { formatShortCalendarDate } from "@/src/utils/formatDate";
 import { getMexicoTodayDate } from "@/src/utils/mexicoTime";
 import { hasPermission } from "@/src/utils/permissions";
@@ -23,7 +23,7 @@ import {
   usePurchaseNeedGroups,
 } from "../hooks/usePurchaseNeeds";
 import { createdOcId } from "../services/actions";
-import { showsUltimoCosto, type PurchaseNeedGroup } from "../utils/normalizeNeedGroup";
+import { formatUltimoCosto, showsUltimoCosto, type PurchaseNeedGroup } from "../utils/normalizeNeedGroup";
 import { usePurchaseAmountsVisibility } from "@/src/features/purchase-orders/hooks/usePurchaseAmountsVisibility";
 import type { PurchaseNeed } from "@/src/features/pre-orders/interfaces/pre-order.interface";
 
@@ -166,7 +166,7 @@ export function PurchaseNeedsView() {
                   <input
                     type="checkbox"
                     className="h-4 w-4 accent-sky-600 cursor-pointer"
-                    aria-label={`Seleccionar las necesidades pendientes de ${g.nombre}`}
+                    aria-label={`Seleccionar las necesidades pendientes de ${g.nombre}${g.sku ? ` (SKU ${g.sku})` : ""}`}
                     checked={allOn}
                     ref={(el) => {
                       if (el) el.indeterminate = someOn && !allOn;
@@ -176,7 +176,11 @@ export function PurchaseNeedsView() {
                   />
                   <div className="min-w-48 flex-1">
                     <p className="font-semibold text-slate-900 dark:text-white">{g.nombre}</p>
-                    <p className="font-mono text-[11px] text-slate-400">{g.codigo ?? "—"}</p>
+                    <p className="font-mono text-[11px] text-slate-400">
+                      {g.codigo ?? "—"}
+                      {/* La variante distingue dos filas del mismo material. */}
+                      {g.sku && <span className="ml-2 text-slate-500 dark:text-slate-300">SKU {g.sku}</span>}
+                    </p>
                   </div>
                   <Stat label="Total a pedir" strong>
                     {formatQuantityValue(g.total)} {g.unidad ?? ""}
@@ -203,7 +207,7 @@ export function PurchaseNeedsView() {
                     </span>
                   </Stat>
                   {showsUltimoCosto(canSeeAmounts, g) && (
-                    <Stat label="Último costo">{g.ultimoCosto == null ? "—" : formatCurrency(g.ultimoCosto, "MXN")}</Stat>
+                    <Stat label="Último costo">{formatUltimoCosto(g)}</Stat>
                   )}
                   <button
                     type="button"

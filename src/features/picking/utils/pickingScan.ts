@@ -1,5 +1,6 @@
 import type { ScanResult } from "@/src/components/ScanCapture";
 import type { PickingOnboardingTalla } from "../interfaces/picking-onboarding.interface";
+import { splitSku } from "@/src/utils/sku";
 
 /**
  * Normaliza un código para comparar: sin espacios, guiones ni "/", en
@@ -95,4 +96,46 @@ export function groupByProduct<T extends PickingOnboardingTalla>(rows: readonly 
     groups.set(key, group);
   }
   return [...groups.values()];
+}
+
+/**
+ * "SKU: modelo / color" del encabezado de un grupo: el `sku_base` que arma el
+ * backend por fila (EC-1093), nunca derivado aquí. `null` (sin etiqueta) si
+ * ninguna fila lo trae o si las filas del grupo traen valores distintos, para
+ * no rotular el grupo con el SKU de solo una de sus variantes.
+ */
+export function skuBaseDelGrupo(rows: readonly Pick<PickingOnboardingTalla, "sku_base">[]): string | null {
+  const valores = new Set(rows.map((r) => r.sku_base?.trim()).filter((v): v is string => !!v));
+  return valores.size === 1 ? [...valores][0] : null;
+}
+
+/**
+ * "Raíz" (modelo) del encabezado de un grupo: el `producto_codigo`; si viene
+ * vacío, el modelo del SKU de la talla (`splitSku`). Hay productos del
+ * catálogo interno sin `codigo`. Solo para la raíz: el SKU de modelo/color
+ * sigue saliendo del `sku_base` del backend.
+ */
+export function raizDelGrupo(
+  rows: readonly Pick<PickingOnboardingTalla, "producto_codigo" | "producto_variante_sku" | "sku_muestra">[],
+): string | null {
+  const codigo = rows.find((r) => r.producto_codigo?.trim())?.producto_codigo?.trim();
+  if (codigo) return codigo;
+  const sku = rows.map((r) => r.producto_variante_sku ?? r.sku_muestra).find((v) => v?.trim());
+  return splitSku(sku)?.modelo ?? null;
+}
+
+/**
+ * Insignia de código del encabezado de un grupo: en una MUESTRA, su
+ * `sku_muestra` (el backend no le arma `sku_base`); en el resto, el SKU de
+ * modelo/color ({@link skuBaseDelGrupo}). `null` si no hay qué mostrar.
+ */
+export function insigniaSkuDelGrupo(
+  rows: readonly Pick<PickingOnboardingTalla, "sku_base" | "es_muestra" | "sku_muestra">[],
+): { texto: string; titulo: string } | null {
+  if (rows.some((r) => r.es_muestra)) {
+    const sku = rows.map((r) => r.sku_muestra?.trim()).find(Boolean);
+    return sku ? { texto: sku, titulo: "SKU de la muestra" } : null;
+  }
+  const base = skuBaseDelGrupo(rows);
+  return base ? { texto: base, titulo: "SKU: modelo / color" } : null;
 }
