@@ -1,3 +1,4 @@
+import type { RefObject } from "react";
 import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { usePendingCreate, type CreateSubmission, type PendingCreate } from "@/src/hooks/usePendingCreate";
 import { isCreateOutcomeUnknown } from "@/src/utils/actionOutcome";
@@ -128,15 +129,38 @@ export const useCreateReceipt = () => {
 };
 
 /**
+ * Lo que guarda el envío pendiente: el cuerpo enviado y la orden de la que salió
+ * (`candidateKey`), para no repartir su rechazo en el formulario de otra orden
+ * (el diálogo se pudo cerrar y reabrir con otra).
+ */
+export interface ReceiptPendingMeta {
+  payload: ReceiptCreatePayload;
+  source: string;
+}
+
+/** El formulario montado: su orden (`candidateKey`) y su reparto de errores. */
+export interface ReceiptRetryTarget {
+  source: string;
+  apply: (error: unknown, payload: ReceiptCreatePayload) => void;
+}
+
+/**
  * La recepción PENDIENTE (EC-1098, `usePendingCreate`): vive en `ReceiptView`,
  * fuera del diálogo, así que cerrarlo y volver a abrirlo no la borra.
  * "Reintentar envío" reenvía el mismo cuerpo con la misma clave y responde la
  * recepción ya creada (`200`, como el alta); si quedó registrada, `onDone`
  * cierra el diálogo.
  */
-export const useReceiptPendingCreate = ({ onDone }: { onDone?: () => void } = {}) => {
+export const useReceiptPendingCreate = ({
+  onDone,
+  retryTargetRef,
+}: {
+  onDone?: () => void;
+  /** Lo registra `ReceiptForm` mientras está montado. */
+  retryTargetRef?: RefObject<ReceiptRetryTarget | null>;
+} = {}) => {
   const queryClient = useQueryClient();
-  return usePendingCreate<unknown, ReceiptCreatePayload>({
+  return usePendingCreate<unknown, ReceiptPendingMeta>({
     mutationKey: CREATE_RECEIPT_MUTATION_KEY,
     documento: "recepción",
     send: createReceipt,
@@ -159,11 +183,18 @@ export const useReceiptPendingCreate = ({ onDone }: { onDone?: () => void } = {}
       }
     },
     onCreated: () => toast.success("Recepción registrada correctamente"),
-    // Un rechazo del reenvío (un `400`: la clave no se consumió) se avisa SIEMPRE
-    // con el texto del backend: el formulario puede no estar montado (diálogo
-    // reabierto en el paso 1) para pintar renglones o el bloque del encuadre.
-    // Si lo está, además lo reparte (`ReceiptStepManager`).
-    onFailed: (error) => {
+    // Un rechazo del reenvío (un `400`: la clave no se consumió). Con el
+    // formulario de ESA orden montado, como el alta normal: el aviso que toque
+    // (sin toast para el encuadre ni para renglones ya ubicados) y el reparto en
+    // el formulario. Si no (otra orden, o el paso 1), solo el toast con el
+    // texto del backend, para que el error nunca quede invisible.
+    onFailed: (error, { payload, source }) => {
+      const target = retryTargetRef?.current;
+      if (target && target.source === source) {
+        reportReceiptCreateError(queryClient, error, payload);
+        target.apply(error, payload);
+        return;
+      }
       toastDrfError(error, "Error al registrar la recepción");
       if (isReceiptSourceRejection(error)) {
         queryClient.invalidateQueries({ queryKey: ["receipt-onboarding-data"] });
@@ -173,4 +204,4 @@ export const useReceiptPendingCreate = ({ onDone }: { onDone?: () => void } = {}
   });
 };
 
-export type ReceiptPendingCreate = PendingCreate<unknown, ReceiptCreatePayload>;
+export type ReceiptPendingCreate = PendingCreate<unknown, ReceiptPendingMeta>;

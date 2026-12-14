@@ -53,12 +53,15 @@ const HARNESS = `
   var Step2 = window.__modules[8].PurchaseOrderOnboardingStep2;
   var useLines = window.__modules[9].usePurchaseOrderLines;
   var Toaster = window.__modules[10].Toaster;
-  var distribute = window.__modules[4].distributePurchaseOrderCreateError;
+  var distributeRetry = window.__modules[4].distributePurchaseOrderRetryFailure;
+  var InvoiceForm = window.__modules[12].default;
+  var applyInvoiceRetry = window.__modules[7].applySupplierInvoiceRetryFailure;
   // Errores de axios de verdad: algunos parsers usan \`instanceof AxiosError\`.
   var AxiosError = window.__modules[11].AxiosError;
   var h = React.createElement;
 
   window.__sent = [];
+  window.__formId = "captura-1";
   window.__script = [];
   window.__send = function (submission) {
     window.__sent.push({ key: submission.key, body: submission.body });
@@ -94,13 +97,16 @@ const HARNESS = `
     return h("div", null,
       // Como \`PurchaseOrderOnboardingStepManager\`: el rechazo se reparte en el formulario.
       pc.isBlocked ? h("button", { type: "button", onClick: function () {
-        void pc.retry({ onFailed: function (error, sent) { distribute(error, sent, { onLineErrors: state[1] }); } });
+        void pc.retry({ onFailed: function (error, meta) {
+          distributeRetry(window.__formId, error, meta, { onLineErrors: state[1] });
+        } });
       } }, "Reintentar envío") : null,
       h(Step2, {
         step1Data: { orden_compra: { sucursal: 1, almacen: 2, proveedor: 8, moneda: 1, fecha_vencimiento: null, referencia: "", observaciones: "", tipo_compra: "MP", pedidos: [] } },
         onboardingData: undefined,
         lines: lines,
         pendingCreate: pc,
+        formId: "captura-1",
         onSuccess: noop,
         onHeaderFieldErrors: noop,
         lineErrors: state[0],
@@ -109,15 +115,37 @@ const HARNESS = `
       }));
   }
 
+  // Paso 2 REAL del alta de factura de proveedor, con el aviso como el asistente.
+  function InvoiceStep2() {
+    var pc = hooks.factura({ onCreated: noop });
+    window.__pc = pc;
+    var retryTargetRef = React.useRef(null);
+    var submitLockRef = React.useRef(false);
+    return h("div", null,
+      pc.isBlocked ? h("button", { type: "button", onClick: function () {
+        void pc.retry({ onFailed: function (error, meta) { applyInvoiceRetry(retryTargetRef.current, error, meta); } });
+      } }, "Reintentar envío") : null,
+      h(InvoiceForm, {
+        oc: { id: 222, folio: "O-00001", proveedor: 5, proveedor_nombre: "EDER", moneda: 1, moneda_codigo: "MXN", sucursal: 1, sucursal_nombre: "Toneles", porcentaje_iva: "0" },
+        recepcion: { id: 1226, folio: "RC-00081" },
+        onBack: noop,
+        onSuccess: noop,
+        submitLockRef: submitLockRef,
+        pendingCreate: pc,
+        retryTargetRef: retryTargetRef,
+      }));
+  }
+
   var client = new Query.QueryClient({ defaultOptions: { queries: { retry: false } } });
   ReactDOMClient.createRoot(document.getElementById("root")).render(
-    h(Theme, null, h(Query.QueryClientProvider, { client: client }, doc === "oc-step2" ? h(OcStep2) : h(Probe), h(Toaster))));
+    h(Theme, null, h(Query.QueryClientProvider, { client: client }, doc === "oc-step2" ? h(OcStep2) : doc === "factura-form" ? h(InvoiceStep2) : h(Probe), h(Toaster))));
 `;
 
 interface HarnessWindow {
   __sent: { key: string; body: string }[];
   __send: (submission: { key: string; body: string }) => Promise<unknown>;
   __script: unknown[];
+  __formId: string;
   __pc: {
     isBlocked: boolean;
     begin: (payload: unknown, meta: unknown) => { key: string; body: string } | null;
@@ -144,6 +172,7 @@ const open = async (page: Page, doc: string) => {
       "@/src/features/purchase-orders/hooks/usePurchaseOrderLines",
       "react-hot-toast",
       "axios",
+      "@/src/features/supplier-invoices/components/SupplierInvoiceForm",
     ],
     {
       aliases: { axios: "node_modules/axios/dist/browser/axios.cjs" },
@@ -170,6 +199,14 @@ const VALIDATION_400 = {
   factura: { factura_proveedor_detalles: { "0": { cantidad: ["Solo quedan 4 por facturar (recibido 10, ya facturado 6)."] } } },
 } as const;
 
+/** El `meta` que cada módulo guarda con su envío (ver cada hook de alta). */
+const META: Record<keyof typeof VALIDATION_400, unknown> = {
+  oc: { formId: "captura-1", lines: [{ key: "p:11", label: "TELA AZUL" }] },
+  necesidades: null,
+  recepcion: { payload: { recepcion: { orden_compra: 1 }, detalle: [] }, source: "oc-1" },
+  factura: { recepcion: 1226 },
+};
+
 const MESSAGES: Record<keyof typeof VALIDATION_400, string> = {
   oc: "Asegúrese de que este valor es mayor o igual a 1.",
   necesidades: "Solo se consolidan necesidades pendientes.",
@@ -184,16 +221,15 @@ for (const doc of Object.keys(VALIDATION_400) as (keyof typeof VALIDATION_400)[]
     await expect(state).toHaveText("libre");
 
     // Primer envío: la respuesta se pierde.
-    await page.evaluate((data) => {
+    await page.evaluate(({ data, meta }) => {
       const w = window as unknown as HarnessWindow;
       w.__script = ["lose", { status: 400, data }];
-      // `meta`: lo que cada módulo guarda para nombrar errores (la OC, sus renglones).
-      const submission = w.__pc.begin({ intento: 1 }, [{ key: "p:11", label: "TELA AZUL" }]);
+      const submission = w.__pc.begin({ intento: 1 }, meta);
       void w.__send(submission!).catch(() => w.__pc.markLost());
-    }, VALIDATION_400[doc]);
+    }, { data: VALIDATION_400[doc], meta: META[doc] });
     await expect(state).toHaveText("bloqueado");
     // Con el envío pendiente no se captura otro.
-    expect(await page.evaluate(() => (window as unknown as HarnessWindow).__pc.begin({ intento: 9 }, []))).toBeNull();
+    expect(await page.evaluate((meta) => (window as unknown as HarnessWindow).__pc.begin({ intento: 9 }, meta), META[doc])).toBeNull();
 
     // «Reintentar envío»: mismo cuerpo y misma clave; el backend responde 400.
     const outcome = await page.evaluate(() => (window as unknown as HarnessWindow).__pc.retry());
@@ -205,7 +241,7 @@ for (const doc of Object.keys(VALIDATION_400) as (keyof typeof VALIDATION_400)[]
     await expect(page.getByText(message, { exact: false }).first()).toBeVisible();
 
     // Corregido, el siguiente envío lleva una clave NUEVA con su cuerpo nuevo.
-    const next = await page.evaluate(() => (window as unknown as HarnessWindow).__pc.begin({ intento: 2 }, []));
+    const next = await page.evaluate((meta) => (window as unknown as HarnessWindow).__pc.begin({ intento: 2 }, meta), META[doc]);
     const [first, retry] = await sent(page);
     expect(retry).toEqual(first);
     expect(next).not.toBeNull();
@@ -228,11 +264,14 @@ test("OC: tras el 400 del reintento, «Volver» y «Crear Orden» se habilitan y
   await expect(page.getByRole("button", { name: "Reintentar envío" })).toBeVisible();
   await expect(crear).toBeDisabled();
   await expect(volver).toBeDisabled();
+  // Solo lectura: el reenvío manda los renglones ENVIADOS.
+  await expect(page.getByPlaceholder("Filtrar productos...")).toBeDisabled();
 
   await page.getByRole("button", { name: "Reintentar envío" }).click();
   await expect(page.getByRole("button", { name: "Reintentar envío" })).toHaveCount(0);
   await expect(crear).toBeEnabled();
   await expect(volver).toBeEnabled();
+  await expect(page.getByPlaceholder("Filtrar productos...")).toBeEnabled();
   await expect(page.getByText("Revisa estos productos:")).toBeVisible();
   await expect(page.getByText("Asegúrese de que este valor es mayor o igual a 1.").first()).toBeVisible();
 
@@ -244,4 +283,58 @@ test("OC: tras el 400 del reintento, «Volver» y «Crear Orden» se habilitan y
   expect(again.key).not.toBe(first.key);
   expect(JSON.parse(again.body)).toEqual(JSON.parse(first.body));
   expect(JSON.parse(again.body)).toMatchObject({ orden_compra: { proveedor: 8 }, detalle: [{ producto: 11 }] });
+});
+
+test("OC: el 400 del reintento de OTRA captura no se pinta en esta; solo el toast", async ({ page }) => {
+  await open(page, "oc-step2");
+  await page.evaluate((data) => {
+    (window as unknown as HarnessWindow).__script = ["lose", { status: 400, data }];
+  }, VALIDATION_400.oc);
+  await page.getByRole("button", { name: "Crear Orden" }).click();
+  await expect(page.getByRole("button", { name: "Reintentar envío" })).toBeVisible();
+  // El asistente se cerró y se reabrió: otra captura.
+  await page.evaluate(() => {
+    (window as unknown as HarnessWindow).__formId = "captura-2";
+  });
+  await page.getByRole("button", { name: "Reintentar envío" }).click();
+  await expect(page.getByRole("button", { name: "Reintentar envío" })).toHaveCount(0);
+  await expect(page.getByText(/TELA AZUL: Asegúrese/)).toBeVisible();
+  await expect(page.getByText("Revisa estos productos:")).toHaveCount(0);
+});
+
+test("factura de proveedor: el 400 del reintento se pinta en el campo y en el banner, y el formulario vuelve a ser editable", async ({ page }) => {
+  await open(page, "factura-form");
+  const folio = page.getByPlaceholder("Folio de la factura del proveedor");
+  await expect(folio).toBeEnabled();
+  const message = "La recepción ya tiene una factura vigente con el folio F-1.";
+  await page.evaluate((text) => {
+    const w = window as unknown as HarnessWindow;
+    w.__script = ["lose", { status: 400, data: { folio: [text] } }];
+    const submission = w.__pc.begin({ folio: "F-1" }, { recepcion: 1226 });
+    void w.__send(submission!).catch(() => w.__pc.markLost());
+  }, message);
+  await expect(page.getByRole("button", { name: "Reintentar envío" })).toBeVisible();
+  await expect(folio).toBeDisabled();
+
+  await page.getByRole("button", { name: "Reintentar envío" }).click();
+  await expect(page.getByRole("button", { name: "Reintentar envío" })).toHaveCount(0);
+  await expect(folio).toBeEnabled();
+  await expect(page.getByText(/^No se guardó la factura\./)).toBeVisible();
+  // En el campo (además del toast).
+  await expect(page.getByText(message)).toHaveCount(2);
+});
+
+test("factura de proveedor: el 400 del reintento de OTRA recepción no toca el formulario", async ({ page }) => {
+  await open(page, "factura-form");
+  const message = "La recepción ya tiene una factura vigente con el folio F-1.";
+  await page.evaluate((text) => {
+    const w = window as unknown as HarnessWindow;
+    w.__script = ["lose", { status: 400, data: { folio: [text] } }];
+    const submission = w.__pc.begin({ folio: "F-1" }, { recepcion: 999 });
+    void w.__send(submission!).catch(() => w.__pc.markLost());
+  }, message);
+  await page.getByRole("button", { name: "Reintentar envío" }).click();
+  await expect(page.getByRole("button", { name: "Reintentar envío" })).toHaveCount(0);
+  await expect(page.getByText(message)).toHaveCount(1);
+  await expect(page.getByText(/^No se guardó la factura/)).toHaveCount(0);
 });

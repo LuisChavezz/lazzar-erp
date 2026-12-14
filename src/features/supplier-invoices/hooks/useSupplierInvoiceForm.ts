@@ -28,7 +28,12 @@ import {
   lineFromReceptionOption,
   type ReceptionLineOption,
 } from "../utils/receptionLineOptions";
-import { useCreateSupplierInvoice, type SupplierInvoicePendingCreate } from "./useCreateSupplierInvoice";
+import {
+  parseSupplierInvoiceCreateError,
+  useCreateSupplierInvoice,
+  type SupplierInvoicePendingCreate,
+  type SupplierInvoiceRetryTarget,
+} from "./useCreateSupplierInvoice";
 import { isCreateOutcomeUnknown } from "@/src/utils/actionOutcome";
 
 const LINE_ERROR_PREFIX = "factura_proveedor_detalles";
@@ -204,7 +209,9 @@ export function useSupplierInvoiceForm({
 
       // La clave y el cuerpo se fijan AQUÍ, una sola vez: un reintento manda
       // exactamente los mismos bytes. Con un envío pendiente no hay otro.
-      const submission = pendingCreate.begin(buildSupplierInvoicePayload(parsed.data), null);
+      const submission = pendingCreate.begin(buildSupplierInvoicePayload(parsed.data), {
+        recepcion: recepcion.id,
+      });
       if (!submission) return;
 
       setErrors({});
@@ -293,6 +300,14 @@ export function useSupplierInvoiceForm({
   return {
     form,
     formRef,
+    /**
+     * Destino del rechazo de "Reintentar envío" (EC-1098): la recepción de este
+     * formulario y el mismo reparto que el alta (campos, renglones y banner).
+     */
+    retryTarget: {
+      recepcion: recepcion.id,
+      apply: (error: unknown) => handleServerError(parseSupplierInvoiceCreateError(error)),
+    } satisfies SupplierInvoiceRetryTarget,
     isPending,
     lineKeys,
     serverBanner,

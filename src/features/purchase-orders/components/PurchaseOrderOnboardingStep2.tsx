@@ -40,6 +40,11 @@ interface PurchaseOrderOnboardingStep2Props {
    * respuesta perdida no se crea otra OC hasta "Reintentar envío".
    */
   pendingCreate: PurchaseOrderPendingCreate;
+  /**
+   * Id de esta captura (uno por montaje del asistente): viaja en el `meta` del
+   * envío pendiente para repartir el rechazo de un reenvío solo aquí.
+   */
+  formId: string;
   /** Called after the order POST succeeds. This is the wizard's final step. */
   onSuccess?: () => void;
   /**
@@ -62,6 +67,7 @@ export function PurchaseOrderOnboardingStep2({
   onboardingData,
   lines,
   pendingCreate,
+  formId,
   onSuccess,
   onHeaderFieldErrors,
   lineErrors,
@@ -99,7 +105,10 @@ export function PurchaseOrderOnboardingStep2({
     // cuerpo se fijan AQUÍ, una sola vez: un reintento manda exactamente los
     // mismos bytes. Con un envío pendiente no hay otro.
     const sent = sentPurchaseOrderLines(lines);
-    const submission = pendingCreate.begin(buildPurchaseOrderCreatePayload(step1Data, lines), sent);
+    const submission = pendingCreate.begin(buildPurchaseOrderCreatePayload(step1Data, lines), {
+      formId,
+      lines: sent,
+    });
     if (!submission) return;
     onLineErrors([]);
 
@@ -119,16 +128,20 @@ export function PurchaseOrderOnboardingStep2({
 
   return (
     <div className="space-y-4">
-      {isProductoTerminado ? (
-        <PurchaseOrderVariantLinesPicker lines={lines} monedaCodigo={monedaCodigo} />
-      ) : (
-        <PurchaseOrderProductLinesList
-          catalog={onboardingData?.busqueda.productos ?? []}
-          catalogTruncated={onboardingData?.busqueda.productos_truncado === true}
-          lines={lines}
-          monedaCodigo={monedaCodigo}
-        />
-      )}
+      {/* Con un envío sin respuesta, solo lectura: «Reintentar envío» manda los
+          renglones ENVIADOS, así que un cambio aquí no viajaría (EC-1098). */}
+      <fieldset disabled={isBlocked} className="min-w-0 disabled:opacity-60">
+        {isProductoTerminado ? (
+          <PurchaseOrderVariantLinesPicker lines={lines} monedaCodigo={monedaCodigo} />
+        ) : (
+          <PurchaseOrderProductLinesList
+            catalog={onboardingData?.busqueda.productos ?? []}
+            catalogTruncated={onboardingData?.busqueda.productos_truncado === true}
+            lines={lines}
+            monedaCodigo={monedaCodigo}
+          />
+        )}
+      </fieldset>
 
       {/* ── Renglones rechazados por el backend ──────────────────────── */}
       {visibleLineErrors.length > 0 && (

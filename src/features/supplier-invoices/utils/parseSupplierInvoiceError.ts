@@ -36,9 +36,10 @@ export interface ParsedSupplierInvoiceError {
   messages: string[];
   /**
    * Sin respuesta legible (`isCreateOutcomeUnknown`: red, timeout o 5xx): la
-   * operación pudo haberse aplicado. Estas escrituras no llevan
-   * `Idempotency-Key`, así que el banner NO afirma que no se guardó nada
-   * (EC-1087).
+   * operación pudo haberse aplicado, así que el banner NO afirma que no se
+   * guardó nada (EC-1087). El alta lleva `Idempotency-Key` (EC-1098): su
+   * respuesta perdida va al aviso de envío pendiente con «Reintentar envío».
+   * La edición (`PATCH`) no la lleva.
    */
   unconfirmed: boolean;
 }

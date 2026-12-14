@@ -13,8 +13,9 @@ import { usePurchaseOrderLines } from "../hooks/usePurchaseOrderLines";
 import { PurchaseOrderOnboardingStep1 } from "./PurchaseOrderOnboardingStep1";
 import { PURCHASE_ORDER_PENDING_NOTE_ID, PurchaseOrderOnboardingStep2 } from "./PurchaseOrderOnboardingStep2";
 import { PendingCreateNotice } from "@/src/components/PendingCreateNotice";
+import { newIdempotencyKey } from "@/src/utils/idempotencyKey";
 import {
-  distributePurchaseOrderCreateError,
+  distributePurchaseOrderRetryFailure,
   type PurchaseOrderPendingCreate,
 } from "../hooks/usePostPurchaseOrder";
 import type { PurchaseOrderLineError } from "../utils/purchaseOrderCreate";
@@ -49,6 +50,9 @@ export function PurchaseOrderOnboardingStepManager({
   // Errores por campo con los que el backend rechazó el encabezado: el Step 1
   // los muestra bajo su campo al volver a él.
   const [headerErrors, setHeaderErrors] = useState<PurchaseOrderHeaderFieldErrors>({});
+  // Id de esta captura: el rechazo de un reenvío solo se reparte aquí si lo
+  // mandó este mismo asistente (no otro, cerrado y reabierto) (EC-1098).
+  const [formId] = useState(newIdempotencyKey);
   // Renglones que el backend rechazó en el último envío: el Step 2 los lista.
   const [lineErrors, setLineErrors] = useState<PurchaseOrderLineError[]>([]);
 
@@ -104,15 +108,16 @@ export function PurchaseOrderOnboardingStepManager({
 
   /**
    * "Reintentar envío" desde el aviso: un rechazo definitivo (un `400`) se
-   * reparte en el encabezado y los renglones, como en el alta. Si la OC quedó
+   * reparte en el encabezado y los renglones, como en el alta, solo si el envío
+   * salió de esta captura; si no, queda el toast del `onFailed` del hook. Si la OC quedó
    * creada, su almacén se recuerda como tras el alta (si el encabezado sigue a
    * la mano: al reabrir el diálogo ya no está).
    */
   const retryPendingCreate = () =>
     void pendingCreate
       .retry({
-        onFailed: (error, sent) =>
-          void distributePurchaseOrderCreateError(error, sent, {
+        onFailed: (error, meta) =>
+          distributePurchaseOrderRetryFailure(formId, error, meta, {
             onHeaderFieldErrors: handleHeaderFieldErrors,
             onLineErrors: setLineErrors,
           }),
@@ -177,6 +182,7 @@ export function PurchaseOrderOnboardingStepManager({
               onboardingData={onboardingData}
               lines={lines}
               pendingCreate={pendingCreate}
+              formId={formId}
               onSuccess={handleStep2Success}
               onHeaderFieldErrors={handleHeaderFieldErrors}
               lineErrors={lineErrors}

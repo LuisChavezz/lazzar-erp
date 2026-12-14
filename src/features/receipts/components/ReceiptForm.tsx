@@ -33,8 +33,7 @@ import {
 import { useOpParaSalidaMaquila } from "@/src/features/maquila-outputs/hooks/useOpParaSalidaMaquila";
 import { describeRenglon } from "@/src/features/maquila-outputs/utils/salidaMaquilaDraft";
 import type { RfidReconciliationBase } from "@/src/features/rfid-reconciliations/interfaces/rfid-reconciliation.interface";
-import type { ReceiptPendingCreate } from "../hooks/useCreateReceipt";
-import type { ReceiptCreatePayload } from "../interfaces/receipt-onboarding.interface";
+import type { ReceiptPendingCreate, ReceiptRetryTarget } from "../hooks/useCreateReceipt";
 import { RECEIPT_PENDING_NOTE_ID } from "../constants/receiptPendingCreate";
 import { ReceiptReconciliationOffer } from "./ReceiptReconciliationOffer";
 
@@ -43,10 +42,10 @@ interface ReceiptFormProps {
   /** La recepción pendiente (`useReceiptPendingCreate`), de la vista. */
   pendingCreate: ReceiptPendingCreate;
   /**
-   * Donde el formulario deja su reparto de errores para el rechazo de
-   * "Reintentar envío" (el aviso vive en el step manager, EC-1098).
+   * Donde el formulario se registra (su orden y su reparto de errores) para el
+   * rechazo de "Reintentar envío" (`useReceiptPendingCreate`, EC-1098).
    */
-  retryFailureRef?: RefObject<((error: unknown, payload: ReceiptCreatePayload) => void) | null>;
+  retryTargetRef?: RefObject<ReceiptRetryTarget | null>;
   /** La OC, OP o SM elegida dejó de ser recibible (`isReceiptSourceRejection`). */
   onSourceRejected?: () => void;
   /** Candidato rearmado tras un 400 por renglón; `null` si ya no se puede recibir (EC-919). */
@@ -81,7 +80,7 @@ const receiptFormSubtitle = (candidate: ReceiptOrderCandidate): string => {
 export default function ReceiptForm({
   onSuccess,
   pendingCreate,
-  retryFailureRef,
+  retryTargetRef,
   onSourceRejected,
   onCandidateRefreshed,
   candidate,
@@ -108,7 +107,7 @@ export default function ReceiptForm({
     reconciliation,
     handleAlmacenChange,
     isBlocked,
-    applyServerError,
+    retryTarget,
   } = useReceiptForm({
     onSuccess,
     pendingCreate,
@@ -119,13 +118,13 @@ export default function ReceiptForm({
     entryReconciliation,
   });
 
-  // El rechazo de "Reintentar envío" se reparte aquí, como el del alta: el aviso
-  // vive en el step manager, que lo llama si el formulario está montado.
+  // El rechazo de "Reintentar envío" se reparte aquí, como el del alta, solo si
+  // es de esta misma orden (`useReceiptPendingCreate` compara `source`).
   useEffect(() => {
-    if (!retryFailureRef) return;
-    retryFailureRef.current = applyServerError;
+    if (!retryTargetRef) return;
+    retryTargetRef.current = retryTarget;
     return () => {
-      retryFailureRef.current = null;
+      retryTargetRef.current = null;
     };
   });
 
@@ -235,8 +234,10 @@ export default function ReceiptForm({
       onSubmit={handleFormSubmit}
       className="w-full"
     >
+      {/* Con un envío sin respuesta, solo lectura: «Reintentar envío» manda lo
+          ENVIADO, así que un cambio aquí no viajaría (EC-1098). */}
       <fieldset
-        disabled={isPending}
+        disabled={isPending || isBlocked}
         className="group-disabled:opacity-50"
       >
         {/* ── Datos de recepción ─────────────────────────────────────── */}

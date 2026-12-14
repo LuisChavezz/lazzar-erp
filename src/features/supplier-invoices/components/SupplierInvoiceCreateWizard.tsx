@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { RefObject } from "react";
 import type { FacturaProveedor } from "../interfaces/supplier-invoice.interface";
 import type { SupplierInvoiceWizardStep } from "../constants/supplierInvoiceWizard";
@@ -13,7 +13,11 @@ import { SupplierInvoiceDocumentStep } from "./SupplierInvoiceDocumentStep";
 import SupplierInvoiceForm from "./SupplierInvoiceForm";
 import { PendingCreateNotice } from "@/src/components/PendingCreateNotice";
 import { SUPPLIER_INVOICE_PENDING_NOTE_ID } from "../constants/supplierInvoiceWizard";
-import type { SupplierInvoicePendingCreate } from "../hooks/useCreateSupplierInvoice";
+import {
+  applySupplierInvoiceRetryFailure,
+  type SupplierInvoicePendingCreate,
+  type SupplierInvoiceRetryTarget,
+} from "../hooks/useCreateSupplierInvoice";
 
 /**
  * Contenido del asistente de alta de factura de proveedor. El documento (OC y
@@ -34,6 +38,14 @@ export function SupplierInvoiceCreateWizard({
   /** El alta pendiente (`useSupplierInvoicePendingCreate`), de la lista. */
   pendingCreate: SupplierInvoicePendingCreate;
 }) {
+  // El formulario montado se registra aquí: el rechazo de "Reintentar envío"
+  // (un `400`, la clave no se consumió) se reparte en él si es de la misma
+  // recepción; si no, queda el toast del `onFailed` del hook (EC-1098).
+  const retryTargetRef = useRef<SupplierInvoiceRetryTarget | null>(null);
+  const retryPendingCreate = () =>
+    void pendingCreate.retry({
+      onFailed: (error, meta) => applySupplierInvoiceRetryFailure(retryTargetRef.current, error, meta),
+    });
   // Con un alta sin respuesta no se registra otra factura: el aviso y
   // "Reintentar envío" salen en los dos pasos (al reabrir el diálogo, el
   // asistente arranca en el Paso 1).
@@ -44,7 +56,7 @@ export function SupplierInvoiceCreateWizard({
       isRetrying={pendingCreate.isRetrying}
       lastAttempt={pendingCreate.lastAttempt}
       hint={pendingCreate.hint}
-      onRetry={() => void pendingCreate.retry()}
+      onRetry={retryPendingCreate}
     />
   );
   const [documento, setDocumento] = useState<SupplierInvoiceDocumento>(
@@ -62,6 +74,7 @@ export function SupplierInvoiceCreateWizard({
           onSuccess={onCreated}
           submitLockRef={submitLockRef}
           pendingCreate={pendingCreate}
+          retryTargetRef={retryTargetRef}
         />
       </div>
     );

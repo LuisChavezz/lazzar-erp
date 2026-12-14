@@ -38,7 +38,10 @@ import type {
   PurchaseOrderReceipt,
 } from "@/src/features/purchase-orders/interfaces/purchase-order.interface";
 import { useSupplierInvoiceForm } from "../hooks/useSupplierInvoiceForm";
-import type { SupplierInvoicePendingCreate } from "../hooks/useCreateSupplierInvoice";
+import type {
+  SupplierInvoicePendingCreate,
+  SupplierInvoiceRetryTarget,
+} from "../hooks/useCreateSupplierInvoice";
 import { SUPPLIER_INVOICE_PENDING_NOTE_ID } from "../constants/supplierInvoiceWizard";
 import { ReceptionLinesSelectorDialog } from "./ReceptionLinesSelectorDialog";
 import { describeVariant } from "@/src/utils/variantLabel";
@@ -55,6 +58,11 @@ interface SupplierInvoiceFormProps {
   submitLockRef: RefObject<boolean>;
   /** El alta pendiente (`useSupplierInvoicePendingCreate`), de la lista. */
   pendingCreate: SupplierInvoicePendingCreate;
+  /**
+   * Donde el formulario se registra (su recepción y su reparto de errores) para
+   * el rechazo de "Reintentar envío" del asistente (EC-1098).
+   */
+  retryTargetRef?: RefObject<SupplierInvoiceRetryTarget | null>;
 }
 
 /** Copy único de lo que implica registrar, pintado junto a los botones de envío. */
@@ -73,10 +81,12 @@ export default function SupplierInvoiceForm({
   onSuccess,
   submitLockRef,
   pendingCreate,
+  retryTargetRef,
 }: SupplierInvoiceFormProps) {
   const {
     form,
     formRef,
+    retryTarget,
     isPending,
     lineKeys,
     serverBanner,
@@ -98,6 +108,16 @@ export default function SupplierInvoiceForm({
   });
 
   const [isLinesPickerOpen, setIsLinesPickerOpen] = useState(false);
+
+  // El rechazo de "Reintentar envío" se reparte aquí, como el del alta, solo si
+  // es de esta misma recepción (lo compara el asistente).
+  useEffect(() => {
+    if (!retryTargetRef) return;
+    retryTargetRef.current = retryTarget;
+    return () => {
+      retryTargetRef.current = null;
+    };
+  });
 
   // Mismo recurso que `PolizaForm`: el banner vive arriba y el usuario puede
   // estar desplazado en las partidas cuando llega el rechazo.
@@ -134,7 +154,9 @@ export default function SupplierInvoiceForm({
   return (
     <>
       <form ref={formRef} onSubmit={handleFormSubmit} className="w-full">
-        <fieldset disabled={isPending} className="space-y-6">
+        {/* Con un envío sin respuesta, solo lectura: «Reintentar envío» manda lo
+            ENVIADO, así que un cambio aquí no viajaría (EC-1098). */}
+        <fieldset disabled={isPending || pendingCreate.isBlocked} className="space-y-6">
           {serverBanner && (
             <div
               ref={bannerRef}

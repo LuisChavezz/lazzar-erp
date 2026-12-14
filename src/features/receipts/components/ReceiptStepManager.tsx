@@ -21,7 +21,7 @@
 
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState, type RefObject } from "react";
 import { ArrowRight } from "lucide-react";
 import { StepProgressBar } from "@/src/components/StepProgressBar";
 import { Loader } from "@/src/components/Loader";
@@ -33,11 +33,10 @@ import { CATALOG_SELECTOR_DEBOUNCE_MS } from "@/src/utils/catalogSelectorQuery";
 import type { TipoCompra } from "@/src/features/purchase-orders/constants/purchaseOrderTipoCompra";
 import ReceiptForm from "./ReceiptForm";
 import { PendingCreateNotice } from "@/src/components/PendingCreateNotice";
-import type { ReceiptPendingCreate } from "../hooks/useCreateReceipt";
+import type { ReceiptPendingCreate, ReceiptRetryTarget } from "../hooks/useCreateReceipt";
 import { RECEIPT_PENDING_NOTE_ID } from "../constants/receiptPendingCreate";
 import type {
   ReceiptOnboardingParams,
-  ReceiptCreatePayload,
   ReceiptOrderCandidate,
   ReceiptOrderType,
 } from "../interfaces/receipt-onboarding.interface";
@@ -59,6 +58,11 @@ interface ReceiptStepManagerProps {
    * que cerrar y volver a abrir el diálogo no la borra.
    */
   pendingCreate: ReceiptPendingCreate;
+  /**
+   * Donde el formulario montado se registra para el rechazo de "Reintentar
+   * envío" (`useReceiptPendingCreate`, EC-1098).
+   */
+  retryTargetRef?: RefObject<ReceiptRetryTarget | null>;
 }
 
 export function ReceiptStepManager({
@@ -66,6 +70,7 @@ export function ReceiptStepManager({
   onSelectionChange,
   entryReconciliationId = null,
   pendingCreate,
+  retryTargetRef,
 }: ReceiptStepManagerProps) {
   const [orderType, setOrderType] = useState<ReceiptOrderType>("compra");
   const [selection, setSelection] = useState<{
@@ -84,14 +89,6 @@ export function ReceiptStepManager({
     setSelection(candidate && params ? { candidate, params } : null);
     onSelectionChange?.(candidate);
   };
-
-  // Reparto del rechazo de "Reintentar envío" en el formulario montado (sus
-  // renglones, el encuadre o el origen): lo registra `ReceiptForm` (EC-1098).
-  const retryFailureRef = useRef<((error: unknown, payload: ReceiptCreatePayload) => void) | null>(null);
-  const retryPendingCreate = () =>
-    void pendingCreate.retry({
-      onFailed: (error, payload) => retryFailureRef.current?.(error, payload),
-    });
 
   const canAdvance = selectedOrder !== null;
   const { currentStep, steps, goNext, goBack, reset, goToForm } =
@@ -180,7 +177,7 @@ export function ReceiptStepManager({
           isRetrying={pendingCreate.isRetrying}
           lastAttempt={pendingCreate.lastAttempt}
           hint={pendingCreate.hint}
-          onRetry={retryPendingCreate}
+          onRetry={() => void pendingCreate.retry()}
         />
       )}
 
@@ -229,7 +226,7 @@ export function ReceiptStepManager({
             <ReceiptForm
               onSuccess={handleFormSuccess}
               pendingCreate={pendingCreate}
-              retryFailureRef={retryFailureRef}
+              retryTargetRef={retryTargetRef}
               onSourceRejected={handleSourceRejected}
               onCandidateRefreshed={handleCandidateRefreshed}
               candidate={selection.candidate}

@@ -73,6 +73,33 @@ export const useCreateSupplierInvoice = (
 };
 
 /**
+ * Lo que guarda el envío pendiente: la recepción facturada, para repartir el
+ * rechazo de un reenvío solo en el formulario de esa misma recepción (el
+ * diálogo se pudo cerrar y reabrir con otra).
+ */
+export interface SupplierInvoicePendingMeta {
+  recepcion: number;
+}
+
+/** El formulario montado: su recepción y su reparto de errores (EC-1098). */
+export interface SupplierInvoiceRetryTarget {
+  recepcion: number;
+  apply: (error: unknown) => void;
+}
+
+/**
+ * Reparte el rechazo de "Reintentar envío" en el formulario montado solo si es
+ * de la misma recepción; si no, queda el toast del `onFailed` del hook.
+ */
+export const applySupplierInvoiceRetryFailure = (
+  target: SupplierInvoiceRetryTarget | null,
+  error: unknown,
+  { recepcion }: SupplierInvoicePendingMeta,
+) => {
+  if (target && target.recepcion === recepcion) target.apply(error);
+};
+
+/**
  * El alta de factura de proveedor PENDIENTE (EC-1098, `usePendingCreate`): vive
  * en `SupplierInvoiceList`, fuera del diálogo, así que cerrarlo y volver a
  * abrirlo no la borra. "Reintentar envío" reenvía el mismo cuerpo con la misma
@@ -85,7 +112,7 @@ export const useSupplierInvoicePendingCreate = ({
   onCreated: (factura: FacturaProveedor) => void;
 }) => {
   const queryClient = useQueryClient();
-  return usePendingCreate<FacturaProveedor, null>({
+  return usePendingCreate<FacturaProveedor, SupplierInvoicePendingMeta>({
     mutationKey: createSupplierInvoiceMutationKey,
     documento: "factura de proveedor",
     send: createSupplierInvoice,
@@ -104,4 +131,4 @@ export const useSupplierInvoicePendingCreate = ({
   });
 };
 
-export type SupplierInvoicePendingCreate = PendingCreate<FacturaProveedor, null>;
+export type SupplierInvoicePendingCreate = PendingCreate<FacturaProveedor, SupplierInvoicePendingMeta>;

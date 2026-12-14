@@ -128,6 +128,32 @@ export const usePostPurchaseOrder = (handlers: PurchaseOrderCreateErrorHandlers 
 };
 
 /**
+ * Lo que guarda el envío pendiente: los renglones enviados (para nombrar sus
+ * errores) y el asistente que lo mandó (`formId`, uno por montaje), para no
+ * repartir su rechazo en el de otra captura (el diálogo se pudo cerrar y
+ * reabrir).
+ */
+export interface PurchaseOrderPendingMeta {
+  formId: string;
+  lines: readonly SentPurchaseOrderLine[];
+}
+
+/**
+ * Reparte el rechazo de "Reintentar envío" (como `distributePurchaseOrderCreateError`)
+ * solo si el envío salió de la captura `formId`; si no, queda el toast del
+ * `onFailed` de `usePurchaseOrderPendingCreate`.
+ */
+export const distributePurchaseOrderRetryFailure = (
+  formId: string,
+  error: unknown,
+  meta: PurchaseOrderPendingMeta,
+  handlers: PurchaseOrderCreateErrorHandlers,
+) => {
+  if (meta.formId !== formId) return;
+  void distributePurchaseOrderCreateError(error, meta.lines, handlers);
+};
+
+/**
  * El alta de OC PENDIENTE (EC-1098, `usePendingCreate`): vive en
  * `PurchaseOrderView`, fuera del diálogo, así que cerrarlo y volver a abrirlo no
  * la borra. "Reintentar envío" reenvía el mismo cuerpo con la misma clave; si la
@@ -135,19 +161,16 @@ export const usePostPurchaseOrder = (handlers: PurchaseOrderCreateErrorHandlers 
  */
 export const usePurchaseOrderPendingCreate = ({ onDone }: { onDone?: () => void } = {}) => {
   const queryClient = useQueryClient();
-  return usePendingCreate<PurchaseOrderOnboardingResponse, readonly SentPurchaseOrderLine[]>({
+  return usePendingCreate<PurchaseOrderOnboardingResponse, PurchaseOrderPendingMeta>({
     mutationKey: POST_PURCHASE_ORDER_MUTATION_KEY,
     documento: "orden de compra",
     send: postPurchaseOrder,
     refresh: () => refreshAfterCreate(queryClient),
     onCreated: (response) => announceCreated(queryClient, response),
     // Sin el formulario a la mano (p. ej. el diálogo se reabrió): solo el toast.
-    onFailed: (error, lines) => reportPurchaseOrderCreateError(error, lines, {}),
+    onFailed: (error, { lines }) => reportPurchaseOrderCreateError(error, lines, {}),
     onDone,
   });
 };
 
-export type PurchaseOrderPendingCreate = PendingCreate<
-  PurchaseOrderOnboardingResponse,
-  readonly SentPurchaseOrderLine[]
->;
+export type PurchaseOrderPendingCreate = PendingCreate<PurchaseOrderOnboardingResponse, PurchaseOrderPendingMeta>;
