@@ -6,9 +6,20 @@ import { SERVER_ERROR_MESSAGE, requestFailureMessage } from "./requestFailureMes
 /**
  * El documento de un alta con `Idempotency-Key`, para los textos (EC-1030).
  * Desde EC-1082 también surtido (picking), embarque (packing), traspaso y
- * factura (onboarding), las altas que nucleo-erp#1814 hizo idempotentes.
+ * factura (onboarding), las altas que nucleo-erp#1814 hizo idempotentes; desde
+ * EC-1098, las de Compras de nucleo-erp#1879: orden de compra (onboarding y
+ * desde necesidades), recepción y factura de proveedor.
  */
-export type PendingCreateDocument = "pago" | "cobro" | "surtido" | "embarque" | "traspaso" | "factura";
+export type PendingCreateDocument =
+  | "pago"
+  | "cobro"
+  | "surtido"
+  | "embarque"
+  | "traspaso"
+  | "factura"
+  | "orden de compra"
+  | "recepción"
+  | "factura de proveedor";
 
 /** Las palabras que concuerdan con el documento: "el pago" / "la factura". */
 interface DocumentWords {
@@ -46,8 +57,16 @@ const FEMININE: DocumentWords = {
   el_pronombre: "ella",
 };
 
-const wordsFor = (documento: PendingCreateDocument): DocumentWords =>
-  documento === "factura" ? FEMININE : MASCULINE;
+/** Los documentos en femenino: "la factura", "la orden de compra", "la recepción". */
+const FEMININE_DOCUMENTS: ReadonlySet<PendingCreateDocument> = new Set([
+  "factura",
+  "orden de compra",
+  "recepción",
+  "factura de proveedor",
+]);
+
+export const wordsFor = (documento: PendingCreateDocument): DocumentWords =>
+  FEMININE_DOCUMENTS.has(documento) ? FEMININE : MASCULINE;
 
 /** Primera letra en mayúscula ("el pago" → "El pago"). */
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
