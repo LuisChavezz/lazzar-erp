@@ -127,6 +127,31 @@ test.describe("detailLoadErrorMessage", () => {
     expect(detailLoadErrorMessage(httpError(403, { sucursal: "x" }), context)).toBe(transfer.forbiddenFallback);
   });
 
+  test("un `{ error }` legible del backend se muestra tal cual, en cualquier estado", () => {
+    expect(message(httpError(500, { error: "Inventario bloqueado por cierre." }))).toBe(
+      "Inventario bloqueado por cierre.",
+    );
+    expect(message(httpError(503, { error: "Mantenimiento programado." }))).toBe("Mantenimiento programado.");
+    expect(message(httpError(422, { error: "Sucursal no válida." }))).toBe("Sucursal no válida.");
+    expect(message(httpError(403, { error: "Sin acceso a la sucursal." }))).toBe("Sin acceso a la sucursal.");
+    // El `detail` de un 403 gana; un 400/409 lee `error` como cualquier campo.
+    expect(message(httpError(403, { detail: "Sin permiso.", error: "Otro." }))).toBe("Sin permiso.");
+    expect(message(httpError(400, { error: "Parámetro inválido." }))).toBe("Parámetro inválido.");
+    expect(detailLoadErrorMessage(httpError(500, { error: "Bloqueado." }), { ...transfer, id: 154 })).toBe(
+      "No se pudo cargar el traspaso #154. Bloqueado.",
+    );
+  });
+
+  test("un `{ error }` ilegible (HTML, en blanco o no texto) cae en el respaldo", () => {
+    for (const body of [{ error: HTML }, { error: "   " }, { error: ["lista"] }, { error: 42 }]) {
+      const text = message(httpError(503, body));
+      expect(text).toBe("No se pudo cargar el traspaso. Intenta de nuevo.");
+      expectNoRawText(text);
+    }
+    expect(message(httpError(422, { error: HTML }))).toBe("No se pudo cargar el traspaso.");
+    expect(message(httpError(403, { error: HTML }))).toBe(transfer.forbiddenFallback);
+  });
+
   test("rejectionMessage ilegible (HTML o en blanco): el de siempre", () => {
     const context = { ...transfer, rejectionMessage: () => HTML };
     expect(detailLoadErrorMessage(httpError(400, { detail: "Parámetro inválido." }), context)).toBe(

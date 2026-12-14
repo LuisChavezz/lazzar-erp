@@ -1,7 +1,7 @@
 import { isAxiosError } from "axios";
 import { forbiddenDetailMessage, isClientError, isForbiddenError, looksLikeHtml } from "./drfWriteErrors";
 import { firstDrfFieldMessage } from "./firstDrfFieldMessage";
-import { requestFailureMessage } from "./requestFailureMessage";
+import { readableTextBody, requestFailureMessage } from "./requestFailureMessage";
 
 /**
  * ¿Vale la pena ofrecer "Reintentar" tras la carga fallida de un detalle? Solo
@@ -38,13 +38,25 @@ const backendRejectionMessage = (error: unknown, context: DetailLoadErrorContext
   return readable(context.rejectionMessage?.(error)) ?? readable(firstDrfFieldMessage(error));
 };
 
+/**
+ * El `{ error: "..." }` de primer nivel con que algunas vistas del backend
+ * explican la falla (lo que lee `extractErrorMessage`), si es texto legible.
+ */
+const backendErrorField = (error: unknown): string | undefined => {
+  const data = isAxiosError(error) ? error.response?.data : undefined;
+  if (!data || typeof data !== "object" || Array.isArray(data)) return undefined;
+  return readableTextBody((data as Record<string, unknown>).error);
+};
+
 /** El motivo concreto de la falla, o `undefined` si solo cabe el respaldo. */
 const loadErrorReason = (error: unknown, context: DetailLoadErrorContext): string | undefined => {
   const unreadable = requestFailureMessage(error);
   if (unreadable) return unreadable;
-  if (isForbiddenError(error)) return forbiddenDetailMessage(error) ?? context.forbiddenFallback;
-  if (!isRetryableLoadError(error)) return backendRejectionMessage(error, context);
-  return undefined;
+  if (isForbiddenError(error)) {
+    return forbiddenDetailMessage(error) ?? backendErrorField(error) ?? context.forbiddenFallback;
+  }
+  if (!isRetryableLoadError(error)) return backendRejectionMessage(error, context) ?? backendErrorField(error);
+  return backendErrorField(error);
 };
 
 /**
@@ -53,11 +65,13 @@ const loadErrorReason = (error: unknown, context: DetailLoadErrorContext): strin
  * (EC-1090). Solo los errores reintentables (`isRetryableLoadError`) invitan a
  * intentar de nuevo:
  * - sin respuesta legible (timeout, red, 5xx sin cuerpo): `requestFailureMessage`;
- * - `403`: el motivo del backend tal cual (`forbiddenDetailMessage`) o
- *   `forbiddenFallback`;
+ * - `403`: el motivo del backend tal cual (`forbiddenDetailMessage`, o su
+ *   `{ error }`) o `forbiddenFallback`;
  * - `400` y `409`: el mensaje del backend tal cual (`rejectionMessage`, o
  *   `detail`, `non_field_errors` o el de un campo), o el respaldo si no trae
- *   uno legible (en blanco o HTML); otro `4xx`, el respaldo;
+ *   uno legible (en blanco o HTML);
+ * - cualquier otro estado con un `{ error: "..." }` legible: ese texto tal cual
+ *   (EC-1101; sin él, el respaldo);
  * - un error que no es de axios: el respaldo, sin invitar a reintentar;
  * - lo demás (un 5xx con cuerpo, 408, 429): el respaldo con "Intenta de nuevo".
  *
