@@ -4,6 +4,7 @@ import {
   labelOrCode,
 } from "@/src/features/reports/constants/movementLedgerLabels";
 import { isDocumentaryReturnMovement } from "@/src/features/reports/constants/movementOrigin";
+import { MOVEMENT_LEDGER_HEADER_FILTERS } from "@/src/features/reports/components/MovementLedgerColumns";
 
 /**
  * Kardex y reporte por periodo tras nucleo-erp#1866 (EC-1100): la devolución a
@@ -16,8 +17,11 @@ test.describe("Kardex: documento DEVOLUCION_PROVEEDOR", () => {
     expect(labelOrCode(MOVEMENT_LEDGER_DOCUMENTO_LABELS, "DEVOLUCION_PROVEEDOR")).toBe("Devolución a proveedor");
   });
 
-  test("el filtro de documento lo ofrece (sus opciones salen del mismo mapa)", () => {
-    expect(Object.keys(MOVEMENT_LEDGER_DOCUMENTO_LABELS)).toContain("DEVOLUCION_PROVEEDOR");
+  test("el filtro de documento del encabezado lo ofrece", () => {
+    const spec = MOVEMENT_LEDGER_HEADER_FILTERS.documento;
+    expect(spec?.type).toBe("options");
+    const options = spec?.type === "options" ? spec.options : [];
+    expect(options).toContainEqual({ value: "DEVOLUCION_PROVEEDOR", label: "Devolución a proveedor" });
   });
 });
 
