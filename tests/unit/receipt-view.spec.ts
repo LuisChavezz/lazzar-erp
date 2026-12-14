@@ -57,8 +57,22 @@ const STUBS = {
 };
 
 /**
+ * Sesión del harness, con la forma de `actionable-folios-real-cells.spec.ts`.
+ * Abrir Recepciones exige `R-WMS-RECEPCIONES`; el folio del pedido solo enlaza
+ * si además se puede abrir `/orders/[id]` (`PedidoFolioLink` → `useRouteAccess`
+ * → la regla `/orders` de `routePermissions`, que acepta `R-WMS-PEDIDOS`).
+ * Ningún caso da `C-WMS-RECEPCIONES`: el alta queda sin permiso, como antes.
+ */
+const ORIGIN_PERMISSION = "R-WMS-RECEPCIONES";
+const ORDERS_PERMISSION = "R-WMS-PEDIDOS";
+const session = (permissions: string[]) => ({
+  expires: "2099-01-01T00:00:00.000Z",
+  user: { id: "1", role: "user", permissions },
+});
+
+/**
  * Backend simulado con los estatus de `window.__db` (id → estatus). Con
- * `window.__down` todas las peticiones fallan.
+ * `window.__down` todas las peticiones fallan. La sesión es `window.__session`.
  */
 const HARNESS = `
   var React = window.__modules[0];
@@ -105,7 +119,7 @@ const HARNESS = `
   });
   ReactDOMClient.createRoot(document.getElementById("root")).render(
     h(Theme, null,
-      h(SessionProvider, { session: null, refetchOnWindowFocus: false },
+      h(SessionProvider, { session: window.__session, refetchOnWindowFocus: false },
         h(Query.QueryClientProvider, { client: window.__client }, h(View)))));
 `;
 
@@ -121,7 +135,11 @@ interface HarnessWindow {
 const ORIGIN = "http://harness.test";
 let script: string | undefined;
 
-const open = async (page: Page, { search = "", down = false } = {}) => {
+const open = async (
+  page: Page,
+  { search = "", down = false, permissions = [ORIGIN_PERMISSION, ORDERS_PERMISSION] } = {},
+) => {
+  const sessionJson = JSON.stringify(session(permissions));
   script ??= bundleForBrowser(
     [
       "react",
@@ -141,11 +159,12 @@ const open = async (page: Page, { search = "", down = false } = {}) => {
     [data-state="closed"] { animation: salida 60s; }
   </style>`;
   const html = `<!doctype html><html><head><meta charset="utf-8">${style}</head><body><div id="root"></div>${inline(
-    `window.__down = ${down};`,
+    `window.__down = ${down}; window.__session = ${sessionJson};`,
   )}${inline(script)}${inline(HARNESS)}</body></html>`;
+  // Si next-auth relee la sesión, recibe la misma que el harness.
   await page.route(`${ORIGIN}/**`, (route) =>
     route.request().url().includes("/api/auth/")
-      ? route.fulfill({ status: 200, contentType: "application/json", body: "{}" })
+      ? route.fulfill({ status: 200, contentType: "application/json", body: sessionJson })
       : route.fulfill({ status: 200, contentType: "text/html", body: html }),
   );
   const loadErrors: string[] = [];
@@ -280,4 +299,12 @@ test("el enlace al pedido lleva la vista actual, ya validada", async ({ page }) 
   // Sin nada que conservar, el enlace es el de siempre.
   await page.goto(`${ORIGIN}/wms/receipts`);
   await expect(page.getByRole("link", { name: "P-1" })).toHaveAttribute("href", "/orders/91?from=receipts");
+});
+
+test("sin permiso para abrir el pedido, su folio es texto y no enlace", async ({ page }) => {
+  await open(page, { search: "?tab=completas", permissions: [ORIGIN_PERMISSION] });
+  await expect(folio(page, "RC-3")).toBeVisible();
+  await expect(page.getByRole("cell", { name: "P-3", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "P-3" })).toHaveCount(0);
+  await expect(page.locator("a")).toHaveCount(0);
 });
