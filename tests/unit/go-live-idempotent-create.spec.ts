@@ -54,7 +54,7 @@ test.describe("servicios: clave y cuerpo exactos", () => {
     previousAdapter = v1_api.defaults.adapter;
     v1_api.defaults.adapter = async (config) => {
       sent.push(config);
-      return { data: { id: 1 }, status: 201, statusText: "Created", headers: {}, config };
+      return { data: { id: 1 }, status: 201, statusText: "Created", headers: { "content-type": "application/json" }, config };
     };
   });
   test.afterAll(() => {

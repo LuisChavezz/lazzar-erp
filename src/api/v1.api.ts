@@ -11,6 +11,7 @@ import {
   saveAccessExpiration,
 } from "@/src/features/auth/utils/accessTokenExpiration";
 import { DEFAULT_REQUEST_TIMEOUT_MS } from "@/src/constants/httpTimeouts";
+import { assertJsonResponse } from "@/src/utils/assertJsonResponse";
 
 /**
  * Marcas que el interceptor deja en la config de cada petición:
@@ -200,9 +201,14 @@ v1_api.interceptors.request.use(async (config: RetryableConfig) => {
  *
  * Al ser cookie-based (withCredentials: true), el backend gestiona los Set-Cookie:
  * el browser envía auth-refresh-jwt en la llamada refresh y recibe el nuevo auth-jwt.
+ *
+ * Una respuesta exitosa que no es JSON se rechaza en el manejador de ÉXITO
+ * (`assertJsonResponse`, EC-1104). Axios no pasa ese rechazo al manejador de
+ * error de este mismo interceptor, así que nunca entra al flujo del 401; un
+ * reintento tras el refresh vuelve a pasar por aquí y se revisa igual.
  */
 v1_api.interceptors.response.use(
-  (response) => response,
+  (response) => assertJsonResponse(response),
   async (error) => {
     const originalRequest = error.config as RetryableConfig | undefined;
     const is401 = error.response?.status === 401;
