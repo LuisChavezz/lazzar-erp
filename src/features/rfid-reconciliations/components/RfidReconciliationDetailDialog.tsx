@@ -63,7 +63,11 @@ import {
 } from "../utils/rfidReconciliationBalance";
 import { refreshDetailAfterReads, refreshReadsFromEnd } from "../utils/rfidReconciliationCache";
 import { ACTIONABLE_TEXT_CLASS } from "@/src/components/folioStyles";
-import { rfidReconciliationLoadErrorMessage } from "../utils/rfidReconciliationLoadError";
+import {
+  isRetryableRfidReconciliationLoadError,
+  RFID_RECONCILIATION_NOT_FOUND_MESSAGE,
+  rfidReconciliationLoadErrorMessage,
+} from "../utils/rfidReconciliationLoadError";
 
 const acceptDescription = (data: RfidReconciliationDetail) =>
   `El ${rfidReconciliationInlineLabel(data)} quedará aceptado y ya no se podrán leer más etiquetas. No mueve inventario ni crea la recepción: esa se registra después en Nueva Recepción.`;
@@ -128,7 +132,8 @@ function DetailDialogSession({
   onOpenChange: (open: boolean) => void;
 }) {
   const router = useRouter();
-  const { data, isLoading, isInitialError, isNotFound, error } = useRfidReconciliationDetail(id);
+  const { data, isLoading, isFetching, isInitialError, isNotFound, error, refetch } =
+    useRfidReconciliationDetail(id);
   const freshness = useRfidReconciliationFreshness(id);
   const { data: session } = useSession();
   const canWrite = hasPermission(RFID_RECONCILIATION_WRITE_PERMISSION, session?.user);
@@ -274,13 +279,24 @@ function DetailDialogSession({
     >
       {isLoading && <Loader title="Cargando el encuadre..." className="py-16" />}
       {isNotFound && (
-        <ErrorState title="Error al cargar el encuadre" message="No tienes acceso a este encuadre o ya no existe." />
+        <ErrorState title="Error al cargar el encuadre" message={RFID_RECONCILIATION_NOT_FOUND_MESSAGE} />
       )}
       {isInitialError && (
-        <ErrorState
-          title="Error al cargar el encuadre"
-          message={rfidReconciliationLoadErrorMessage(error)}
-        />
+        <div className="space-y-3">
+          <ErrorState
+            title="Error al cargar el encuadre"
+            message={rfidReconciliationLoadErrorMessage(error)}
+          />
+          {/* Con el mismo criterio que el `retry` de la consulta: un 4xx
+              (salvo 408 y 429) daría la misma respuesta. */}
+          {isRetryableRfidReconciliationLoadError(error) && (
+            <div className="flex justify-end">
+              <Button variant="secondary" onClick={() => void refetch()} disabled={isFetching}>
+                Reintentar
+              </Button>
+            </div>
+          )}
+        </div>
       )}
 
       {!isLoading && data && !isNotFound && (
