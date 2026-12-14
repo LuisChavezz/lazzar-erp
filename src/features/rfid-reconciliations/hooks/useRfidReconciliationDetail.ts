@@ -2,6 +2,7 @@ import { useState, useSyncExternalStore } from "react";
 import { notifyManager, useQueryClient } from "@tanstack/react-query";
 import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
 import { isNotFoundError } from "@/src/utils/drfWriteErrors";
+import { retryUnlessClientError } from "@/src/utils/retryUnlessClientError";
 import { getRfidReconciliation } from "../services/actions";
 import { rfidReconciliationDetailQueryKey } from "../constants/rfidReconciliations";
 import { detailFreshness, type DetailFreshness } from "../utils/rfidReconciliationCache";
@@ -15,7 +16,13 @@ import type { RfidReconciliationDetail } from "../interfaces/rfid-reconciliation
  * conserva lo cargado. El detalle pide `R-WMS-RECEPCIONES` (nucleo-erp#1439),
  * igual que la ruta y que abrirlo desde la bitácora, así que un 403 solo llega
  * si el permiso cambia con la sesión abierta: es un error como cualquier otro,
- * que no borra lo ya cargado. La llave cuelga de `["rfid-reconciliations"]`, así que todo lo que invalida ese
+ * que no borra lo ya cargado.
+ *
+ * Ningún 4xx se reintenta solo (`retryUnlessClientError`, EC-1099): repetir la
+ * petición da la misma respuesta. Red, 5xx, 408 y 429 conservan el reintento
+ * global (un timeout tampoco se reintenta solo); si la carga inicial falla por
+ * uno de ellos, el diálogo ofrece "Reintentar" con el mismo criterio
+ * (`isClientError`). La llave cuelga de `["rfid-reconciliations"]`, así que todo lo que invalida ese
  * prefijo también la relee.
  *
  * Cada apertura la relee aunque esté en caché: otro equipo pudo leer el mismo
@@ -29,6 +36,7 @@ export const useRfidReconciliationDetail = (id: number) => {
         queryFn: () => getRfidReconciliation(id),
         enabled: id > 0,
         refetchOnMount: "always",
+        retry: retryUnlessClientError,
       },
       {
         toastId: "rfid-reconciliation-detail-refetch-error",
