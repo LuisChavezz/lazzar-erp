@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, type UseQueryOptions } from "@tanstack/react-query";
 import { useHasLoadedQuery } from "@/src/hooks/useHasLoadedQuery";
 import { getPedidoDetail } from "../services/actions";
 import type { PedidoDetail } from "../interfaces/order.interface";
@@ -25,6 +25,12 @@ interface UsePedidoDetailOptions {
    * (`usePedidoDetailPage`).
    */
   refetchOnMount?: boolean | "always";
+  /**
+   * Política de reintento propia; sin ella, la del `QueryClient`. El detalle
+   * desde picking (`PickingOrderDetailDialog`) pasa `retryUnlessClientError`
+   * para no repetir un 4xx (EC-1101); los demás consumidores no la pasan.
+   */
+  retry?: UseQueryOptions<PedidoDetail>["retry"];
 }
 
 /** Raíz de las llaves del detalle: invalidarla alcanza a TODOS los pedidos en caché. */
@@ -40,6 +46,7 @@ export const usePedidoDetail = (id: number, options: UsePedidoDetailOptions = {}
     // Spread condicional: un `refetchOnMount: undefined` explícito pisaría el
     // default del QueryClient para los consumidores que no pasan la opción.
     ...(options.refetchOnMount !== undefined ? { refetchOnMount: options.refetchOnMount } : {}),
+    ...(options.retry !== undefined ? { retry: options.retry } : {}),
   });
 };
 

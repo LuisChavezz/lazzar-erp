@@ -4,6 +4,8 @@ import { PackageCheckIcon } from "@/src/components/Icons";
 import { MainDialog } from "@/src/components/MainDialog";
 import { Loader } from "@/src/components/Loader";
 import { ErrorState } from "@/src/components/ErrorState";
+import { Button } from "@/src/components/Button";
+import { detailLoadErrorMessage, isRetryableLoadError } from "@/src/utils/detailLoadError";
 import { useReceiptDetail } from "@/src/features/receipts/hooks/useReceiptDetail";
 import { ReceiptDetailShell } from "@/src/features/receipts/components/ReceiptDetailShell";
 import { ReceiptHeaderActions } from "@/src/features/receipts/components/ReceiptHeaderActions";
@@ -26,10 +28,13 @@ export function ReceiptDetailDialog({
   const {
     data: receipt,
     isLoading,
+    isFetching,
     isInitialError: isError,
     isNotFound,
     error,
+    refetch,
   } = useReceiptDetail(receiptId, open);
+  const hasId = receiptId !== null && receiptId > 0;
 
   // Vista WMS: mezcla recepciones de ambos orígenes, por lo que el encabezado
   // INCLUYE `tipo_origen` y adapta qué campos se muestran. Toda la lógica
@@ -79,14 +84,18 @@ export function ReceiptDetailDialog({
               Detalle de Recepción
             </p>
             <p className="text-xs text-slate-500 dark:text-slate-400 font-mono font-normal mt-0.5">
-              {receipt ? receipt.folio : "Cargando…"}
+              {receipt ? receipt.folio : isError || isNotFound ? "Error al cargar" : "Cargando…"}
             </p>
           </div>
         </div>
       }
     >
       {/* ── Estado: cargando ──────────────────────────────────────────────── */}
-      {isLoading && <Loader title="Cargando detalle de la recepción..." className="py-16" />}
+      {/* Sin datos ni error, no solo con `isLoading`: una carga sin conexión
+          queda en pausa (pendiente, sin pedir) y el cuerpo quedaría vacío. */}
+      {hasId && !receipt && !isError && !isNotFound && (
+        <Loader title="Cargando detalle de la recepción..." className="py-16" />
+      )}
 
       {/* ── Estado: no disponible (404 definitivo: dada de baja o de otra empresa) ── */}
       {isNotFound && (
@@ -98,10 +107,24 @@ export function ReceiptDetailDialog({
 
       {/* ── Estado: error ─────────────────────────────────────────────────── */}
       {isError && (
-        <ErrorState
-          title="Error al cargar el detalle de la recepción"
-          message={(error as Error)?.message}
-        />
+        <div className="space-y-3">
+          <ErrorState
+            title="Error al cargar el detalle de la recepción"
+            message={detailLoadErrorMessage(error, {
+              subject: "la recepción",
+              forbiddenFallback: "No tienes permiso para ver esta recepción.",
+            })}
+          />
+          {/* Con el mismo criterio que el `retry` de la consulta: un 4xx
+              (salvo 408 y 429) daría la misma respuesta. */}
+          {isRetryableLoadError(error) && (
+            <div className="flex justify-end">
+              <Button variant="secondary" onClick={() => void refetch()} disabled={isFetching}>
+                Reintentar
+              </Button>
+            </div>
+          )}
+        </div>
       )}
 
       {/* ── Estado: datos cargados ────────────────────────────────────────── */}

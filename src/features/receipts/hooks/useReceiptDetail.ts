@@ -1,5 +1,6 @@
 import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
 import { isNotFoundError } from "@/src/utils/drfWriteErrors";
+import { retryUnlessClientError } from "@/src/utils/retryUnlessClientError";
 import { getReceiptDetail } from "../services/actions";
 import type { ReceiptDetail } from "../interfaces/receipt.interface";
 
@@ -27,20 +28,27 @@ export const receiptDetailQueryKey = (id: number | null) => [...RECEIPT_DETAIL_Q
  * El 404 es DEFINITIVO (EC-925): una recepción dada de baja o de otra empresa
  * no se reintenta ni avisa por toast, y su detalle ya cargado se descarta
  * (`isNotFound`) en vez de seguir mostrándose con `puede_cancelar: true`.
+ *
+ * Ningún otro 4xx se reintenta solo (`retryUnlessClientError`, EC-1101): repetir
+ * la petición da la misma respuesta. Red, 5xx, 408 y 429 conservan el reintento
+ * global; los diálogos de detalle ofrecen "Reintentar" con el mismo criterio
+ * (`isRetryableLoadError`).
  */
 export const useReceiptDetail = (id: number | null, open = true) => {
-  const { data, isLoading, isInitialError, isDefinitiveError, error, refetch } = useGuardedQuery<ReceiptDetail>(
-    {
-      queryKey: receiptDetailQueryKey(id),
-      queryFn: () => getReceiptDetail(id as number),
-      enabled: open && id !== null && id > 0,
-    },
-    {
-      toastId: "receipt-detail-refetch-error",
-      errorMessage: "No se pudo actualizar la recepción. Mostrando datos anteriores.",
-      isDefinitiveError: isNotFoundError,
-    },
-  );
+  const { data, isLoading, isFetching, isInitialError, isDefinitiveError, error, refetch } =
+    useGuardedQuery<ReceiptDetail>(
+      {
+        queryKey: receiptDetailQueryKey(id),
+        queryFn: () => getReceiptDetail(id as number),
+        enabled: open && id !== null && id > 0,
+        retry: retryUnlessClientError,
+      },
+      {
+        toastId: "receipt-detail-refetch-error",
+        errorMessage: "No se pudo actualizar la recepción. Mostrando datos anteriores.",
+        isDefinitiveError: isNotFoundError,
+      },
+    );
 
-  return { data, isLoading, isInitialError, isNotFound: isDefinitiveError, error, refetch };
+  return { data, isLoading, isFetching, isInitialError, isNotFound: isDefinitiveError, error, refetch };
 };

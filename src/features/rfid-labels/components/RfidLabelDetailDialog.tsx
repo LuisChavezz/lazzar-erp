@@ -16,7 +16,7 @@ import { Button } from "@/src/components/Button";
 import { FormSelect } from "@/src/components/FormSelect";
 import { InfoField, SectionTitle, textOrDash } from "@/src/components/DetailDialogPrimitives";
 import { formatShortDate, formatShortTime } from "@/src/utils/formatDate";
-import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
+import { detailLoadErrorMessage, isRetryableLoadError } from "@/src/utils/detailLoadError";
 import { RFID_LABEL_STATUS_CONFIG } from "../constants/rfidLabelStatus";
 import {
   deviceKey,
@@ -355,8 +355,9 @@ export function RfidLabelDetailDialog({
   open,
   onOpenChange,
 }: RfidLabelDetailDialogProps) {
-  const { data: etiqueta, isLoading, isInitialError, isNotFound, error } =
-    useRfidLabelDetail(etiquetaId ?? 0, open);
+  const id = etiquetaId ?? 0;
+  const { data: etiqueta, isLoading, isFetching, isInitialError, isNotFound, error, refetch } =
+    useRfidLabelDetail(id, open);
 
   return (
     <MainDialog
@@ -378,7 +379,11 @@ export function RfidLabelDetailDialog({
         </div>
       }
     >
-      {isLoading && <Loader title="Cargando la impresión..." className="py-16" />}
+      {/* Sin datos ni error, no solo con `isLoading`: una carga sin conexión
+          queda en pausa (pendiente, sin pedir) y el cuerpo quedaría vacío. */}
+      {id > 0 && !etiqueta && !isInitialError && !isNotFound && (
+        <Loader title="Cargando la impresión..." className="py-16" />
+      )}
       {isNotFound && (
         <ErrorState
           title="Error al cargar la impresión"
@@ -386,10 +391,24 @@ export function RfidLabelDetailDialog({
         />
       )}
       {isInitialError && (
-        <ErrorState
-          title="Error al cargar la impresión"
-          message={extractErrorMessage(error, "No se pudo cargar la información.")}
-        />
+        <div className="space-y-3">
+          <ErrorState
+            title="Error al cargar la impresión"
+            message={detailLoadErrorMessage(error, {
+              subject: "la impresión",
+              forbiddenFallback: "No tienes permiso para ver esta impresión.",
+            })}
+          />
+          {/* Con el mismo criterio que el `retry` de la consulta: un 4xx
+              (salvo 408 y 429) daría la misma respuesta. */}
+          {isRetryableLoadError(error) && (
+            <div className="flex justify-end">
+              <Button variant="secondary" onClick={() => void refetch()} disabled={isFetching}>
+                Reintentar
+              </Button>
+            </div>
+          )}
+        </div>
       )}
 
       {!isLoading && etiqueta && !isNotFound && (

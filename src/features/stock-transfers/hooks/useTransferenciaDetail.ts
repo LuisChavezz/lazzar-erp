@@ -1,5 +1,7 @@
 import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
+import { useDefinitiveQueryError } from "@/src/hooks/useDefinitiveQueryError";
 import { isNotFoundOrForbiddenError } from "@/src/utils/drfWriteErrors";
+import { retryUnlessClientError } from "@/src/utils/retryUnlessClientError";
 import { getTransferenciaDetail } from "../services/actions";
 import type { TransferenciaDetail } from "../interfaces/stock-transfer.interface";
 
@@ -20,18 +22,27 @@ import type { TransferenciaDetail } from "../interfaces/stock-transfer.interface
  * Mismo razonamiento que `useCuentaPorCobrarDetail`.
  *
  * **El 403 y el 404 son DEFINITIVOS** (`isNotFoundOrForbiddenError`, como en
- * `useSupplier`): no se reintentan ni conservan lo ya cargado, y se exponen
- * como `isNotFound`. El detalle también se abre desde un picking, cuyo usuario
- * puede no ver la TR (el listado de traspasos se acota por la sucursal de la
- * TR). Un refetch fallido por otra causa conserva los datos y avisa por toast.
+ * `useSupplier`): no se reintentan ni conservan lo ya cargado (un permiso
+ * perdido a media sesión vacía el cuerpo y quita "Revertir"), y se exponen como
+ * `isNotFound`. El detalle también se abre desde un picking, cuyo usuario
+ * puede no ver la TR. `definitiveError` trae ese error de la caché
+ * (`useDefinitiveQueryError`) para que el diálogo muestre el motivo del 403
+ * (EC-1101).
+ *
+ * Ningún otro 4xx se reintenta solo (`retryUnlessClientError`). Red, 5xx, 408 y
+ * 429 conservan el reintento global, y el diálogo ofrece "Reintentar" con el
+ * mismo criterio (`isRetryableLoadError`). Un refetch fallido por otra causa
+ * conserva los datos y avisa por toast.
  */
 export const useTransferenciaDetail = (id: number) => {
-  const { data, isLoading, isInitialError, isDefinitiveError, error } =
+  const queryKey = ["transferencia-detail", id];
+  const { data, isLoading, isFetching, isInitialError, isDefinitiveError, error, errorUpdatedAt, refetch } =
     useGuardedQuery<TransferenciaDetail>(
       {
-        queryKey: ["transferencia-detail", id],
+        queryKey,
         queryFn: () => getTransferenciaDetail(id),
         enabled: id > 0,
+        retry: retryUnlessClientError,
       },
       {
         toastId: "transferencia-detail-refetch-error",
@@ -39,6 +50,17 @@ export const useTransferenciaDetail = (id: number) => {
         isDefinitiveError: isNotFoundOrForbiddenError,
       },
     );
+  const definitiveError = useDefinitiveQueryError(queryKey, isDefinitiveError, errorUpdatedAt);
 
-  return { data, isLoading, isInitialError, isNotFound: isDefinitiveError, error };
+  return {
+    data,
+    isLoading,
+    isFetching,
+    isInitialError,
+    isNotFound: isDefinitiveError,
+    /** El 403/404 que dejó la consulta en `isNotFound` (o `null`). */
+    definitiveError,
+    error,
+    refetch,
+  };
 };

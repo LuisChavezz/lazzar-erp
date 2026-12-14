@@ -11,7 +11,8 @@ import {
   textOrDash,
 } from "@/src/components/DetailDialogPrimitives";
 import { useDialogSession } from "@/src/hooks/useDialogSession";
-import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
+import { Button } from "@/src/components/Button";
+import { detailLoadErrorMessage, isRetryableLoadError } from "@/src/utils/detailLoadError";
 import { formatQuantityValue } from "@/src/utils/formatCurrency";
 import type { SurtidoPedido } from "../interfaces/order-fulfillment.interface";
 import { isSurtidoCompleto, surtidoEstatusLabel } from "../constants/surtidoEtapa";
@@ -79,14 +80,20 @@ function SurtidoPedidoDetailContent({ pedidoId }: { pedidoId: number }) {
   const {
     data: detalle,
     isLoading,
+    isFetching,
     isInitialError,
     isDefinitiveError,
     error,
+    refetch,
   } = useSurtidoPedidoDetalle(pedidoId);
 
   return (
     <>
-      {isLoading && <Loader title="Cargando avance por talla..." className="py-16" />}
+      {/* Sin datos ni error, no solo con `isLoading`: una carga sin conexión
+          queda en pausa (pendiente, sin pedir) y el cuerpo quedaría vacío. */}
+      {!detalle && !isInitialError && !isDefinitiveError && (
+        <Loader title="Cargando avance por talla..." className="py-16" />
+      )}
 
       {isDefinitiveError && (
         <ErrorState
@@ -96,10 +103,24 @@ function SurtidoPedidoDetailContent({ pedidoId }: { pedidoId: number }) {
       )}
 
       {isInitialError && (
-        <ErrorState
-          title="Error al cargar el avance por talla"
-          message={extractErrorMessage(error, "No se pudo cargar el avance por talla.")}
-        />
+        <div className="space-y-3">
+          <ErrorState
+            title="Error al cargar el avance por talla"
+            message={detailLoadErrorMessage(error, {
+              subject: "el avance por talla",
+              forbiddenFallback: "No tienes permiso para ver el avance de este pedido.",
+            })}
+          />
+          {/* Con el mismo criterio que el `retry` de la consulta: un 4xx
+              (salvo 408 y 429) daría la misma respuesta. */}
+          {isRetryableLoadError(error) && (
+            <div className="flex justify-end">
+              <Button variant="secondary" onClick={() => void refetch()} disabled={isFetching}>
+                Reintentar
+              </Button>
+            </div>
+          )}
+        </div>
       )}
 
       {detalle && !isLoading && (

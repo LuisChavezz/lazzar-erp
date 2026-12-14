@@ -19,6 +19,8 @@ import {
 } from "@/src/components/DetailDialogPrimitives";
 import { formatExactQuantityValue } from "@/src/utils/formatCurrency";
 import { formatShortDateTime } from "@/src/utils/formatDate";
+import { detailLoadErrorMessage, isRetryableLoadError } from "@/src/utils/detailLoadError";
+import { isForbiddenError } from "@/src/utils/drfWriteErrors";
 import { hasPermission } from "@/src/utils/permissions";
 import { canAccessRoute } from "@/src/utils/routeAccess";
 import { purchaseOrderDetailHref } from "@/src/features/purchase-orders/constants/purchaseOrderDetailOrigins";
@@ -33,6 +35,9 @@ import {
 import { supplierReturnCancelDialogContent } from "../utils/supplierReturnActions";
 import { SupplierReturnPdfButton } from "./SupplierReturnPdfButton";
 import { ACTIONABLE_TEXT_CLASS } from "@/src/components/folioStyles";
+
+/** El 404 del detalle y el respaldo de un 403 sin motivo legible del backend. */
+const SUPPLIER_RETURN_NO_ACCESS_MESSAGE = "No tienes acceso a esta devolución o ya no existe.";
 
 interface SupplierReturnDetailDialogProps {
   /** Id de la devolución; `null` mantiene la consulta apagada. */
@@ -60,7 +65,9 @@ interface SupplierReturnDetailDialogProps {
  * tampoco los imprime.
  */
 export function SupplierReturnDetailDialog({ returnId, open, onOpenChange }: SupplierReturnDetailDialogProps) {
-  const { data, isLoading, isInitialError, isNotFound, error } = useSupplierReturnDetail(returnId ?? 0);
+  const id = returnId ?? 0;
+  const { data, isLoading, isFetching, isInitialError, isNotFound, definitiveError, error, refetch } =
+    useSupplierReturnDetail(id);
   const { data: session } = useSession();
   const canWrite = hasPermission(SUPPLIER_RETURN_WRITE_PERMISSION, session?.user);
   const [isCancelOpen, setIsCancelOpen] = useState(false);
@@ -121,16 +128,47 @@ export function SupplierReturnDetailDialog({ returnId, open, onOpenChange }: Sup
         </div>
       }
     >
-      {isLoading && <Loader title="Cargando la devolución..." className="py-16" />}
+      {/* Sin datos ni error, no solo con `isLoading`: una carga sin conexión
+          queda en pausa (pendiente, sin pedir) y el cuerpo quedaría vacío. */}
+      {id > 0 && !data && !isInitialError && !isNotFound && (
+        <Loader title="Cargando la devolución..." className="py-16" />
+      )}
 
+      {/* 403/404 (definitivos en `useSupplierReturnDetail`): sin cuerpo ni
+          acciones. El 403 (sin `R-WMS-RECEPCIONES`) dice el motivo del backend
+          o, sin uno legible, el mismo aviso de acceso. */}
       {isNotFound && (
         <ErrorState
           title="Error al cargar la devolución"
-          message="No tienes acceso a esta devolución o ya no existe."
+          message={
+            isForbiddenError(definitiveError)
+              ? detailLoadErrorMessage(definitiveError, {
+                  subject: "la devolución",
+                  forbiddenFallback: SUPPLIER_RETURN_NO_ACCESS_MESSAGE,
+                })
+              : SUPPLIER_RETURN_NO_ACCESS_MESSAGE
+          }
         />
       )}
       {isInitialError && (
-        <ErrorState title="Error al cargar la devolución" message={(error as Error)?.message} />
+        <div className="space-y-3">
+          <ErrorState
+            title="Error al cargar la devolución"
+            message={detailLoadErrorMessage(error, {
+              subject: "la devolución",
+              forbiddenFallback: SUPPLIER_RETURN_NO_ACCESS_MESSAGE,
+            })}
+          />
+          {/* Con el mismo criterio que el `retry` de la consulta: un 4xx
+              (salvo 408 y 429) daría la misma respuesta. */}
+          {isRetryableLoadError(error) && (
+            <div className="flex justify-end">
+              <Button variant="secondary" onClick={() => void refetch()} disabled={isFetching}>
+                Reintentar
+              </Button>
+            </div>
+          )}
+        </div>
       )}
 
       {!isLoading && data && (
