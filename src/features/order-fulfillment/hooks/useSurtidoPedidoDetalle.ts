@@ -2,6 +2,7 @@
 
 import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
 import { isNotFoundError } from "@/src/utils/drfWriteErrors";
+import { retryUnlessClientError } from "@/src/utils/retryUnlessClientError";
 import { getSurtidoPedidoDetalle } from "../services/actions";
 import { SURTIDO_PEDIDOS_KEY } from "../constants/surtidoPedidosTable";
 
@@ -12,6 +13,9 @@ import { SURTIDO_PEDIDOS_KEY } from "../constants/surtidoPedidosTable";
  *
  * El 404 (pedido cancelado, fuera de la empresa o sucursal del usuario) es un
  * error DEFINITIVO: no se reintenta ni avisa por toast, y se muestra aparte.
+ * Ningún otro 4xx se reintenta solo (`retryUnlessClientError`, EC-1101): red,
+ * 5xx, 408 y 429 conservan el reintento global, y el diálogo ofrece
+ * "Reintentar" con el mismo criterio (`isRetryableLoadError`).
  */
 export const useSurtidoPedidoDetalle = (pedidoId: number | null) =>
   useGuardedQuery(
@@ -19,6 +23,7 @@ export const useSurtidoPedidoDetalle = (pedidoId: number | null) =>
       queryKey: [...SURTIDO_PEDIDOS_KEY, "detail", pedidoId],
       queryFn: () => getSurtidoPedidoDetalle(pedidoId!),
       enabled: pedidoId !== null,
+      retry: retryUnlessClientError,
     },
     {
       toastId: "surtido-pedido-detalle-refetch-error",

@@ -2,6 +2,7 @@
 
 import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
 import { isNotFoundError } from "@/src/utils/drfWriteErrors";
+import { retryUnlessClientError } from "@/src/utils/retryUnlessClientError";
 import { getDigitalStockDetail } from "../services/actions";
 import { DIGITAL_STOCK_KEY } from "../constants/digitalStockTable";
 
@@ -19,7 +20,10 @@ export const digitalStockDetailKey = (varianteId: number | null, sucursal: numbe
  * refrescan.
  *
  * El 404 ("No existe ese SKU en tu empresa.") es un error DEFINITIVO: no se
- * reintenta ni avisa por toast, y se muestra aparte.
+ * reintenta ni avisa por toast, y se muestra aparte. Ningún otro 4xx se
+ * reintenta solo (`retryUnlessClientError`, EC-1101): red, 5xx, 408 y 429
+ * conservan el reintento global, y el diálogo ofrece "Reintentar" con el mismo
+ * criterio (`isRetryableLoadError`).
  */
 export const useDigitalStockDetail = (varianteId: number | null, sucursal: number | undefined) =>
   useGuardedQuery(
@@ -27,6 +31,7 @@ export const useDigitalStockDetail = (varianteId: number | null, sucursal: numbe
       queryKey: digitalStockDetailKey(varianteId, sucursal),
       queryFn: () => getDigitalStockDetail(varianteId!, sucursal),
       enabled: varianteId !== null,
+      retry: retryUnlessClientError,
     },
     {
       toastId: "digital-stock-detail-refetch-error",
