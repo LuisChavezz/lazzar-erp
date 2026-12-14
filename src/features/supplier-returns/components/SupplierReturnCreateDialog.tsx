@@ -28,6 +28,7 @@ import {
   type SupplierReturnFormField,
 } from "../hooks/useCreateSupplierReturn";
 import type { SupplierReturn, SupplierReturnPendingLine } from "../interfaces/supplier-return.interface";
+import { QUALITY_RESULTADO_LABELS } from "@/src/features/quality-inspections/constants/qualityResultado";
 import {
   buildSupplierReturnDetalles,
   pendingQuantity,
@@ -56,7 +57,6 @@ interface SupplierReturnCreateDialogProps {
 const inspectionLabel = (inspection: { recepcion_folio: string; fecha: string }) =>
   `${inspection.recepcion_folio} · inspeccionada ${formatLocalDate(inspection.fecha)}`;
 
-const RESULTADO_LABEL: Record<string, string> = { rechazo: "Rechazo", cuarentena: "Cuarentena" };
 
 /**
  * Alta de una devolución a proveedor (EC-951). Sus dos entradas abren este mismo
@@ -411,7 +411,7 @@ function PendingLinesSection({
                 <td className="px-3 py-2 text-slate-600 dark:text-slate-300">{textOrDash(line.producto_variante_talla)}</td>
                 <td className="px-3 py-2 text-slate-600 dark:text-slate-300">{textOrDash(line.producto_variante_color)}</td>
                 <td className="px-3 py-2 text-xs text-slate-600 dark:text-slate-300">
-                  {RESULTADO_LABEL[line.resultado] ?? line.resultado}
+                  {QUALITY_RESULTADO_LABELS[line.resultado] ?? line.resultado}
                 </td>
                 <td className="px-3 py-2 text-right tabular-nums font-semibold text-slate-800 dark:text-white">
                   {formatExactQuantityValue(line.cantidad_pendiente)}

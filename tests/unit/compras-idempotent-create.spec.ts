@@ -16,6 +16,8 @@ import {
   purchaseOrderLineErrorsToast,
   sentPurchaseOrderLines,
 } from "@/src/features/purchase-orders/utils/purchaseOrderCreate";
+import { QUALITY_RESULTADO_LABELS } from "@/src/features/quality-inspections/constants/qualityResultado";
+import type { SupplierReturnPendingLine } from "@/src/features/supplier-returns/interfaces/supplier-return.interface";
 import type { PurchaseOrderEncabezados } from "@/src/features/purchase-orders/interfaces/purchase-order-onboarding.interface";
 import {
   classifyPendingRetryError,
@@ -305,4 +307,24 @@ test.describe("factura de proveedor sin respuesta", () => {
     expect(parsed.fieldErrors.folio).toBe("La recepción ya tiene una factura vigente con el folio F-1.");
     expect(parsed.lineErrors[1]).toEqual({ cantidad: "Solo quedan 4 por facturar (recibido 10, ya facturado 6)." });
   });
+});
+
+// ── Devolución a proveedor: los cinco resultados ─────────────────────────────
+
+test("pendientes de devolver: los cinco `resultado` del backend tienen etiqueta (con «concesion lazzar» con espacio)", () => {
+  const resultados: SupplierReturnPendingLine["resultado"][] = [
+    "cuarentena",
+    "liberado",
+    "concesion_cc",
+    "concesion lazzar",
+    "rechazo",
+  ];
+  expect(resultados.map((resultado) => QUALITY_RESULTADO_LABELS[resultado])).toEqual([
+    "Cuarentena",
+    "Liberado",
+    "Concesión Control de Calidad",
+    "Concesión Lazzar",
+    "Rechazo",
+  ]);
+  expect(Object.keys(QUALITY_RESULTADO_LABELS).sort()).toEqual([...resultados].sort());
 });

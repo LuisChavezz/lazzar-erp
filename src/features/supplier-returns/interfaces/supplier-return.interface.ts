@@ -1,3 +1,5 @@
+import type { QualityResultado } from "@/src/features/quality-inspections/interfaces/quality-inspection.interface";
+
 // ── Devolución a proveedor ────────────────────────────────────────────────────
 // `/compras/devoluciones-proveedor/` (nucleo-erp#1357 y #1413, EC-951): lo que
 // calidad rechazó o puso en cuarentena se devuelve al proveedor. Lo rechazado
@@ -75,14 +77,17 @@ export interface SupplierReturn {
 
 /**
  * Renglón de `GET .../pendientes/?calidad_inspeccion=`: lo rechazado o en
- * cuarentena de la inspección que aún falta devolver. Solo salen renglones con
- * `cantidad_pendiente > 0`, y una inspección anulada responde `[]`. SKU, talla
- * y color son `null` sin variante (materia prima).
+ * cuarentena de la inspección que aún falta devolver. Desde nucleo-erp#1879
+ * también salen los renglones `liberado` o en concesión con piezas rechazadas
+ * (p. ej. 5 aprobadas y 1 rechazada del mismo SKU), así que `resultado` puede
+ * ser cualquiera de los cinco. Solo salen renglones con `cantidad_pendiente >
+ * 0`, y una inspección anulada responde `[]`. SKU, talla y color son `null`
+ * sin variante (materia prima).
  */
 export interface SupplierReturnPendingLine {
   calidad_detalle: number;
   recepcion_detalle: number;
-  resultado: "rechazo" | "cuarentena";
+  resultado: QualityResultado;
   producto: number | null;
   producto_nombre: string | null;
   producto_variante_sku: string | null;

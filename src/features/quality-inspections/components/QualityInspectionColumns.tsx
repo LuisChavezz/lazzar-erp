@@ -452,11 +452,12 @@ export const getQualityDoneColumns = ({ onOpen }: { onOpen: (i: QualityInspectio
       cell: ({ row }) => (
         <span className="inline-flex flex-col items-center gap-1">
           <StatusBadge status={row.original.estado} config={QUALITY_ESTADO_CFG} />
-          {/* EC-951: algo rechazado o en cuarentena aún sin devolver al proveedor. */}
+          {/* EC-951: piezas rechazadas o en cuarentena aún sin devolver al proveedor;
+              desde nucleo-erp#1879 también las rechazadas de un renglón liberado o en concesión. */}
           {row.original.inspection.tiene_devolucion_pendiente === true && (
             <span
               className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium leading-none whitespace-nowrap bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-400"
-              title="Tiene rechazo o cuarentena pendiente de devolver al proveedor"
+              title="Tiene piezas rechazadas o en cuarentena pendientes de devolver al proveedor"
             >
               Por devolver
             </span>
