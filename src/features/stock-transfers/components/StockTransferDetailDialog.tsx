@@ -5,6 +5,8 @@ import { ChevronRightIcon, TraspasosIcon, WarehouseIcon } from "@/src/components
 import { MainDialog } from "@/src/components/MainDialog";
 import { Loader } from "@/src/components/Loader";
 import { ErrorState } from "@/src/components/ErrorState";
+import { Button } from "@/src/components/Button";
+import { detailLoadErrorMessage, isRetryableLoadError } from "@/src/utils/detailLoadError";
 import { StatusBadge } from "@/src/components/StatusBadge";
 import {
   EmptyLines,
@@ -22,6 +24,9 @@ import { CancellationInfo } from "@/src/components/CancellationInfo";
 import { WmsCancelHeaderActions } from "@/src/features/wms-cancellations/components/WmsCancelHeaderActions";
 import { isTransferRevertible, transferRevertDialogContent } from "../utils/transferRevertAction";
 import { ACTIONABLE_TEXT_CLASS } from "@/src/components/folioStyles";
+
+/** El 404 del detalle y el respaldo de un 403 sin motivo legible del backend. */
+const TRANSFER_NO_ACCESS_MESSAGE = "No tienes acceso a este traspaso o ya no existe.";
 
 /** Nombre del producto/variante trasladado en una línea. Solo uno de los dos
  *  pares viaja no-nulo por línea, nunca ambos. */
@@ -94,7 +99,7 @@ export function StockTransferDetailDialog({
   open,
   onOpenChange,
 }: StockTransferDetailDialogProps) {
-  const { data, isLoading, isInitialError, isNotFound, error } =
+  const { data, isLoading, isFetching, isInitialError, isNotFound, error, refetch } =
     useTransferenciaDetail(transferId);
   // La otra TR del par original ↔ reversa (EC-945), abierta encima de esta. El
   // id se guarda al abrir: el detalle se relee y no debe saltar a otra TR.
@@ -106,7 +111,7 @@ export function StockTransferDetailDialog({
   };
 
   // "Descargar PDF" (EC-858) y, con `WMS-CANCELAR`, "Revertir" (EC-945) junto
-  // al título, una vez cargado el traspaso. Un 403/404 definitivo no conserva
+  // al título, una vez cargado el traspaso. Un 404 definitivo no conserva
   // datos, así que tampoco ofrece los botones.
   const pdfAction =
     data && !isNotFound ? (
@@ -146,23 +151,40 @@ export function StockTransferDetailDialog({
       }
     >
       {/* ── Estado: cargando ──────────────────────────────────────────────── */}
-      {isLoading && <Loader title="Cargando detalle del traspaso..." className="py-16" />}
+      {/* Sin datos ni error, no solo con `isLoading`: una carga sin conexión
+          queda en pausa (pendiente, sin pedir) y el cuerpo quedaría vacío. */}
+      {transferId > 0 && !data && !isInitialError && !isNotFound && (
+        <Loader title="Cargando detalle del traspaso..." className="py-16" />
+      )}
 
       {/* ── Estado: error ─────────────────────────────────────────────────── */}
-      {/* 403/404 (definitivos en `useTransferenciaDetail`): el traspaso es de
-          otra sucursal o ya no es visible. Se abre también desde el detalle de
-          un picking, cuyo usuario puede no tener acceso a la TR. */}
+      {/* 404 (definitivo en `useTransferenciaDetail`): el traspaso es de otra
+          sucursal o ya no existe. */}
       {isNotFound && (
-        <ErrorState
-          title="Error al cargar el detalle del traspaso"
-          message="No tienes acceso a este traspaso o ya no existe."
-        />
+        <ErrorState title="Error al cargar el detalle del traspaso" message={TRANSFER_NO_ACCESS_MESSAGE} />
       )}
+      {/* Un 403 (sin los códigos de lectura del detalle) dice el motivo del
+          backend o, sin uno legible, el mismo aviso de acceso: se abre también
+          desde el detalle de un picking, cuyo usuario puede no ver la TR. */}
       {isInitialError && (
-        <ErrorState
-          title="Error al cargar el detalle del traspaso"
-          message={(error as Error)?.message}
-        />
+        <div className="space-y-3">
+          <ErrorState
+            title="Error al cargar el detalle del traspaso"
+            message={detailLoadErrorMessage(error, {
+              subject: "el traspaso",
+              forbiddenFallback: TRANSFER_NO_ACCESS_MESSAGE,
+            })}
+          />
+          {/* Con el mismo criterio que el `retry` de la consulta: un 4xx
+              (salvo 408 y 429) daría la misma respuesta. */}
+          {isRetryableLoadError(error) && (
+            <div className="flex justify-end">
+              <Button variant="secondary" onClick={() => void refetch()} disabled={isFetching}>
+                Reintentar
+              </Button>
+            </div>
+          )}
+        </div>
       )}
 
       {/* ── Estado: datos cargados ────────────────────────────────────────── */}

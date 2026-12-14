@@ -15,7 +15,8 @@ import {
   textOrDash,
 } from "@/src/components/DetailDialogPrimitives";
 import { useDialogSession } from "@/src/hooks/useDialogSession";
-import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
+import { Button } from "@/src/components/Button";
+import { detailLoadErrorMessage, isRetryableLoadError } from "@/src/utils/detailLoadError";
 import { formatShortCalendarDate, formatShortDateTime } from "@/src/utils/formatDate";
 import { productionOrderDetailPath } from "@/src/constants/workOrderRoutes";
 import { purchaseOrderDetailHref } from "@/src/features/purchase-orders/constants/purchaseOrderDetailOrigins";
@@ -136,28 +137,46 @@ function DigitalStockDetailContent({
   const {
     data: detalle,
     isLoading,
+    isFetching,
     isInitialError,
     isDefinitiveError,
     error,
+    refetch,
   } = useDigitalStockDetail(varianteId, sucursal);
 
   return (
     <>
-      {isLoading && <Loader title="Cargando detalle del SKU..." className="py-16" />}
+      {/* Sin datos ni error, no solo con `isLoading`: una carga sin conexión
+          queda en pausa (pendiente, sin pedir) y el cuerpo quedaría vacío. */}
+      {!detalle && !isInitialError && !isDefinitiveError && (
+        <Loader title="Cargando detalle del SKU..." className="py-16" />
+      )}
 
       {isDefinitiveError && (
         <ErrorState title="SKU no disponible" message="No existe ese SKU en tu empresa." />
       )}
 
       {isInitialError && (
-        <ErrorState
-          title="Error al cargar el detalle del SKU"
-          // 403 `{detail}` y 400 `{campo: mensaje}` del backend, tal cual.
-          message={
-            digitalStockErrorMessage(error) ??
-            extractErrorMessage(error, "No se pudo cargar el detalle del SKU.")
-          }
-        />
+        <div className="space-y-3">
+          <ErrorState
+            title="Error al cargar el detalle del SKU"
+            // 403 `{detail}` y 400 `{campo: mensaje}` del backend, tal cual.
+            message={detailLoadErrorMessage(error, {
+              subject: "el detalle del SKU",
+              forbiddenFallback: "No tienes permiso para ver este SKU.",
+              rejectionMessage: digitalStockErrorMessage,
+            })}
+          />
+          {/* Con el mismo criterio que el `retry` de la consulta: un 4xx
+              (salvo 408 y 429) daría la misma respuesta. */}
+          {isRetryableLoadError(error) && (
+            <div className="flex justify-end">
+              <Button variant="secondary" onClick={() => void refetch()} disabled={isFetching}>
+                Reintentar
+              </Button>
+            </div>
+          )}
+        </div>
       )}
 
       {detalle && !isLoading && (

@@ -4,6 +4,9 @@ import { MainDialog } from "@/src/components/MainDialog";
 import { DialogHeader } from "@/src/components/DialogHeader";
 import { Loader } from "@/src/components/Loader";
 import { ErrorState } from "@/src/components/ErrorState";
+import { Button } from "@/src/components/Button";
+import { detailLoadErrorMessage, isRetryableLoadError } from "@/src/utils/detailLoadError";
+import { retryUnlessClientError } from "@/src/utils/retryUnlessClientError";
 import {
   EmptyLines,
   InfoField,
@@ -171,8 +174,10 @@ export function PickingOrderDetailDialog({
   open,
   onOpenChange,
 }: PickingOrderDetailDialogProps) {
-  const { data, isLoading, isError, error } = usePedidoDetail(order.id, {
+  // Sin reintento automático en un 4xx (EC-1101): repetirlo da la misma respuesta.
+  const { data, isLoading, isFetching, isError, error, refetch } = usePedidoDetail(order.id, {
     refetchOnMount: "always",
+    retry: retryUnlessClientError,
   });
 
   return (
@@ -189,14 +194,30 @@ export function PickingOrderDetailDialog({
       }
     >
       {/* ── Estado: cargando ─────────────────────────────────────────────── */}
-      {isLoading && <Loader title="Cargando detalle del pedido..." className="py-16" />}
+      {/* Sin datos ni error, no solo con `isLoading`: una carga sin conexión
+          queda en pausa (pendiente, sin pedir) y el cuerpo quedaría vacío. */}
+      {!data && !isError && <Loader title="Cargando detalle del pedido..." className="py-16" />}
 
       {/* ── Estado: error ────────────────────────────────────────────────── */}
       {isError && (
-        <ErrorState
-          title="Error al cargar el detalle del pedido"
-          message={(error as Error)?.message}
-        />
+        <div className="space-y-3">
+          <ErrorState
+            title="Error al cargar el detalle del pedido"
+            message={detailLoadErrorMessage(error, {
+              subject: "el pedido",
+              forbiddenFallback: "No tienes permiso para ver este pedido.",
+            })}
+          />
+          {/* Con el mismo criterio que el `retry` de la consulta: un 4xx
+              (salvo 408 y 429) daría la misma respuesta. */}
+          {isRetryableLoadError(error) && (
+            <div className="flex justify-end">
+              <Button variant="secondary" onClick={() => void refetch()} disabled={isFetching}>
+                Reintentar
+              </Button>
+            </div>
+          )}
+        </div>
       )}
 
       {/* ── Estado: datos cargados ───────────────────────────────────────── */}
