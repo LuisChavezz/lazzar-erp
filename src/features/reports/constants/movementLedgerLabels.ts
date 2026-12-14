@@ -50,6 +50,7 @@ export const MOVEMENT_LEDGER_EFECTO_CONFIG: Record<
 /** Documento que originó el movimiento. */
 export const MOVEMENT_LEDGER_DOCUMENTO_LABELS: Record<MovementLedgerDocumento, string> = {
   RECEPCION: "Recepción",
+  DEVOLUCION_PROVEEDOR: "Devolución a proveedor",
   TRANSFERENCIA: "Transferencia",
   ORDEN_PRODUCCION: "Orden de producción",
   AJUSTE: "Ajuste",

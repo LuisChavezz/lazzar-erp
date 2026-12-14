@@ -15,9 +15,15 @@ export type MovementLedgerTm = "ENTRADA" | "SALIDA" | "AJUSTE" | "TRANSFERENCIA"
 /** Cómo afectó el renglón al almacén (signo de la cantidad aplicada). */
 export type MovementLedgerEfecto = "ENTRADA" | "SALIDA" | "SIN_CAMBIO";
 
-/** Documento que originó el movimiento (`_documento` en el backend). */
+/**
+ * Documento que originó el movimiento (`_documento` en el backend). La SALIDA
+ * de una devolución a proveedor y la ENTRADA de su cancelación llegan como
+ * `DEVOLUCION_PROVEEDOR`, con el folio DVP, aunque también cuelguen de la
+ * recepción (nucleo-erp#1866).
+ */
 export type MovementLedgerDocumento =
   | "RECEPCION"
+  | "DEVOLUCION_PROVEEDOR"
   | "TRANSFERENCIA"
   | "ORDEN_PRODUCCION"
   | "AJUSTE"
