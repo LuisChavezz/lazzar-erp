@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import { FormSubmitButton, FormSecondaryButton } from "@/src/components/FormButtons";
 import type {
   PurchaseOrderEncabezados,
@@ -9,14 +8,23 @@ import type {
 import {
   POST_PURCHASE_ORDER_MUTATION_KEY,
   usePostPurchaseOrder,
+  type PurchaseOrderPendingCreate,
 } from "../hooks/usePostPurchaseOrder";
 import { useMutationLock } from "@/src/hooks/useMutationLock";
+import { isCreateOutcomeUnknown } from "@/src/utils/actionOutcome";
 import type { PurchaseOrderLinesState } from "../hooks/usePurchaseOrderLines";
-import { buildPurchaseOrderDetalle } from "../utils/buildPurchaseOrderDetalle";
+import {
+  buildPurchaseOrderCreatePayload,
+  sentPurchaseOrderLines,
+  type PurchaseOrderLineError,
+} from "../utils/purchaseOrderCreate";
 import { PurchaseOrderVariantLinesPicker } from "./PurchaseOrderVariantLinesPicker";
 import { PurchaseOrderProductLinesList } from "./PurchaseOrderProductLinesList";
 import type { PurchaseOrderHeaderFieldErrors } from "../utils/purchaseOrderHeaderErrors";
 import { onboardingMonedaCodigo } from "../utils/onboardingMonedaCodigo";
+
+/** `id` del aviso del alta pendiente, para `aria-describedby` (lo pinta el step manager). */
+export const PURCHASE_ORDER_PENDING_NOTE_ID = "purchase-order-pending-create-note";
 
 interface PurchaseOrderOnboardingStep2Props {
   /** Captured encabezados from Step 1. */
@@ -27,13 +35,24 @@ interface PurchaseOrderOnboardingStep2Props {
    * vaciarlos al cambiar el tipo de compra.
    */
   lines: PurchaseOrderLinesState;
-  /** Called after the full order POST succeeds. This is the wizard's final step. */
+  /**
+   * El alta pendiente (`usePurchaseOrderPendingCreate`), de la vista: con una
+   * respuesta perdida no se crea otra OC hasta "Reintentar envío".
+   */
+  pendingCreate: PurchaseOrderPendingCreate;
+  /** Called after the order POST succeeds. This is the wizard's final step. */
   onSuccess?: () => void;
   /**
-   * El backend rechazó campos del encabezado (400 por campo en el primer
-   * POST): el manager regresa al Step 1 para mostrarlos bajo su campo.
+   * El backend rechazó campos del encabezado (400 por campo): el manager
+   * regresa al Step 1 para mostrarlos bajo su campo.
    */
   onHeaderFieldErrors: (errors: PurchaseOrderHeaderFieldErrors) => void;
+  /**
+   * Errores de renglón del último rechazo (del alta o de su reenvío). Viven en
+   * el manager para que el reenvío desde su aviso también los pinte.
+   */
+  lineErrors: PurchaseOrderLineError[];
+  onLineErrors: (errors: PurchaseOrderLineError[]) => void;
   /** Vuelve al Step 1 (encabezado), conservando lo capturado. */
   onBack: () => void;
 }
@@ -42,8 +61,11 @@ export function PurchaseOrderOnboardingStep2({
   step1Data,
   onboardingData,
   lines,
+  pendingCreate,
   onSuccess,
   onHeaderFieldErrors,
+  lineErrors,
+  onLineErrors,
   onBack,
 }: PurchaseOrderOnboardingStep2Props) {
   // Código de la moneda elegida en el encabezado: prefijo de los precios
@@ -55,56 +77,43 @@ export function PurchaseOrderOnboardingStep2({
 
   const { hasPriceErrors } = lines;
   const selectedCount = lines.count;
-  const { mutateAsync: postDetalles, isPending } = usePostPurchaseOrder({ onHeaderFieldErrors });
+  const { mutateAsync: createOrder, isPending } = usePostPurchaseOrder({
+    onHeaderFieldErrors,
+    onLineErrors,
+  });
   // Candado síncrono: `isPending` (el `disabled` del botón) llega un render
-  // tarde y un doble clic creaba dos encabezados de OC (EC-1087). El encadenado
-  // encabezado → renglones corre en microtareas, así que ningún clic cabe entre
-  // los dos POST.
+  // tarde y un doble clic creaba dos OC (EC-1087). El reenvío de "Reintentar
+  // envío" comparte la llave, así que el candado también lo cubre.
   const submitLock = useMutationLock(POST_PURCHASE_ORDER_MUTATION_KEY);
-  // Encabezado ya creado por un intento previo cuyo segundo POST (detalles)
-  // falló. Se conserva para reintentar solo ese POST en lugar de crear un
-  // encabezado duplicado.
-  const [pendingOrder, setPendingOrder] = useState<{
-    id: number;
-    folio: string | null;
-  } | null>(null);
+  const isBlocked = pendingCreate.isBlocked;
+  const isBusy = isPending || pendingCreate.isRetrying;
+  // Solo los errores de renglones que siguen marcados.
+  const visibleLineErrors = lineErrors.filter((entry) => lines.isSelected(entry.key));
 
   // ── Submit ───────────────────────────────────────────────────────────────
   const handleSubmit = () => {
-    if (selectedCount === 0 || hasPriceErrors) return;
+    if (selectedCount === 0 || hasPriceErrors || isBlocked) return;
     if (!submitLock.isIdle()) return;
 
-    const detalle = buildPurchaseOrderDetalle(lines);
+    // Encabezado y renglones en UN solo POST (nucleo-erp#1879). La clave y el
+    // cuerpo se fijan AQUÍ, una sola vez: un reintento manda exactamente los
+    // mismos bytes. Con un envío pendiente no hay otro.
+    const sent = sentPurchaseOrderLines(lines);
+    const submission = pendingCreate.begin(buildPurchaseOrderCreatePayload(step1Data, lines), sent);
+    if (!submission) return;
+    onLineErrors([]);
 
-    // Adjunta los renglones a un encabezado ya existente. Si falla, se
-    // conserva su id/folio para reintentar solo este POST — evita crear un
-    // segundo encabezado duplicado en el reintento.
-    const attachDetalle = (ordenCompra: { id: number; folio: string | null }) =>
-      postDetalles({ orden_compra_id: ordenCompra.id, detalle })
-        .then(() => {
-          setPendingOrder(null);
-          // Toast is handled by the mutation hook.
-          onSuccess?.();
-        })
-        .catch(() => {
-          // Error toast is handled by the mutation hook.
-          setPendingOrder(ordenCompra);
-        });
-
-    if (pendingOrder) {
-      void attachDetalle(pendingOrder);
-      return;
-    }
-
-    // Step 2 creates the Purchase Order by first posting the encabezados,
-    // then posting the detalles with the returned orden_compra id. If this
-    // first POST fails, no header was created — a plain retry from scratch
-    // is safe, so there's nothing to remember here (unlike attachDetalle's
-    // failure above).
-    void postDetalles(step1Data)
-      .then((createResponse) => attachDetalle(createResponse.orden_compra))
-      .catch(() => {
-        // Error toast is handled by the mutation hook.
+    createOrder({ submission, lines: sent })
+      .then(() => {
+        pendingCreate.clear();
+        onSuccess?.();
+      })
+      .catch((error: unknown) => {
+        // El toast y el reparto los hace la mutación. Sin respuesta, la OC pudo
+        // registrarse: el envío queda pendiente. Cualquier otro error no
+        // consumió la clave y el siguiente envío lleva una nueva.
+        if (isCreateOutcomeUnknown(error)) pendingCreate.markLost();
+        else pendingCreate.clear();
       });
   };
 
@@ -121,45 +130,47 @@ export function PurchaseOrderOnboardingStep2({
         />
       )}
 
-      {/* ── Aviso de encabezado creado sin productos adjuntos ───────────── */}
-      {pendingOrder && (
-        <p className="text-xs text-amber-600 dark:text-amber-400 font-medium">
-          La orden{pendingOrder.folio ? ` ${pendingOrder.folio}` : ""} ya fue
-          creada, pero no se pudieron agregar los productos. Vuelve a
-          intentar — se reutilizará esa misma orden, no se creará una
-          duplicada.
-        </p>
+      {/* ── Renglones rechazados por el backend ──────────────────────── */}
+      {visibleLineErrors.length > 0 && (
+        <div
+          role="alert"
+          className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300"
+        >
+          <p className="font-medium">Revisa estos productos:</p>
+          <ul className="mt-1 list-disc space-y-0.5 pl-5">
+            {visibleLineErrors.map((entry) => (
+              <li key={entry.key}>
+                <span className="font-semibold">{entry.label}:</span> {entry.message}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
 
       {/* ── Acciones ───────────────────────────────────────────────────── */}
       <div className="flex justify-between pt-2">
         {/*
-          Se bloquea el regreso cuando el encabezado ya fue creado en el
-          servidor (`pendingOrder`): volver permitiría editarlo, pero ese
-          cambio ya no viajaría a ningún lado — "Reintentar" solo adjunta los
-          renglones a la orden existente. Mejor impedirlo que perderlo en
-          silencio.
+          Con un alta sin respuesta no se regresa: "Reintentar envío" manda el
+          encabezado TAL COMO SE ENVIÓ, así que editarlo no viajaría a ningún
+          lado. Mejor impedirlo que perderlo en silencio.
         */}
         <FormSecondaryButton
           label="Volver"
           onClick={onBack}
-          disabled={isPending || pendingOrder !== null}
-          title={
-            pendingOrder
-              ? "El encabezado ya fue creado; sus datos ya no pueden modificarse desde aquí."
-              : undefined
-          }
+          disabled={isBusy || isBlocked}
+          title={isBlocked ? "La orden pudo haberse registrado: reintenta el envío antes de cambiarla." : undefined}
         />
         <FormSubmitButton
           isPending={isPending}
           loadingLabel="Creando..."
-          disabled={selectedCount === 0 || isPending || hasPriceErrors}
+          disabled={selectedCount === 0 || isBusy || hasPriceErrors || isBlocked}
+          aria-describedby={isBlocked ? PURCHASE_ORDER_PENDING_NOTE_ID : undefined}
           onClick={(e) => {
             e.preventDefault();
             handleSubmit();
           }}
         >
-          {pendingOrder ? "Reintentar" : "Crear Orden"}
+          Crear Orden
         </FormSubmitButton>
       </div>
     </div>

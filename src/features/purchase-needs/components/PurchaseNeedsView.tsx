@@ -17,17 +17,23 @@ import { getMexicoTodayDate } from "@/src/utils/mexicoTime";
 import { hasPermission } from "@/src/utils/permissions";
 import { useSuppliers } from "@/src/features/suppliers/hooks/useSuppliers";
 import { NEED_STATUS_CFG } from "@/src/features/pre-orders/components/PreOrderTracking";
+import { PendingCreateNotice } from "@/src/components/PendingCreateNotice";
+import { isCreateOutcomeUnknown } from "@/src/utils/actionOutcome";
 import {
   CREATE_OC_FROM_NEEDS_MUTATION_KEY,
   useCreateOcFromNeeds,
+  useOcFromNeedsPendingCreate,
   usePurchaseNeedGroups,
 } from "../hooks/usePurchaseNeeds";
-import { createdOcId } from "../services/actions";
+import type { CreateOcFromNeedsPayload } from "../services/actions";
 import { formatUltimoCosto, showsUltimoCosto, type PurchaseNeedGroup } from "../utils/normalizeNeedGroup";
 import { usePurchaseAmountsVisibility } from "@/src/features/purchase-orders/hooks/usePurchaseAmountsVisibility";
 import type { PurchaseNeed } from "@/src/features/pre-orders/interfaces/pre-order.interface";
 
 const LINK_CLASS = "font-mono text-xs font-semibold";
+
+/** `id` del aviso del alta pendiente, para `aria-describedby` del botón que bloquea. */
+const PENDING_NOTE_ID = "oc-from-needs-pending-create-note";
 
 /**
  * Días de calendario (México) que faltan para una fecha `YYYY-MM-DD`
@@ -64,6 +70,18 @@ export function PurchaseNeedsView() {
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [proveedor, setProveedor] = useState("");
 
+  /** La OC quedó creada (del alta o de su reenvío): se limpia la selección y se abre. */
+  const openCreated = (ocId: number) => {
+    setSelected(new Set());
+    setProveedor("");
+    router.push(`/procurement/purchase-orders/${ocId}`);
+  };
+  // Con la respuesta perdida, la OC pudo crearse (EC-1098): no se consolida
+  // otra hasta "Reintentar envío", que manda el mismo cuerpo con la misma clave.
+  const pendingCreate = useOcFromNeedsPendingCreate({ onOpen: openCreated });
+  const isBlocked = pendingCreate.isBlocked;
+  const isBusy = create.isPending || pendingCreate.isRetrying;
+
   // Solo las necesidades pendientes se pueden juntar en una OC nueva.
   const pendientes = (g: PurchaseNeedGroup) => g.necesidades.filter((n) => n.estatus === "pendiente");
   // El backend ya las manda de la más urgente a la menos urgente.
@@ -90,21 +108,27 @@ export function PurchaseNeedsView() {
     });
 
   const submit = () => {
-    if (!proveedorId || selected.size === 0) return;
+    if (!proveedorId || selected.size === 0 || isBlocked) return;
     // Candado síncrono: `create.isPending` (el `disabled` del botón) llega un
     // render tarde y un doble clic mandaba dos POST (EC-1087).
     if (!submitLock.isIdle()) return;
-    create.mutate(
-      { proveedor: proveedorId, necesidades: [...selected] },
-      {
-        onSuccess: (res) => {
-          setSelected(new Set());
-          setProveedor("");
-          const ocId = createdOcId(res);
-          if (ocId) router.push(`/procurement/purchase-orders/${ocId}`);
-        },
+    // La clave y el cuerpo se fijan AQUÍ, una sola vez: un reintento manda
+    // exactamente los mismos bytes. Con un envío pendiente no hay otro.
+    const payload: CreateOcFromNeedsPayload = { proveedor: proveedorId, necesidades: [...selected] };
+    const submission = pendingCreate.begin(payload, null);
+    if (!submission) return;
+    create.mutate(submission, {
+      onSuccess: (res) => {
+        pendingCreate.clear();
+        openCreated(res.orden_compra.id);
       },
-    );
+      onError: (error) => {
+        // Sin respuesta, la OC pudo crearse: el envío queda pendiente. Otro
+        // error no consumió la clave y el siguiente envío lleva una nueva.
+        if (isCreateOutcomeUnknown(error)) pendingCreate.markLost();
+        else pendingCreate.clear();
+      },
+    });
   };
 
   if (!hasLoaded && !isInitialError) {
@@ -127,6 +151,16 @@ export function PurchaseNeedsView() {
 
   return (
     <div className="space-y-4 pb-28">
+      {isBlocked && (
+        <PendingCreateNotice
+          id={PENDING_NOTE_ID}
+          documento="orden de compra"
+          isRetrying={pendingCreate.isRetrying}
+          lastAttempt={pendingCreate.lastAttempt}
+          hint={pendingCreate.hint}
+          onRetry={() => void pendingCreate.retry()}
+        />
+      )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-slate-600 dark:text-slate-300">
           Lo que les falta a las pre-órdenes (pedidos especiales y resurtidos), juntado por material. Elige las necesidades y crea
@@ -290,7 +324,7 @@ export function PurchaseNeedsView() {
                 name="proveedor"
                 className="py-2!"
                 value={proveedor || (sugerido ? String(sugerido) : "")}
-                disabled={loadingSuppliers || create.isPending}
+                disabled={loadingSuppliers || isBusy}
                 onChange={(e) => setProveedor(e.target.value)}
               >
                 <option value="" disabled>
@@ -307,7 +341,7 @@ export function PurchaseNeedsView() {
             <button
               type="button"
               onClick={() => setSelected(new Set())}
-              disabled={create.isPending}
+              disabled={isBusy}
               className="rounded-xl px-4 py-2.5 text-sm font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5 cursor-pointer"
             >
               Limpiar
@@ -316,7 +350,8 @@ export function PurchaseNeedsView() {
               <button
                 type="button"
                 onClick={submit}
-                disabled={!proveedorId || create.isPending}
+                disabled={!proveedorId || isBusy || isBlocked}
+                aria-describedby={isBlocked ? PENDING_NOTE_ID : undefined}
                 className="rounded-xl bg-sky-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-sky-700 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {create.isPending ? "Creando…" : "Crear orden de compra"}

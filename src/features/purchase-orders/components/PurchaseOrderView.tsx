@@ -15,6 +15,7 @@ import { usePurchaseOrderPdfExport } from "../hooks/usePurchaseOrderPdfExport";
 import { getColumns } from "./PurchaseOrderColumns";
 import type { PurchaseOrder } from "../interfaces/purchase-order.interface";
 import { PurchaseOrderOnboardingStepManager } from "./PurchaseOrderOnboardingStepManager";
+import { usePurchaseOrderPendingCreate } from "../hooks/usePostPurchaseOrder";
 import { PurchaseOrderEditDialog } from "./PurchaseOrderEditDialog";
 import { PurchaseOrderCancelDialog } from "./PurchaseOrderCancelDialog";
 import { PurchaseOrderCloseBalanceDialog } from "./PurchaseOrderCloseBalanceDialog";
@@ -62,6 +63,10 @@ export function PurchaseOrderView({ extraRefetchQueryKeys }: PurchaseOrderViewPr
           ])
       : onRefetch;
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  // El alta de OC sin respuesta vive aquí y no en el diálogo, que se desmonta al
+  // cerrar: cerrarlo y volver a abrirlo no la borra (EC-1098). Si "Reintentar
+  // envío" confirma que la OC quedó registrada, cierra el diálogo.
+  const pendingCreate = usePurchaseOrderPendingCreate({ onDone: () => setIsDialogOpen(false) });
 
   // Llegar a esta pantalla exige `R-COMPRAS-OC` (ver `routePermissions`); dar
   // de alta exige además `C-COMPRAS-OC`. `hasPermission` cortocircuita para
@@ -211,6 +216,7 @@ export function PurchaseOrderView({ extraRefetchQueryKeys }: PurchaseOrderViewPr
             >
               <PurchaseOrderOnboardingStepManager
                 onClose={() => setIsDialogOpen(false)}
+                pendingCreate={pendingCreate}
               />
             </MainDialog>
           )}

@@ -167,19 +167,14 @@ export type PurchaseOrderDetalleItem = {
 );
 
 /**
- * Detalles payload — sent in Step 2. NUNCA lleva campos de encabezado: el
- * backend, por esta ruta (`orden_compra_id`), borra el folio y no valida el
- * bloqueo de `tipo_compra`.
+ * Cuerpo del alta (`POST /compras/ordenes/onboarding/`): encabezado y renglones
+ * en UN solo POST, que el backend guarda en una sola transacción (nucleo-erp
+ * #1879). Nunca lleva `orden_compra_id`: esa ruta (encabezado en un POST y
+ * renglones en otro) dejaba encabezados sin renglones cuando el segundo fallaba.
  */
-export interface PurchaseOrderDetalles {
-  orden_compra_id: number;
+export interface PurchaseOrderCreatePayload extends PurchaseOrderEncabezados {
   detalle: PurchaseOrderDetalleItem[];
 }
-
-/** Union type for the POST request body (accepts either encabezados or detalles). */
-export type PurchaseOrderOnboardingPayload =
-  | PurchaseOrderEncabezados
-  | PurchaseOrderDetalles;
 
 // ─── Response interfaces ─────────────────────────────────────────────────
 

@@ -1,5 +1,19 @@
 import { expect, test } from "@playwright/test";
-import { AxiosError, AxiosHeaders } from "axios";
+import { AxiosError, AxiosHeaders, type InternalAxiosRequestConfig } from "axios";
+import { v1_api } from "@/src/api/v1.api";
+import { newIdempotencyKey } from "@/src/utils/idempotencyKey";
+import { postPurchaseOrder } from "@/src/features/purchase-orders/services/actions";
+import { createOcFromNeeds } from "@/src/features/purchase-needs/services/actions";
+import { distributePurchaseOrderCreateError } from "@/src/features/purchase-orders/hooks/usePostPurchaseOrder";
+import { linesStateFrom } from "@/src/features/purchase-orders/hooks/usePurchaseOrderLines";
+import { lineFromProducto } from "@/src/features/purchase-orders/utils/purchaseOrderLines";
+import {
+  buildPurchaseOrderCreatePayload,
+  purchaseOrderLineErrors,
+  purchaseOrderLineErrorsToast,
+  sentPurchaseOrderLines,
+} from "@/src/features/purchase-orders/utils/purchaseOrderCreate";
+import type { PurchaseOrderEncabezados } from "@/src/features/purchase-orders/interfaces/purchase-order-onboarding.interface";
 import {
   classifyPendingRetryError,
   pendingCreateCancelledMessage,
@@ -99,5 +113,166 @@ test.describe("X-Error-Code en los reenvíos de Compras", () => {
       kind: "resolved",
       message: "La factura de proveedor se registró, pero ya no tienes acceso a ella.",
     });
+  });
+});
+
+// ── Servicios: clave, cuerpo y status del reenvío ────────────────────────────
+
+test.describe("servicios de Compras: clave y cuerpo exactos, 200 y 201", () => {
+  const sent: InternalAxiosRequestConfig[] = [];
+  let status = 200;
+  let previousAdapter: typeof v1_api.defaults.adapter;
+
+  test.beforeAll(() => {
+    previousAdapter = v1_api.defaults.adapter;
+    v1_api.defaults.adapter = async (config) => {
+      sent.push(config);
+      return { data: { orden_compra: { id: 41, folio: null, estatus: 1 } }, status, statusText: "", headers: {}, config };
+    };
+  });
+  test.afterAll(() => {
+    v1_api.defaults.adapter = previousAdapter;
+  });
+
+  const cases = [
+    // El reenvío de los `onboarding/` responde 200, como el alta; los demás, 201.
+    { name: "orden de compra", url: "/compras/ordenes/onboarding/", send: postPurchaseOrder, replay: 200 },
+    { name: "OC desde necesidades", url: "/compras/ordenes/desde-necesidades/", send: createOcFromNeeds, replay: 201 },
+  ];
+
+  for (const { name, url, send, replay } of cases) {
+    test(`${name}: el reenvío manda la MISMA clave y los mismos bytes, y acepta ${replay}`, async () => {
+      sent.length = 0;
+      status = replay;
+      // Lo que hace `usePendingCreate.begin`: clave y cuerpo se fijan una vez.
+      const submission = { key: newIdempotencyKey(), body: JSON.stringify({ proveedor: 3, necesidades: [9, 4] }) };
+      const first = await send(submission);
+      const again = await send(submission);
+      expect(again).toEqual(first);
+      expect(sent).toHaveLength(2);
+      for (const config of sent) {
+        expect(config.method).toBe("post");
+        expect(config.url).toBe(url);
+        expect(AxiosHeaders.from(config.headers).get("Idempotency-Key")).toBe(submission.key);
+        expect(config.data).toBe(submission.body);
+      }
+    });
+  }
+});
+
+// ── Alta de OC en un solo POST ───────────────────────────────────────────────
+
+const encabezados: PurchaseOrderEncabezados = {
+  orden_compra: {
+    sucursal: 2,
+    almacen: 5,
+    proveedor: 7,
+    moneda: 3,
+    fecha_vencimiento: null,
+    referencia: "",
+    observaciones: "",
+    tipo_compra: "PT",
+    pedidos: [],
+    tipo_cambio: "17.25",
+  },
+};
+
+const lineState = linesStateFrom([
+  {
+    line: { ...lineFromProducto({ id: 11, nombre: "TELA AZUL" } as never), precioInicial: "10" },
+    cantidad: 3,
+  },
+  {
+    line: {
+      key: "v:90",
+      producto: 12,
+      productoVariante: 90,
+      sku: "PL-01-M",
+      nombre: "PLAYERA",
+      atributos: "Azul · M",
+      descripcion: "PLAYERA",
+      precioInicial: "25.5",
+    },
+    cantidad: 2,
+  },
+]);
+
+test.describe("alta de OC en un solo POST", () => {
+  test("encabezado y renglones viajan juntos, sin orden_compra_id", () => {
+    const payload = buildPurchaseOrderCreatePayload(encabezados, lineState);
+    expect(payload).toEqual({
+      orden_compra: encabezados.orden_compra,
+      detalle: [
+        { cantidad: 3, precio: "10.00", descripcion: expect.any(String), producto: 11 },
+        { cantidad: 2, precio: "25.50", descripcion: "PLAYERA", producto_variante: 90 },
+      ],
+    });
+    expect("orden_compra_id" in payload).toBe(false);
+    // EC-1091: el tipo de cambio sigue en el encabezado.
+    expect(payload.orden_compra.tipo_cambio).toBe("17.25");
+  });
+
+  test("los renglones enviados se nombran por SKU o por producto, en su orden", () => {
+    expect(sentPurchaseOrderLines(lineState)).toEqual([
+      { key: "p:11", label: "TELA AZUL" },
+      { key: "v:90", label: "PL-01-M" },
+    ]);
+  });
+
+  const sent = sentPurchaseOrderLines(lineState);
+
+  test("error por posición del serializer (dict de DRF 3.18 y lista de antes)", () => {
+    const dict = httpError(400, { detalle: { "1": { cantidad: ["Asegúrese de que este valor es mayor o igual a 1."] } } });
+    expect(purchaseOrderLineErrors(dict, sent)).toEqual([
+      { index: 1, key: "v:90", label: "PL-01-M", message: "Asegúrese de que este valor es mayor o igual a 1." },
+    ]);
+    const list = httpError(400, { detalle: [{ precio: ["Número no válido."] }, {}] });
+    expect(purchaseOrderLineErrors(list, sent)).toEqual([
+      { index: 0, key: "p:11", label: "TELA AZUL", message: "Número no válido." },
+    ]);
+  });
+
+  test("regla de la vista: string plano que nombra el renglón en base 1", () => {
+    const message = "El renglón #2 no trae SKU: en una OC de producto terminado los renglones van por variante.";
+    expect(purchaseOrderLineErrors(httpError(400, { detalle: message }), sent)).toEqual([
+      { index: 1, key: "v:90", label: "PL-01-M", message },
+    ]);
+    expect(purchaseOrderLineErrorsToast(purchaseOrderLineErrors(httpError(400, { detalle: message }), sent))).toBe(
+      `PL-01-M: ${message}`,
+    );
+  });
+
+  test("lo que no se puede ubicar no se atribuye a ningún renglón", () => {
+    for (const data of [
+      { detalle: "Agrega al menos un producto antes de aceptar." },
+      { detalle: "El renglón #9 trae SKU." },
+      { detalle: { "7": { cantidad: ["x"] } } },
+      { tipo_cambio: "La orden está en USD: captura el tipo de cambio (pesos por USD)." },
+    ]) {
+      expect(purchaseOrderLineErrors(httpError(400, data), sent)).toEqual([]);
+    }
+    expect(purchaseOrderLineErrors(new AxiosError("Network Error", "ERR_NETWORK"), sent)).toEqual([]);
+    expect(purchaseOrderLineErrors(httpError(409, { detalle: { "0": { cantidad: ["x"] } } }), sent)).toEqual([]);
+  });
+
+  test("el encabezado sigue yendo a su campo, también anidado bajo orden_compra", () => {
+    const handlers = { onHeaderFieldErrors: (errors: unknown) => void headerCalls.push(errors), onLineErrors: (errors: unknown) => void lineCalls.push(errors) };
+    const headerCalls: unknown[] = [];
+    const lineCalls: unknown[] = [];
+    const { toastMessage } = distributePurchaseOrderCreateError(
+      httpError(400, { orden_compra: { referencia: ["Máximo 50 caracteres."] } }),
+      sent,
+      handlers,
+    );
+    expect(headerCalls).toEqual([{ referencia: "Máximo 50 caracteres." }]);
+    expect(lineCalls).toEqual([[]]);
+    expect(toastMessage).toBe("Revisa los datos generales de la orden.");
+    // Solo renglones: el toast nombra el primero.
+    const onlyLines = distributePurchaseOrderCreateError(
+      httpError(400, { detalle: { "0": { precio: ["Número no válido."] } } }),
+      sent,
+      handlers,
+    );
+    expect(onlyLines.toastMessage).toBe("TELA AZUL: Número no válido.");
   });
 });

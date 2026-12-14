@@ -11,7 +11,13 @@ import {
 import { usePurchaseOrderOnboardingData } from "../hooks/usePurchaseOrderOnboardingData";
 import { usePurchaseOrderLines } from "../hooks/usePurchaseOrderLines";
 import { PurchaseOrderOnboardingStep1 } from "./PurchaseOrderOnboardingStep1";
-import { PurchaseOrderOnboardingStep2 } from "./PurchaseOrderOnboardingStep2";
+import { PURCHASE_ORDER_PENDING_NOTE_ID, PurchaseOrderOnboardingStep2 } from "./PurchaseOrderOnboardingStep2";
+import { PendingCreateNotice } from "@/src/components/PendingCreateNotice";
+import {
+  distributePurchaseOrderCreateError,
+  type PurchaseOrderPendingCreate,
+} from "../hooks/usePostPurchaseOrder";
+import type { PurchaseOrderLineError } from "../utils/purchaseOrderCreate";
 import type { PurchaseOrderHeaderFieldErrors } from "../utils/purchaseOrderHeaderErrors";
 import { usePedidoSelectionMemory } from "../hooks/usePedidoSelectionMemory";
 import { useRememberedWarehouse } from "@/src/features/warehouses/hooks/useRememberedWarehouse";
@@ -19,6 +25,11 @@ import { useRememberedWarehouse } from "@/src/features/warehouses/hooks/useRemem
 interface PurchaseOrderOnboardingStepManagerProps {
   /** Called when the onboarding flow should close (e.g. after Step 2 succeeds). */
   onClose?: () => void;
+  /**
+   * El alta pendiente (`usePurchaseOrderPendingCreate`): vive en la vista, así
+   * que cerrar y volver a abrir el diálogo no la borra.
+   */
+  pendingCreate: PurchaseOrderPendingCreate;
 }
 
 /**
@@ -30,6 +41,7 @@ interface PurchaseOrderOnboardingStepManagerProps {
  */
 export function PurchaseOrderOnboardingStepManager({
   onClose,
+  pendingCreate,
 }: PurchaseOrderOnboardingStepManagerProps) {
   const [currentStep, setCurrentStep] = useState<OnboardingStep>(STEPS[0]);
   const [step1Data, setStep1Data] =
@@ -37,6 +49,8 @@ export function PurchaseOrderOnboardingStepManager({
   // Errores por campo con los que el backend rechazó el encabezado: el Step 1
   // los muestra bajo su campo al volver a él.
   const [headerErrors, setHeaderErrors] = useState<PurchaseOrderHeaderFieldErrors>({});
+  // Renglones que el backend rechazó en el último envío: el Step 2 los lista.
+  const [lineErrors, setLineErrors] = useState<PurchaseOrderLineError[]>([]);
 
   const { onboardingData } = usePurchaseOrderOnboardingData();
 
@@ -82,11 +96,32 @@ export function PurchaseOrderOnboardingStepManager({
     onClose?.();
   };
 
-  /** El POST del encabezado se rechazó por campos: se corrigen en el Step 1. */
+  /** El POST del alta se rechazó por campos del encabezado: se corrigen en el Step 1. */
   const handleHeaderFieldErrors = (errors: PurchaseOrderHeaderFieldErrors) => {
     setHeaderErrors(errors);
     setCurrentStep("step-1");
   };
+
+  /**
+   * "Reintentar envío" desde el aviso: un rechazo definitivo (un `400`) se
+   * reparte en el encabezado y los renglones, como en el alta. Si la OC quedó
+   * creada, su almacén se recuerda como tras el alta (si el encabezado sigue a
+   * la mano: al reabrir el diálogo ya no está).
+   */
+  const retryPendingCreate = () =>
+    void pendingCreate
+      .retry({
+        onFailed: (error, sent) =>
+          void distributePurchaseOrderCreateError(error, sent, {
+            onHeaderFieldErrors: handleHeaderFieldErrors,
+            onLineErrors: setLineErrors,
+          }),
+      })
+      .then((outcome) => {
+        if (outcome === "created" && step1Data) {
+          rememberedWarehouse.remember(step1Data.orden_compra.almacen, step1Data.orden_compra.sucursal);
+        }
+      });
 
   return (
     <div className="w-full space-y-4">
@@ -95,6 +130,21 @@ export function PurchaseOrderOnboardingStepManager({
         currentStep={currentStep}
         labels={STEP_LABELS}
       />
+      {/*
+        Con un alta sin respuesta no se crea otra OC: el aviso y "Reintentar
+        envío" salen en los dos pasos (al reabrir el diálogo, el asistente
+        arranca en el Step 1).
+      */}
+      {pendingCreate.isBlocked && (
+        <PendingCreateNotice
+          id={PURCHASE_ORDER_PENDING_NOTE_ID}
+          documento="orden de compra"
+          isRetrying={pendingCreate.isRetrying}
+          lastAttempt={pendingCreate.lastAttempt}
+          hint={pendingCreate.hint}
+          onRetry={retryPendingCreate}
+        />
+      )}
       {/* Step content */}
       <div>
         {currentStep === "step-1" && (
@@ -112,12 +162,12 @@ export function PurchaseOrderOnboardingStepManager({
         {/*
           Una vez creado, el Step 2 se queda MONTADO y solo se oculta al volver
           al Step 1. Si se desmontara, su estado local (búsqueda, vista "solo
-          seleccionados", encabezado ya creado) se perdería en silencio: "Volver"
-          existe justamente para no perder lo capturado, y reelegir decenas de
-          productos en un catálogo de miles es mucho más caro que recapturar el
-          encabezado. Solo se remonta (`key`) cuando el Step 1 descarta los
-          renglones al cambiar el tipo de compra; ahí no hay encabezado creado,
-          porque con uno pendiente "Volver" está deshabilitado.
+          seleccionados") se perdería en silencio: "Volver" existe justamente
+          para no perder lo capturado, y reelegir decenas de productos en un
+          catálogo de miles es mucho más caro que recapturar el encabezado.
+          Solo se remonta (`key`) cuando el Step 1 descarta los renglones al
+          cambiar el tipo de compra; con un alta pendiente "Volver" está
+          deshabilitado.
         */}
         {step1Data !== null && (
           <div className={currentStep === "step-2" ? undefined : "hidden"}>
@@ -126,8 +176,11 @@ export function PurchaseOrderOnboardingStepManager({
               step1Data={step1Data}
               onboardingData={onboardingData}
               lines={lines}
+              pendingCreate={pendingCreate}
               onSuccess={handleStep2Success}
               onHeaderFieldErrors={handleHeaderFieldErrors}
+              lineErrors={lineErrors}
+              onLineErrors={setLineErrors}
               onBack={() => setCurrentStep("step-1")}
             />
           </div>
