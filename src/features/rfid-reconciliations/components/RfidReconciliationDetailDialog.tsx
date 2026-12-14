@@ -277,7 +277,10 @@ function DetailDialogSession({
         </div>
       }
     >
-      {isLoading && <Loader title="Cargando el encuadre..." className="py-16" />}
+      {/* Sin datos ni error, no solo con `isLoading`: un reintento sin
+          conexión deja la consulta en pausa (pendiente, sin pedir) y el
+          cuerpo quedaría vacío. */}
+      {!data && !isInitialError && !isNotFound && <Loader title="Cargando el encuadre..." className="py-16" />}
       {isNotFound && (
         <ErrorState title="Error al cargar el encuadre" message={RFID_RECONCILIATION_NOT_FOUND_MESSAGE} />
       )}
