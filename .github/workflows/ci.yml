@@ -1,7 +1,10 @@
 name: CI
 
 on:
+  # Solo `master`: en una rama con PR, `pull_request` ya corre el CI y un
+  # `push` sin filtro lo duplicaba.
   push:
+    branches: [master]
   pull_request:
 
 jobs:
@@ -29,3 +32,65 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run build
+
+  # Pruebas unitarias (`tests/unit/`) en dos shards. `--shard` reparte por
+  # número de tests en bloques alfabéticos: con 2 sale parejo, con 3 o 4 no.
+  # Dos workers por shard en los 4 vCPU del runner: los specs que montan
+  # componentes en Chromium agotan el timeout de 30 s cuando hay unos 4 workers
+  # por CPU (EC-1103).
+  unit:
+    name: unit (${{ matrix.shard }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1/2, 2/2]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - run: npm ci
+
+      # Solo el headless shell: la suite no abre un Chromium con ventana.
+      - run: npx playwright install --with-deps --only-shell chromium
+
+      - run: npm run test:unit -- --shard=${{ matrix.shard }} --workers=2 --reporter=github,dot
+
+      # Un nombre de artefacto no admite "/": "1/2" pasa a "1-of-2".
+      - id: artifact
+        if: failure()
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: echo "name=test-results-${SHARD/\//-of-}" >> "$GITHUB_OUTPUT"
+
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.artifact.outputs.name }}
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # Check estable para el ruleset: no cambia de nombre si cambia el número de
+  # shards. `always()` lo hace correr aunque un shard falle o se cancele, y
+  # solo pasa si TODOS los shards terminaron en `success` (un shard omitido o
+  # cancelado no cuenta como verde).
+  unit-tests:
+    name: unit-tests
+    if: always()
+    needs: unit
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          RESULT: ${{ needs.unit.result }}
+        run: |
+          if [ "$RESULT" != "success" ]; then
+            echo "::error::Las pruebas unitarias terminaron en '$RESULT'."
+            exit 1
+          fi
