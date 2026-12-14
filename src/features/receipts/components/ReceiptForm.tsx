@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, type RefObject } from "react";
 import {
   FormCancelButton,
   FormSubmitButton,
@@ -33,6 +34,7 @@ import { useOpParaSalidaMaquila } from "@/src/features/maquila-outputs/hooks/use
 import { describeRenglon } from "@/src/features/maquila-outputs/utils/salidaMaquilaDraft";
 import type { RfidReconciliationBase } from "@/src/features/rfid-reconciliations/interfaces/rfid-reconciliation.interface";
 import type { ReceiptPendingCreate } from "../hooks/useCreateReceipt";
+import type { ReceiptCreatePayload } from "../interfaces/receipt-onboarding.interface";
 import { RECEIPT_PENDING_NOTE_ID } from "../constants/receiptPendingCreate";
 import { ReceiptReconciliationOffer } from "./ReceiptReconciliationOffer";
 
@@ -40,6 +42,11 @@ interface ReceiptFormProps {
   onSuccess: () => void;
   /** La recepción pendiente (`useReceiptPendingCreate`), de la vista. */
   pendingCreate: ReceiptPendingCreate;
+  /**
+   * Donde el formulario deja su reparto de errores para el rechazo de
+   * "Reintentar envío" (el aviso vive en el step manager, EC-1098).
+   */
+  retryFailureRef?: RefObject<((error: unknown, payload: ReceiptCreatePayload) => void) | null>;
   /** La OC, OP o SM elegida dejó de ser recibible (`isReceiptSourceRejection`). */
   onSourceRejected?: () => void;
   /** Candidato rearmado tras un 400 por renglón; `null` si ya no se puede recibir (EC-919). */
@@ -74,6 +81,7 @@ const receiptFormSubtitle = (candidate: ReceiptOrderCandidate): string => {
 export default function ReceiptForm({
   onSuccess,
   pendingCreate,
+  retryFailureRef,
   onSourceRejected,
   onCandidateRefreshed,
   candidate,
@@ -100,6 +108,7 @@ export default function ReceiptForm({
     reconciliation,
     handleAlmacenChange,
     isBlocked,
+    applyServerError,
   } = useReceiptForm({
     onSuccess,
     pendingCreate,
@@ -108,6 +117,16 @@ export default function ReceiptForm({
     onSourceRejected,
     onCandidateRefreshed,
     entryReconciliation,
+  });
+
+  // El rechazo de "Reintentar envío" se reparte aquí, como el del alta: el aviso
+  // vive en el step manager, que lo llama si el formulario está montado.
+  useEffect(() => {
+    if (!retryFailureRef) return;
+    retryFailureRef.current = applyServerError;
+    return () => {
+      retryFailureRef.current = null;
+    };
   });
 
   // Forma base del detalle (OC/OP, o la SM de OB/OR normalizada).

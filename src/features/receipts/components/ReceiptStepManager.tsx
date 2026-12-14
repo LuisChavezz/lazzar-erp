@@ -21,7 +21,7 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowRight } from "lucide-react";
 import { StepProgressBar } from "@/src/components/StepProgressBar";
 import { Loader } from "@/src/components/Loader";
@@ -37,6 +37,7 @@ import type { ReceiptPendingCreate } from "../hooks/useCreateReceipt";
 import { RECEIPT_PENDING_NOTE_ID } from "../constants/receiptPendingCreate";
 import type {
   ReceiptOnboardingParams,
+  ReceiptCreatePayload,
   ReceiptOrderCandidate,
   ReceiptOrderType,
 } from "../interfaces/receipt-onboarding.interface";
@@ -83,6 +84,14 @@ export function ReceiptStepManager({
     setSelection(candidate && params ? { candidate, params } : null);
     onSelectionChange?.(candidate);
   };
+
+  // Reparto del rechazo de "Reintentar envío" en el formulario montado (sus
+  // renglones, el encuadre o el origen): lo registra `ReceiptForm` (EC-1098).
+  const retryFailureRef = useRef<((error: unknown, payload: ReceiptCreatePayload) => void) | null>(null);
+  const retryPendingCreate = () =>
+    void pendingCreate.retry({
+      onFailed: (error, payload) => retryFailureRef.current?.(error, payload),
+    });
 
   const canAdvance = selectedOrder !== null;
   const { currentStep, steps, goNext, goBack, reset, goToForm } =
@@ -171,7 +180,7 @@ export function ReceiptStepManager({
           isRetrying={pendingCreate.isRetrying}
           lastAttempt={pendingCreate.lastAttempt}
           hint={pendingCreate.hint}
-          onRetry={() => void pendingCreate.retry()}
+          onRetry={retryPendingCreate}
         />
       )}
 
@@ -220,6 +229,7 @@ export function ReceiptStepManager({
             <ReceiptForm
               onSuccess={handleFormSuccess}
               pendingCreate={pendingCreate}
+              retryFailureRef={retryFailureRef}
               onSourceRejected={handleSourceRejected}
               onCandidateRefreshed={handleCandidateRefreshed}
               candidate={selection.candidate}

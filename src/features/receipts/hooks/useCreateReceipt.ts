@@ -159,7 +159,16 @@ export const useReceiptPendingCreate = ({ onDone }: { onDone?: () => void } = {}
       }
     },
     onCreated: () => toast.success("Recepción registrada correctamente"),
-    onFailed: (error, payload) => reportReceiptCreateError(queryClient, error, payload),
+    // Un rechazo del reenvío (un `400`: la clave no se consumió) se avisa SIEMPRE
+    // con el texto del backend: el formulario puede no estar montado (diálogo
+    // reabierto en el paso 1) para pintar renglones o el bloque del encuadre.
+    // Si lo está, además lo reparte (`ReceiptStepManager`).
+    onFailed: (error) => {
+      toastDrfError(error, "Error al registrar la recepción");
+      if (isReceiptSourceRejection(error)) {
+        queryClient.invalidateQueries({ queryKey: ["receipt-onboarding-data"] });
+      }
+    },
     onDone,
   });
 };
