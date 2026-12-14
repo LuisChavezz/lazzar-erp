@@ -63,6 +63,7 @@ import {
 } from "../utils/rfidReconciliationBalance";
 import { refreshDetailAfterReads, refreshReadsFromEnd } from "../utils/rfidReconciliationCache";
 import { ACTIONABLE_TEXT_CLASS } from "@/src/components/folioStyles";
+import { rfidReconciliationLoadErrorMessage } from "../utils/rfidReconciliationLoadError";
 
 const acceptDescription = (data: RfidReconciliationDetail) =>
   `El ${rfidReconciliationInlineLabel(data)} quedará aceptado y ya no se podrán leer más etiquetas. No mueve inventario ni crea la recepción: esa se registra después en Nueva Recepción.`;
@@ -275,7 +276,12 @@ function DetailDialogSession({
       {isNotFound && (
         <ErrorState title="Error al cargar el encuadre" message="No tienes acceso a este encuadre o ya no existe." />
       )}
-      {isInitialError && <ErrorState title="Error al cargar el encuadre" message={(error as Error)?.message} />}
+      {isInitialError && (
+        <ErrorState
+          title="Error al cargar el encuadre"
+          message={rfidReconciliationLoadErrorMessage(error)}
+        />
+      )}
 
       {!isLoading && data && !isNotFound && (
         <ReconciliationBody

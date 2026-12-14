@@ -21,6 +21,7 @@ import {
   useRegisterRfidLabel,
   parseRfidRegisterError,
   isUncertainRegisterOutcome,
+  RFID_REGISTER_UNCERTAIN_NOTE,
 } from "../hooks/useRegisterRfidLabel";
 import type {
   PendingRfidRegistration,
@@ -231,18 +232,26 @@ export function RfidLabelPrintStep({
 
   /** Banner del lote pendiente tras un registro fallido. Con timeout no puede
    *  decir solo "se enviaron 0" y a la vez "se conservaron EPCs impresos": la
-   *  etiqueta no confirmada pudo salir y su EPC es parte del lote. */
+   *  etiqueta no confirmada pudo salir y su EPC es parte del lote.
+   *  Con `uncertain` (`isUncertainRegisterOutcome`: sin respuesta o 5xx) el
+   *  registro pudo haber quedado hecho: no dice "no se pudo registrar" ni manda
+   *  a reintentar a ciegas, sino a revisar el historial (EC-1090). */
   const pendingRegisterFailureBanner = (
     { payload, sent, total, timedOut }: PendingRfidRegistration,
     errorMessage: string,
+    uncertain: boolean,
   ) => {
+    const failure = uncertain
+      ? `no se confirmó el registro de la impresión: ${errorMessage} ${RFID_REGISTER_UNCERTAIN_NOTE}`
+      : `no se pudo registrar la impresión: ${errorMessage}`;
+    const retryHint = uncertain ? "." : "; reintenta el registro.";
     // Sin RFID no hay EPCs: lo que se conserva es el registro de las etiquetas.
     if (!timedOut) {
       return (
-        `Se enviaron ${sent} de ${total} etiqueta(s) a la impresora, pero no se pudo registrar la impresión: ${errorMessage}` +
+        `Se enviaron ${sent} de ${total} etiqueta(s) a la impresora, pero ${failure}` +
         (payload.rfid_mode
-          ? " Los EPCs impresos se conservaron; reintenta el registro."
-          : " El registro se conservó; reintenta el registro.")
+          ? ` Los EPCs impresos se conservaron${retryHint}`
+          : ` El registro se conservó${retryHint}`)
       );
     }
     const confirmed =
@@ -250,10 +259,10 @@ export function RfidLabelPrintStep({
         ? `La impresora confirmó ${sent} de ${total} etiqueta(s) y no confirmó la siguiente`
         : `La impresora no confirmó la primera de ${total} etiqueta(s)`;
     return (
-      `${confirmed}, que pudo haberse impreso. No se pudo registrar la impresión: ${errorMessage}` +
+      `${confirmed}, que pudo haberse impreso. ${failure.charAt(0).toUpperCase()}${failure.slice(1)}` +
       (payload.rfid_mode
-        ? ` Se conservaron los EPCs de ${sent + 1} etiqueta(s), incluido el de la no confirmada; reintenta el registro.`
-        : ` Se conservó el registro de ${sent + 1} etiqueta(s), incluida la no confirmada; reintenta el registro.`)
+        ? ` Se conservaron los EPCs de ${sent + 1} etiqueta(s), incluido el de la no confirmada${retryHint}`
+        : ` Se conservó el registro de ${sent + 1} etiqueta(s), incluida la no confirmada${retryHint}`)
     );
   };
 
@@ -281,10 +290,11 @@ export function RfidLabelPrintStep({
         return;
       }
       const parsed = parseRfidRegisterError(err);
+      const uncertain = isUncertainRegisterOutcome(err);
       // El estado "pudo haberse registrado" acumula: basta UN intento incierto.
       setPending({
         ...batch,
-        possiblyRegistered: batch.possiblyRegistered || isUncertainRegisterOutcome(err),
+        possiblyRegistered: batch.possiblyRegistered || uncertain,
       });
       if (isRetry && parsed.kind === "epc") {
         // El POST anterior pudo haber hecho commit aunque su respuesta se
@@ -298,8 +308,8 @@ export function RfidLabelPrintStep({
         setBanner(message);
         toast.error(message);
       } else {
-        setBanner(pendingRegisterFailureBanner(batch, parsed.message));
-        toast.error(parsed.message);
+        setBanner(pendingRegisterFailureBanner(batch, parsed.message, uncertain));
+        toast.error(uncertain ? `${parsed.message} ${RFID_REGISTER_UNCERTAIN_NOTE}` : parsed.message);
       }
       setPhase("idle");
       runningRef.current = false;

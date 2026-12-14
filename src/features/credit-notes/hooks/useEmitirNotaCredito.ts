@@ -198,7 +198,7 @@ export const useEmitirNotaCredito = ({
         toast.error(error.message);
         return;
       }
-      const parsed = parseNotaCreditoError(error);
+      const parsed = parseNotaCreditoError(error, "Error al emitir la nota de crédito.");
       const toastId = `emitir-nota-credito-timbrado-${id}`;
       // La nota volvió a borrador (rechazo de Facturama o #751): aviso breve, el
       // motivo completo queda en el detalle que abre el listado.

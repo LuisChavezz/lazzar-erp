@@ -13,6 +13,7 @@ import {
 import { buildCuentaPorPagarPayload } from "../utils/buildCuentaPorPagarPayload";
 import {
   CXP_CONFLICT_FALLBACK_MESSAGE,
+  CXP_CREATE_UNCONFIRMED_MESSAGE,
   type ParsedCuentaPorPagarError,
 } from "../utils/parseCuentaPorPagarError";
 import { useCreateCuentaPorPagar } from "./useCreateCuentaPorPagar";
@@ -73,6 +74,16 @@ export function useAccountPayableForm({
 
   // ── Reparto del error del backend ────────────────────────────────────────
   const handleServerError = (parsed: ParsedCuentaPorPagarError) => {
+    // Sin confirmar el resultado, el banner no puede decir que no se registró
+    // nada: manda a revisar el listado (ver `CXP_CREATE_UNCONFIRMED_MESSAGE`).
+    if (parsed.unconfirmed) {
+      setServerError({
+        message: parsed.formError ?? CXP_CREATE_UNCONFIRMED_MESSAGE,
+        canRetry: false,
+      });
+      return;
+    }
+
     const next: Record<string, string> = {};
     Object.entries(parsed.fieldErrors).forEach(([field, message]) => {
       if (message) next[field] = message;

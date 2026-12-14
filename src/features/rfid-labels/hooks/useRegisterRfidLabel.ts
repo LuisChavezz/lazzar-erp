@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { AxiosError } from "axios";
 import { firstDrfMessage } from "@/src/utils/firstDrfMessage";
+import { readableTextBody, requestFailureMessage } from "@/src/utils/requestFailureMessage";
 import { registrarRfidLabelImpresion } from "../services/actions";
 
 /** Clasificación del rechazo, para que la UI pueda resaltar los dos casos
@@ -40,12 +41,19 @@ export function parseRfidRegisterError(error: unknown): ParsedRfidRegisterError 
     return { kind: "generic", message: "No se pudo registrar la impresión." };
   }
 
+  // Sin respuesta legible (timeout, red, 5xx sin JSON ni texto): el texto en
+  // español, nunca el de axios ni la página HTML del error (EC-1090). Que el
+  // registro pudo haber quedado hecho lo agrega quien muestra el mensaje
+  // (`isUncertainRegisterOutcome`, `RFID_REGISTER_UNCERTAIN_NOTE`).
+  const unreadable = requestFailureMessage(error);
+  if (unreadable) return { kind: "generic", message: unreadable };
+
   const status = error.response?.status;
   const data = error.response?.data;
 
-  if (typeof data === "string" && data.trim().length > 0) {
-    return wrap(data);
-  }
+  // Texto plano: solo si es un mensaje (no vacío ni una página HTML).
+  const text = readableTextBody(data);
+  if (text) return wrap(text);
 
   // Arreglo plano `["mensaje"]` — así llega la sucursal faltante.
   if (Array.isArray(data)) {
@@ -80,6 +88,15 @@ export function parseRfidRegisterError(error: unknown): ParsedRfidRegisterError 
 
   return { kind: "generic", message: "No se pudo registrar la impresión." };
 }
+
+/**
+ * Lo que se agrega al motivo cuando el fallo es incierto
+ * (`isUncertainRegisterOutcome`): no se puede afirmar que no se registró.
+ * Reintentar el MISMO lote con RFID no lo duplica (sus EPCs chocarían), pero
+ * sin RFID sí podría, así que se pide revisar el historial antes.
+ */
+export const RFID_REGISTER_UNCERTAIN_NOTE =
+  "Es posible que la impresión sí se haya registrado: revisa el historial antes de reintentar o de imprimir de nuevo.";
 
 /**
  * ¿El fallo del registro deja la duda de si el backend hizo commit? Sí cuando

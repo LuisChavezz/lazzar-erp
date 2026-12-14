@@ -9,7 +9,7 @@ import {
 import toast from "react-hot-toast";
 import { deleteCuentaPorPagar } from "../services/actions";
 import {
-  parseCuentaPorPagarError,
+  parseCuentaPorPagarActionError,
   type ParsedCuentaPorPagarError,
 } from "../utils/parseCuentaPorPagarError";
 import { isNotFoundError } from "@/src/utils/drfWriteErrors";
@@ -127,10 +127,9 @@ export const deleteCuentaPorPagarMutationOptions = (
       }
       console.error(err);
 
-      const parsed = parseCuentaPorPagarError(
-        err,
-        "Error al eliminar la cuenta por pagar.",
-      );
+      // Sin respuesta (`unconfirmed`) la cuenta pudo eliminarse: el aviso manda
+      // a revisar el listado, que `onSettled` relee.
+      const parsed = parseCuentaPorPagarActionError(err, "delete");
       onServerError?.(parsed);
 
       // Un 409 con el diálogo de ESTA cuenta abierto NO lleva toast: el diálogo
