@@ -8,11 +8,7 @@ import type { StockMovementReportRow } from "@/src/features/stock/interfaces/sto
 import { STOCK_MOVEMENT_REPORT_TYPE_CONFIG } from "@/src/features/stock/constants/stockMovementReportTypes";
 import { formatMoneyValue, formatQuantityValue } from "@/src/utils/formatCurrency";
 import { formatShortDate, formatShortTime } from "@/src/utils/formatDate";
-import {
-  DOCUMENTARY_MOVEMENT_TITLE,
-  isDocumentaryReturnMovement,
-  movementOriginLabel,
-} from "../constants/movementOrigin";
+import { movementOriginLabel, zeroQuantityDisplay } from "../constants/movementOrigin";
 import {
   MOVEMENT_REPORT_VISTA_COLUMNS,
   categoriaInventarioLabel,
@@ -250,26 +246,14 @@ const stockMovementReportColumns: ColumnDef<StockMovementReportRow>[] = [
         );
       }
       const n = Number(signed) || 0;
-      // Movimientos en 0 que sí llevan piezas: se muestran las piezas, sin signo.
-      // - Transferencia sin filtro de almacén: el backend la manda en 0 porque no
-      //   cambia el total. Conserva el color que ya tenía (EC-1100 no lo toca).
-      //   Con un almacén filtrado trae su signo y cae al caso común.
-      // - Devolución documental (`isDocumentaryReturnMovement`): en slate; un
-      //   color nuevo no usa azul, que la guía reserva al texto accionable. La
-      //   reversa de Calidad trae su signo y cae al caso común.
-      const zeroTransfer = row.original.tipo_movimiento === "TRANSFERENCIA" && n === 0;
-      if (zeroTransfer || isDocumentaryReturnMovement(row.original.origen_tipo, n)) {
+      // Movimientos en 0 que sí llevan piezas (transferencia sin filtro de
+      // almacén, devolución documental): las piezas sin signo, con el color y el
+      // `title` de `zeroQuantityDisplay`. Con un almacén filtrado la transferencia
+      // trae su signo, y la reversa de Calidad también: caen al caso común.
+      const zero = zeroQuantityDisplay(row.original, n);
+      if (zero) {
         return (
-          <div
-            className={`font-semibold tabular-nums ${
-              zeroTransfer ? "text-blue-700 dark:text-blue-400" : "text-slate-500 dark:text-slate-400"
-            }`}
-            title={
-              zeroTransfer
-                ? "Transferencia entre almacenes: no cambia el inventario total"
-                : DOCUMENTARY_MOVEMENT_TITLE
-            }
-          >
+          <div className={`font-semibold tabular-nums ${zero.tone}`} title={zero.title}>
             {formatQuantityValue(row.original.cantidad)}
           </div>
         );
@@ -347,15 +331,14 @@ const stockMovementReportColumns: ColumnDef<StockMovementReportRow>[] = [
     cell: ({ row }) => {
       // Devolución documental: su costo llega en 0 a propósito; en gris y con
       // el mismo `title` que su cantidad.
+      // La transferencia en 0 conserva su costo tal cual.
       const signed = row.original.cantidad_signed;
-      const documentary =
-        signed !== undefined && isDocumentaryReturnMovement(row.original.origen_tipo, Number(signed) || 0);
+      const zero = signed === undefined ? null : zeroQuantityDisplay(row.original, Number(signed) || 0);
+      const documentary = zero?.kind === "documentary" ? zero : null;
       return (
         <div
-          className={`font-semibold tabular-nums ${
-            documentary ? "text-slate-500 dark:text-slate-400" : "text-slate-700 dark:text-slate-200"
-          }`}
-          title={documentary ? DOCUMENTARY_MOVEMENT_TITLE : undefined}
+          className={`font-semibold tabular-nums ${documentary?.tone ?? "text-slate-700 dark:text-slate-200"}`}
+          title={documentary?.title}
         >
           {formatMoneyValue(row.original.costo_total, null)}
         </div>
