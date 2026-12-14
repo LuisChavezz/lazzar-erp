@@ -98,10 +98,13 @@ export interface StockMovementReportRow {
   // Campos numéricos que llegan como string decimal del backend (p. ej. "33.0000").
   cantidad: string;
   // Con signo: + entra, − sale. En una transferencia es 0 sin filtro de
-  // almacén (no cambia el total) y ± según el almacén filtrado.
+  // almacén (no cambia el total) y ± según el almacén filtrado. La devolución
+  // a proveedor y su cancelación (`origen_tipo` DEVOLUCION) llegan en 0 a
+  // propósito: son documentales (nucleo-erp#1866, `isDocumentaryReturnMovement`).
   cantidad_signed?: string;
   costo_unitario: string;
-  // Con el mismo signo que `cantidad_signed` desde que el backend la manda.
+  // Con el mismo signo que `cantidad_signed` desde que el backend la manda; en
+  // 0 en las devoluciones documentales (nucleo-erp#1866, `isDocumentaryReturnMovement`).
   costo_total: string;
   origen_tipo?: StockMovementOrigenTipo | null;
   origen_folio?: string | null;
