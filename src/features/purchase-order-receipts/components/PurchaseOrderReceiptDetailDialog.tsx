@@ -78,7 +78,7 @@ export function PurchaseOrderReceiptDetailDialog({
               Detalle de Recepción
             </p>
             <p className="text-xs text-slate-500 dark:text-slate-400 font-mono font-normal mt-0.5">
-              {receipt ? receipt.folio : "Cargando…"}
+              {receipt ? receipt.folio : isError || isNotFound ? "Error al cargar" : "Cargando…"}
             </p>
           </div>
         </div>
