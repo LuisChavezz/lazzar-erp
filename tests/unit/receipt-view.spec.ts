@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { bundleForBrowser } from "./support/browserBundle";
+import { session } from "./support/session";
 
 /**
  * EC-991: cómo se conectan las consultas de Recepciones de WMS. Monta en
@@ -57,8 +58,18 @@ const STUBS = {
 };
 
 /**
+ * Permisos de la sesión del harness (`session`, de `support/session`).
+ * Abrir Recepciones exige `R-WMS-RECEPCIONES`; el folio del pedido solo enlaza
+ * si además se puede abrir `/orders/[id]` (`PedidoFolioLink` → `useRouteAccess`
+ * → la regla `/orders` de `routePermissions`, que acepta `R-WMS-PEDIDOS`).
+ * Ningún caso da `C-WMS-RECEPCIONES`: el alta queda sin permiso, como antes.
+ */
+const RECEIPTS_PERMISSION = "R-WMS-RECEPCIONES";
+const ORDERS_PERMISSION = "R-WMS-PEDIDOS";
+
+/**
  * Backend simulado con los estatus de `window.__db` (id → estatus). Con
- * `window.__down` todas las peticiones fallan.
+ * `window.__down` todas las peticiones fallan. La sesión es `window.__session`.
  */
 const HARNESS = `
   var React = window.__modules[0];
@@ -105,7 +116,7 @@ const HARNESS = `
   });
   ReactDOMClient.createRoot(document.getElementById("root")).render(
     h(Theme, null,
-      h(SessionProvider, { session: null, refetchOnWindowFocus: false },
+      h(SessionProvider, { session: window.__session, refetchOnWindowFocus: false },
         h(Query.QueryClientProvider, { client: window.__client }, h(View)))));
 `;
 
@@ -121,7 +132,11 @@ interface HarnessWindow {
 const ORIGIN = "http://harness.test";
 let script: string | undefined;
 
-const open = async (page: Page, { search = "", down = false } = {}) => {
+const open = async (
+  page: Page,
+  { search = "", down = false, permissions = [RECEIPTS_PERMISSION, ORDERS_PERMISSION] } = {},
+) => {
+  const sessionJson = JSON.stringify(session(permissions));
   script ??= bundleForBrowser(
     [
       "react",
@@ -141,13 +156,18 @@ const open = async (page: Page, { search = "", down = false } = {}) => {
     [data-state="closed"] { animation: salida 60s; }
   </style>`;
   const html = `<!doctype html><html><head><meta charset="utf-8">${style}</head><body><div id="root"></div>${inline(
-    `window.__down = ${down};`,
+    `window.__down = ${down}; window.__session = ${sessionJson};`,
   )}${inline(script)}${inline(HARNESS)}</body></html>`;
-  await page.route(`${ORIGIN}/**`, (route) =>
-    route.request().url().includes("/api/auth/")
-      ? route.fulfill({ status: 200, contentType: "application/json", body: "{}" })
-      : route.fulfill({ status: 200, contentType: "text/html", body: html }),
-  );
+  // Si next-auth relee la sesión, recibe la misma que el harness; el resto de
+  // `/api/auth/*` (csrf, providers, _log) responde vacío, como antes.
+  await page.route(`${ORIGIN}/**`, (route) => {
+    const { pathname } = new URL(route.request().url());
+    if (pathname === "/api/auth/session")
+      return route.fulfill({ status: 200, contentType: "application/json", body: sessionJson });
+    if (pathname.startsWith("/api/auth/"))
+      return route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
+    return route.fulfill({ status: 200, contentType: "text/html", body: html });
+  });
   const loadErrors: string[] = [];
   page.on("pageerror", (error) => loadErrors.push(error.message));
   await page.goto(`${ORIGIN}/wms/receipts${search}`);
@@ -280,4 +300,15 @@ test("el enlace al pedido lleva la vista actual, ya validada", async ({ page }) 
   // Sin nada que conservar, el enlace es el de siempre.
   await page.goto(`${ORIGIN}/wms/receipts`);
   await expect(page.getByRole("link", { name: "P-1" })).toHaveAttribute("href", "/orders/91?from=receipts");
+});
+
+test("sin permiso para abrir el pedido, su folio es texto y no enlace", async ({ page }) => {
+  await open(page, { search: "?tab=completas", permissions: [RECEIPTS_PERMISSION] });
+  const cell = page.getByRole("cell", { name: "P-3", exact: true });
+  const pedido = cell.getByText("P-3", { exact: true });
+  // Mientras la sesión carga, `PedidoFolioLink` también es texto (con
+  // `aria-busy`): se espera el estado resuelto antes de afirmar que no enlaza.
+  await expect(pedido).not.toHaveAttribute("aria-busy", "true");
+  await expect(pedido).toHaveJSProperty("tagName", "SPAN");
+  await expect(cell.locator("a")).toHaveCount(0);
 });

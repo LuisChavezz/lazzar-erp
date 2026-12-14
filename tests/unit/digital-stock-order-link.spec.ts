@@ -16,6 +16,7 @@ import {
   pickDigitalStockRoute,
   resolveDigitalStockOrderAction,
 } from "@/src/features/digital-stock/utils/digitalStockOrderLink";
+import { session } from "./support/session";
 
 /**
  * EC-1069, existencias por orden: "Ver stock digital" desde el pedido, con y
@@ -26,11 +27,6 @@ const stateOf = (query: string) => {
   const params = new URLSearchParams(query);
   return readServerTableState(digitalStockTable, (key) => params.get(key));
 };
-
-const session = (permissions: string[]) => ({
-  expires: "2099-01-01T00:00:00.000Z",
-  user: { id: "1", role: "user", permissions },
-});
 
 const render = (value: unknown, element: ReactElement) =>
   renderToStaticMarkup(
