@@ -1,4 +1,5 @@
 import { v1_api } from "@/src/api/v1.api";
+import type { CreateSubmission } from "@/src/hooks/usePendingCreate";
 import type { PaginatedListResponse } from "@/src/utils/serverListAdapters";
 import type { PurchaseOrderKpis } from "../interfaces/purchase-order-kpis.interface";
 import type {
@@ -18,7 +19,6 @@ import {
 } from "../interfaces/purchase-order.interface";
 import {
   PurchaseOrderOnboardingData,
-  PurchaseOrderOnboardingPayload,
   PurchaseOrderOnboardingProducto,
   PurchaseOrderOnboardingResponse,
   PurchaseOrderOnboardingVariante,
@@ -106,12 +106,24 @@ export const searchPurchaseOrderProducts = async (
   return { productos, truncado: productos_truncado };
 }
 
-export const postPurchaseOrder = async (
-  data: PurchaseOrderOnboardingPayload,
-): Promise<PurchaseOrderOnboardingResponse> => {
+/**
+ * Alta de una OC: encabezado y renglones en UN solo POST
+ * (`PurchaseOrderCreatePayload`), guardados en una sola transacción.
+ *
+ * Viaja con `Idempotency-Key` y el cuerpo YA SERIALIZADO (ver
+ * `usePendingCreate`): un reenvío lleva exactamente los mismos bytes y responde
+ * la OC ya creada en su estado actual (`200`, como el alta), sin otro
+ * encabezado ni renglones (nucleo-erp#1879). La misma clave con otro cuerpo
+ * responde `400`.
+ */
+export const postPurchaseOrder = async ({
+  key,
+  body,
+}: CreateSubmission): Promise<PurchaseOrderOnboardingResponse> => {
   const response = await v1_api.post<PurchaseOrderOnboardingResponse>(
     "/compras/ordenes/onboarding/",
-    data,
+    body,
+    { headers: { "Idempotency-Key": key } },
   );
   return response.data;
 }

@@ -21,7 +21,7 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type RefObject } from "react";
 import { ArrowRight } from "lucide-react";
 import { StepProgressBar } from "@/src/components/StepProgressBar";
 import { Loader } from "@/src/components/Loader";
@@ -32,6 +32,9 @@ import { useServerSearchTerm } from "@/src/hooks/useServerSearchTerm";
 import { CATALOG_SELECTOR_DEBOUNCE_MS } from "@/src/utils/catalogSelectorQuery";
 import type { TipoCompra } from "@/src/features/purchase-orders/constants/purchaseOrderTipoCompra";
 import ReceiptForm from "./ReceiptForm";
+import { PendingCreateNotice } from "@/src/components/PendingCreateNotice";
+import type { ReceiptPendingCreate, ReceiptRetryTarget } from "../hooks/useCreateReceipt";
+import { RECEIPT_PENDING_NOTE_ID } from "../constants/receiptPendingCreate";
 import type {
   ReceiptOnboardingParams,
   ReceiptOrderCandidate,
@@ -50,12 +53,24 @@ interface ReceiptStepManagerProps {
    * dice y sigue el flujo normal.
    */
   entryReconciliationId?: number | null;
+  /**
+   * La recepción pendiente (`useReceiptPendingCreate`): vive en la vista, así
+   * que cerrar y volver a abrir el diálogo no la borra.
+   */
+  pendingCreate: ReceiptPendingCreate;
+  /**
+   * Donde el formulario montado se registra para el rechazo de "Reintentar
+   * envío" (`useReceiptPendingCreate`, EC-1098).
+   */
+  retryTargetRef?: RefObject<ReceiptRetryTarget | null>;
 }
 
 export function ReceiptStepManager({
   onClose,
   onSelectionChange,
   entryReconciliationId = null,
+  pendingCreate,
+  retryTargetRef,
 }: ReceiptStepManagerProps) {
   const [orderType, setOrderType] = useState<ReceiptOrderType>("compra");
   const [selection, setSelection] = useState<{
@@ -151,6 +166,21 @@ export function ReceiptStepManager({
         labels={STEP_LABELS}
       />
 
+      {/*
+        Con una recepción sin respuesta no se registra otra: el aviso y
+        "Reintentar envío" salen en los dos pasos.
+      */}
+      {pendingCreate.isBlocked && (
+        <PendingCreateNotice
+          id={RECEIPT_PENDING_NOTE_ID}
+          documento="recepción"
+          isRetrying={pendingCreate.isRetrying}
+          lastAttempt={pendingCreate.lastAttempt}
+          hint={pendingCreate.hint}
+          onRetry={() => void pendingCreate.retry()}
+        />
+      )}
+
       {/* Step content */}
       <div className="space-y-6">
         {currentStep === "select-po" && entry.status === "failed" && (
@@ -195,6 +225,8 @@ export function ReceiptStepManager({
 
             <ReceiptForm
               onSuccess={handleFormSuccess}
+              pendingCreate={pendingCreate}
+              retryTargetRef={retryTargetRef}
               onSourceRejected={handleSourceRejected}
               onCandidateRefreshed={handleCandidateRefreshed}
               candidate={selection.candidate}

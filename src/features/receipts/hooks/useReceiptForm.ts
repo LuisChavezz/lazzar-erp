@@ -8,7 +8,14 @@ import type { FormEvent } from "react";
 import type { FormFieldError } from "@/src/utils/getFieldError";
 import { buildReceiptFormSchema, type ReceiptFormValues } from "../schemas/receipt.schema";
 import { receiptOnboardingQueryKey, useReceiptOnboardingData } from "./useReceiptOnboardingData";
-import { CREATE_RECEIPT_MUTATION_KEY, useCreateReceipt } from "./useCreateReceipt";
+import {
+  CREATE_RECEIPT_MUTATION_KEY,
+  useCreateReceipt,
+  type ReceiptPendingCreate,
+  type ReceiptRetryTarget,
+} from "./useCreateReceipt";
+import { isCreateOutcomeUnknown } from "@/src/utils/actionOutcome";
+import type { ReceiptCreatePayload } from "../interfaces/receipt-onboarding.interface";
 import { useMutationLock } from "@/src/hooks/useMutationLock";
 import type {
   ReceiptOnboardingData,
@@ -56,8 +63,19 @@ interface ReceiptSubmitMeta {
   encuadreRfid: number | null;
 }
 
+/** Las cantidades del formulario, para el reparto de un rechazo (ver `applyServerError`). */
+interface ReceiptFormCantidades {
+  read: () => ReceiptFormValues["cantidades"];
+  write: (key: string, valor: string) => void;
+}
+
 interface UseReceiptFormParams {
   onSuccess: () => void;
+  /**
+   * La recepción pendiente (`useReceiptPendingCreate`), de la vista: con una
+   * respuesta perdida no se registra otra hasta "Reintentar envío".
+   */
+  pendingCreate: ReceiptPendingCreate;
   candidate: ReceiptOrderCandidate;
   /**
    * Filtros de la consulta de la que salió la orden (`?q=&tipo_compra=`). El
@@ -136,6 +154,7 @@ const scrollToFirstValidationError = (
 
 export function useReceiptForm({
   onSuccess,
+  pendingCreate,
   candidate,
   onboardingParams,
   onSourceRejected,
@@ -327,79 +346,113 @@ export function useReceiptForm({
     return message ? ({ message } as FormFieldError) : undefined;
   };
 
+  /**
+   * Reparte el rechazo (con respuesta) de un alta de recepción: del primer envío
+   * o de "Reintentar envío" (EC-1098), que no consumió la clave. Va ANTES de
+   * `useForm` (la usa su `onSubmit`), así que las cantidades del formulario le
+   * llegan por `cantidades` en lugar de leer `form`.
+   */
+  const applyServerError = (
+    error: unknown,
+    payload: ReceiptCreatePayload,
+    cantidades: ReceiptFormCantidades,
+  ) => {
+    if (isReceiptSourceRejection(error)) {
+      onSourceRejected?.();
+      return;
+    }
+    // El encuadre ya no se puede ligar (EC-985): el formulario queda
+    // igual, sin el encuadre, y la oferta se relee (uno ya ligado o
+    // cancelado desaparece). El usuario vuelve a registrar; nunca se
+    // reintenta solo sin el encuadre.
+    const rejection = reconciliationLinkRejection(error);
+    if (rejection) {
+      setReconciliationError(rejection);
+      setReconciliationChoice(null);
+      void queryClient.invalidateQueries({ queryKey: [...RFID_RECONCILIATIONS_KEY, "receipt-offer"] });
+      return;
+    }
+    const { porRenglon } = receiptLineErrors(error, receiptPayloadLineIds(payload));
+    if (Object.keys(porRenglon).length === 0) return;
+    setLineErrors(porRenglon);
+    // El renglón con error queda abierto en el panel: se lleva la vista ahí.
+    const verError = () =>
+      setTimeout(() => {
+        cantidadesRef.current
+          ?.querySelector<HTMLElement>("[data-line-error]")
+          ?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }, 0);
+    verError();
+    // El 400 dice que la foto del candidato está vieja (otra recepción se
+    // adelantó): se relee el onboarding y se rearma con lo que hay ahora.
+    // Lo capturado se conserva, recortado al tope nuevo de cada renglón.
+    void (async () => {
+      await queryClient.invalidateQueries({ queryKey: ["receipt-onboarding-data"] });
+      const data = queryClient.getQueryData<ReceiptOnboardingData>(
+        receiptOnboardingQueryKey(onboardingParams),
+      );
+      if (!data) return;
+      const fresh = refreshCandidate(candidate, data.busqueda);
+      if (!fresh) {
+        toast.error(
+          "La orden ya no tiene piezas por recibir (se recibió o canceló en otra parte). Elige otra.",
+          { duration: 8000 },
+        );
+        onCandidateRefreshed?.(null);
+        return;
+      }
+      const recortadas = recortarCantidades(cantidades.read(), candidateLineTopes(fresh));
+      for (const [key, valor] of Object.entries(recortadas)) {
+        cantidades.write(key, valor);
+      }
+      onCandidateRefreshed?.(fresh);
+      verError();
+    })();
+  };
+
   // ── Formulario TanStack ───────────────────────────────────────────────
   const form = useForm({
     defaultValues,
     onSubmitMeta: { encuadreRfid: null } as ReceiptSubmitMeta,
     onSubmit: async ({ value, meta }) => {
       if (!submitLock.isIdle()) return;
+      if (pendingCreate.isBlocked) return;
       if (!validateForm(value)) return;
 
       const payload = buildReceiptPayload(candidate, value, undefined, meta.encuadreRfid);
+      // La clave y el cuerpo se fijan AQUÍ, una sola vez: un reintento manda
+      // exactamente los mismos bytes. Con un envío pendiente no hay otro.
+      // `source`: la orden de este formulario, para que el rechazo de un
+      // reenvío solo se reparta aquí si es la misma (EC-1098).
+      const submission = pendingCreate.begin(payload, { payload, source: candidateKey(candidate) });
+      if (!submission) return;
       setLineErrors({});
       setReconciliationError(null);
 
-      createReceiptMutation.mutate(payload, {
+      createReceiptMutation.mutate({ submission, payload }, {
         onSuccess: () => {
+          pendingCreate.clear();
           form.reset(defaultValues);
           onSuccess();
         },
         onError: (error) => {
-          if (isReceiptSourceRejection(error)) {
-            onSourceRejected?.();
+          // Sin respuesta, la recepción pudo registrarse: el envío queda
+          // pendiente. Otro error no consumió la clave y el siguiente envío
+          // lleva una nueva.
+          if (isCreateOutcomeUnknown(error)) {
+            pendingCreate.markLost();
             return;
           }
-          // El encuadre ya no se puede ligar (EC-985): el formulario queda
-          // igual, sin el encuadre, y la oferta se relee (uno ya ligado o
-          // cancelado desaparece). El usuario vuelve a registrar; nunca se
-          // reintenta solo sin el encuadre.
-          const rejection = reconciliationLinkRejection(error);
-          if (rejection) {
-            setReconciliationError(rejection);
-            setReconciliationChoice(null);
-            void queryClient.invalidateQueries({ queryKey: [...RFID_RECONCILIATIONS_KEY, "receipt-offer"] });
-            return;
-          }
-          const { porRenglon } = receiptLineErrors(error, receiptPayloadLineIds(payload));
-          if (Object.keys(porRenglon).length === 0) return;
-          setLineErrors(porRenglon);
-          // El renglón con error queda abierto en el panel: se lleva la vista ahí.
-          const verError = () =>
-            setTimeout(() => {
-              cantidadesRef.current
-                ?.querySelector<HTMLElement>("[data-line-error]")
-                ?.scrollIntoView({ behavior: "smooth", block: "center" });
-            }, 0);
-          verError();
-          // El 400 dice que la foto del candidato está vieja (otra recepción se
-          // adelantó): se relee el onboarding y se rearma con lo que hay ahora.
-          // Lo capturado se conserva, recortado al tope nuevo de cada renglón.
-          void (async () => {
-            await queryClient.invalidateQueries({ queryKey: ["receipt-onboarding-data"] });
-            const data = queryClient.getQueryData<ReceiptOnboardingData>(
-              receiptOnboardingQueryKey(onboardingParams),
-            );
-            if (!data) return;
-            const fresh = refreshCandidate(candidate, data.busqueda);
-            if (!fresh) {
-              toast.error(
-                "La orden ya no tiene piezas por recibir (se recibió o canceló en otra parte). Elige otra.",
-                { duration: 8000 },
-              );
-              onCandidateRefreshed?.(null);
-              return;
-            }
-            const recortadas = recortarCantidades(form.state.values.cantidades, candidateLineTopes(fresh));
-            for (const [key, valor] of Object.entries(recortadas)) {
-              form.setFieldValue(`cantidades.${key}`, valor);
-            }
-            onCandidateRefreshed?.(fresh);
-            verError();
-          })();
+          pendingCreate.clear();
+          applyServerError(error, payload, {
+            read: () => form.state.values.cantidades,
+            write: (key, valor) => form.setFieldValue(`cantidades.${key}`, valor),
+          });
         },
       });
     },
   });
+
 
   // ── Cambio de una cantidad ────────────────────────────────────────────
   // Guarda el valor del renglón y quita el error de `cantidades` solo si, con
@@ -483,7 +536,21 @@ export function useReceiptForm({
     formRef,
     cantidadesRef,
     formKey,
-    isPending: createReceiptMutation.isPending,
+    isPending: createReceiptMutation.isPending || pendingCreate.isRetrying,
+    /**
+     * Destino del rechazo de "Reintentar envío" (EC-1098): la orden de este
+     * formulario y su reparto, como el del alta.
+     */
+    retryTarget: {
+      source: candidateKey(candidate),
+      apply: (error: unknown, payload: ReceiptCreatePayload) =>
+        applyServerError(error, payload, {
+          read: () => form.state.values.cantidades,
+          write: (key, valor) => form.setFieldValue(`cantidades.${key}`, valor),
+        }),
+    } satisfies ReceiptRetryTarget,
+    /** Respuesta perdida: no se registra otra recepción hasta reintentar el envío. */
+    isBlocked: pendingCreate.isBlocked,
     warehouses,
     almacenFijo,
     seriesDisponibles,

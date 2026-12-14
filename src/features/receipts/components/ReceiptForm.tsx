@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, type RefObject } from "react";
 import {
   FormCancelButton,
   FormSubmitButton,
@@ -32,10 +33,19 @@ import {
 import { useOpParaSalidaMaquila } from "@/src/features/maquila-outputs/hooks/useOpParaSalidaMaquila";
 import { describeRenglon } from "@/src/features/maquila-outputs/utils/salidaMaquilaDraft";
 import type { RfidReconciliationBase } from "@/src/features/rfid-reconciliations/interfaces/rfid-reconciliation.interface";
+import type { ReceiptPendingCreate, ReceiptRetryTarget } from "../hooks/useCreateReceipt";
+import { RECEIPT_PENDING_NOTE_ID } from "../constants/receiptPendingCreate";
 import { ReceiptReconciliationOffer } from "./ReceiptReconciliationOffer";
 
 interface ReceiptFormProps {
   onSuccess: () => void;
+  /** La recepción pendiente (`useReceiptPendingCreate`), de la vista. */
+  pendingCreate: ReceiptPendingCreate;
+  /**
+   * Donde el formulario se registra (su orden y su reparto de errores) para el
+   * rechazo de "Reintentar envío" (`useReceiptPendingCreate`, EC-1098).
+   */
+  retryTargetRef?: RefObject<ReceiptRetryTarget | null>;
   /** La OC, OP o SM elegida dejó de ser recibible (`isReceiptSourceRejection`). */
   onSourceRejected?: () => void;
   /** Candidato rearmado tras un 400 por renglón; `null` si ya no se puede recibir (EC-919). */
@@ -69,6 +79,8 @@ const receiptFormSubtitle = (candidate: ReceiptOrderCandidate): string => {
 
 export default function ReceiptForm({
   onSuccess,
+  pendingCreate,
+  retryTargetRef,
   onSourceRejected,
   onCandidateRefreshed,
   candidate,
@@ -94,13 +106,26 @@ export default function ReceiptForm({
     handleFormSubmit,
     reconciliation,
     handleAlmacenChange,
+    isBlocked,
+    retryTarget,
   } = useReceiptForm({
     onSuccess,
+    pendingCreate,
     candidate,
     onboardingParams,
     onSourceRejected,
     onCandidateRefreshed,
     entryReconciliation,
+  });
+
+  // El rechazo de "Reintentar envío" se reparte aquí, como el del alta, solo si
+  // es de esta misma orden (`useReceiptPendingCreate` compara `source`).
+  useEffect(() => {
+    if (!retryTargetRef) return;
+    retryTargetRef.current = retryTarget;
+    return () => {
+      retryTargetRef.current = null;
+    };
   });
 
   // Forma base del detalle (OC/OP, o la SM de OB/OR normalizada).
@@ -209,8 +234,10 @@ export default function ReceiptForm({
       onSubmit={handleFormSubmit}
       className="w-full"
     >
+      {/* Con un envío sin respuesta, solo lectura: «Reintentar envío» manda lo
+          ENVIADO, así que un cambio aquí no viajaría (EC-1098). */}
       <fieldset
-        disabled={isPending}
+        disabled={isPending || isBlocked}
         className="group-disabled:opacity-50"
       >
         {/* ── Datos de recepción ─────────────────────────────────────── */}
@@ -580,7 +607,8 @@ export default function ReceiptForm({
             isPending={isPending}
             // Mientras se buscan encuadres no se registra: lo enviado podría no
             // llevar el que se iba a ligar.
-            disabled={seriesDisponibles.length === 0 || reconciliation.isLoading}
+            disabled={seriesDisponibles.length === 0 || reconciliation.isLoading || isBlocked || isPending}
+            aria-describedby={isBlocked ? RECEIPT_PENDING_NOTE_ID : undefined}
             loadingLabel="Registrando..."
           >
             Registrar Recepción

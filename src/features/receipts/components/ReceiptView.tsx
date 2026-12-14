@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import toast from "react-hot-toast";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
@@ -13,6 +13,7 @@ import { MainDialog } from "@/src/components/MainDialog";
 import { DialogHeader } from "@/src/components/DialogHeader";
 import { Button } from "@/src/components/Button";
 import { ReceiptStepManager } from "./ReceiptStepManager";
+import { useReceiptPendingCreate, type ReceiptRetryTarget } from "../hooks/useCreateReceipt";
 import {
   parseReceiptTab,
   RECEIPT_DEFAULT_TAB,
@@ -97,6 +98,16 @@ export function ReceiptView() {
     setEntryReconciliationId(null);
     removeEntryParam();
   };
+  // La recepción sin respuesta vive aquí y no en el diálogo, que se desmonta al
+  // cerrar: cerrarlo y volver a abrirlo no la borra (EC-1098). Si "Reintentar
+  // envío" confirma que quedó registrada, cierra el diálogo.
+  // El formulario montado se registra aquí: el rechazo de un reenvío solo se
+  // reparte en él si es de la misma orden.
+  const retryTargetRef = useRef<ReceiptRetryTarget | null>(null);
+  const pendingCreate = useReceiptPendingCreate({
+    onDone: () => handleDialogOpenChange(false),
+    retryTargetRef,
+  });
 
   // Ver el listado exige `R-WMS-RECEPCIONES` (ver `routePermissions`); dar de
   // alta exige además `C-WMS-RECEPCIONES`. `hasPermission` ya cortocircuita
@@ -187,6 +198,8 @@ export function ReceiptView() {
                 onClose={() => handleDialogOpenChange(false)}
                 onSelectionChange={setSelectedCandidate}
                 entryReconciliationId={entryReconciliationId}
+                pendingCreate={pendingCreate}
+                retryTargetRef={retryTargetRef}
               />
             </MainDialog>
           )

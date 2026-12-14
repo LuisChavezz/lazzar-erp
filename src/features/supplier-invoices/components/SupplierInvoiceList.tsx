@@ -77,6 +77,7 @@ import { SUPPLIER_INVOICE_EXPORT_COLUMNS, supplierInvoiceFolioLabel } from "../u
 import { getColumns, getSupplierInvoiceHeaderFilters } from "./SupplierInvoiceColumns";
 import { SupplierInvoiceDetailDialog } from "./SupplierInvoiceDetailDialog";
 import { SupplierInvoiceCreateDialog } from "./SupplierInvoiceCreateDialog";
+import { useSupplierInvoicePendingCreate } from "../hooks/useCreateSupplierInvoice";
 import SupplierInvoiceEditForm from "./SupplierInvoiceEditForm";
 
 /** Prefijo de todo lo de facturas de proveedor en caché: listas y detalle. */
@@ -596,6 +597,11 @@ export default function SupplierInvoiceList() {
     );
   };
 
+  // El alta sin respuesta vive aquí y no en el diálogo, que se desmonta al
+  // cerrar: cerrarlo y volver a abrirlo no la borra (EC-1098). Si "Reintentar
+  // envío" responde la factura ya creada, sigue como el alta normal.
+  const pendingCreate = useSupplierInvoicePendingCreate({ onCreated: (factura) => void handleCreated(factura) });
+
   // La barra solo cuenta y limpia SUS filtros: la SM (`salida_maquila`) sigue en
   // la URL como filtro de servidor, pero se quita solo con su chip.
   const hasBarFilters =
@@ -729,6 +735,7 @@ export default function SupplierInvoiceList() {
                     open={isFormOpen}
                     onOpenChange={setIsFormOpen}
                     onCreated={(factura) => void handleCreated(factura)}
+                    pendingCreate={pendingCreate}
                   />
                 )}
               </div>

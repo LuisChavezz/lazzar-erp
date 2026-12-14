@@ -68,7 +68,8 @@ const STUBS = {
     exports.getReceiptsFiltros = function () { return Promise.resolve({ pedidos: [], proveedores: [] }); };
     exports.getReceiptDetail = function () { return new Promise(function () {}); };
     exports.getReceiptOnboargingData = function (params) { return window.__onboarding(params); };
-    exports.createReceipt = function (payload) { return window.__create(payload); };
+    // EC-1098: el alta viaja como { key, body } (Idempotency-Key + cuerpo serializado).
+    exports.createReceipt = function (submission) { return window.__create(JSON.parse(submission.body)); };
   `,
   "@/src/features/rfid-reconciliations/services/actions": `
     exports.getRfidReconciliation = function (id) { return Promise.resolve(window.__reconciliation(id)); };
@@ -143,6 +144,13 @@ const HARNESS = `
   // El primer alta responde lo que diga window.__createError (si hay); después, 200.
   window.__create = function (payload) {
     window.__posts.push(payload);
+    // EC-1098: el primer alta puede quedarse sin respuesta (\`window.__loseFirst\`).
+    if (window.__loseFirst) {
+      window.__loseFirst = false;
+      var lost = new Error("Network Error");
+      lost.isAxiosError = true;
+      return Promise.reject(lost);
+    }
     if (window.__createError) {
       var data = window.__createError;
       window.__createError = null;
@@ -178,7 +186,12 @@ let script: string | undefined;
 
 const open = async (
   page: Page,
-  { perms = ["R-WMS-RECEPCIONES", "C-WMS-RECEPCIONES"], offerDown = false, createError = null as unknown } = {},
+  {
+    perms = ["R-WMS-RECEPCIONES", "C-WMS-RECEPCIONES"],
+    offerDown = false,
+    createError = null as unknown,
+    loseFirst = false,
+  } = {},
 ) => {
   script ??= bundleForBrowser(
     [
@@ -191,7 +204,7 @@ const open = async (
     { aliases: { axios: "node_modules/axios/dist/browser/axios.cjs" }, stubs: STUBS },
   );
   const inline = (code: string) => `<script>${code.replaceAll("</script", "<\\/script")}</script>`;
-  const setup = `window.__perms = ${JSON.stringify(perms)}; window.__offerDown = ${offerDown}; window.__createError = ${JSON.stringify(createError)};`;
+  const setup = `window.__perms = ${JSON.stringify(perms)}; window.__offerDown = ${offerDown}; window.__createError = ${JSON.stringify(createError)}; window.__loseFirst = ${loseFirst};`;
   const html = `<!doctype html><html><head><meta charset="utf-8"></head><body><div id="root"></div>${inline(setup)}${inline(script)}${inline(HARNESS)}</body></html>`;
   await page.route(`${ORIGIN}/**`, (route) =>
     route.fulfill({ status: 200, contentType: "text/html", body: html }),
@@ -246,6 +259,27 @@ test("un 400 en encuadre_rfid: aviso en el bloque, sin toast, el formulario inta
   await expect(radio(page, /Encuadre #39/)).toHaveCount(0);
   await expect(almacen(page)).toBeEnabled();
   expect((await harness(page, (w) => w.__offerRequests)).length).toBeGreaterThan(offersBefore);
+});
+
+test("respuesta perdida y 400 en encuadre_rfid al reintentar: solo el bloque, sin toast (EC-1098)", async ({ page }) => {
+  await open(page, { loseFirst: true, createError: { encuadre_rfid: ["El encuadre ya está ligado a otra recepción."] } });
+  await expect(radio(page, /Encuadre #39/)).toHaveAttribute("aria-checked", "true");
+  await submit(page);
+
+  const retry = page.getByRole("button", { name: "Reintentar envío" });
+  await expect(retry).toBeVisible();
+  // Mientras tanto, solo lectura: el reenvío manda lo ENVIADO.
+  await expect(page.getByPlaceholder("Número de remisión")).toBeDisabled();
+  const toastsBefore = await harness(page, (w) => w.__toasts);
+
+  await retry.click();
+
+  await expect(page.getByRole("alert").filter({ hasText: "ya está ligado a otra recepción" })).toBeVisible();
+  await expect(retry).toHaveCount(0);
+  expect(await harness(page, (w) => w.__toasts)).toEqual(toastsBefore);
+  // Se suelta: el formulario vuelve a ser editable.
+  await expect(page.getByPlaceholder("Número de remisión")).toBeEnabled();
+  await expect(radio(page, /Encuadre #39/)).toHaveCount(0);
 });
 
 test("si la búsqueda de encuadres falla, el de entrada sigue ligado y viaja en el alta", async ({ page }) => {

@@ -123,7 +123,7 @@ export function QualityInspectionResultDialog({
             {data.tiene_devolucion_pendiente === true && (
               <InfoField label="Devolución a proveedor">
                 <span className="text-amber-700 dark:text-amber-400">
-                  Tiene rechazo o cuarentena pendiente de devolver.
+                  Tiene piezas rechazadas o en cuarentena pendientes de devolver.
                 </span>
               </InfoField>
             )}

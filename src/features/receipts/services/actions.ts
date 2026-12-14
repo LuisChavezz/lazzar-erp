@@ -1,4 +1,5 @@
 import { v1_api } from "@/src/api/v1.api";
+import type { CreateSubmission } from "@/src/hooks/usePendingCreate";
 import type { PaginatedListResponse } from "@/src/utils/serverListAdapters";
 import type {
   Receipt,
@@ -9,7 +10,6 @@ import type {
 } from "../interfaces/receipt.interface";
 import type {
   ReceiptOnboardingData,
-  ReceiptCreatePayload,
   ReceiptOnboardingParams,
 } from "../interfaces/receipt-onboarding.interface";
 import { receiptOnboardingQueryParams } from "../utils/receiptOnboardingParams";
@@ -61,10 +61,19 @@ export const getReceiptOnboargingData = async (
   return data;
 }
 
-export const createReceipt = async (
-  payload: ReceiptCreatePayload,
-): Promise<unknown> => {
-  const { data } = await v1_api.post("/compras/recepciones/onboarding/", payload);
+/**
+ * Alta de una recepción (`ReceiptCreatePayload`).
+ *
+ * Viaja con `Idempotency-Key` y el cuerpo YA SERIALIZADO (ver
+ * `usePendingCreate`): un reenvío lleva exactamente los mismos bytes y responde
+ * la recepción ya creada (`200 {recepcion, detalle}`, su estado actual) en
+ * lugar de recibir otra vez lo pendiente (nucleo-erp#1879). La misma clave con
+ * otro cuerpo responde `400`.
+ */
+export const createReceipt = async ({ key, body }: CreateSubmission): Promise<unknown> => {
+  const { data } = await v1_api.post("/compras/recepciones/onboarding/", body, {
+    headers: { "Idempotency-Key": key },
+  });
   return data;
 }
 

@@ -1,10 +1,10 @@
 import { v1_api } from "@/src/api/v1.api";
+import type { CreateSubmission } from "@/src/hooks/usePendingCreate";
 import { SLOW_REQUEST_TIMEOUT_MS } from "@/src/constants/httpTimeouts";
 import { readBlobErrorBody } from "@/src/utils/readBlobErrorBody";
 import type {
   AdjuntarPdfFacturaProveedorResponse,
   AjusteMaquilaPayload,
-  CreateFacturaProveedorPayload,
   FacturaProveedor,
   FacturaProveedorLigera,
   FacturaProveedorLigeraQueryParams,
@@ -58,17 +58,20 @@ export const getSupplierInvoicesLigeras = async (
  * nada. Con `estatus: "Registrada"` la CxP se genera dentro de esa misma
  * transacción.
  *
+ * Viaja con `Idempotency-Key` y el cuerpo YA SERIALIZADO
+ * (`CreateFacturaProveedorPayload` en JSON, ver `usePendingCreate`): un reenvío
+ * lleva exactamente los mismos bytes y responde la factura ya creada (`201`, su
+ * estado actual) sin otra CxP ni póliza (nucleo-erp#1879). La misma clave con
+ * otro cuerpo responde `400`.
+ *
  * El error se deja propagar tal cual para que el hook lo normalice con
  * `parseSupplierInvoiceError` (no con `extractErrorMessage`, que no desenvuelve
  * la forma de DRF).
  */
-export const createSupplierInvoice = async (
-  payload: CreateFacturaProveedorPayload,
-): Promise<FacturaProveedor> => {
-  const { data } = await v1_api.post<FacturaProveedor>(
-    "/finanzas/facturas-proveedor/",
-    payload,
-  );
+export const createSupplierInvoice = async ({ key, body }: CreateSubmission): Promise<FacturaProveedor> => {
+  const { data } = await v1_api.post<FacturaProveedor>("/finanzas/facturas-proveedor/", body, {
+    headers: { "Idempotency-Key": key },
+  });
   return data;
 };
 

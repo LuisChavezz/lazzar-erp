@@ -22,7 +22,11 @@ const STUBS = {
   `,
   "@/src/features/receipts/services/actions": `
     exports.getReceiptOnboargingData = function (params) { return window.__onboarding(params); };
-    exports.createReceipt = function (payload) { return window.__create(payload); };
+    // EC-1098: el alta viaja como { key, body } (Idempotency-Key + cuerpo serializado).
+    exports.createReceipt = function (submission) {
+      window.__submissions.push({ key: submission.key, body: submission.body });
+      return window.__create(JSON.parse(submission.body));
+    };
   `,
 };
 
@@ -38,7 +42,14 @@ const HARNESS = `
   var Theme = window.__modules[3].Theme;
   var Manager = window.__modules[4].ReceiptStepManager;
   var Toaster = window.__modules[5].Toaster;
+  var useReceiptPendingCreate = window.__modules[6].useReceiptPendingCreate;
   var h = React.createElement;
+  // La recepción pendiente vive en la vista (EC-1098); aquí, en un envoltorio.
+  var Root = function () {
+    var retryTargetRef = React.useRef(null);
+    var pendingCreate = useReceiptPendingCreate({ retryTargetRef: retryTargetRef });
+    return h(Manager, { pendingCreate: pendingCreate, retryTargetRef: retryTargetRef });
+  };
 
   var oc = function (id, pendiente) {
     return {
@@ -56,6 +67,7 @@ const HARNESS = `
   window.__orders = [oc(115, 10), oc(9, 10)];
   window.__oc = oc;
   window.__requests = [];
+  window.__submissions = [];
   window.__onboarding = function (params) {
     window.__requests.push(params);
     var orders = window.__orders.filter(function (o) {
@@ -84,10 +96,12 @@ const HARNESS = `
     defaultOptions: { queries: { staleTime: 900000, retry: false, refetchOnWindowFocus: false } }
   });
   ReactDOMClient.createRoot(document.getElementById("root")).render(
-    h(Theme, null, h(Query.QueryClientProvider, { client: client }, h(Manager), h(Toaster))));
+    h(Theme, null, h(Query.QueryClientProvider, { client: client }, h(Root), h(Toaster))));
 `;
 
 interface HarnessWindow {
+  __submissions: { key: string; body: string }[];
+  __create: (payload: unknown) => Promise<unknown>;
   __requests: { q: string; tipoCompra: string | null }[];
   __orders: unknown[];
   __oc: (id: number, pendiente: number) => unknown;
@@ -106,6 +120,7 @@ const open = async (page: Page) => {
       "@radix-ui/themes",
       "@/src/features/receipts/components/ReceiptStepManager",
       "react-hot-toast",
+      "@/src/features/receipts/hooks/useCreateReceipt",
     ],
     { aliases: { axios: "node_modules/axios/dist/browser/axios.cjs" }, stubs: STUBS },
   );
@@ -220,4 +235,89 @@ test("OC sin proveedor: «Sin proveedor» en el paso 1 y el subtítulo sin guion
   await page.getByRole("button", { name: /Siguiente: Registrar Recepción/ }).click();
   await expect(page.getByText("Orden: OC-1-115", { exact: true })).toBeVisible();
   await expect(page.getByText(/null/)).toHaveCount(0);
+});
+
+test("respuesta perdida y 400 al reintentar: se suelta el aviso, el renglón muestra el error y el siguiente envío lleva clave nueva (EC-1098)", async ({ page }) => {
+  await open(page);
+  const message = "Excede la cantidad pendiente por recibir.";
+  // Primer alta: sin respuesta. Reenvío: 400 por renglón. Después: 200.
+  await page.evaluate((text) => {
+    const w = window as unknown as HarnessWindow;
+    const script: unknown[] = ["lose", { detalle: { "0": { cantidad_recibida: [text] } } }, "ok"];
+    w.__create = () => {
+      const next = script.shift();
+      if (next === "ok") return Promise.resolve({ recepcion: { id: 500, folio: "RC-500" }, detalle: [] });
+      const error = new Error("x") as Error & { isAxiosError: boolean; response?: unknown };
+      error.isAxiosError = true;
+      if (next !== "lose") error.response = { status: 400, data: next };
+      return Promise.reject(error);
+    };
+  }, message);
+  await page.getByPlaceholder("Buscar por folio, referencia o proveedor...").fill("OC-1-115");
+  await page.getByText("OC-1-115", { exact: true }).click();
+  await page.getByRole("button", { name: /Siguiente: Registrar Recepción/ }).click();
+  await page.getByRole("button", { name: "Recibir todo" }).click();
+  const registrar = page.getByRole("button", { name: "Registrar Recepción" });
+  await registrar.click();
+
+  const retry = page.getByRole("button", { name: "Reintentar envío" });
+  await expect(retry).toBeVisible();
+  await expect(registrar).toBeDisabled();
+  // Solo lectura mientras el envío está pendiente: el reenvío manda lo ENVIADO.
+  await expect(page.getByRole("button", { name: "Recibir todo" })).toBeDisabled();
+
+  await retry.click();
+  await expect(retry).toHaveCount(0);
+  await expect(registrar).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Recibir todo" })).toBeEnabled();
+  // El renglón lo pinta el formulario, como en el alta normal.
+  await expect(page.locator("[data-line-error]").getByText(message)).toBeVisible();
+
+  await registrar.click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as HarnessWindow).__submissions.length)).toBe(3);
+  const [first, again, next] = await page.evaluate(() => (window as unknown as HarnessWindow).__submissions);
+  expect(again).toEqual(first);
+  expect(next.key).not.toBe(first.key);
+  // El cuerpo nuevo sale del formulario: misma orden, pero otra
+  // `fecha_recepcion` (la hora del envío). Con la clave vieja el backend
+  // respondería `idempotency_mismatch`; por eso cada envío nuevo lleva otra.
+  expect(JSON.parse(next.body).recepcion.orden_compra).toBe(JSON.parse(first.body).recepcion.orden_compra);
+  expect(next.body).not.toBe(first.body);
+});
+
+test("400 al reintentar con OTRA orden en el formulario: solo el toast, la selección actual intacta (EC-1098)", async ({ page }) => {
+  await open(page);
+  const message = "La orden de compra no está disponible para recepción.";
+  await page.evaluate((text) => {
+    const w = window as unknown as HarnessWindow;
+    const script: unknown[] = ["lose", { estatus: [text] }];
+    w.__create = () => {
+      const next = script.shift();
+      const error = new Error("x") as Error & { isAxiosError: boolean; response?: unknown };
+      error.isAxiosError = true;
+      if (next !== "lose") error.response = { status: 400, data: next };
+      return Promise.reject(error);
+    };
+  }, message);
+  const search = page.getByPlaceholder("Buscar por folio, referencia o proveedor...");
+  await search.fill("OC-1-115");
+  await page.getByText("OC-1-115", { exact: true }).click();
+  await page.getByRole("button", { name: /Siguiente: Registrar Recepción/ }).click();
+  await page.getByRole("button", { name: "Recibir todo" }).click();
+  await page.getByRole("button", { name: "Registrar Recepción" }).click();
+  await expect(page.getByRole("button", { name: "Reintentar envío" })).toBeVisible();
+
+  // Otra orden en el formulario (el aviso sigue arriba).
+  await page.getByRole("button", { name: /Regresar a:/ }).click();
+  await search.fill("OC-1-9");
+  await page.getByText("OC-1-9", { exact: true }).click();
+  await page.getByRole("button", { name: /Siguiente: Registrar Recepción/ }).click();
+  await expect(page.getByText(/Orden: OC-1-9/)).toBeVisible();
+
+  await page.getByRole("button", { name: "Reintentar envío" }).click();
+  await expect(page.getByRole("button", { name: "Reintentar envío" })).toHaveCount(0);
+  // El rechazo es de OC-1-115: se avisa, pero el formulario de OC-1-9 no se toca.
+  await expect(page.getByText(message)).toBeVisible();
+  await expect(page.getByText(/Orden: OC-1-9/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Registrar Recepción" })).toBeVisible();
 });
