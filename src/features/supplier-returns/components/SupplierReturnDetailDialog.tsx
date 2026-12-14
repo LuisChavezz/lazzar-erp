@@ -20,6 +20,7 @@ import {
 import { formatExactQuantityValue } from "@/src/utils/formatCurrency";
 import { formatShortDateTime } from "@/src/utils/formatDate";
 import { detailLoadErrorMessage, isRetryableLoadError } from "@/src/utils/detailLoadError";
+import { isForbiddenError } from "@/src/utils/drfWriteErrors";
 import { hasPermission } from "@/src/utils/permissions";
 import { canAccessRoute } from "@/src/utils/routeAccess";
 import { purchaseOrderDetailHref } from "@/src/features/purchase-orders/constants/purchaseOrderDetailOrigins";
@@ -65,7 +66,8 @@ interface SupplierReturnDetailDialogProps {
  */
 export function SupplierReturnDetailDialog({ returnId, open, onOpenChange }: SupplierReturnDetailDialogProps) {
   const id = returnId ?? 0;
-  const { data, isLoading, isFetching, isInitialError, isNotFound, error, refetch } = useSupplierReturnDetail(id);
+  const { data, isLoading, isFetching, isInitialError, isNotFound, definitiveError, error, refetch } =
+    useSupplierReturnDetail(id);
   const { data: session } = useSession();
   const canWrite = hasPermission(SUPPLIER_RETURN_WRITE_PERMISSION, session?.user);
   const [isCancelOpen, setIsCancelOpen] = useState(false);
@@ -132,9 +134,22 @@ export function SupplierReturnDetailDialog({ returnId, open, onOpenChange }: Sup
         <Loader title="Cargando la devolución..." className="py-16" />
       )}
 
-      {isNotFound && <ErrorState title="Error al cargar la devolución" message={SUPPLIER_RETURN_NO_ACCESS_MESSAGE} />}
-      {/* Un 403 (sin `R-WMS-RECEPCIONES`) dice el motivo del backend o, sin uno
-          legible, el mismo aviso de acceso. */}
+      {/* 403/404 (definitivos en `useSupplierReturnDetail`): sin cuerpo ni
+          acciones. El 403 (sin `R-WMS-RECEPCIONES`) dice el motivo del backend
+          o, sin uno legible, el mismo aviso de acceso. */}
+      {isNotFound && (
+        <ErrorState
+          title="Error al cargar la devolución"
+          message={
+            isForbiddenError(definitiveError)
+              ? detailLoadErrorMessage(definitiveError, {
+                  subject: "la devolución",
+                  forbiddenFallback: SUPPLIER_RETURN_NO_ACCESS_MESSAGE,
+                })
+              : SUPPLIER_RETURN_NO_ACCESS_MESSAGE
+          }
+        />
+      )}
       {isInitialError && (
         <div className="space-y-3">
           <ErrorState

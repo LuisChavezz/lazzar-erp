@@ -7,6 +7,7 @@ import { Loader } from "@/src/components/Loader";
 import { ErrorState } from "@/src/components/ErrorState";
 import { Button } from "@/src/components/Button";
 import { detailLoadErrorMessage, isRetryableLoadError } from "@/src/utils/detailLoadError";
+import { isForbiddenError } from "@/src/utils/drfWriteErrors";
 import { StatusBadge } from "@/src/components/StatusBadge";
 import {
   EmptyLines,
@@ -99,7 +100,7 @@ export function StockTransferDetailDialog({
   open,
   onOpenChange,
 }: StockTransferDetailDialogProps) {
-  const { data, isLoading, isFetching, isInitialError, isNotFound, error, refetch } =
+  const { data, isLoading, isFetching, isInitialError, isNotFound, definitiveError, error, refetch } =
     useTransferenciaDetail(transferId);
   // La otra TR del par original ↔ reversa (EC-945), abierta encima de esta. El
   // id se guarda al abrir: el detalle se relee y no debe saltar a otra TR.
@@ -158,14 +159,24 @@ export function StockTransferDetailDialog({
       )}
 
       {/* ── Estado: error ─────────────────────────────────────────────────── */}
-      {/* 404 (definitivo en `useTransferenciaDetail`): el traspaso es de otra
-          sucursal o ya no existe. */}
+      {/* 403/404 (definitivos en `useTransferenciaDetail`): sin cuerpo ni
+          acciones. El 404 es de otra sucursal o ya no existe; el 403 (sin los
+          códigos de lectura del detalle) dice el motivo del backend o, sin uno
+          legible, el mismo aviso de acceso. Se abre también desde el detalle
+          de un picking, cuyo usuario puede no ver la TR. */}
       {isNotFound && (
-        <ErrorState title="Error al cargar el detalle del traspaso" message={TRANSFER_NO_ACCESS_MESSAGE} />
+        <ErrorState
+          title="Error al cargar el detalle del traspaso"
+          message={
+            isForbiddenError(definitiveError)
+              ? detailLoadErrorMessage(definitiveError, {
+                  subject: "el traspaso",
+                  forbiddenFallback: TRANSFER_NO_ACCESS_MESSAGE,
+                })
+              : TRANSFER_NO_ACCESS_MESSAGE
+          }
+        />
       )}
-      {/* Un 403 (sin los códigos de lectura del detalle) dice el motivo del
-          backend o, sin uno legible, el mismo aviso de acceso: se abre también
-          desde el detalle de un picking, cuyo usuario puede no ver la TR. */}
       {isInitialError && (
         <div className="space-y-3">
           <ErrorState

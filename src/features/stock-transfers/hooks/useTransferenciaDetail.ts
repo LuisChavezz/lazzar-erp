@@ -1,5 +1,6 @@
 import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
-import { isNotFoundError } from "@/src/utils/drfWriteErrors";
+import { useDefinitiveQueryError } from "@/src/hooks/useDefinitiveQueryError";
+import { isNotFoundOrForbiddenError } from "@/src/utils/drfWriteErrors";
 import { retryUnlessClientError } from "@/src/utils/retryUnlessClientError";
 import { getTransferenciaDetail } from "../services/actions";
 import type { TransferenciaDetail } from "../interfaces/stock-transfer.interface";
@@ -20,23 +21,25 @@ import type { TransferenciaDetail } from "../interfaces/stock-transfer.interface
  * no tiene relación con refrescar el detalle YA ABIERTO de otro traspaso.
  * Mismo razonamiento que `useCuentaPorCobrarDetail`.
  *
- * **El 404 es DEFINITIVO** (otra sucursal o inexistente: el backend los acota
- * en el queryset): no se reintenta ni conserva lo ya cargado, y se expone como
- * `isNotFound`. El 403 (sin los códigos de lectura del detalle) ya no lo es
- * (EC-1101): es un error de carga como los demás, para que el diálogo muestre
- * su motivo (`error` solo existe en `isInitialError`). El detalle también se
- * abre desde un picking, cuyo usuario puede no ver la TR.
+ * **El 403 y el 404 son DEFINITIVOS** (`isNotFoundOrForbiddenError`, como en
+ * `useSupplier`): no se reintentan ni conservan lo ya cargado (un permiso
+ * perdido a media sesión vacía el cuerpo y quita "Revertir"), y se exponen como
+ * `isNotFound`. El detalle también se abre desde un picking, cuyo usuario
+ * puede no ver la TR. `definitiveError` trae ese error de la caché
+ * (`useDefinitiveQueryError`) para que el diálogo muestre el motivo del 403
+ * (EC-1101).
  *
- * Ningún 4xx se reintenta solo (`retryUnlessClientError`): el 403 tampoco. Red,
- * 5xx, 408 y 429 conservan el reintento global, y el diálogo ofrece
- * "Reintentar" con el mismo criterio (`isRetryableLoadError`). Un refetch
- * fallido que no sea 404 conserva los datos y avisa por toast.
+ * Ningún otro 4xx se reintenta solo (`retryUnlessClientError`). Red, 5xx, 408 y
+ * 429 conservan el reintento global, y el diálogo ofrece "Reintentar" con el
+ * mismo criterio (`isRetryableLoadError`). Un refetch fallido por otra causa
+ * conserva los datos y avisa por toast.
  */
 export const useTransferenciaDetail = (id: number) => {
-  const { data, isLoading, isFetching, isInitialError, isDefinitiveError, error, refetch } =
+  const queryKey = ["transferencia-detail", id];
+  const { data, isLoading, isFetching, isInitialError, isDefinitiveError, error, errorUpdatedAt, refetch } =
     useGuardedQuery<TransferenciaDetail>(
       {
-        queryKey: ["transferencia-detail", id],
+        queryKey,
         queryFn: () => getTransferenciaDetail(id),
         enabled: id > 0,
         retry: retryUnlessClientError,
@@ -44,9 +47,20 @@ export const useTransferenciaDetail = (id: number) => {
       {
         toastId: "transferencia-detail-refetch-error",
         errorMessage: "No se pudo actualizar el traspaso. Mostrando datos anteriores.",
-        isDefinitiveError: isNotFoundError,
+        isDefinitiveError: isNotFoundOrForbiddenError,
       },
     );
+  const definitiveError = useDefinitiveQueryError(queryKey, isDefinitiveError, errorUpdatedAt);
 
-  return { data, isLoading, isFetching, isInitialError, isNotFound: isDefinitiveError, error, refetch };
+  return {
+    data,
+    isLoading,
+    isFetching,
+    isInitialError,
+    isNotFound: isDefinitiveError,
+    /** El 403/404 que dejó la consulta en `isNotFound` (o `null`). */
+    definitiveError,
+    error,
+    refetch,
+  };
 };

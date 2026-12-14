@@ -1,5 +1,6 @@
 import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
-import { isNotFoundError } from "@/src/utils/drfWriteErrors";
+import { useDefinitiveQueryError } from "@/src/hooks/useDefinitiveQueryError";
+import { isNotFoundOrForbiddenError } from "@/src/utils/drfWriteErrors";
 import { retryUnlessClientError } from "@/src/utils/retryUnlessClientError";
 import { getSupplierReturn } from "../services/actions";
 import { supplierReturnDetailQueryKey } from "../constants/supplierReturns";
@@ -10,22 +11,24 @@ import type { SupplierReturn } from "../interfaces/supplier-return.interface";
  * id: lo abren el listado y la bitácora. `0` = sin selección (consulta
  * apagada).
  *
- * El 404 (otra empresa o inexistente) es DEFINITIVO: no se reintenta ni
- * conserva lo cargado, y se expone como `isNotFound`. El 403 (sin
- * `R-WMS-RECEPCIONES`) ya no lo es (EC-1101): es un error de carga como los
- * demás, para que el diálogo muestre su motivo (`error` solo existe en
- * `isInitialError`). La llave cuelga de `["supplier-returns"]`, así que el alta
- * y la cancelación, que invalidan ese prefijo, también la releen.
+ * El 404 (otra empresa o inexistente) y el 403 (sin `R-WMS-RECEPCIONES`) son
+ * DEFINITIVOS: no se reintentan ni conservan lo cargado (un permiso perdido a
+ * media sesión vacía el cuerpo y quita "Cancelar"), y se exponen como
+ * `isNotFound`. `definitiveError` trae ese error de la caché
+ * (`useDefinitiveQueryError`) para que el diálogo muestre el motivo del 403
+ * (EC-1101). La llave cuelga de `["supplier-returns"]`, así que el alta y la
+ * cancelación, que invalidan ese prefijo, también la releen.
  *
- * Ningún 4xx se reintenta solo (`retryUnlessClientError`): el 403 tampoco. Red,
- * 5xx, 408 y 429 conservan el reintento global, y el diálogo ofrece
- * "Reintentar" con el mismo criterio (`isRetryableLoadError`).
+ * Ningún otro 4xx se reintenta solo (`retryUnlessClientError`). Red, 5xx, 408 y
+ * 429 conservan el reintento global, y el diálogo ofrece "Reintentar" con el
+ * mismo criterio (`isRetryableLoadError`).
  */
 export const useSupplierReturnDetail = (id: number) => {
-  const { data, isLoading, isFetching, isInitialError, isDefinitiveError, error, refetch } =
+  const queryKey = supplierReturnDetailQueryKey(id);
+  const { data, isLoading, isFetching, isInitialError, isDefinitiveError, error, errorUpdatedAt, refetch } =
     useGuardedQuery<SupplierReturn>(
       {
-        queryKey: supplierReturnDetailQueryKey(id),
+        queryKey,
         queryFn: () => getSupplierReturn(id),
         enabled: id > 0,
         retry: retryUnlessClientError,
@@ -33,8 +36,19 @@ export const useSupplierReturnDetail = (id: number) => {
       {
         toastId: "supplier-return-detail-refetch-error",
         errorMessage: "No se pudo actualizar la devolución. Mostrando datos anteriores.",
-        isDefinitiveError: isNotFoundError,
+        isDefinitiveError: isNotFoundOrForbiddenError,
       },
     );
-  return { data, isLoading, isFetching, isInitialError, isNotFound: isDefinitiveError, error, refetch };
+  const definitiveError = useDefinitiveQueryError(queryKey, isDefinitiveError, errorUpdatedAt);
+  return {
+    data,
+    isLoading,
+    isFetching,
+    isInitialError,
+    isNotFound: isDefinitiveError,
+    /** El 403/404 que dejó la consulta en `isNotFound` (o `null`). */
+    definitiveError,
+    error,
+    refetch,
+  };
 };
