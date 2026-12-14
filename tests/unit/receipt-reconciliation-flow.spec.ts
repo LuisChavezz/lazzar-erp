@@ -72,7 +72,18 @@ const STUBS = {
     exports.createReceipt = function (submission) { return window.__create(JSON.parse(submission.body)); };
   `,
   "@/src/features/rfid-reconciliations/services/actions": `
-    exports.getRfidReconciliation = function (id) { return Promise.resolve(window.__reconciliation(id)); };
+    // EC-1099: \`window.__detailFailures\` (estatus HTTP) hace fallar las primeras lecturas.
+    exports.getRfidReconciliation = function (id) {
+      window.__detailRequests += 1;
+      var status = window.__detailFailures.shift();
+      if (status) {
+        var axios = require("axios");
+        var data = status === 403 ? { detail: "No tiene permiso para ver encuadres." } : "";
+        return Promise.reject(new axios.AxiosError("Request failed with status code " + status, "ERR_BAD_RESPONSE",
+          undefined, undefined, { status: status, statusText: "", data: data, headers: {}, config: { headers: {} } }));
+      }
+      return Promise.resolve(window.__reconciliation(id));
+    };
     exports.getRfidReconciliationsPage = function (params) {
       window.__offerRequests.push(params);
       if (window.__offerDown) return Promise.reject(new Error("sin red"));
@@ -179,6 +190,7 @@ interface HarnessWindow {
   __posts: Payload[];
   __onboardingRequests: Record<string, unknown>[];
   __offerRequests: Record<string, unknown>[];
+  __detailRequests: number;
 }
 
 const ORIGIN = "http://harness.test";
@@ -191,6 +203,7 @@ const open = async (
     offerDown = false,
     createError = null as unknown,
     loseFirst = false,
+    detailFailures = [] as number[],
   } = {},
 ) => {
   script ??= bundleForBrowser(
@@ -204,7 +217,7 @@ const open = async (
     { aliases: { axios: "node_modules/axios/dist/browser/axios.cjs" }, stubs: STUBS },
   );
   const inline = (code: string) => `<script>${code.replaceAll("</script", "<\\/script")}</script>`;
-  const setup = `window.__perms = ${JSON.stringify(perms)}; window.__offerDown = ${offerDown}; window.__createError = ${JSON.stringify(createError)}; window.__loseFirst = ${loseFirst};`;
+  const setup = `window.__perms = ${JSON.stringify(perms)}; window.__offerDown = ${offerDown}; window.__createError = ${JSON.stringify(createError)}; window.__loseFirst = ${loseFirst}; window.__detailFailures = ${JSON.stringify(detailFailures)}; window.__detailRequests = 0;`;
   const html = `<!doctype html><html><head><meta charset="utf-8"></head><body><div id="root"></div>${inline(setup)}${inline(script)}${inline(HARNESS)}</body></html>`;
   await page.route(`${ORIGIN}/**`, (route) =>
     route.fulfill({ status: 200, contentType: "text/html", body: html }),
@@ -299,4 +312,27 @@ test("sin permiso de alta, ?encuadre= sale de la URL con un aviso y no abre nada
   await expect.poll(() => page.evaluate(() => location.search)).toBe("?tab=pendientes");
   expect(await harness(page, (w) => w.__toasts)).toEqual(["error: No tienes permiso para registrar recepciones."]);
   await expect(almacen(page)).toHaveCount(0);
+});
+
+// EC-1099: si la carga del encuadre de entrada falla, "Reintentar" solo para lo reintentable.
+test("un 503 al cargar el encuadre de entrada: aviso con Reintentar, que lo relee y abre el paso 2", async ({ page }) => {
+  // El primer intento y el reintento automático fallan.
+  await open(page, { detailFailures: [503, 503] });
+  const alert = page.getByRole("alert").filter({ hasText: "O elige la orden para recibir sin él." });
+  await expect(alert).toContainText("El servidor no pudo completar la solicitud. Intenta de nuevo.");
+  expect(await harness(page, (w) => w.__detailRequests)).toBe(2);
+
+  await alert.getByRole("button", { name: "Reintentar" }).click();
+
+  await expect(almacen(page)).toHaveValue("8");
+  await expect(radio(page, /Encuadre #39/)).toHaveAttribute("aria-checked", "true");
+  expect(await harness(page, (w) => w.__detailRequests)).toBe(3);
+});
+
+test("un 403 al cargar el encuadre de entrada: el motivo del backend, sin Reintentar y pedido una sola vez", async ({ page }) => {
+  await open(page, { detailFailures: [403] });
+  const alert = page.getByRole("alert").filter({ hasText: "O elige la orden para recibir sin él." });
+  await expect(alert).toContainText("No tiene permiso para ver encuadres.");
+  await expect(alert.getByRole("button", { name: "Reintentar" })).toHaveCount(0);
+  expect(await harness(page, (w) => w.__detailRequests)).toBe(1);
 });
