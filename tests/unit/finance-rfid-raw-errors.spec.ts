@@ -304,6 +304,23 @@ test.describe("rfidReconciliationLoadErrorMessage", () => {
     });
   }
 
+  test("con el número del encuadre: el respaldo lo lleva y un motivo va detrás", () => {
+    expect(rfidReconciliationLoadErrorMessage(httpError(500, { detail: "x" }), 39)).toBe(
+      "No se pudo cargar el encuadre #39. Intenta de nuevo.",
+    );
+    expect(rfidReconciliationLoadErrorMessage(httpError(400, HTML), 39)).toBe("No se pudo cargar el encuadre #39.");
+    expect(rfidReconciliationLoadErrorMessage(new TypeError("x"), 39)).toBe("No se pudo cargar el encuadre #39.");
+    expect(rfidReconciliationLoadErrorMessage(TIMEOUT(), 39)).toBe(
+      `No se pudo cargar el encuadre #39. ${REQUEST_TIMEOUT_MESSAGE}`,
+    );
+    expect(
+      rfidReconciliationLoadErrorMessage(httpError(409, { non_field_errors: ["El encuadre cambió."] }), 39),
+    ).toBe("No se pudo cargar el encuadre #39. El encuadre cambió.");
+    expect(rfidReconciliationLoadErrorMessage(httpError(403, { detail: "Sin permiso." }), 39)).toBe(
+      "No se pudo cargar el encuadre #39. Sin permiso.",
+    );
+  });
+
   test("red, timeout y 5xx: reintentables y su mensaje invita a reintentar", () => {
     for (const [, make] of UNREADABLE) {
       const error = make();

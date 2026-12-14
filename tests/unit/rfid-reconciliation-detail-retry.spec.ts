@@ -110,7 +110,7 @@ const retryButton = (page: Page) => page.getByRole("button", { name: "Reintentar
 test("un 503: Intenta de nuevo con Reintentar, que relee el detalle", async ({ page }) => {
   // El primer intento y el reintento automático fallan.
   const backend = await mount(page, [serverError, serverError]);
-  await expect(page.getByText("No se pudo cargar el encuadre. Intenta de nuevo.")).toBeVisible();
+  await expect(page.getByText("No se pudo cargar el encuadre #39. Intenta de nuevo.")).toBeVisible();
   expect(backend.requests).toBe(2);
 
   await retryButton(page).click();

@@ -56,7 +56,7 @@ export const useReceiptEntryReconciliation = (id: number): ReceiptEntryReconcili
   }
   if (detail.isInitialError) {
     // El mismo mensaje y el mismo criterio de reintento que el detalle del encuadre.
-    const message = `${rfidReconciliationLoadErrorMessage(detail.error)} O elige la orden para recibir sin él.`;
+    const message = `${rfidReconciliationLoadErrorMessage(detail.error, id)} O elige la orden para recibir sin él.`;
     if (!isRetryableRfidReconciliationLoadError(detail.error)) return { status: "failed", message };
     return {
       status: "failed",

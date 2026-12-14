@@ -288,7 +288,7 @@ function DetailDialogSession({
         <div className="space-y-3">
           <ErrorState
             title="Error al cargar el encuadre"
-            message={rfidReconciliationLoadErrorMessage(error)}
+            message={rfidReconciliationLoadErrorMessage(error, id)}
           />
           {/* Con el mismo criterio que el `retry` de la consulta: un 4xx
               (salvo 408 y 429) daría la misma respuesta. */}

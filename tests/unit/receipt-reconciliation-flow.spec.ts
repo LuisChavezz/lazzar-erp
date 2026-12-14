@@ -319,7 +319,9 @@ test("un 503 al cargar el encuadre de entrada: aviso con Reintentar, que lo rele
   // El primer intento y el reintento automático fallan.
   await open(page, { detailFailures: [503, 503] });
   const alert = page.getByRole("alert").filter({ hasText: "O elige la orden para recibir sin él." });
-  await expect(alert).toContainText("El servidor no pudo completar la solicitud. Intenta de nuevo.");
+  await expect(alert).toHaveText(
+    "No se pudo cargar el encuadre #39. El servidor no pudo completar la solicitud. Intenta de nuevo. O elige la orden para recibir sin él.Reintentar",
+  );
   expect(await harness(page, (w) => w.__detailRequests)).toBe(2);
 
   await alert.getByRole("button", { name: "Reintentar" }).click();
@@ -332,7 +334,9 @@ test("un 503 al cargar el encuadre de entrada: aviso con Reintentar, que lo rele
 test("un 403 al cargar el encuadre de entrada: el motivo del backend, sin Reintentar y pedido una sola vez", async ({ page }) => {
   await open(page, { detailFailures: [403] });
   const alert = page.getByRole("alert").filter({ hasText: "O elige la orden para recibir sin él." });
-  await expect(alert).toContainText("No tiene permiso para ver encuadres.");
+  await expect(alert).toHaveText(
+    "No se pudo cargar el encuadre #39. No tiene permiso para ver encuadres. O elige la orden para recibir sin él.",
+  );
   await expect(alert.getByRole("button", { name: "Reintentar" })).toHaveCount(0);
   expect(await harness(page, (w) => w.__detailRequests)).toBe(1);
 });
