@@ -10,11 +10,12 @@ import path from "node:path";
  * pulse "Resume" en el Playwright Inspector. Mismo patrón que
  * `ob-ficha-e2e.spec.ts` y `rfid-scanner-e2e.spec.ts`.
  *
- * ⚠ El paso 4 es IRREVERSIBLE Y REAL: `POST /wms/pickings/` crea un documento
- * en el backend al que apunte `NEXT_PUBLIC_API_URL` (revisa `.env.local` antes
- * de correr con `RUN_CREATE=1`) y la UI NO ofrece forma de borrarlo ni de
- * cancelarlo (`PickingColumns` solo tiene "Ver Detalles"). A diferencia de la
- * ficha de la OB —que restaura todo lo que toca— aquí no hay limpieza posible.
+ * ⚠ El paso 4 es REAL: `POST /wms/pickings/` crea un documento en el backend al
+ * que apunte `NEXT_PUBLIC_API_URL` (revisa `.env.local` antes de correr con
+ * `RUN_CREATE=1`). El paso 6 lo cancela desde su detalle ("Cancelar", con
+ * motivo): las piezas vuelven a quedar por surtir y, si salieron del almacén
+ * de origen, un traspaso de retorno las regresa. El documento queda en el
+ * listado como Cancelado.
  *
  * Por eso la creación es OPT-IN (`RUN_CREATE=1`) y no opt-out, por el mismo
  * motivo que la purga de `rfid-scanner-e2e`: `npm run e2e` sin argumentos
@@ -29,13 +30,22 @@ import path from "node:path";
  * viven los cambios recientes: selector de almacén destino y encabezado
  * origen/destino del Paso 2) sin escribir nada.
  *
+ * El pedido se elige en el selector con búsqueda en el servidor (EC-1095):
+ * el Paso 1 pide `onboarding/?vista=catalogos` y `onboarding/pedidos/`, y al
+ * confirmar un pedido llega su detalle (`?pedido=&vista=detalle`).
+ *
  * Variables de entorno:
- *   BASE_URL     URL del frontend (default `http://localhost:3000`)
- *   RUN_CREATE   `1` para EJECUTAR el POST irreversible (pasos 4-5).
- *                Sin ella, los pasos 4-5 se marcan como SKIP.
- *   PEDIDO_FOLIO Fuerza un pedido concreto (por folio) en vez de recorrer la
- *                lista buscando uno con tallas surtibles.
+ *   BASE_URL          URL del frontend (default `http://localhost:3000`)
+ *   RUN_CREATE        `1` para EJECUTAR el POST (pasos 4-6: crear, confirmar
+ *                     en el listado y cancelar). Sin ella, se marcan como SKIP.
+ *   PEDIDO_FOLIO      Fuerza un pedido concreto (por folio) en vez de recorrer
+ *                     la lista buscando uno con tallas surtibles.
+ *   E2E_STORAGE_STATE Ruta a un `storageState` de Playwright con una sesión ya
+ *                     iniciada. Con ella no hay pausa de login.
  */
+
+const STORAGE_STATE = process.env.E2E_STORAGE_STATE;
+test.use({ storageState: STORAGE_STATE });
 
 const SHOTS = "tests/screenshots";
 const RUN_CREATE = process.env.RUN_CREATE === "1";
@@ -47,12 +57,20 @@ const MAX_PEDIDOS_A_PROBAR = 6;
 const PICKINGS_POST = { urlPart: "/wms/pickings/", method: "POST" };
 
 /**
- * El `GET` del onboarding acotado a un pedido — el que trae el pendiente por
- * talla del Paso 2. Se distingue del `GET /wms/pickings/` del listado por la
- * ruta (`/onboarding/`), no por el método.
+ * El `GET` del onboarding acotado a un pedido (`?pedido=&vista=detalle`): el
+ * que trae el pendiente por talla del Paso 2 (y, sin almacenes, el detalle del
+ * pedido elegido en el Paso 1).
  */
 const isOnboardingGet = (url: string, method: string) =>
-  url.includes("/wms/pickings/onboarding/") && method === "GET";
+  url.includes("/wms/pickings/onboarding/?") && url.includes("pedido=") && method === "GET";
+
+/** Los catálogos del Paso 1 (`?vista=catalogos`), sin la lista de pedidos. */
+const isCatalogosGet = (url: string, method: string) =>
+  url.includes("/wms/pickings/onboarding/?") && url.includes("vista=catalogos") && method === "GET";
+
+/** Una búsqueda del selector de pedidos (`onboarding/pedidos/`). */
+const isPedidosSelectorGet = (url: string, method: string) =>
+  url.includes("/wms/pickings/onboarding/pedidos/") && method === "GET";
 
 /**
  * El `GET` del listado (`?vista=lista`, paginado). Excluye `/onboarding/`,
@@ -157,10 +175,18 @@ test("Alta de picking parcial — asistente de 2 pasos", async ({ page }) => {
   /** Folio del picking creado (solo con `RUN_CREATE=1`). */
   let folioCreado = "";
 
-  const dialog = page.getByRole("dialog");
+  // El asistente y el selector de pedidos son dos diálogos apilados. El
+  // selector no tiene nombre accesible (`MainDialog` con `title=""`): se
+  // reconoce por su buscador. Mientras está abierto, el asistente queda
+  // `aria-hidden`.
+  const dialog = page.getByRole("dialog", { name: /Nuevo Surtido/ });
+  const picker = page
+    .getByRole("dialog")
+    .filter({ has: page.getByPlaceholder("Buscar pedido por folio o cliente...") });
 
   // ── Login manual ──────────────────────────────────────────────────────────
   await runStep("Paso 0 · Login manual (pausa)", async () => {
+    if (STORAGE_STATE) return; // Sesión ya guardada: no hay login que esperar.
     await page.goto("/auth/login");
     console.log(`
   ┌──────────────────────────────────────────────────────────────┐
@@ -179,7 +205,7 @@ test("Alta de picking parcial — asistente de 2 pasos", async ({ page }) => {
     console.log(`  Sesión iniciada — URL actual: ${page.url()}`);
     console.log(
       RUN_CREATE
-        ? "  ⚠ RUN_CREATE=1 → esta corrida CREARÁ un picking real (no se puede borrar)"
+        ? "  ⚠ RUN_CREATE=1 → esta corrida CREARÁ un picking real (y lo cancelará al final)"
         : "  RUN_CREATE ausente → ensayo en seco: se llena todo pero NO se envía",
     );
   });
@@ -194,15 +220,20 @@ test("Alta de picking parcial — asistente de 2 pasos", async ({ page }) => {
     await expect(nuevo).toBeVisible({ timeout: 60_000 });
     await shot(page, "picking-01-listado.png");
 
-    // El onboarding "solo selectores" (sin `?pedido`) se dispara al montarse el
-    // Paso 1; esperarlo evita capturar el Loader en vez del formulario.
-    const onboarding = page
-      .waitForResponse((r) => isOnboardingGet(r.url(), r.request().method()), {
-        timeout: 60_000,
-      })
-      .catch(() => null);
+    // Al montarse, el Paso 1 pide sus catálogos (`?vista=catalogos`) y cuántos
+    // pedidos hay (`onboarding/pedidos/?limit=1`): esperarlos evita capturar
+    // el Loader en vez del formulario. Nunca el onboarding sin parámetros.
+    const catalogos = page.waitForResponse(
+      (r) => isCatalogosGet(r.url(), r.request().method()),
+      { timeout: 60_000 },
+    );
+    const conteo = page.waitForResponse(
+      (r) => isPedidosSelectorGet(r.url(), r.request().method()),
+      { timeout: 60_000 },
+    );
     await nuevo.click();
-    await onboarding;
+    expect((await catalogos).status()).toBe(200);
+    expect((await conteo).status()).toBe(200);
 
     await expect(dialog).toBeVisible();
     await expect(dialog.getByText("Nuevo Surtido")).toBeVisible();
@@ -215,24 +246,73 @@ test("Alta de picking parcial — asistente de 2 pasos", async ({ page }) => {
   // ── Paso 2: encabezado ────────────────────────────────────────────────────
   // Los `<select>` de `FormSelect` reciben `id = name`, así que el `<label>`
   // los asocia y `getByLabel` es el selector estable (no hay test-ids en el
-  // proyecto). Se acota al diálogo: el rótulo "Pedido" también aparece como
-  // texto plano en el encabezado del Paso 2.
-  const selPedido = dialog.getByLabel("Pedido", { exact: true });
+  // proyecto). El pedido NO es un `<select>`: es el disparador del selector
+  // (`ItemPickerButton`), un botón que se nombra con su rótulo y su valor.
+  const btnPedido = dialog.getByRole("button", { name: /^Pedido / });
   const selOperador = dialog.getByLabel("Operador", { exact: true });
   const selDestino = dialog.getByLabel("Almacén destino", { exact: true });
   const continuar = dialog.getByRole("button", { name: "Continuar a surtir tallas" });
 
-  /** Pedidos que el selector ofrece, en el orden en que los pinta el backend. */
+  /** Folios que el selector ofrece (primera página), en el orden del backend. */
   let pedidoValues: string[] = [];
 
+  /**
+   * Elige `folio` en el selector de pedidos: abrirlo, buscar (en el servidor),
+   * marcar la fila y confirmar. Devuelve el texto del disparador ("folio —
+   * cliente") ya con el pedido elegido.
+   */
+  async function elegirPedido(folio: string): Promise<string> {
+    await btnPedido.click();
+    await expect(picker).toBeVisible();
+    // Una búsqueda reciente sale de la caché sin petición: se espera la fila, y
+    // la respuesta solo si llega.
+    const busqueda = page
+      .waitForResponse(
+        (r) =>
+          isPedidosSelectorGet(r.url(), r.request().method()) &&
+          new URL(r.url()).searchParams.get("q") === folio,
+        { timeout: 15_000 },
+      )
+      .catch(() => null);
+    await picker.getByPlaceholder("Buscar pedido por folio o cliente...").fill(folio);
+    await busqueda;
+    const fila = picker.locator("button[aria-pressed]", { hasText: folio }).first();
+    await expect(fila).toBeVisible({ timeout: 30_000 });
+    await fila.click();
+    const detalle = page
+      .waitForResponse((r) => isOnboardingGet(r.url(), r.request().method()), { timeout: 60_000 })
+      .catch(() => null);
+    await picker.getByRole("button", { name: "Confirmar selección" }).click();
+    await expect(picker).toBeHidden();
+    await detalle;
+    await expect(btnPedido).toContainText(folio);
+    return (await btnPedido.innerText()).trim();
+  }
+
   await runStep("Paso 2 · Encabezado (pedido, operador, almacén destino)", async () => {
-    await expect(selPedido).toBeVisible();
+    await expect(btnPedido).toBeVisible();
     await expect(selOperador).toBeVisible();
     await expect(selDestino).toBeVisible();
 
-    pedidoValues = await optionValues(selPedido);
-    console.log(`  Pedidos ofrecidos: ${pedidoValues.length}`);
-    expect(pedidoValues.length, "el onboarding debe ofrecer al menos un pedido").toBeGreaterThan(0);
+    // Los pedidos se leen del selector: la primera página de
+    // `onboarding/pedidos/` (sin búsqueda).
+    const primeraPagina = page.waitForResponse(
+      (r) =>
+        isPedidosSelectorGet(r.url(), r.request().method()) &&
+        new URL(r.url()).searchParams.get("limit") === "50",
+      { timeout: 60_000 },
+    );
+    await btnPedido.click();
+    await expect(picker).toBeVisible();
+    await primeraPagina;
+    const filas = await picker.locator("button[aria-pressed]").allInnerTexts();
+    pedidoValues = filas
+      .map((texto) => texto.trim().split("\n")[0].trim())
+      .filter(Boolean);
+    await picker.getByRole("button", { name: "Cancelar" }).click();
+    await expect(picker).toBeHidden();
+    console.log(`  Pedidos ofrecidos (primera página): ${pedidoValues.length}`);
+    expect(pedidoValues.length, "el selector debe ofrecer al menos un pedido").toBeGreaterThan(0);
 
     // Operador: `PickingWizardStep1` preselecciona al usuario de la sesión si
     // aparece en la lista. Solo se elige a mano cuando no lo hizo.
@@ -260,15 +340,14 @@ test("Alta de picking parcial — asistente de 2 pasos", async ({ page }) => {
     // existencia; si no, pinta un panel ámbar y el envío queda muerto. Igual
     // que `ob-ficha-e2e` recorre el listado buscando una OB no terminal, aquí
     // se recorren pedidos hasta dar con uno surtible.
+    // Con `PEDIDO_FOLIO` se busca ese pedido directamente: el selector busca en
+    // el servidor, así que no hace falta que esté en la primera página.
     const candidatos = PEDIDO_FOLIO
-      ? pedidoValues // se filtra por folio dentro del bucle
+      ? [PEDIDO_FOLIO]
       : pedidoValues.slice(0, MAX_PEDIDOS_A_PROBAR);
 
-    for (const value of candidatos) {
-      await selPedido.selectOption(value);
-      pedidoLabel = await selectedLabel(selPedido);
-
-      if (PEDIDO_FOLIO && !pedidoLabel.includes(PEDIDO_FOLIO)) continue;
+    for (const folio of candidatos) {
+      pedidoLabel = await elegirPedido(folio);
 
       // El destino puede quedar limpio al cambiar de pedido: `PickingWizardStep1`
       // acota las opciones a la sucursal del pedido y descarta la elegida si ya
@@ -302,7 +381,7 @@ test("Alta de picking parcial — asistente de 2 pasos", async ({ page }) => {
         const motivo = (await bloqueado.innerText()).trim();
         console.log(`  ${pedidoLabel} — "${motivo}", regresando`);
         await dialog.getByRole("button", { name: "Regresar" }).click();
-        await expect(selPedido).toBeVisible();
+        await expect(btnPedido).toBeVisible();
         continue;
       }
 
@@ -341,7 +420,7 @@ test("Alta de picking parcial — asistente de 2 pasos", async ({ page }) => {
       console.log(`  Tallas en pantalla: ${total} · primera con cupo: ${elegido}`);
       if (elegido === -1) {
         await dialog.getByRole("button", { name: "Regresar" }).click();
-        await expect(selPedido).toBeVisible();
+        await expect(btnPedido).toBeVisible();
         continue;
       }
 
@@ -387,7 +466,7 @@ test("Alta de picking parcial — asistente de 2 pasos", async ({ page }) => {
     );
   } else {
     await runStep("Paso 4 · Registrar el picking (POST real)", async () => {
-      console.log("  ⚠ IRREVERSIBLE: la UI no permite borrar ni cancelar un picking");
+      console.log("  ⚠ POST real: el Paso 6 lo cancela al final");
 
       const response = await waitForMutation(
         page,
@@ -443,8 +522,38 @@ test("Alta de picking parcial — asistente de 2 pasos", async ({ page }) => {
     });
   }
 
+  // ── Paso 6: cancelar lo creado ────────────────────────────────────────────
+  if (!RUN_CREATE || !folioCreado) {
+    skipStep("Paso 6 · Cancelar el picking creado", "no se creó nada que cancelar");
+  } else {
+    await runStep("Paso 6 · Cancelar el picking creado", async () => {
+      // El detalle se abre desde el folio de la fila (encontrada en el Paso 5).
+      const fila = page.locator("tbody tr").filter({ hasText: folioCreado });
+      await fila.first().getByText(folioCreado).click();
+      const detalle = page.getByRole("dialog", { name: new RegExp(folioCreado) });
+      await expect(detalle).toBeVisible();
+      await detalle.getByRole("button", { name: "Cancelar", exact: true }).click();
+
+      const confirmacion = page.getByRole("dialog", { name: /Cancelar surtido/ });
+      await expect(confirmacion).toBeVisible();
+      await confirmacion.locator("textarea").fill(`Limpieza de ${OBSERVACIONES_E2E}`);
+      const response = await waitForMutation(
+        page,
+        async () => {
+          await confirmacion.getByRole("button", { name: "Cancelar surtido" }).click();
+        },
+        { urlPart: "/cancelar/", method: "POST" },
+      );
+      expect.soft(response.status(), "la cancelación debe responder 200").toBe(200);
+      await page.keyboard.press("Escape");
+      await expect.soft(fila.first()).toContainText("Cancelado", { timeout: 30_000 });
+      console.log(`  Picking ${folioCreado} cancelado`);
+      await shot(page, "picking-07-cancelado.png");
+    });
+  }
+
   // ── Cierre ────────────────────────────────────────────────────────────────
-  await shot(page, "picking-07-estado-final.png");
+  await shot(page, "picking-08-estado-final.png");
 
   const ancho = Math.max(...results.map((r) => r.step.length));
   console.log("\n" + "═".repeat(ancho + 30));

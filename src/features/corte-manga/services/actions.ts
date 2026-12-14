@@ -1,13 +1,16 @@
 import { v1_api } from "@/src/api/v1.api";
 import type { WorkOrderCancelResponse } from "@/src/features/work-order-cancellation/interfaces/work-order-cancellation.interface";
 import type {
-  CorteMangaOnboardingData,
+  CorteMangaOnboardingCatalogData,
+  CorteMangaOnboardingPedidoData,
   CorteMangaOrder,
   CorteMangaOrderListRow,
   CreateCorteMangaOrderPayload,
   UpdateCorteMangaOrderPayload,
 } from "../interfaces/corte-manga-order.interface";
 import type { PaginatedListResponse } from "@/src/utils/serverListAdapters";
+import type { WorkOrderPedidoSelectorRow } from "@/src/interfaces/work-order-pedido-selector.interface";
+import { toCatalogSelectorQuery, type CatalogSelectorParams } from "@/src/utils/catalogSelectorQuery";
 
 /**
  * Una página del listado de órdenes de corte de manga en MODO SERVIDOR
@@ -53,20 +56,50 @@ export const getCorteMangaOrderDetail = async (
 };
 
 /**
- * Catálogos para dar de alta una orden de corte de manga
- * (`GET /produccion/orden-corte-manga/onboarding/`).
- *
- * SIN parámetros: este onboarding no tiene un segundo modo con alcance al padre
- * elegido (`?pedido=`) como picking/packing/envío — el service deriva los
- * detalles solo en el POST, así que no hay nada que previsualizar por pedido.
- * Por eso basta una sola llamada y se cachea como catálogo normal.
- *
- * Fuera de alcance (sin empresa o sin sucursales permitidas) responde `200` con
- * los arreglos vacíos y `preview.folio_ocm_sugerido` en `null`, no un error.
+ * Catálogos del Paso 1 del alta de orden de corte de manga
+ * (`GET /produccion/orden-corte-manga/onboarding/?vista=catalogos`, EC-1097):
+ * solo `preview.folio_ocm_sugerido`, sin la lista de pedidos (se eligen en
+ * `onboarding/pedidos/`) ni `operadores`. Fuera de alcance responde `200` con
+ * el folio en `null`, no un error.
  */
-export const getCorteMangaOnboarding = async (): Promise<CorteMangaOnboardingData> => {
-  const response = await v1_api.get<CorteMangaOnboardingData>(
+export const getCorteMangaOnboardingCatalog = async (): Promise<CorteMangaOnboardingCatalogData> => {
+  const response = await v1_api.get<CorteMangaOnboardingCatalogData>(
     "/produccion/orden-corte-manga/onboarding/",
+    { params: { vista: "catalogos" } },
+  );
+  return response.data;
+};
+
+/**
+ * El pedido elegido para el Paso 2
+ * (`GET /produccion/orden-corte-manga/onboarding/?pedido=&vista=detalle`,
+ * EC-1097): `{pedidos: [fila]}` con sus `detalles` por talla —lo pedido, lo ya
+ * programado en otras OCM y el saldo—, o `{pedidos: []}` si no existe, está
+ * fuera de alcance o ya no es elegible. Ese saldo es dato vivo: ver
+ * `useCorteMangaOnboardingPedido`.
+ */
+export const getCorteMangaOnboardingPedido = async (
+  pedidoId: number,
+): Promise<CorteMangaOnboardingPedidoData> => {
+  const response = await v1_api.get<CorteMangaOnboardingPedidoData>(
+    "/produccion/orden-corte-manga/onboarding/",
+    { params: { pedido: pedidoId, vista: "detalle" } },
+  );
+  return response.data;
+};
+
+/**
+ * Pedidos que se pueden elegir para una orden de corte de manga, con búsqueda
+ * en el servidor (`GET /produccion/orden-corte-manga/onboarding/pedidos/`,
+ * EC-1096): `q`, `limit`/`offset` e `ids`. Fila ligera, sin `detalles`. Pide
+ * `R-PRODUCCION-CM`.
+ */
+export const getCorteMangaPedidoSelector = async (
+  params: CatalogSelectorParams,
+): Promise<PaginatedListResponse<WorkOrderPedidoSelectorRow>> => {
+  const response = await v1_api.get<PaginatedListResponse<WorkOrderPedidoSelectorRow>>(
+    "/produccion/orden-corte-manga/onboarding/pedidos/",
+    { params: toCatalogSelectorQuery(params) },
   );
   return response.data;
 };

@@ -4,7 +4,6 @@ import { getWorkOrderSaldo } from "@/src/utils/formatWorkOrderProgramado";
 import { sanitizeIntegerInput as sanitizeWorkOrderIntegerInput, WHOLE_PIECES_BANNER } from "@/src/utils/workOrderLineQuantities";
 import { hasDecimalSeparator, wholePiecesLineIssue } from "@/src/utils/quantityInput";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { isInitialLoadError } from "@/src/utils/isInitialLoadError";
 import { plural } from "@/src/utils/plural";
 import {
   EmbroideryOrderDetallesOverrideSchema,
@@ -17,7 +16,7 @@ import type {
 import { cleanText } from "@/src/utils/cleanText";
 import { workOrderGarmentLabel, workOrderProductLabel } from "@/src/utils/workOrderProductLabel";
 import { buildEmbroideryOrderPayload } from "../utils/buildEmbroideryOrderPayload";
-import { useEmbroideryOnboarding } from "./useEmbroideryOnboarding";
+import { useEmbroideryOnboardingPedido } from "./useEmbroideryOnboarding";
 import {
   useCreateEmbroideryOrder,
   type ParsedEmbroideryOrderError,
@@ -93,11 +92,13 @@ const sanitizeIntegerInput = sanitizeWorkOrderIntegerInput;
  * estado que limpiar, porque no sobrevive—.
  *
  * ── Frescura de los saldos ──────────────────────────────────────────────────
- * Se consume el MISMO `useEmbroideryOnboarding` del Paso 1 (misma llave de
- * caché): el catálogo ya trae `detalles` por pedido, así que no hay una
- * segunda petición con alcance al padre como en picking. Ese hook fuerza
- * `staleTime: 0` + `refetchOnMount: "always"` (ver Fase 1), de modo que entrar
- * al Paso 2 recarga los saldos antes de proponer cantidades.
+ * El pedido llega SOLO, con sus `detalles` por talla, de
+ * `useEmbroideryOnboardingPedido` (`?pedido=&vista=detalle`, EC-1097): el
+ * Paso 1 ya no descarga la lista de pedidos. Ese hook da la respuesta por buena
+ * 5 s (`staleTime`) con un `gcTime` de 30 s y el `refetchOnMount` por defecto:
+ * entrar al Paso 2 después de esa ventana recarga los saldos antes de proponer
+ * cantidades, y volver enseguida reusa la respuesta recién traída. El backend
+ * revalida el cupo en el POST y el 400 de exceso recarga (`refetch`).
  *
  * ── Techo por línea ─────────────────────────────────────────────────────────
  * `cantidad_pendiente` NO se valida en el esquema de Zod: es dato del servidor
@@ -111,14 +112,14 @@ export function useEmbroideryStep2Form({
   header,
   onSuccess,
 }: UseEmbroideryStep2FormParams) {
-  const { pedidos, hasLoaded, isLoading, isError, refetch, isFetching } =
-    useEmbroideryOnboarding();
+  const { pedidos, isLoading, isInitialError, refetch, isFetching } =
+    useEmbroideryOnboardingPedido(header.pedido);
 
   /**
-   * El pedido elegido, tal cual está HOY en el catálogo. Puede volverse `null`
-   * tras un refetch: el backend excluye los pedidos que ya no tienen ninguna
-   * línea pendiente, así que otro usuario pudo cubrirlo por completo mientras
-   * este formulario estaba abierto.
+   * El pedido elegido, tal cual está HOY en el onboarding. Puede volverse
+   * `null` tras un refetch: el backend devuelve `pedidos: []` si ya no es
+   * elegible, así que otro usuario pudo cubrirlo por completo (o retenerlo)
+   * mientras este formulario estaba abierto.
    */
   const pedido = useMemo(
     () => pedidos.find((option) => option.id === header.pedido) ?? null,
@@ -171,12 +172,11 @@ export function useEmbroideryStep2Form({
   /**
    * Solo es error "de pantalla completa" cuando el onboarding NUNCA cargó. Un
    * refetch fallido con datos en caché conserva la tabla y lo capturado, y
-   * avisa por toast desde `useEmbroideryOnboarding` — crítico aquí, porque el
+   * avisa por toast desde `useEmbroideryOnboardingPedido` — crítico aquí, porque el
    * 400 de exceso dispara un refetch con el usuario a media captura y un fallo
    * de red en ese momento borraba todas las cantidades. Mismo criterio que
    * `EmbroideryView`.
    */
-  const isInitialError = isInitialLoadError(isError, hasLoaded);
 
   // ─── Estado de captura ─────────────────────────────────────────────────────
   const [checkedIds, setCheckedIds] = useState<Set<number>>(() => new Set());

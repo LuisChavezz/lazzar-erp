@@ -3,12 +3,15 @@ import type { WorkOrderCancelResponse } from "@/src/features/work-order-cancella
 import type {
   CreatedReflectiveOrder,
   CreateReflectiveOrderPayload,
-  ReflectiveOnboardingData,
+  ReflectiveOnboardingCatalogData,
+  ReflectiveOnboardingPedidoData,
   ReflectiveOrderDetail,
   ReflectiveOrderListRow,
   UpdateReflectiveOrderPayload,
 } from "../interfaces/reflective-order.interface";
 import type { PaginatedListResponse } from "@/src/utils/serverListAdapters";
+import type { WorkOrderPedidoSelectorRow } from "@/src/interfaces/work-order-pedido-selector.interface";
+import { toCatalogSelectorQuery, type CatalogSelectorParams } from "@/src/utils/catalogSelectorQuery";
 
 /**
  * Una página del listado de órdenes de reflejante en MODO SERVIDOR
@@ -53,31 +56,50 @@ export const getReflectiveOrderDetail = async (
 };
 
 /**
- * Catálogos para dar de alta una orden de reflejante
- * (`GET /produccion/orden-reflejante/onboarding/`).
- *
- * SIN parámetros: a diferencia de picking, este onboarding no tiene un segundo
- * modo con alcance al padre elegido (`?pedido=`) — una sola llamada trae YA el
- * detalle por talla de CADA pedido candidato (`pedidos[].detalles`), con lo
- * pedido, lo ya programado en otras OR y el saldo
- * (`cantidad_pedido`/`cantidad_asignada`/`cantidad_pendiente`). Este archivo
- * afirmaba lo contrario —"el service deriva los detalles solo en el POST, así
- * que no hay nada que previsualizar por pedido"—: dejó de ser cierto cuando el
- * backend unificó los tres onboardings de órdenes de trabajo en
- * `_payload_pedidos_onboarding`, el mismo constructor que ya alimentaba a
- * bordado.
- *
- * Ese saldo es dato vivo —otra OR del mismo pedido lo reduce— y además decide
- * qué pedidos aparecen (el backend excluye los que ya no tienen ninguna línea
- * pendiente), así que la respuesta NO se cachea como catálogo estable: ver
- * `useReflectiveOnboarding`.
- *
- * Fuera de alcance (sin empresa o sin sucursales permitidas) responde `200` con
- * los arreglos vacíos y `preview.folio_or_sugerido` en `null`, no un error.
+ * Catálogos del Paso 1 del alta de orden de reflejante
+ * (`GET /produccion/orden-reflejante/onboarding/?vista=catalogos`, EC-1097):
+ * solo `preview.folio_or_sugerido`, sin la lista de pedidos (se eligen en
+ * `onboarding/pedidos/`) ni `operadores`. Fuera de alcance responde `200` con
+ * el folio en `null`, no un error.
  */
-export const getReflectiveOnboarding = async (): Promise<ReflectiveOnboardingData> => {
-  const response = await v1_api.get<ReflectiveOnboardingData>(
+export const getReflectiveOnboardingCatalog = async (): Promise<ReflectiveOnboardingCatalogData> => {
+  const response = await v1_api.get<ReflectiveOnboardingCatalogData>(
     "/produccion/orden-reflejante/onboarding/",
+    { params: { vista: "catalogos" } },
+  );
+  return response.data;
+};
+
+/**
+ * El pedido elegido para el Paso 2
+ * (`GET /produccion/orden-reflejante/onboarding/?pedido=&vista=detalle`,
+ * EC-1097): `{pedidos: [fila]}` con sus `detalles` por talla —lo pedido, lo ya
+ * programado en otras OR y el saldo—, o `{pedidos: []}` si no existe, está
+ * fuera de alcance o ya no es elegible. Ese saldo es dato vivo: ver
+ * `useReflectiveOnboardingPedido`.
+ */
+export const getReflectiveOnboardingPedido = async (
+  pedidoId: number,
+): Promise<ReflectiveOnboardingPedidoData> => {
+  const response = await v1_api.get<ReflectiveOnboardingPedidoData>(
+    "/produccion/orden-reflejante/onboarding/",
+    { params: { pedido: pedidoId, vista: "detalle" } },
+  );
+  return response.data;
+};
+
+/**
+ * Pedidos que se pueden elegir para una orden de reflejante, con búsqueda en
+ * el servidor (`GET /produccion/orden-reflejante/onboarding/pedidos/`,
+ * EC-1096): `q`, `limit`/`offset` e `ids`. Fila ligera, sin `detalles`. Pide
+ * `R-PRODUCCION-OR`.
+ */
+export const getReflectivePedidoSelector = async (
+  params: CatalogSelectorParams,
+): Promise<PaginatedListResponse<WorkOrderPedidoSelectorRow>> => {
+  const response = await v1_api.get<PaginatedListResponse<WorkOrderPedidoSelectorRow>>(
+    "/produccion/orden-reflejante/onboarding/pedidos/",
+    { params: toCatalogSelectorQuery(params) },
   );
   return response.data;
 };

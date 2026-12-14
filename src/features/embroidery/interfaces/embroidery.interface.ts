@@ -697,7 +697,8 @@ export interface EmbroideryOnboardingDetalle {
 }
 
 /**
- * Pedido candidato del catálogo (`GET /produccion/orden-bordado/onboarding/`).
+ * Pedido candidato del onboarding (`GET /produccion/orden-bordado/onboarding/`;
+ * el alta lo pide de uno en uno con `?pedido=`).
  *
  * El backend arma este objeto a mano en la vista (no vía serializer): son
  * pedidos activos, de la empresa del usuario y de sus `sucursales_permitidas`,
@@ -729,31 +730,18 @@ export interface EmbroideryOnboardingPedido {
 }
 
 /**
- * Operador del catálogo: usuarios activos de la empresa. `nombre` ya viene
- * resuelto por el backend (`get_full_name()` y, si queda vacío, el email).
+ * Respuesta del onboarding con un solo pedido
+ * (`?pedido=<id>&vista=detalle`, EC-1097): `[fila]` si el pedido es elegible y
+ * se ve, `[]` si no existe, está fuera de alcance o ya no es elegible.
  *
- * Es DECORATIVO: `usuario_asignado` es `read_only` en el serializer y el
- * service lo fija al usuario autenticado (`usuario_asignado=user`) sin mirar
- * el body. Por eso el formulario lo muestra en solo lectura y NO lo envía.
+ * El alta ya no pide el onboarding sin parámetros ni `?vista=catalogos`: el
+ * pedido se elige en `onboarding/pedidos/`, el operador asignado es siempre
+ * quien crea la orden (se nombra con la sesión) y `preview.folio_ob_sugerido`
+ * no se muestra a propósito —se calcula con la sucursal POR DEFECTO del
+ * usuario y el folio real con la DEL PEDIDO—.
  */
-export interface EmbroideryOnboardingOperador {
-  id: number;
-  nombre: string;
-}
-
-/**
- * Respuesta del onboarding.
- *
- * `preview.folio_ob_sugerido` NO se muestra en el formulario a propósito: se
- * calcula con la sucursal POR DEFECTO del usuario, mientras que el folio real
- * se consume con la sucursal DEL PEDIDO (`generate_ob_folio(pedido.empresa_id,
- * pedido.sucursal_id)`), así que puede no coincidir. El folio que se le enseña
- * al usuario es siempre el `folio_bordado` de la respuesta del POST.
- */
-export interface EmbroideryOnboardingData {
+export interface EmbroideryOnboardingPedidoData {
   pedidos: EmbroideryOnboardingPedido[];
-  operadores: EmbroideryOnboardingOperador[];
-  preview: { folio_ob_sugerido: string | null };
 }
 
 /**

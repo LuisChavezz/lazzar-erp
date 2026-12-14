@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useForm, useStore } from "@tanstack/react-form";
 import { useSession } from "next-auth/react";
 import { FormSelect } from "@/src/components/FormSelect";
+import { ItemPickerButton } from "@/src/components/ItemPickerButton";
 import { FormTextarea } from "@/src/components/FormTextarea";
 import { FormSubmitButton } from "@/src/components/FormButtons";
 import { Loader } from "@/src/components/Loader";
@@ -16,9 +17,21 @@ import {
 } from "../schemas/picking.schema";
 import {
   pickingOnboardingErrorMessage,
+  pickingPedidoSelector,
   usePickingOnboardingCatalog,
   usePickingOnboardingDetail,
 } from "../hooks/usePickingOnboarding";
+import type {
+  PickingOnboardingPedido,
+  PickingPedidoSelectorRow,
+} from "../interfaces/picking-onboarding.interface";
+import { onboardingPedidoLabel } from "@/src/features/orders/components/OnboardingPedidoPickerContent";
+import {
+  onboardingPedidoSelectionError,
+  resolveOnboardingPedidoSelection,
+} from "@/src/features/orders/utils/onboardingPedidoSelection";
+import { PICKING_PEDIDO_INELEGIBLE, PickingPedidoPickerDialog } from "./PickingPedidoPickerDialog";
+import { isNewPedidoSelection, isWaitingForPedidoDetalle } from "../utils/pickingPedidoSelection";
 import {
   getAlmacenSugeridoPreseleccionable,
   getDestinoOptions,
@@ -60,18 +73,12 @@ export function PickingWizardStep1({
   onNext,
   blockedBy,
 }: PickingWizardStep1Props) {
-  const { data, isLoading, isInitialError, error, isFetching } = usePickingOnboardingCatalog();
-  // Lo que falta por surtir de cada pedido (Σ pendiente de sus programaciones):
-  // los cubiertos (todo en 0) van al final y marcados. Siguen elegibles (otro
-  // destino puede tener pendiente), pero pasarse de lo programado a un destino
-  // ya no se permite: lo bloquea el Paso 2 y el backend (nucleo-erp#1814).
-  const pendienteDe = (p: {
-    programaciones: { cantidad: number; pendiente?: number }[];
-  }) =>
-    p.programaciones.reduce((acc, x) => acc + (x.pendiente ?? x.cantidad), 0);
-  const pedidos = [...(data?.pedidos ?? [])].sort(
-    (a, b) => Number(pendienteDe(a) === 0) - Number(pendienteDe(b) === 0),
-  );
+  // Catálogos del Paso 1 (`?vista=catalogos`): operadores y almacenes. Los
+  // pedidos se eligen en un diálogo que busca en el servidor
+  // (`onboarding/pedidos/`, EC-1095), sin el tope de 50 del onboarding.
+  const { data, isLoading, isInitialError, error } = usePickingOnboardingCatalog();
+  /** ¿Hay algún pedido por surtir? Decide el aviso de configuración faltante. */
+  const totalPedidos = pickingPedidoSelector.useTotal();
   const almacenesDestino = useMemo(() => data?.almacenes_destino ?? [], [data]);
   const almacenesOrigen = useMemo(() => data?.almacenes_origen ?? [], [data]);
   // Memoizado: sin esto, `data?.operadores ?? []` crea un arreglo nuevo en cada
@@ -86,6 +93,9 @@ export function PickingWizardStep1({
     {},
   );
   const [isOrderDetailOpen, setIsOrderDetailOpen] = useState(false);
+  const [isPedidoPickerOpen, setIsPedidoPickerOpen] = useState(false);
+  /** La fila que el usuario confirmó en el diálogo, mientras `ids` responde. */
+  const [confirmedPedido, setConfirmedPedido] = useState<PickingPedidoSelectorRow | null>(null);
   // Nota colapsada por defecto; abierta si ya trae texto (al "Regresar").
   const [notaAbierta, setNotaAbierta] = useState(
     initialValues.observaciones.trim() !== "",
@@ -113,7 +123,8 @@ export function PickingWizardStep1({
 
   const form = useForm({
     defaultValues: initialValues,
-    onSubmit: ({ value }) => {
+    onSubmitMeta: { pedidoError: null as string | null, pedidoReady: false },
+    onSubmit: ({ value, meta }) => {
       const parsed = PickingHeaderSchema.safeParse(value);
       if (!parsed.success) {
         const next: Partial<Record<HeaderField, string>> = {};
@@ -124,8 +135,13 @@ export function PickingWizardStep1({
         setErrors(next);
         return;
       }
-      const pedido = pedidos.find((p) => p.id === parsed.data.pedido);
-      if (!pedido) {
+      // El pedido tiene que seguir siendo elegible HOY (respuesta de `ids`) y
+      // tener cargado su detalle (programaciones con almacén sugerido).
+      if (meta.pedidoError) {
+        setErrors((prev) => ({ ...prev, pedido: meta.pedidoError ?? "" }));
+        return;
+      }
+      if (!meta.pedidoReady) {
         setErrors((prev) => ({ ...prev, pedido: "El pedido es requerido" }));
         return;
       }
@@ -154,7 +170,37 @@ export function PickingWizardStep1({
     form.store,
     (state) => state.values.programacion_destino,
   );
-  const selectedPedido = pedidos.find((p) => p.id === selectedPedidoId) ?? null;
+  /**
+   * El pedido elegido, resuelto por `ids` (fresco, con `elegible` de hoy): sigue
+   * visible al "Regresar" del Paso 2 aunque la búsqueda no lo traiga, y si dejó
+   * de poderse surtir se dice por qué.
+   */
+  const pedidoById = pickingPedidoSelector.useById(selectedPedidoId);
+  const pedidoSelection = resolveOnboardingPedidoSelection({
+    pedidoId: selectedPedidoId,
+    itemsById: pedidoById.itemsById,
+    isResolved: pedidoById.isResolved,
+    confirmed: confirmedPedido,
+  });
+  /**
+   * Detalle del pedido elegido (`?pedido=&vista=detalle`): sus programaciones
+   * con el `almacen_sugerido` de cada destino y su avance, que la fila del
+   * selector no trae. Es la misma llamada que la sugerencia de origen mientras
+   * no haya destino elegido.
+   */
+  const pedidoDetalle = usePickingOnboardingDetail(
+    { pedido: selectedPedidoId, almacenOrigen: null, almacenDestino: null },
+    { enabled: pedidoSelection.status === "ok" },
+  );
+  const detallePedido = pedidoDetalle.data?.pedido ?? null;
+  const selectedPedido: PickingOnboardingPedido | null =
+    pedidoSelection.status === "ok" && detallePedido?.id === selectedPedidoId ? detallePedido : null;
+  const esperandoDetalle = isWaitingForPedidoDetalle({
+    selectionOk: pedidoSelection.status === "ok",
+    hasDetalle: selectedPedido !== null,
+    rejected: pedidoDetalle.rejection !== null,
+    isInitialError: pedidoDetalle.isInitialError,
+  });
 
   /**
    * Destinos que el backend de verdad aceptaría para ESTE pedido (ver
@@ -233,11 +279,10 @@ export function PickingWizardStep1({
    * `conAlmacenPorDestino`), lo pone como almacén destino: elegir la
    * programación ES decir a dónde va.
    */
-  const elegirProgramacion = (destino: string, pedidoId: number) => {
+  const elegirProgramacion = (destino: string, pedido: PickingOnboardingPedido) => {
     form.setFieldValue("programacion_destino", destino);
     clearError("programacion_destino");
-    const pedido = pedidos.find((p) => p.id === pedidoId);
-    if (!pedido || !destino) return;
+    if (!destino) return;
     const opciones = getDestinoOptions(
       almacenesDestino,
       pedido,
@@ -254,13 +299,11 @@ export function PickingWizardStep1({
     }
   };
 
-  const recalcularDestino = (pedidoId: number) => {
-    const pedido = pedidos.find((p) => p.id === pedidoId);
-    if (!pedido) return;
+  const recalcularDestino = (pedido: PickingOnboardingPedido) => {
     // Sugerencia: la primera programación con algo pendiente.
     const sugerida = destinoSugerido(avancePorDestino(pedido.programaciones));
     if (sugerida) {
-      elegirProgramacion(sugerida, pedidoId);
+      elegirProgramacion(sugerida, pedido);
       return;
     }
     form.setFieldValue("programacion_destino", "");
@@ -287,22 +330,41 @@ export function PickingWizardStep1({
   };
 
   /**
-   * El pedido elegido dejó de estar en el catálogo: típicamente al regresar del
-   * Paso 2 después de que el backend lo rechazó por no estar programado (el
-   * Paso 2 invalida el catálogo y aquí llega la lista fresca), aunque también
-   * puede haber salido solo del tope de pedidos que trae el listado. El select
-   * ya no lo muestra, así que se dice por qué y no se deja avanzar con él.
+   * Pedido recién confirmado en el diálogo cuyo destino falta recalcular: se
+   * hace cuando llega su detalle, que trae el almacén sugerido de cada
+   * programación. Al "Regresar" del Paso 2 no hay nada pendiente: se conserva
+   * lo que el usuario ya había confirmado.
    */
-  const pedidoNoDisponible =
-    Boolean(data) && selectedPedidoId > 0 && !selectedPedido;
+  const pendingDestinoRecalc = useRef<number | null>(null);
+  useEffect(() => {
+    if (!selectedPedido || pendingDestinoRecalc.current !== selectedPedido.id) return;
+    pendingDestinoRecalc.current = null;
+    recalcularDestino(selectedPedido);
+    // `recalcularDestino` lee el formulario al llamarse: solo importa que llegó el pedido.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedPedido]);
+
+  const handlePedidoSelect = (row: PickingPedidoSelectorRow) => {
+    // El mismo pedido: el diálogo se cierra y no se reinicia nada.
+    if (!isNewPedidoSelection(row.id, selectedPedidoId)) return;
+    setConfirmedPedido(row);
+    form.setFieldValue("pedido", row.id);
+    clearError("pedido");
+    setOrigenManual(false);
+    pendingDestinoRecalc.current = row.id;
+  };
+
+  /**
+   * El pedido elegido ya no sirve: `ids` lo devolvió con `elegible: false` o no
+   * lo devolvió (típicamente al regresar del Paso 2 después de que el backend lo
+   * rechazó: el Paso 2 invalida el selector y aquí llega la respuesta fresca), o
+   * el detalle lo rechazó. Se dice por qué y no se deja avanzar con él.
+   */
+  const pedidoSelectionError =
+    onboardingPedidoSelectionError(pedidoSelection.status, PICKING_PEDIDO_INELEGIBLE) ??
+    (pedidoDetalle.rejection?.param === "pedido" ? pedidoDetalle.rejection.message : null);
   const pedidoError: FormFieldError | undefined =
-    getError("pedido") ??
-    (pedidoNoDisponible
-      ? {
-          message:
-            "Este pedido ya no aparece en la lista de pedidos por surtir. Elige otro.",
-        }
-      : undefined);
+    getError("pedido") ?? (pedidoSelectionError ? { message: pedidoSelectionError } : undefined);
 
   /**
    * Mantiene `almacen_destino` coherente con las opciones vigentes:
@@ -389,7 +451,9 @@ export function PickingWizardStep1({
     if (match) form.setFieldValue("operador", match.id);
   }, [operadores, session?.user?.id, sessionStatus, form]);
 
-  if (isLoading) {
+  const sinPedidoElegido = pedidoSelection.status === "none";
+
+  if (isLoading || (sinPedidoElegido && totalPedidos.isLoading)) {
     return (
       <Loader
         className="py-12"
@@ -399,7 +463,12 @@ export function PickingWizardStep1({
     );
   }
 
-  if (isInitialError) {
+  const catalogError = isInitialError
+    ? error
+    : sinPedidoElegido && totalPedidos.isInitialError
+      ? totalPedidos.error
+      : null;
+  if (catalogError !== null) {
     return (
       <div
         role="alert"
@@ -409,7 +478,7 @@ export function PickingWizardStep1({
           No se pudieron cargar los catálogos
         </p>
         <p className="text-xs text-red-500 dark:text-red-300 mt-1">
-          {pickingOnboardingErrorMessage(error) ??
+          {pickingOnboardingErrorMessage(catalogError) ??
             "Revisa tu conexión e intenta abrir el diálogo de nuevo."}
         </p>
       </div>
@@ -417,7 +486,7 @@ export function PickingWizardStep1({
   }
 
   const missingItems: string[] = [];
-  if (pedidos.length === 0) {
+  if (sinPedidoElegido && totalPedidos.total === 0) {
     missingItems.push(
       "Al menos un pedido programado por Mesa de Control (autorizado o en proceso)",
     );
@@ -466,11 +535,12 @@ export function PickingWizardStep1({
     );
   }
 
-  // Mientras el catálogo se recarga (al volver del Paso 2 tras un rechazo del
-  // pedido, que lo invalida) la lista visible es la de la caché y puede traer
-  // aún el pedido rechazado: no se deja avanzar hasta tener la fresca.
+  // Mientras `ids` relee el pedido elegido (al volver del Paso 2 tras un
+  // rechazo del pedido, que lo invalida) lo pintado es de la caché y puede ser
+  // aún el pedido rechazado: no se deja avanzar hasta tener la respuesta fresca.
   const canAdvance =
-    !isFetching &&
+    !pedidoById.isFetching &&
+    pedidoSelectionError === null &&
     selectedPedido !== null &&
     selectedOperadorId > 0 &&
     selectedOrigenId > 0 &&
@@ -485,7 +555,10 @@ export function PickingWizardStep1({
         onSubmit={(event) => {
           event.preventDefault();
           event.stopPropagation();
-          void form.handleSubmit();
+          void form.handleSubmit({
+            pedidoError: pedidoSelectionError,
+            pedidoReady: pedidoSelection.status === "ok" && selectedPedido !== null,
+          });
         }}
         className="w-full space-y-6"
       >
@@ -507,48 +580,46 @@ export function PickingWizardStep1({
           <div className="p-6 space-y-5">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               <div>
-                <form.Field name="pedido">
-                  {(field) => (
-                    <FormSelect
-                      label="Pedido"
-                      name={field.name}
-                      // Un id que ya no está en el catálogo cae al placeholder:
-                      // el `<select>` nativo mostraría en su lugar la primera
-                      // opción, como si ese otro pedido estuviera elegido.
-                      value={selectedPedido ? field.state.value : 0}
-                      onChange={(event) => {
-                        const next = Number(event.target.value);
-                        const nextId = Number.isNaN(next) ? 0 : next;
-                        field.handleChange(nextId);
-                        clearError("pedido");
-                        setOrigenManual(false);
-                        recalcularDestino(nextId);
-                      }}
-                      onBlur={field.handleBlur}
-                      error={pedidoError}
+                <ItemPickerButton
+                  label="Pedido"
+                  placeholder="Seleccionar pedido..."
+                  selectedLabel={
+                    pedidoSelection.row
+                      ? onboardingPedidoLabel(pedidoSelection.row)
+                      : pedidoSelection.status === "loading"
+                        ? "Cargando pedido..."
+                        : null
+                  }
+                  onClick={() => setIsPedidoPickerOpen(true)}
+                  error={pedidoError}
+                />
+                {pedidoSelection.status === "loading" && pedidoById.isInitialError && (
+                  <p role="alert" className="mt-1 ml-1 text-xs text-red-600 dark:text-red-400">
+                    No se pudo confirmar el pedido elegido.{" "}
+                    <button
+                      type="button"
+                      onClick={() => void pedidoById.refetch()}
+                      className="font-semibold underline cursor-pointer"
                     >
-                      <option value="0" disabled>
-                        Seleccionar pedido...
-                      </option>
-                      {pedidos.map((p) => (
-                        <option
-                          key={p.id}
-                          value={p.id}
-                          className="bg-white dark:bg-zinc-900 text-slate-900 dark:text-white"
-                        >
-                          {p.folio}
-                          {p.cliente_nombre ? ` — ${p.cliente_nombre}` : ""}
-                          {pendienteDe(p) === 0
-                            ? " · ✓ cubierto"
-                            : ` · faltan ${pendienteDe(p)}`}
-                        </option>
-                      ))}
-                    </FormSelect>
-                  )}
-                </form.Field>
-                {isFetching && pedidos.length > 0 && (
+                      Reintentar
+                    </button>
+                  </p>
+                )}
+                {esperandoDetalle && (
                   <p className="mt-1 text-[11px] text-slate-400 dark:text-slate-500" aria-live="polite">
-                    Actualizando lo que falta por surtir…
+                    Cargando lo programado del pedido…
+                  </p>
+                )}
+                {pedidoSelection.status === "ok" && pedidoDetalle.isInitialError && pedidoDetalle.rejection === null && (
+                  <p role="alert" className="mt-1 ml-1 text-xs text-red-600 dark:text-red-400">
+                    No se pudo cargar lo programado del pedido.{" "}
+                    <button
+                      type="button"
+                      onClick={() => void pedidoDetalle.refetch()}
+                      className="font-semibold underline cursor-pointer"
+                    >
+                      Reintentar
+                    </button>
                   </p>
                 )}
                 {selectedPedido && (
@@ -606,9 +677,7 @@ export function PickingWizardStep1({
                 <PickingProgramacionPicker
                   avance={avance}
                   value={selectedProgramacion}
-                  onChange={(destino) =>
-                    elegirProgramacion(destino, selectedPedidoId)
-                  }
+                  onChange={(destino) => elegirProgramacion(destino, selectedPedido)}
                   error={getError("programacion_destino")?.message}
                 />
                 {avanceElegido && avanceElegido.pendiente === 0 && (
@@ -821,6 +890,13 @@ export function PickingWizardStep1({
           </FormSubmitButton>
         </div>
       </form>
+
+      <PickingPedidoPickerDialog
+        open={isPedidoPickerOpen}
+        onOpenChange={setIsPedidoPickerOpen}
+        selected={pedidoSelection.row}
+        onSelect={handlePedidoSelect}
+      />
 
       {isOrderDetailOpen && selectedPedido && (
         <PickingOrderDetailDialog

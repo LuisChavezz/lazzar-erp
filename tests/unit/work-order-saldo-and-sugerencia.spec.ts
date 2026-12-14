@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { buildWorkOrderPedidoOptions, getWorkOrderSaldo } from "@/src/utils/formatWorkOrderProgramado";
+import { formatWorkOrderSaldoText, getWorkOrderSaldo } from "@/src/utils/formatWorkOrderProgramado";
 import { esProgramacionSugerida, faltantesDeSugerencia, piezasPendientesDeSku, sugerirProgramacion } from "@/src/features/orders/utils/pedidoProgramacionSugerida";
 
 const prog = (cantidad: number) => ({ cantidad, fecha: "2026-11-20T13:53:09Z", usuario_nombre: "X" });
@@ -11,14 +11,17 @@ test("saldo: lo programado menos lo que ya tomaron las órdenes", () => {
   expect(getWorkOrderSaldo({ ...p, detalles: [{ cantidad_asignada: 5 }] })?.disponible).toBe(15);
 });
 
-test("opciones: el pedido con la programación agotada sale deshabilitado y al final", () => {
-  const agotado = { id: 1, folio: "P-1", cliente_nombre: "A", programado: prog(20), detalles: [{ cantidad_asignada: 20 }] };
-  const libre = { id: 2, folio: "P-2", cliente_nombre: "B", programado: prog(10), detalles: [{ cantidad_asignada: 0 }] };
-  const [first, second] = buildWorkOrderPedidoOptions([agotado, libre]);
-  expect(first.value).toBe(2);
-  expect(first.agotado).toBe(false);
-  expect(second.agotado).toBe(true);
-  expect(second.label).toContain("Ya en órdenes 20 pzas de 20 pzas");
+test("texto de saldo del selector: disponibles, agotado y sin programación", () => {
+  const conSaldo = (asignado: number, disponible: number) => ({
+    id: 1,
+    folio: "P-1",
+    cliente_nombre: "A",
+    programado: { ...prog(20), asignado, disponible },
+  });
+  expect(formatWorkOrderSaldoText(conSaldo(5, 15))).toBe("Disponibles 15 pzas de 20 pzas programadas");
+  expect(formatWorkOrderSaldoText(conSaldo(20, 0))).toBe("Ya en órdenes 20 pzas de 20 pzas programadas");
+  expect(formatWorkOrderSaldoText(conSaldo(0, 20))).toBe("Prog. Mesa de Control: 20 pzas");
+  expect(formatWorkOrderSaldoText({ ...conSaldo(0, 20), programado: null })).toBe("Sin prog. Mesa de Control");
 });
 
 test("sugerencia: cada talla a su primer servicio aplicable; sin servicio a Embarque", () => {

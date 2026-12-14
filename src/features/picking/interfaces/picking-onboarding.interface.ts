@@ -1,15 +1,19 @@
+import type { OnboardingPedidoSelectorRow } from "@/src/features/orders/interfaces/onboarding-pedido-selector.interface";
+
 /**
  * Contratos del endpoint de onboarding de picking
  * (`GET /wms/pickings/onboarding/`).
  *
  * El frontend lo pide de DOS formas:
  *
- *  - SIN `?pedido` → los catálogos para armar el encabezado
- *    (`pedidos`/`operadores`/`almacenes*`, ver `PickingOnboardingData`). Los
- *    `pedidos` ya vienen filtrados por el backend a `activo=True`, `estatus ∈ [3, 4]` (AUTORIZADA / EN PROCESO) y con al menos
- *    una programación de Mesa de Control, acotados a la empresa y sucursales
- *    del usuario — por eso el frontend NO replica esos filtros (no existe
- *    mapeo de esos códigos de estatus en este repo).
+ *  - `?vista=catalogos` → los catálogos para armar el encabezado
+ *    (`operadores`/`almacenes*`, ver `PickingOnboardingCatalogData`), sin
+ *    pedidos. Los pedidos se eligen en `onboarding/pedidos/`
+ *    (`PickingPedidoSelectorRow`, EC-1096), ya filtrados por el backend a
+ *    `activo=True`, `estatus ∈ [3, 4]` (AUTORIZADA / EN PROCESO), no retenidos
+ *    y con al menos una programación de Mesa de Control con algo pendiente,
+ *    acotados a la empresa y sucursales del usuario — por eso el frontend NO
+ *    replica esos filtros.
  *
  *  - CON `?pedido={id}&vista=detalle` → SOLO `pedido` (el elegido), los dos
  *    almacenes, `header` y `picking_detalle` (EC-987: sin los catálogos, ver
@@ -71,7 +75,23 @@ export interface PickingOnboardingProgramacion {
   almacen_sugerido: PickingOnboardingAlmacenSugerido | null;
 }
 
-/** Pedido candidato a surtir (o el pedido elegido). */
+/**
+ * Fila de `GET /wms/pickings/onboarding/pedidos/` (EC-1096): un pedido por
+ * surtir con sus programaciones y su avance (`surtido`/`pendiente`), SIN
+ * `almacen_sugerido` (llega con el detalle del pedido, `?pedido=&vista=detalle`).
+ * `cantidad` puede traer decimales.
+ */
+export interface PickingPedidoSelectorRow extends OnboardingPedidoSelectorRow {
+  programaciones: {
+    destino: string;
+    cantidad: number;
+    comentarios: string;
+    surtido: number;
+    pendiente: number;
+  }[];
+}
+
+/** El pedido elegido, con el `almacen_sugerido` de cada programación (`?pedido=&vista=detalle`). */
 export interface PickingOnboardingPedido {
   id: number;
   folio: string;
@@ -218,7 +238,7 @@ export interface PickingOnboardingTalla {
    * que viajará en el `POST`. Sin `?almacen_origen=` el backend elige un
    * candidato por su cuenta (el de menor pk de la sucursal, excluyendo
    * APARTADOS), que puede no ser ese — ver `almacen_origen` en
-   * `PickingOnboardingData` y la comprobación en `usePickingStep2Form`.
+   * `PickingOnboardingDetailData` y la comprobación en `usePickingStep2Form`.
    */
   maximo_picking_permitido: string;
   /**
@@ -247,17 +267,18 @@ export interface PickingOnboardingTalla {
 }
 
 /**
- * Catálogos del Paso 1 (`GET /wms/pickings/onboarding/` SIN `?pedido`).
+ * Catálogos del Paso 1 (`GET /wms/pickings/onboarding/?vista=catalogos`,
+ * EC-1097): todo menos la lista de pedidos, que se elige con búsqueda en
+ * servidor en `onboarding/pedidos/` (`PickingPedidoSelectorRow`).
  *
- * Cada lista tiene un tope (50 pedidos, o `pedidos_limit`; 100 operadores y 100
- * por lista de almacenes) y su bandera `*_truncado` dice si el backend cortó
- * (EC-987). No hay búsqueda en servidor para ellas: el Paso 1 busca sobre lo que
- * llegó y avisa del recorte. Solo trae almacenes `ACTIVO` (#1539); origen y
- * destino se filtran por su flag ANTES del tope, cada uno con su bandera.
+ * Cada lista tiene un tope (100 operadores y 100 por lista de almacenes) y su
+ * bandera `*_truncado` dice si el backend cortó (EC-987). No hay búsqueda en
+ * servidor para ellas: el Paso 1 avisa del recorte. Solo trae almacenes
+ * `ACTIVO` (#1539); origen y destino se filtran por su flag ANTES del tope, cada
+ * uno con su bandera. La respuesta trae además `header`, `pedido` (`null`) y
+ * `picking_detalle` (`[]`), que el Paso 1 no lee.
  */
-export interface PickingOnboardingData {
-  pedidos: PickingOnboardingPedido[];
-  pedidos_truncado: boolean;
+export interface PickingOnboardingCatalogData {
   operadores: PickingOnboardingOperador[];
   operadores_truncado: boolean;
   /**

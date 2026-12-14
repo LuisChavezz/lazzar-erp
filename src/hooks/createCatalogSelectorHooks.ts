@@ -143,7 +143,7 @@ export function createCatalogSelectorHooks<TItem extends { id: number }, TParams
 
   const useTotal = (filters: Omit<CatalogSearchFilters<TParams>, "q"> = {} as Omit<CatalogSearchFilters<TParams>, "q">) => {
     const params = { ...filters, limit: 1 } as TParams;
-    const { data, isLoading, isInitialError, error } = useGuardedQuery(
+    const { data, isLoading, isInitialError, error, refetch } = useGuardedQuery(
       {
         queryKey: queryKey(params),
         queryFn: () => fetcher(params),
@@ -152,7 +152,7 @@ export function createCatalogSelectorHooks<TItem extends { id: number }, TParams
       },
       { toastId: toastIds.total },
     );
-    return { total: data?.count, isLoading, isInitialError, error };
+    return { total: data?.count, isLoading, isInitialError, error, refetch };
   };
 
   const useByIds = (

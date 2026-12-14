@@ -1,16 +1,24 @@
 "use client";
 
 import { AxiosError } from "axios";
-import { FormSelect } from "@/src/components/FormSelect";
 import { FormTextarea } from "@/src/components/FormTextarea";
 import { FormSubmitButton } from "@/src/components/FormButtons";
 import { Loader } from "@/src/components/Loader";
-import { MesaControlProgramadoIndicator } from "@/src/components/MesaControlProgramadoIndicator";
+import { WorkOrderPedidoField } from "@/src/components/WorkOrderPedidoField";
 import { FolioIcon, InfoIcon, RefreshIcon, UserIcon } from "@/src/components/Icons";
 import { forbiddenDetailMessage, isForbiddenError } from "@/src/utils/drfWriteErrors";
 import { firstDrfFieldMessage } from "@/src/utils/firstDrfFieldMessage";
 import { useCorteMangaStep1Form } from "../hooks/useCorteMangaStep1Form";
 import type { CreateCorteMangaOrderFormValues } from "../schemas/corte-manga-order.schema";
+import { CorteMangaPedidoPickerDialog } from "./CorteMangaPedidoPickerDialog";
+
+/**
+ * Qué pedidos ofrece el selector: la regla de
+ * `GET /produccion/orden-corte-manga/onboarding/pedidos/`, la misma que bordado
+ * y reflejante.
+ */
+const REQUISITOS_PEDIDO =
+  "Solo aparecen aquí los pedidos activos de tus sucursales con al menos una talla marcada para corte de manga, programados por Mesa de Control a Corte de manga y con piezas todavía sin orden. Las muestras sin SKU no cuentan.";
 
 const CATALOG_ERROR_FALLBACK = "Vuelve a intentarlo en un momento.";
 
@@ -53,19 +61,32 @@ interface CorteMangaOrderStep1Props {
 export function CorteMangaOrderStep1({ initialValues, onNext }: CorteMangaOrderStep1Props) {
   const {
     form,
-    pedidoOptions,
     operadorAsignado,
     folioPreview,
-    isLoadingCatalog,
-    isErrorCatalog,
-    catalogError,
-    refetchCatalog,
+    totalPedidos,
+    isLoadingPedidos,
+    isErrorPedidos,
+    pedidosError,
+    refetchPedidos,
+    selectedPedido,
+    selectionStatus,
+    selectionError,
+    selectedSaldo,
+    isSelectionRetryable,
+    retrySelection,
+    isPickerOpen,
+    setIsPickerOpen,
+    handlePedidoSelect,
     getError,
     clearError,
     handleFormSubmit,
   } = useCorteMangaStep1Form({ initialValues, onNext });
 
-  if (isLoadingCatalog) {
+  // Con un pedido ya elegido (al "Regresar" del Paso 2) el formulario se
+  // muestra siempre: el conteo solo decide el aviso de "no hay pedidos".
+  const hasSelection = selectionStatus !== "none";
+
+  if (!hasSelection && isLoadingPedidos) {
     return (
       <Loader
         title="Cargando pedidos"
@@ -74,18 +95,18 @@ export function CorteMangaOrderStep1({ initialValues, onNext }: CorteMangaOrderS
     );
   }
 
-  if (isErrorCatalog) {
+  if (!hasSelection && isErrorPedidos) {
     return (
       <div className="rounded-2xl border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20 p-6 space-y-3 text-center">
         <p className="text-sm font-semibold text-red-600 dark:text-red-400">
           No se pudieron cargar los pedidos
         </p>
         <p className="text-xs text-red-500 dark:text-red-300">
-          {getCatalogErrorMessage(catalogError)}
+          {getCatalogErrorMessage(pedidosError)}
         </p>
         <button
           type="button"
-          onClick={() => void refetchCatalog()}
+          onClick={() => void refetchPedidos()}
           className="inline-flex items-center gap-2 text-xs font-semibold text-red-700 dark:text-red-300 hover:underline cursor-pointer"
         >
           <RefreshIcon className="w-3.5 h-3.5" />
@@ -95,8 +116,8 @@ export function CorteMangaOrderStep1({ initialValues, onNext }: CorteMangaOrderS
     );
   }
 
-  // Catálogo legítimamente vacío: no hay nada que dar de alta.
-  if (pedidoOptions.length === 0) {
+  // Legítimamente vacío: no hay nada que dar de alta.
+  if (!hasSelection && totalPedidos === 0) {
     return (
       <div className="rounded-2xl border border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-900/20 p-6 flex items-start gap-4">
         <div className="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-500/10 flex items-center justify-center text-amber-600 dark:text-amber-400 shrink-0">
@@ -106,68 +127,27 @@ export function CorteMangaOrderStep1({ initialValues, onNext }: CorteMangaOrderS
           <h3 className="text-sm font-semibold text-amber-800 dark:text-amber-200">
             No hay pedidos con prendas de corte de manga pendientes
           </h3>
-          <p className="text-xs text-amber-700 dark:text-amber-300 mt-1">
-            Solo aparecen aquí los pedidos activos de tus sucursales con al menos una talla
-            marcada para corte de manga, programados por Mesa de Control a Corte de manga y
-            con piezas todavía sin orden.
-          </p>
+          <p className="text-xs text-amber-700 dark:text-amber-300 mt-1">{REQUISITOS_PEDIDO}</p>
         </div>
       </div>
     );
   }
 
   return (
+    <>
     <form onSubmit={handleFormSubmit} className="w-full space-y-4">
       <fieldset className="space-y-4">
         {/* ── Pedido ─────────────────────────────────────────────────────── */}
-        <form.Field name="pedido">
-          {(field) => {
-            const selected = pedidoOptions.find((option) => option.value === field.state.value);
-            return (
-              <div className="space-y-1.5">
-                <FormSelect
-                  label="Pedido"
-                  className="py-2!"
-                  name={field.name}
-                  // Si un refetch sacó al pedido elegido del catálogo, un
-                  // `<select>` controlado con un valor sin `<option>` pintaría
-                  // OTRO pedido como elegido. Se muestra el placeholder y el
-                  // guard del envío pide elegir uno.
-                  value={selected ? field.state.value : 0}
-                  onChange={(event) => {
-                    field.handleChange(Number(event.target.value));
-                    clearError("pedido");
-                  }}
-                  onBlur={field.handleBlur}
-                  error={getError("pedido")}
-                >
-                  <option value="0" disabled>
-                    Seleccionar pedido...
-                  </option>
-                  {pedidoOptions.map((option) => (
-                    <option
-                      key={option.value}
-                      value={option.value}
-                      disabled={option.agotado}
-                      className="bg-white dark:bg-zinc-900 text-slate-900 dark:text-white"
-                    >
-                      {option.label}
-                    </option>
-                  ))}
-                </FormSelect>
-                <p className="ml-1 text-[11px] text-slate-500">
-                  En el siguiente paso eliges qué tallas entran en la orden y con cuántas piezas.
-                </p>
-                {selected && (
-                  <MesaControlProgramadoIndicator
-                    programado={selected.programado}
-                    saldo={selected.saldo}
-                  />
-                )}
-              </div>
-            );
-          }}
-        </form.Field>
+        <WorkOrderPedidoField
+          selectedPedido={selectedPedido}
+          selectionStatus={selectionStatus}
+          selectedSaldo={selectedSaldo}
+          error={getError("pedido") ?? (selectionError ? { message: selectionError } : undefined)}
+          isSelectionRetryable={isSelectionRetryable}
+          onRetrySelection={() => void retrySelection()}
+          onOpenPicker={() => setIsPickerOpen(true)}
+          helpText="En el siguiente paso eliges qué tallas entran en la orden y con cuántas piezas."
+        />
 
         {/* ── Operador asignado (solo lectura) ───────────────────────────── */}
         <div className="w-full">
@@ -234,8 +214,17 @@ export function CorteMangaOrderStep1({ initialValues, onNext }: CorteMangaOrderS
       <div className="flex items-center justify-end gap-3 pt-1">
         {/* Este botón NO crea nada: solo avanza. El aviso de permanencia vive en
             el Paso 2, junto al botón que de verdad la crea. */}
-        <FormSubmitButton>Continuar</FormSubmitButton>
+        <FormSubmitButton disabled={selectionStatus === "loading"}>Continuar</FormSubmitButton>
       </div>
     </form>
+
+    {/* Fuera del `<form>`: los eventos del portal no deben llegar a él. */}
+    <CorteMangaPedidoPickerDialog
+      open={isPickerOpen}
+      onOpenChange={setIsPickerOpen}
+      selected={selectedPedido}
+      onSelect={handlePedidoSelect}
+    />
+    </>
   );
 }

@@ -9,8 +9,10 @@ import type {
   TransferPickingPayload,
 } from "../interfaces/picking.interface";
 import { pickingsApiParams } from "../utils/pickingsApiParams";
+import { toCatalogSelectorQuery, type CatalogSelectorParams } from "@/src/utils/catalogSelectorQuery";
 import type {
-  PickingOnboardingData,
+  PickingOnboardingCatalogData,
+  PickingPedidoSelectorRow,
   PickingOnboardingDetailData,
 } from "../interfaces/picking-onboarding.interface";
 
@@ -66,12 +68,31 @@ export const getPickingDetail = async (id: number): Promise<Picking> => {
 };
 
 /**
- * Catálogos del Paso 1 de Nuevo surtido (`GET /wms/pickings/onboarding/` sin
- * parámetros): pedidos por surtir, operadores y almacenes, con sus banderas de
- * recorte (EC-987). Pide `C-WMS-PICKING` (403 sin él).
+ * Catálogos del Paso 1 de Nuevo surtido
+ * (`GET /wms/pickings/onboarding/?vista=catalogos`, EC-1097): operadores y
+ * almacenes, con sus banderas de recorte (EC-987), SIN la lista de pedidos (se
+ * elige en `onboarding/pedidos/`). Pide `C-WMS-PICKING` (403 sin él).
  */
-export const getPickingOnboardingCatalog = async (): Promise<PickingOnboardingData> => {
-  const response = await v1_api.get<PickingOnboardingData>("/wms/pickings/onboarding/");
+export const getPickingOnboardingCatalog = async (): Promise<PickingOnboardingCatalogData> => {
+  const response = await v1_api.get<PickingOnboardingCatalogData>("/wms/pickings/onboarding/", {
+    params: { vista: "catalogos" },
+  });
+  return response.data;
+};
+
+/**
+ * Pedidos por surtir con búsqueda en el servidor
+ * (`GET /wms/pickings/onboarding/pedidos/`, EC-1096): los mismos que ofrecía
+ * el onboarding, sin su tope de 50. `q` (folio y cliente), `limit`/`offset` e
+ * `ids` (lo ya elegido, sin `q` ni la elegibilidad). Pide `C-WMS-PICKING`.
+ */
+export const getPickingPedidoSelector = async (
+  params: CatalogSelectorParams,
+): Promise<PaginatedListResponse<PickingPedidoSelectorRow>> => {
+  const response = await v1_api.get<PaginatedListResponse<PickingPedidoSelectorRow>>(
+    "/wms/pickings/onboarding/pedidos/",
+    { params: toCatalogSelectorQuery(params) },
+  );
   return response.data;
 };
 

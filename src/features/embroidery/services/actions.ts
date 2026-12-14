@@ -4,13 +4,15 @@ import type {
   BordadoAvance,
   CreateAvancePayload,
   CreateEmbroideryOrderPayload,
-  EmbroideryOnboardingData,
+  EmbroideryOnboardingPedidoData,
   EmbroideryOrder,
   EmbroideryOrderDetail,
   EmbroideryOrderListRow,
   UpdateEmbroideryOrderPayload,
 } from "../interfaces/embroidery.interface";
 import type { PaginatedListResponse } from "@/src/utils/serverListAdapters";
+import type { WorkOrderPedidoSelectorRow } from "@/src/interfaces/work-order-pedido-selector.interface";
+import { toCatalogSelectorQuery, type CatalogSelectorParams } from "@/src/utils/catalogSelectorQuery";
 
 /**
  * Una página del listado de órdenes de bordado en MODO SERVIDOR
@@ -64,26 +66,38 @@ export const getEmbroideryOrderDetail = async (
 };
 
 /**
- * Catálogos para dar de alta una orden de bordado
- * (`GET /produccion/orden-bordado/onboarding/`).
+ * El pedido elegido para el Paso 2 del alta
+ * (`GET /produccion/orden-bordado/onboarding/?pedido=&vista=detalle`, EC-1097):
+ * `{pedidos: [fila]}` con la fila completa del onboarding —`detalles` por
+ * talla con lo pedido, lo ya programado en otras OB y el saldo—, o
+ * `{pedidos: []}` si el pedido no existe, está fuera de alcance o ya no es
+ * elegible (cubierto, retenido, sin programar). Sin `operadores` ni `preview`.
  *
- * SIN parámetros: a diferencia de picking, este onboarding no tiene un segundo
- * modo con alcance al padre elegido (`?pedido=`) — una sola llamada trae YA el
- * detalle por talla de CADA pedido candidato (`pedidos[].detalles`), con lo
- * pedido, lo ya programado en otras OB y el saldo
- * (`cantidad_pedido`/`cantidad_asignada`/`cantidad_pendiente`).
- *
- * Ese saldo es dato vivo —otra OB del mismo pedido lo reduce— y además decide
- * qué pedidos aparecen (el backend excluye los que ya no tienen ninguna línea
- * pendiente), así que la respuesta NO se cachea como catálogo estable: ver
- * `useEmbroideryOnboarding`.
- *
- * Fuera de alcance (sin empresa o sin sucursales permitidas) responde `200`
- * con los arreglos vacíos, no un error.
+ * Ese saldo es dato vivo —otra OB del mismo pedido lo reduce—, así que la
+ * respuesta no se cachea como catálogo estable: ver `useEmbroideryOnboardingPedido`.
  */
-export const getEmbroideryOnboarding = async (): Promise<EmbroideryOnboardingData> => {
-  const response = await v1_api.get<EmbroideryOnboardingData>(
+export const getEmbroideryOnboardingPedido = async (
+  pedidoId: number,
+): Promise<EmbroideryOnboardingPedidoData> => {
+  const response = await v1_api.get<EmbroideryOnboardingPedidoData>(
     "/produccion/orden-bordado/onboarding/",
+    { params: { pedido: pedidoId, vista: "detalle" } },
+  );
+  return response.data;
+};
+
+/**
+ * Pedidos que se pueden elegir para una orden de bordado, con búsqueda en el
+ * servidor (`GET /produccion/orden-bordado/onboarding/pedidos/`, EC-1096):
+ * `q` (folio y cliente), `limit`/`offset` e `ids` (lo ya elegido, sin `q` ni
+ * la elegibilidad). Fila ligera, sin `detalles`. Pide `R-PRODUCCION-OB`.
+ */
+export const getEmbroideryPedidoSelector = async (
+  params: CatalogSelectorParams,
+): Promise<PaginatedListResponse<WorkOrderPedidoSelectorRow>> => {
+  const response = await v1_api.get<PaginatedListResponse<WorkOrderPedidoSelectorRow>>(
+    "/produccion/orden-bordado/onboarding/pedidos/",
+    { params: toCatalogSelectorQuery(params) },
   );
   return response.data;
 };

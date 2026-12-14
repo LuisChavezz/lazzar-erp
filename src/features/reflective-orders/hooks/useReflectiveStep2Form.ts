@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { isInitialLoadError } from "@/src/utils/isInitialLoadError";
 import { getWorkOrderSaldo } from "@/src/utils/formatWorkOrderProgramado";
 import { workOrderProductLabel } from "@/src/utils/workOrderProductLabel";
 import {
@@ -15,7 +14,7 @@ import { useWorkOrderLineSelection } from "@/src/hooks/useWorkOrderLineSelection
 import type { CreateReflectiveOrderFormValues } from "../schemas/reflective-order.schema";
 import type { ReflectiveOnboardingDetalle } from "../interfaces/reflective-order.interface";
 import { buildReflectiveOrderPayload } from "../utils/buildReflectiveOrderPayload";
-import { useReflectiveOnboarding } from "./useReflectiveOnboarding";
+import { useReflectiveOnboardingPedido } from "./useReflectiveOnboarding";
 import {
   useCreateReflectiveOrder,
   type ParsedReflectiveOrderError,
@@ -87,10 +86,10 @@ const STEP1_FIELD_LABELS: Record<string, string> = {
  * estado que limpiar, porque no sobrevive—.
  *
  * ── Frescura de los saldos ──────────────────────────────────────────────────
- * Se consume el MISMO `useReflectiveOnboarding` del Paso 1 (misma llave de
- * caché): el catálogo ya trae `detalles` por pedido, así que no hay una segunda
- * petición con alcance al padre. Ese hook acota el `staleTime` a 5 s, de modo
- * que entrar al Paso 2 recarga los saldos antes de proponer cantidades.
+ * El pedido llega SOLO, con sus `detalles` por talla, de
+ * `useReflectiveOnboardingPedido` (`?pedido=&vista=detalle`, EC-1097): el Paso
+ * 1 ya no descarga la lista de pedidos. Ese hook acota el `staleTime` a 5 s,
+ * de modo que entrar al Paso 2 recarga los saldos antes de proponer cantidades.
  *
  * ── Techo por línea ─────────────────────────────────────────────────────────
  * `cantidad_pendiente` NO se valida en el esquema de Zod: es dato del servidor
@@ -104,14 +103,14 @@ export function useReflectiveStep2Form({
   header,
   onSuccess,
 }: UseReflectiveStep2FormParams) {
-  const { pedidos, hasLoaded, isLoading, isError, refetch, isFetching } =
-    useReflectiveOnboarding();
+  const { pedidos, isLoading, isInitialError, refetch, isFetching } =
+    useReflectiveOnboardingPedido(header.pedido);
 
   /**
-   * El pedido elegido, tal cual está HOY en el catálogo. Puede volverse `null`
-   * tras un refetch: el backend excluye los pedidos que ya no tienen ninguna
-   * línea pendiente, así que otro usuario pudo cubrirlo por completo mientras
-   * este formulario estaba abierto.
+   * El pedido elegido, tal cual está HOY en el onboarding. Puede volverse
+   * `null` tras un refetch: el backend devuelve `pedidos: []` si ya no es
+   * elegible, así que otro usuario pudo cubrirlo por completo (o retenerlo)
+   * mientras este formulario estaba abierto.
    */
   const pedido = useMemo(
     () => pedidos.find((option) => option.id === header.pedido) ?? null,
@@ -133,11 +132,10 @@ export function useReflectiveStep2Form({
   /**
    * Solo es error "de pantalla completa" cuando el onboarding NUNCA cargó. Un
    * refetch fallido con datos en caché conserva la tabla y lo capturado, y avisa
-   * por toast desde `useReflectiveOnboarding` — crítico aquí, porque el 400 de
+   * por toast desde `useReflectiveOnboardingPedido` — crítico aquí, porque el 400 de
    * exceso dispara un refetch con el usuario a media captura y un fallo de red
    * en ese momento borraría todas las cantidades.
    */
-  const isInitialError = isInitialLoadError(isError, hasLoaded);
 
   // ─── Estado de captura ─────────────────────────────────────────────────────
   const [serverBanner, setServerBanner] = useState<string | null>(null);
