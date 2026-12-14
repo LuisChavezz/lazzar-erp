@@ -5,6 +5,7 @@ import {
   readLoopMark,
   writeLoopMark,
 } from "./loopGuardStorage";
+import { DEFAULT_REQUEST_TIMEOUT_MS } from "@/src/constants/httpTimeouts";
 
 /**
  * Recuperación de la sesión de NextAuth en el cliente (EC-767).
@@ -58,10 +59,21 @@ export const classifySessionResponse = (ok: boolean, body: unknown): SessionProb
   return Object.keys(body).length === 0 ? "none" : "failed";
 };
 
-/** Consulta el endpoint de sesión sin pasar por la caché de next-auth. */
-export const probeSession = async (signal: AbortSignal): Promise<SessionProbeResult> => {
+/**
+ * Consulta el endpoint de sesión sin pasar por la caché de next-auth. Además de
+ * `signal` (el desmontaje de quien pregunta) lleva un tope de
+ * `DEFAULT_REQUEST_TIMEOUT_MS` (EC-1104): una consulta que no responde da
+ * `failed` en vez de dejar la recuperación esperando para siempre.
+ */
+export const probeSession = async (
+  signal: AbortSignal,
+  timeoutMs: number = DEFAULT_REQUEST_TIMEOUT_MS,
+): Promise<SessionProbeResult> => {
   try {
-    const response = await fetch(SESSION_ENDPOINT, { cache: "no-store", signal });
+    const response = await fetch(SESSION_ENDPOINT, {
+      cache: "no-store",
+      signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
+    });
     let body: unknown = null;
     try {
       body = await response.json();
