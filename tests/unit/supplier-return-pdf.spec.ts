@@ -48,7 +48,8 @@ const supplierReturn = (overrides: Partial<SupplierReturn> = {}): SupplierReturn
   orden_compra: 3,
   orden_compra_folio: "OC-00010-2026",
   proveedor: 2,
-  proveedor_nombre: "Proveedor SA",
+  proveedor_nombre: "Proveedor",
+  proveedor_razon_social: "Proveedor SA de CV",
   sucursal_nombre: "Toneles",
   almacen: 1,
   almacen_nombre: "PRODUCTO TERMINADO",
@@ -139,7 +140,21 @@ test.describe("SupplierReturnPdfDocument", () => {
       Registró: "Ana López",
       Moneda: "MXN",
     });
-    expect(doc.almacen).toEqual({ Proveedor: "Proveedor SA", Almacén: "PRODUCTO TERMINADO", Sucursal: "Toneles" });
+    expect(doc.almacen).toEqual({
+      Proveedor: "Proveedor SA de CV",
+      Almacén: "PRODUCTO TERMINADO",
+      Sucursal: "Toneles",
+    });
+  });
+
+  test("proveedor: la razón social; sin ella, el nombre comercial; sin proveedor, guion", () => {
+    const proveedorDe = (overrides: Partial<SupplierReturn>) =>
+      documentOf(supplierReturn(overrides)).almacen.Proveedor;
+    expect(proveedorDe({ proveedor_razon_social: "" })).toBe("Proveedor");
+    expect(proveedorDe({ proveedor_razon_social: "   " })).toBe("Proveedor");
+    expect(proveedorDe({ proveedor_razon_social: null })).toBe("Proveedor");
+    // Devolución sin proveedor (FK en null): las dos llaves en null.
+    expect(proveedorDe({ proveedor: null, proveedor_nombre: null, proveedor_razon_social: null })).toBe("—");
   });
 
   test("almacen_nombre vacío sale con guion", () => {

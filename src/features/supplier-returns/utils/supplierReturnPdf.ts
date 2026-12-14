@@ -26,3 +26,16 @@ export const supplierReturnPdfDescriptor = (
     ...cancellationPdfFields(cancelled, dev),
   };
 };
+
+/**
+ * Proveedor del PDF: la razón social (`proveedor_razon_social`, nucleo-erp#1865)
+ * y, si llega `null` o vacía, el nombre comercial (`proveedor_nombre`). La lista
+ * y el detalle muestran el nombre comercial. Sin ninguno de los dos, `null`
+ * (el PDF pinta "—").
+ */
+export const supplierReturnPdfProveedor = (
+  dev: Pick<SupplierReturn, "proveedor_nombre" | "proveedor_razon_social">,
+): string | null => {
+  const razonSocial = dev.proveedor_razon_social?.trim();
+  return razonSocial ? razonSocial : dev.proveedor_nombre;
+};

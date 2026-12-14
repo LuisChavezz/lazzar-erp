@@ -24,9 +24,14 @@ const SUPPLIER_RETURNS_FILTERS = {
   proveedor: positiveIdParam,
 };
 
-// Sin `proveedor__nombre`: ordenaría por el nombre comercial una columna que
-// muestra la razón social (ver `supplierReturnColumns`).
-const ORDERING_FIELDS = ["folio", "fecha", "estatus", "recepcion__folio", "orden_compra__folio"] as const;
+const ORDERING_FIELDS = [
+  "folio",
+  "fecha",
+  "estatus",
+  "recepcion__folio",
+  "orden_compra__folio",
+  "proveedor__nombre",
+] as const;
 
 export const supplierReturnsTable = defineServerTable({
   filters: SUPPLIER_RETURNS_FILTERS,
