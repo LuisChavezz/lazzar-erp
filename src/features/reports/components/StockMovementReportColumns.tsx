@@ -8,7 +8,7 @@ import type { StockMovementReportRow } from "@/src/features/stock/interfaces/sto
 import { STOCK_MOVEMENT_REPORT_TYPE_CONFIG } from "@/src/features/stock/constants/stockMovementReportTypes";
 import { formatMoneyValue, formatQuantityValue } from "@/src/utils/formatCurrency";
 import { formatShortDate, formatShortTime } from "@/src/utils/formatDate";
-import { movementOriginLabel } from "../constants/movementOrigin";
+import { movementOriginLabel, zeroQuantityDisplay } from "../constants/movementOrigin";
 import {
   MOVEMENT_REPORT_VISTA_COLUMNS,
   categoriaInventarioLabel,
@@ -246,15 +246,14 @@ const stockMovementReportColumns: ColumnDef<StockMovementReportRow>[] = [
         );
       }
       const n = Number(signed) || 0;
-      // Transferencia sin filtro de almacén: el backend la manda en 0 porque no
-      // cambia el total. Se muestran las piezas movidas, sin signo y en el azul
-      // de su tipo. Con un almacén filtrado trae su signo y cae al caso común.
-      if (row.original.tipo_movimiento === "TRANSFERENCIA" && n === 0) {
+      // Movimientos en 0 que sí llevan piezas (transferencia sin filtro de
+      // almacén, devolución documental): las piezas sin signo, con el color y el
+      // `title` de `zeroQuantityDisplay`. Con un almacén filtrado la transferencia
+      // trae su signo, y la reversa de Calidad también: caen al caso común.
+      const zero = zeroQuantityDisplay(row.original, n);
+      if (zero) {
         return (
-          <div
-            className="font-semibold tabular-nums text-blue-700 dark:text-blue-400"
-            title="Transferencia entre almacenes: no cambia el inventario total"
-          >
+          <div className={`font-semibold tabular-nums ${zero.tone}`} title={zero.title}>
             {formatQuantityValue(row.original.cantidad)}
           </div>
         );
@@ -329,11 +328,22 @@ const stockMovementReportColumns: ColumnDef<StockMovementReportRow>[] = [
     accessorKey: "costo_total",
     header: "Costo Total",
     meta: { align: "right", label: "Costo Total" },
-    cell: ({ row }) => (
-      <div className="font-semibold tabular-nums text-slate-700 dark:text-slate-200">
-        {formatMoneyValue(row.original.costo_total, null)}
-      </div>
-    ),
+    cell: ({ row }) => {
+      // Devolución documental: su costo llega en 0 a propósito; en gris y con
+      // el mismo `title` que su cantidad.
+      // La transferencia en 0 conserva su costo tal cual.
+      const signed = row.original.cantidad_signed;
+      const zero = signed === undefined ? null : zeroQuantityDisplay(row.original, Number(signed) || 0);
+      const documentary = zero?.kind === "documentary" ? zero : null;
+      return (
+        <div
+          className={`font-semibold tabular-nums ${documentary?.tone ?? "text-slate-700 dark:text-slate-200"}`}
+          title={documentary?.title}
+        >
+          {formatMoneyValue(row.original.costo_total, null)}
+        </div>
+      );
+    },
   },
   {
     // Valor del inventario del SKU antes → después del renglón.

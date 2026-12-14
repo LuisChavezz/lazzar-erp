@@ -47,8 +47,17 @@ export interface SupplierReturn {
   orden_compra: number | null;
   orden_compra_folio: string | null;
   proveedor: number | null;
-  /** Razón social del proveedor. */
+  /**
+   * Nombre comercial del proveedor, como en el resto de Compras
+   * (nucleo-erp#1865). Lo muestran la lista y el detalle.
+   */
   proveedor_nombre: string | null;
+  /**
+   * Razón social del proveedor (nucleo-erp#1865), para el PDF. Siempre llega:
+   * `null` si la devolución no tiene proveedor; si lo tiene, texto, que puede
+   * venir vacío.
+   */
+  proveedor_razon_social: string | null;
   /** Nombre de la sucursal de la recepción (EC-975); nunca `null`. */
   sucursal_nombre: string;
   almacen: number;

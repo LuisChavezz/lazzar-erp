@@ -6,8 +6,9 @@
  *
  * ─── CONTENIDO ───────────────────────────────────────────────────────────────
  * - Datos: estatus, recepción, OC, quién registró y el motivo.
- * - Proveedor y almacén: proveedor, almacén y sucursal (EC-975). `almacen_nombre`
- *   puede llegar `""`: sale "—".
+ * - Proveedor y almacén: proveedor, almacén y sucursal (EC-975). El proveedor
+ *   es la razón social, o el nombre comercial si no llega (`supplierReturnPdfProveedor`,
+ *   nucleo-erp#1865). `almacen_nombre` puede llegar `""`: sale "—".
  * - Renglones con SKU, color y talla (nucleo-erp#1422, `null` sin variante →
  *   "—"); las columnas de SKU, color y talla solo aparecen si algún renglón
  *   trae el dato, como la talla de la recepción.
@@ -26,7 +27,10 @@ import type {
   SupplierReturnLine,
 } from "@/src/features/supplier-returns/interfaces/supplier-return.interface";
 import { supplierReturnStatusEntry } from "@/src/features/supplier-returns/constants/supplierReturns";
-import { supplierReturnPdfDescriptor } from "@/src/features/supplier-returns/utils/supplierReturnPdf";
+import {
+  supplierReturnPdfDescriptor,
+  supplierReturnPdfProveedor,
+} from "@/src/features/supplier-returns/utils/supplierReturnPdf";
 import { formatExactQuantityValue, safeParseAmount } from "@/src/utils/formatCurrency";
 import {
   SUPPLIER_RETURN_MONEDA,
@@ -155,7 +159,7 @@ export const SupplierReturnPdfDocument = ({
         <PdfInfoCard
           title="PROVEEDOR Y ALMACÉN"
           items={[
-            { label: "Proveedor", value: textOrDash(supplierReturn.proveedor_nombre) },
+            { label: "Proveedor", value: textOrDash(supplierReturnPdfProveedor(supplierReturn)) },
             { label: "Almacén", value: textOrDash(supplierReturn.almacen_nombre) },
             { label: "Sucursal", value: textOrDash(supplierReturn.sucursal_nombre) },
           ]}
