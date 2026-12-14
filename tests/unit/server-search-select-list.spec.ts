@@ -90,6 +90,34 @@ test.describe("ServerSearchSelectList — filas fijadas", () => {
     expect(html).not.toContain("MOTIVO-BLOQUEO");
   });
 
+  test("with showPinnedReason a pinned row shows its reason but stays selectable", () => {
+    const html = render({
+      pinned: [item("p1", true)],
+      isSelected: (row) => row.id === "p1",
+      showPinnedReason: true,
+    });
+    expect(rowButton(html, "p1")).not.toContain("aria-disabled");
+    expect(html).toContain("MOTIVO-BLOQUEO");
+  });
+
+  test("no empty message when the only match is the pinned row", () => {
+    const html = render({
+      search: "x",
+      pinned: [item("p1")],
+      results: [item("p1")],
+      total: 1,
+      isSelected: (row) => row.id === "p1",
+    });
+    expect(html).not.toContain("SIN-COINCIDENCIAS");
+    expect(html.split('data-row="p1"').length - 1).toBe(1);
+  });
+
+  test("the empty message stays when nothing matches, not even the pinned row", () => {
+    const html = render({ search: "x", pinned: [item("p1")], results: [], total: 0 });
+    expect(html).toContain("SIN-COINCIDENCIAS");
+    expect(render({ pinned: [item("p1")], results: [], total: 0 })).toContain("VACIO");
+  });
+
   test("a result row keeps its disabled reason", () => {
     const html = render({ results: [item("r1", true)], total: 1 });
     expect(rowButton(html, "r1")).toContain('aria-disabled="true"');

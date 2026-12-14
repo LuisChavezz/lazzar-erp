@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { isInitialLoadError } from "@/src/utils/isInitialLoadError";
 import { getWorkOrderSaldo } from "@/src/utils/formatWorkOrderProgramado";
 import {
   shouldRefreshWorkOrderBalances,
@@ -11,7 +10,7 @@ import {
 import { useWorkOrderLineSelection } from "@/src/hooks/useWorkOrderLineSelection";
 import type { CreateCorteMangaOrderFormValues } from "../schemas/corte-manga-order.schema";
 import { buildCorteMangaOrderPayload } from "../utils/buildCorteMangaOrderPayload";
-import { useCorteMangaOnboarding } from "./useCorteMangaOnboarding";
+import { useCorteMangaOnboardingPedido } from "./useCorteMangaOnboarding";
 import {
   useCreateCorteMangaOrder,
   type ParsedCorteMangaOrderError,
@@ -56,8 +55,9 @@ const STEP1_FIELD_LABELS: Record<string, string> = {
  * descarta, y volver a entrar la siembra desde datos recién traídos.
  *
  * ── Frescura de los saldos ──────────────────────────────────────────────────
- * Se consume el MISMO `useCorteMangaOnboarding` del Paso 1 (misma llave): el
- * catálogo ya trae `detalles` por pedido, y su `staleTime` de 5 s recarga los
+ * El pedido llega SOLO, con sus `detalles` por talla, de
+ * `useCorteMangaOnboardingPedido` (`?pedido=&vista=detalle`, EC-1097): el Paso
+ * 1 ya no descarga la lista de pedidos. Su `staleTime` de 5 s recarga los
  * saldos al entrar al Paso 2.
  *
  * ── Techo por línea ─────────────────────────────────────────────────────────
@@ -65,13 +65,13 @@ const STEP1_FIELD_LABELS: Record<string, string> = {
  * enviar. El backend sigue siendo la fuente de la verdad.
  */
 export function useCorteMangaStep2Form({ header, onSuccess }: UseCorteMangaStep2FormParams) {
-  const { pedidos, hasLoaded, isLoading, isError, refetch, isFetching } =
-    useCorteMangaOnboarding();
+  const { pedidos, isLoading, isInitialError, refetch, isFetching } =
+    useCorteMangaOnboardingPedido(header.pedido);
 
   /**
-   * El pedido elegido, tal cual está HOY en el catálogo. Puede volverse `null`
-   * tras un refetch: el backend excluye los pedidos sin saldo de lo programado
-   * o sin líneas pendientes.
+   * El pedido elegido, tal cual está HOY en el onboarding. Puede volverse
+   * `null` tras un refetch: el backend devuelve `pedidos: []` si ya no es
+   * elegible (sin saldo de lo programado, sin líneas pendientes o retenido).
    */
   const pedido = useMemo(
     () => pedidos.find((option) => option.id === header.pedido) ?? null,
@@ -85,7 +85,6 @@ export function useCorteMangaStep2Form({ header, onSuccess }: UseCorteMangaStep2
   const disponible = saldo?.disponible ?? null;
 
   /** Error "de pantalla completa" solo si el onboarding NUNCA cargó. */
-  const isInitialError = isInitialLoadError(isError, hasLoaded);
 
   const [serverBanner, setServerBanner] = useState<string | null>(null);
   /**

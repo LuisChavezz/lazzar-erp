@@ -20,6 +20,14 @@ interface SelectListRowProps {
    * icono de prohibido, nunca en ámbar.
    */
   disabledReason?: string | null;
+  /**
+   * OPCIONAL. Motivo por el que la fila YA NO se podría elegir, mostrado como el
+   * de `disabledReason` (gris, con el icono de prohibido) pero SIN deshabilitar
+   * la fila: sigue respondiendo al clic. Es para lo ya seleccionado que dejó de
+   * ser elegible: el usuario ve por qué y lo puede quitar. Con `disabledReason`
+   * presente, este no se pinta.
+   */
+  noticeReason?: string | null;
   children: ReactNode;
 }
 
@@ -35,8 +43,10 @@ export function SelectListRow({
   onSelect,
   indicator,
   disabledReason = null,
+  noticeReason = null,
   children,
 }: SelectListRowProps) {
+  const shownReason = disabledReason ?? noticeReason;
   return (
     <button
       type="button"
@@ -69,10 +79,10 @@ export function SelectListRow({
       </span>
       <div className="min-w-0 flex-1">
         {children}
-        {disabledReason !== null && (
+        {shownReason !== null && (
           <p className="mt-1 flex items-start gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300">
             <BanIcon className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>{disabledReason}</span>
+            <span>{shownReason}</span>
           </p>
         )}
       </div>

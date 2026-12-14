@@ -502,21 +502,18 @@ export interface ReflectiveOnboardingPedido {
 }
 
 /**
- * Operador del catálogo: usuarios activos de la empresa. `nombre` ya viene
- * resuelto por el backend (`get_full_name()` y, si queda vacío, el email).
- *
- * Es DECORATIVO: `usuario_asignado` está en los `read_only_fields` del
- * serializer y `OrdenReflejanteService.save` lo fija al usuario autenticado
- * (`usuario_asignado=user`) sin mirar el body. Por eso el formulario lo muestra
- * en SOLO LECTURA y NO lo envía — igual que bordado.
+ * Respuesta del onboarding con un solo pedido
+ * (`?pedido=<id>&vista=detalle`, EC-1097): `[fila]` si el pedido es elegible y
+ * se ve, `[]` si no existe, está fuera de alcance o ya no es elegible.
  */
-export interface ReflectiveOnboardingOperador {
-  id: number;
-  nombre: string;
+export interface ReflectiveOnboardingPedidoData {
+  pedidos: ReflectiveOnboardingPedido[];
 }
 
 /**
- * Respuesta del onboarding.
+ * Catálogos del Paso 1 (`?vista=catalogos`, EC-1097): solo `preview`. Sin
+ * `operadores`: `usuario_asignado` lo fija el service al usuario autenticado y
+ * el formulario lo nombra con la sesión.
  *
  * `preview.folio_or_sugerido` es APROXIMADO y así se rotula en la UI: el
  * backend lo calcula con la sucursal POR DEFECTO del usuario
@@ -530,9 +527,7 @@ export interface ReflectiveOnboardingOperador {
  * El folio DEFINITIVO es siempre el `folio_reflejante` de la respuesta del
  * POST; es el único que se afirma sin reservas (ver `useCreateReflectiveOrder`).
  */
-export interface ReflectiveOnboardingData {
-  pedidos: ReflectiveOnboardingPedido[];
-  operadores: ReflectiveOnboardingOperador[];
+export interface ReflectiveOnboardingCatalogData {
   preview: { folio_or_sugerido: string | null };
 }
 

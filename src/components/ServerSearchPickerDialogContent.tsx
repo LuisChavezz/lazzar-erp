@@ -41,6 +41,14 @@ interface ServerSearchPickerDialogContentProps<T> {
   /** Se invoca al pulsar "Confirmar selección" con el ítem tentativo elegido. */
   onConfirm: (item: T) => void;
   onCancel: () => void;
+  /**
+   * OPCIONAL. Motivo por el que `item` no se puede elegir, o `null`. Un
+   * resultado con motivo sale deshabilitado (`ServerSearchSelectList`); la
+   * selección FIJADA con motivo lo muestra pero se puede quitar, y mientras sea
+   * la tentativa "Confirmar selección" queda deshabilitado. Sin la prop, todo
+   * se comporta igual que siempre.
+   */
+  getItemDisabledReason?: (item: T) => string | null;
 }
 
 /**
@@ -73,9 +81,12 @@ export function ServerSearchPickerDialogContent<T>({
   errorMessage,
   onConfirm,
   onCancel,
+  getItemDisabledReason,
 }: ServerSearchPickerDialogContentProps<T>) {
   const [tentative, setTentative] = useState<T | null>(initialSelected);
   const tentativeKey = tentative === null ? null : getKey(tentative);
+  const tentativeBlocked =
+    tentative !== null && (getItemDisabledReason?.(tentative) ?? null) !== null;
 
   return (
     <>
@@ -102,6 +113,8 @@ export function ServerSearchPickerDialogContent<T>({
         emptyMessage={emptyMessage}
         noResultsMessage={noResultsMessage}
         errorMessage={errorMessage}
+        getItemDisabledReason={getItemDisabledReason}
+        showPinnedReason={getItemDisabledReason !== undefined}
       />
 
       <div className="flex items-center justify-end gap-3 pt-5">
@@ -111,9 +124,9 @@ export function ServerSearchPickerDialogContent<T>({
         <Button
           variant="primary"
           onClick={() => {
-            if (tentative !== null) onConfirm(tentative);
+            if (tentative !== null && !tentativeBlocked) onConfirm(tentative);
           }}
-          disabled={tentative === null}
+          disabled={tentative === null || tentativeBlocked}
         >
           Confirmar selección
         </Button>

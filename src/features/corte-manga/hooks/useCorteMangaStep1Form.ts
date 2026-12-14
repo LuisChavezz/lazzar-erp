@@ -1,18 +1,23 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import type { FormEvent } from "react";
-import { useForm } from "@tanstack/react-form";
+import { useForm, useStore } from "@tanstack/react-form";
 import { useSession } from "next-auth/react";
 import type { FormFieldError } from "@/src/utils/getFieldError";
-import { isInitialLoadError } from "@/src/utils/isInitialLoadError";
-import { buildWorkOrderPedidoOptions } from "@/src/utils/formatWorkOrderProgramado";
+import { getWorkOrderSaldo } from "@/src/utils/formatWorkOrderProgramado";
+import { resolveAssignedOperator } from "@/src/utils/resolveAssignedOperator";
+import type { WorkOrderPedidoSelectorRow } from "@/src/interfaces/work-order-pedido-selector.interface";
+import {
+  onboardingPedidoSelectionError,
+  resolveOnboardingPedidoSelection,
+} from "@/src/features/orders/utils/onboardingPedidoSelection";
 import {
   CreateCorteMangaOrderFormSchema,
   type CreateCorteMangaOrderFormValues,
 } from "../schemas/corte-manga-order.schema";
-import { useCorteMangaOnboarding } from "./useCorteMangaOnboarding";
-import { resolveAssignedOperator } from "../utils/resolveAssignedOperator";
+import { corteMangaPedidoSelector, useCorteMangaOnboardingCatalog } from "./useCorteMangaOnboarding";
+import { CORTE_MANGA_PEDIDO_INELEGIBLE } from "../constants/corteMangaPedidoPicker";
 
 interface UseCorteMangaStep1FormParams {
   /**
@@ -25,45 +30,35 @@ interface UseCorteMangaStep1FormParams {
 }
 
 /**
- * Paso 1 del alta de orden de corte de manga: encabezado (pedido y
- * observaciones). NO envía nada al backend — solo valida y entrega el
- * encabezado al orquestador, igual que `useReflectiveStep1Form`.
+ * Paso 1 del alta de orden de corte de manga: encabezado (pedido y observaciones).
+ * NO envía nada al backend — solo valida y entrega el encabezado al
+ * orquestador, igual que `useReflectiveStep1Form`.
  *
- * El único punto de envío es el Paso 2, y con él viven el reparto de errores
- * del backend, el aviso de duplicado y la guarda de doble envío (ver
- * `useCorteMangaStep2Form`).
+ * El pedido se elige en un diálogo que busca en el servidor
+ * (`onboarding/pedidos/`, EC-1095): este paso ya no descarga la lista de
+ * pedidos. El elegido se resuelve por `ids` (fresco, con `elegible` de hoy):
+ * así sigue visible al "Regresar" del Paso 2 aunque la búsqueda no lo traiga,
+ * y si dejó de poderse elegir se dice por qué y no se deja avanzar.
+ *
+ * Del onboarding solo se pide el folio sugerido (`?vista=catalogos`); el
+ * operador asignado es siempre quien crea la orden y se nombra con la sesión.
  */
-export function useCorteMangaStep1Form({ initialValues, onNext }: UseCorteMangaStep1FormParams) {
+export function useCorteMangaStep1Form({
+  initialValues,
+  onNext,
+}: UseCorteMangaStep1FormParams) {
   const { data: session } = useSession();
-  const {
-    pedidos,
-    operadores,
-    folioPreview,
-    hasLoaded,
-    isLoading: isLoadingCatalog,
-    isError,
-    error: catalogError,
-    refetch: refetchCatalog,
-  } = useCorteMangaOnboarding();
-
-  /**
-   * Solo es error "de pantalla completa" cuando el catálogo NUNCA cargó. Un
-   * refetch fallido con datos en caché conserva el formulario —y con él las
-   * observaciones ya tecleadas— y avisa por toast desde
-   * `useCorteMangaOnboarding`. Volver del Paso 2 remonta este paso, y un fallo
-   * de red en ese refetch no debe cambiar el formulario por un panel de error.
-   */
-  const isErrorCatalog = isInitialLoadError(isError, hasLoaded);
-
+  const { folioPreview } = useCorteMangaOnboardingCatalog();
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [isPickerOpen, setIsPickerOpen] = useState(false);
+  /** La fila que el usuario confirmó en el diálogo, mientras `ids` responde. */
+  const [confirmedRow, setConfirmedRow] = useState<WorkOrderPedidoSelectorRow | null>(null);
 
-  const pedidoOptions = useMemo(() => buildWorkOrderPedidoOptions(pedidos), [pedidos]);
+  /** ¿Hay algún pedido que elegir? Decide el aviso de "no hay pedidos". */
+  const totalQuery = corteMangaPedidoSelector.useTotal();
 
   /** Operador que quedará asignado: siempre el usuario autenticado. */
-  const operadorAsignado = useMemo(
-    () => resolveAssignedOperator(operadores, session?.user),
-    [operadores, session?.user],
-  );
+  const operadorAsignado = resolveAssignedOperator(session?.user);
 
   const getError = (path: string): FormFieldError | undefined =>
     errors[path] ? { message: errors[path] } : undefined;
@@ -79,7 +74,8 @@ export function useCorteMangaStep1Form({ initialValues, onNext }: UseCorteMangaS
 
   const form = useForm({
     defaultValues: initialValues,
-    onSubmit: ({ value }) => {
+    onSubmitMeta: { selectionError: null as string | null, selectionReady: false },
+    onSubmit: ({ value, meta }) => {
       const parsed = CreateCorteMangaOrderFormSchema.safeParse(value);
       if (!parsed.success) {
         const nextErrors: Record<string, string> = {};
@@ -91,35 +87,65 @@ export function useCorteMangaStep1Form({ initialValues, onNext }: UseCorteMangaS
         return;
       }
 
-      // El pedido tiene que seguir existiendo en el catálogo RECIÉN cargado: uno
-      // que otra orden acabó de cubrir desaparece de la respuesta del
-      // onboarding, y avanzar con él dejaría el Paso 2 sin líneas que mostrar.
-      const pedido = pedidos.find((option) => option.id === parsed.data.pedido);
-      if (!pedido) {
-        setErrors((prev) => ({ ...prev, pedido: "Selecciona un pedido" }));
+      // El pedido tiene que seguir siendo elegible HOY (respuesta de `ids`):
+      // uno que otra orden acabó de cubrir, retenido o cancelado dejaría el
+      // Paso 2 sin líneas que mostrar.
+      if (meta.selectionError) {
+        setErrors((prev) => ({ ...prev, pedido: meta.selectionError ?? "" }));
         return;
       }
+      if (!meta.selectionReady) return;
 
       setErrors({});
       onNext(parsed.data);
     },
   });
 
+  const pedidoId = useStore(form.store, (state) => state.values.pedido);
+  const byId = corteMangaPedidoSelector.useById(pedidoId);
+  const selection = resolveOnboardingPedidoSelection({
+    pedidoId,
+    itemsById: byId.itemsById,
+    isResolved: byId.isResolved,
+    confirmed: confirmedRow,
+  });
+  const selectionError = onboardingPedidoSelectionError(selection.status, CORTE_MANGA_PEDIDO_INELEGIBLE);
+  const selectedSaldo = selection.row ? getWorkOrderSaldo(selection.row) : null;
+
+  const handlePedidoSelect = (row: WorkOrderPedidoSelectorRow) => {
+    setConfirmedRow(row);
+    form.setFieldValue("pedido", row.id);
+    clearError("pedido");
+  };
+
   const handleFormSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     event.stopPropagation();
-    void form.handleSubmit();
+    void form.handleSubmit({
+      selectionError,
+      selectionReady: selection.status === "ok",
+    });
   };
 
   return {
     form,
-    pedidoOptions,
     operadorAsignado,
     folioPreview,
-    isLoadingCatalog,
-    isErrorCatalog,
-    catalogError,
-    refetchCatalog,
+    totalPedidos: totalQuery.total,
+    isLoadingPedidos: totalQuery.isLoading,
+    isErrorPedidos: totalQuery.isInitialError,
+    pedidosError: totalQuery.error,
+    refetchPedidos: totalQuery.refetch,
+    selectedPedido: selection.row,
+    selectionStatus: selection.status,
+    selectionError,
+    selectedSaldo,
+    /** La confirmación por `ids` falló sin datos: se ofrece reintentarla. */
+    isSelectionRetryable: selection.status === "loading" && byId.isInitialError,
+    retrySelection: byId.refetch,
+    isPickerOpen,
+    setIsPickerOpen,
+    handlePedidoSelect,
     getError,
     clearError,
     handleFormSubmit,

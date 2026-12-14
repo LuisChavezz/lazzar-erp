@@ -65,6 +65,15 @@ interface ServerSearchSelectListProps<T> {
    * pueden elegir, igual que siempre.
    */
   getItemDisabledReason?: (item: T) => string | null;
+  /**
+   * OPCIONAL (apagado por defecto). Con `true`, una fila FIJADA cuyo
+   * `getItemDisabledReason` da motivo lo MUESTRA debajo, pero la fila sigue
+   * activa: lo ya elegido que dejó de ser elegible dice por qué y se puede
+   * quitar (ver `SelectListRow.noticeReason`). Quien lo use debe impedir
+   * además confirmar esa selección (lo hace `ServerSearchPickerDialogContent`).
+   * Sin la prop las filas fijadas no muestran motivo, igual que siempre.
+   */
+  showPinnedReason?: boolean;
 }
 
 /**
@@ -99,6 +108,7 @@ export function ServerSearchSelectList<T>({
   errorMessage,
   maxHeightClassName = "max-h-60",
   getItemDisabledReason,
+  showPinnedReason = false,
 }: ServerSearchSelectListProps<T>) {
   const pinnedKeys = new Set(pinned.map(getKey));
   const rest = results.filter((item) => !pinnedKeys.has(getKey(item)));
@@ -110,16 +120,19 @@ export function ServerSearchSelectList<T>({
   const hasMore = total > results.length;
 
   // Una fila fijada (lo seleccionado) nunca se deshabilita: siempre se puede
-  // quitar de la selección.
+  // quitar de la selección. Con `showPinnedReason` dice por qué ya no se podría
+  // elegir, sin dejar de responder.
   const renderRow = (item: T, { isPinned = false }: { isPinned?: boolean } = {}) => {
     const selected = isSelected(item);
+    const reason = getItemDisabledReason?.(item) ?? null;
     return (
       <SelectListRow
         key={getKey(item)}
         selected={selected}
         onSelect={() => onSelect(item)}
         indicator={renderIndicator(selected)}
-        disabledReason={isPinned ? null : (getItemDisabledReason?.(item) ?? null)}
+        disabledReason={isPinned ? null : reason}
+        noticeReason={isPinned && showPinnedReason ? reason : null}
       >
         {renderContent(item)}
       </SelectListRow>
@@ -175,10 +188,12 @@ export function ServerSearchSelectList<T>({
             Buscando...
           </p>
         ) : rest.length === 0 && !hasMore ? (
-          // Vacío solo si el servidor de verdad no tiene más: si la página
-          // traía únicamente lo ya fijado arriba, abajo va el aviso de que hay
-          // más. Con coincidencias locales pintadas arriba, no hay nada que decir.
-          localRest.length === 0 && (
+          // Vacío solo si de verdad no hay coincidencias: si la página traía
+          // únicamente lo ya fijado arriba, eso ES una coincidencia y no se dice
+          // "No se encontraron…"; si el servidor tiene más, abajo va el aviso de
+          // que hay más. Con coincidencias locales pintadas arriba, tampoco.
+          localRest.length === 0 &&
+          results.length === 0 && (
             <p className="py-6 text-center text-sm text-slate-400">
               {hasSearch ? noResultsMessage : emptyMessage}
             </p>

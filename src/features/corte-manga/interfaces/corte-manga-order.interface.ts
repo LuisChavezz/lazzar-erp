@@ -323,7 +323,7 @@ export interface CorteMangaOnboardingPedido {
   /**
    * Detalle POR TALLA con corte de manga y su saldo: las líneas del Paso 2 del
    * alta (EC-967). Es la razón de la ventana de 5 s de
-   * `useCorteMangaOnboarding`: `cantidad_asignada`/`cantidad_pendiente` cambian
+   * `useCorteMangaOnboardingPedido`: `cantidad_asignada`/`cantidad_pendiente` cambian
    * cuando otra OCM cubre el pedido. Incluye líneas con `cantidad_pendiente = 0`.
    */
   detalles: CorteMangaOnboardingDetalle[];
@@ -339,28 +339,18 @@ export interface CorteMangaOnboardingPedido {
 }
 
 /**
- * Operador del catálogo: usuarios activos de la empresa
- * (`Usuario.objects.filter(empresa=empresa, is_active=True)`). `nombre` ya
- * viene resuelto por el backend (`get_full_name().strip()` y, si queda vacío,
- * el email).
- *
- * NO ES UN SELECTOR DE ASIGNACIÓN, y conviene ser explícito porque el nombre
- * del catálogo lo sugiere: `usuario_asignado` está en los `read_only_fields`
- * del serializer y `OrdenCorteMangaService.save` lo fija al usuario autenticado
- * (`usuario_asignado=user`) sin mirar el body. Su ÚNICO uso en el frontend es
- * resolver cómo NOMBRAR a ese usuario en la UI: se busca el id de la sesión
- * dentro de este arreglo para reutilizar el nombre que el backend ya resolvió,
- * en vez de recomponerlo en el cliente (ver `resolveAssignedOperator`). Por eso
- * el formulario lo muestra en SOLO LECTURA y no lo envía — igual que reflejante
- * y bordado.
+ * Respuesta del onboarding con un solo pedido
+ * (`?pedido=<id>&vista=detalle`, EC-1097): `[fila]` si el pedido es elegible y
+ * se ve, `[]` si no existe, está fuera de alcance o ya no es elegible.
  */
-export interface CorteMangaOnboardingOperador {
-  id: number;
-  nombre: string;
+export interface CorteMangaOnboardingPedidoData {
+  pedidos: CorteMangaOnboardingPedido[];
 }
 
 /**
- * Respuesta del onboarding.
+ * Catálogos del Paso 1 (`?vista=catalogos`, EC-1097): solo `preview`. Sin
+ * `operadores`: `usuario_asignado` lo fija el service al usuario autenticado y
+ * el formulario lo nombra con la sesión.
  *
  * `preview.folio_ocm_sugerido` es APROXIMADO y así se rotula en la UI: el
  * backend lo calcula con la sucursal POR DEFECTO del usuario
@@ -374,9 +364,7 @@ export interface CorteMangaOnboardingOperador {
  * El folio DEFINITIVO es siempre el `folio_ocm` de la respuesta del POST; es el
  * único que se afirma sin reservas (ver `useCreateCorteMangaOrder`).
  */
-export interface CorteMangaOnboardingData {
-  pedidos: CorteMangaOnboardingPedido[];
-  operadores: CorteMangaOnboardingOperador[];
+export interface CorteMangaOnboardingCatalogData {
   preview: { folio_ocm_sugerido: string | null };
 }
 

@@ -4,23 +4,38 @@ import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
 import { firstDrfMessage } from "@/src/utils/firstDrfMessage";
 import { defaultQueryRetry } from "@/src/utils/defaultQueryRetry";
 import { SURTIDO_PEDIDOS_KEY } from "@/src/features/order-fulfillment/constants/surtidoPedidosTable";
+import { createOnboardingPedidoSelector } from "@/src/hooks/createOnboardingPedidoSelector";
 import {
   getPickingOnboardingCatalog,
   getPickingOnboardingDetail,
+  getPickingPedidoSelector,
   type PickingOnboardingDetailParams,
 } from "../services/actions";
 import type {
-  PickingOnboardingData,
+  PickingOnboardingCatalogData,
   PickingOnboardingDetailData,
 } from "../interfaces/picking-onboarding.interface";
 import { parsePickingError } from "../utils/parsePickingError";
 
 /**
- * Llave de los catálogos del Paso 1 (el onboarding SIN pedido). Las llamadas
- * por pedido cuelgan del mismo prefijo `["picking-onboarding"]` con el pedido
- * en segundo lugar, así que esta llave (exacta o como prefijo) nunca las toca.
+ * Prefijo de lo que el Paso 1 pide SIN pedido: los catálogos
+ * (`?vista=catalogos`) y el selector de pedidos (`onboarding/pedidos/`). Las
+ * llamadas por pedido cuelgan del mismo prefijo `["picking-onboarding"]` con el
+ * pedido en segundo lugar, así que este prefijo nunca las toca.
  */
 export const PICKING_ONBOARDING_LIST_KEY = ["picking-onboarding", null] as const;
+
+/**
+ * Selector de pedidos por surtir del Paso 1 (`onboarding/pedidos/`, EC-1096):
+ * búsqueda en el servidor, conteo y el pedido elegido por `ids`. Cuelga de
+ * `PICKING_ONBOARDING_LIST_KEY`, así que lo que relee los pedidos por surtir
+ * (`invalidateScheduledPedidos`, un rechazo del pedido) también lo relee.
+ */
+export const pickingPedidoSelector = createOnboardingPedidoSelector({
+  prefix: PICKING_ONBOARDING_LIST_KEY,
+  fetcher: getPickingPedidoSelector,
+  toastPrefix: "picking-onboarding",
+});
 
 /**
  * Releer los pedidos por surtir tras algo que cambia qué pedidos están
@@ -117,23 +132,22 @@ export const invalidateIfPedidoRejected = (
 };
 
 /**
- * Catálogos del Paso 1 de Nuevo surtido: pedidos por surtir, operadores y
- * almacenes de origen y destino, con sus banderas `*_truncado` (EC-987).
+ * Catálogos del Paso 1 de Nuevo surtido (`?vista=catalogos`, EC-1097):
+ * operadores y almacenes de origen y destino, con sus banderas `*_truncado`
+ * (EC-987). Los pedidos se eligen aparte (`pickingPedidoSelector`).
  *
- * La lista lleva `surtido`/`pendiente` por pedido (nucleo-erp#1279), que cambian
- * con cada surtido de cualquier usuario: se relee al abrir Nuevo surtido si
- * tiene más de 10 s. La lista sale al instante de la caché y se actualiza sola,
- * sin repetir la petición en aperturas seguidas. Tras surtir o cancelar se
- * invalida igual. Una relectura fallida conserva lo cargado y avisa por toast.
+ * Se relee al abrir Nuevo surtido si tiene más de 10 s: sale al instante de la
+ * caché y se actualiza sola, sin repetir la petición en aperturas seguidas.
+ * Una relectura fallida conserva lo cargado y avisa por toast.
  *
  * Un 400/403/404 no se reintenta (`retryUnlessDefinitiveRejection`). Un 403
  * (sin `C-WMS-PICKING`) llega como error inicial con su `detail`
  * (`pickingOnboardingErrorMessage`).
  */
 export const usePickingOnboardingCatalog = () => {
-  const query = useGuardedQuery<PickingOnboardingData>(
+  const query = useGuardedQuery<PickingOnboardingCatalogData>(
     {
-      queryKey: PICKING_ONBOARDING_LIST_KEY,
+      queryKey: [...PICKING_ONBOARDING_LIST_KEY, "catalogos"],
       queryFn: getPickingOnboardingCatalog,
       retry: retryUnlessDefinitiveRejection,
       staleTime: 10_000,

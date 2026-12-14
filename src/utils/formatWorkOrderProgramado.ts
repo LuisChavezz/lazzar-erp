@@ -5,7 +5,7 @@ import type { WorkOrderProgramado } from "../interfaces/work-order-programado.in
 /**
  * Textos de `programado` (lo que Mesa de Control programó para el pedido) en
  * los onboardings de OB, OR y OCM. Viven aquí, y no en el componente, porque
- * también los consumen los hooks que arman las opciones del `<select>`.
+ * también los consume el selector de pedidos de esos onboardings.
  */
 
 /** Rótulo del bloque cuando `programado` es `null`. */
@@ -35,9 +35,9 @@ export const formatProgramadoDetail = (
 };
 
 /**
- * Versión en TEXTO PLANO para un `<option>` nativo, que no admite marcado. Más
- * corta que el rótulo completo para no desbordar la lista; el detalle se
- * muestra fuera del `<select>`. `undefined` (clave ausente) no produce sufijo.
+ * Versión corta en TEXTO PLANO, para la línea de saldo de cada pedido del
+ * selector; el detalle se muestra fuera de la lista. `undefined` (clave
+ * ausente) no produce texto.
  */
 const formatProgramadoOptionText = (
   programado: WorkOrderProgramado | undefined,
@@ -96,7 +96,15 @@ export const getWorkOrderSaldo = (pedido: WorkOrderOnboardingPedido): WorkOrderS
   };
 };
 
-const formatSaldoOptionText = (pedido: WorkOrderOnboardingPedido, saldo: WorkOrderSaldo | null) => {
+/**
+ * Saldo del pedido en una línea de texto, para la segunda línea de cada pedido
+ * del selector de los tres onboardings (EC-1095): "Disponibles X de Y
+ * programadas", "Ya en órdenes…" o lo programado por Mesa de Control. Solo
+ * informa: lo que se puede elegir lo decide `elegible` del backend, nunca este
+ * saldo. `null` sin `programado` en la respuesta.
+ */
+export const formatWorkOrderSaldoText = (pedido: WorkOrderOnboardingPedido): string | null => {
+  const saldo = getWorkOrderSaldo(pedido);
   if (saldo) {
     if (saldo.disponible === 0) return `Ya en órdenes ${formatPiezas(saldo.enOrdenes)} de ${formatPiezas(saldo.programado)} programadas`;
     return saldo.enOrdenes > 0
@@ -104,32 +112,4 @@ const formatSaldoOptionText = (pedido: WorkOrderOnboardingPedido, saldo: WorkOrd
       : `Prog. Mesa de Control: ${formatPiezas(saldo.programado)}`;
   }
   return formatProgramadoOptionText(pedido.programado);
-};
-
-/**
- * Opción del `<select>` de pedido de los tres onboardings: folio (o el id si
- * no hay folio, porque `folio` es nullable) y cliente, más el saldo de lo
- * programado. Un pedido cuya programación ya tomaron otras órdenes sale
- * deshabilitado (`agotado`): para otra orden, Mesa de Control debe programar más.
- */
-export const buildWorkOrderPedidoOption = (pedido: WorkOrderOnboardingPedido) => {
-  const saldo = getWorkOrderSaldo(pedido);
-  return {
-    value: pedido.id,
-    label: [
-      [pedido.folio ?? `Pedido #${pedido.id}`, pedido.cliente_nombre].filter(Boolean).join(" — "),
-      formatSaldoOptionText(pedido, saldo),
-    ]
-      .filter(Boolean)
-      .join(" · "),
-    programado: pedido.programado,
-    saldo,
-    agotado: saldo !== null && saldo.disponible === 0,
-  };
-};
-
-/** Opciones de los tres onboardings: primero las que tienen saldo; las agotadas al final. */
-export const buildWorkOrderPedidoOptions = (pedidos: WorkOrderOnboardingPedido[]) => {
-  const options = pedidos.map(buildWorkOrderPedidoOption);
-  return [...options.filter((o) => !o.agotado), ...options.filter((o) => o.agotado)];
 };
