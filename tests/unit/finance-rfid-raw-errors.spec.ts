@@ -14,7 +14,10 @@ import {
   isUncertainRegisterOutcome,
   parseRfidRegisterError,
 } from "@/src/features/rfid-labels/hooks/useRegisterRfidLabel";
-import { rfidReconciliationLoadErrorMessage } from "@/src/features/rfid-reconciliations/utils/rfidReconciliationLoadError";
+import {
+  isRetryableRfidReconciliationLoadError,
+  rfidReconciliationLoadErrorMessage,
+} from "@/src/features/rfid-reconciliations/utils/rfidReconciliationLoadError";
 import {
   NETWORK_ERROR_MESSAGE,
   SERVER_ERROR_MESSAGE,
@@ -236,6 +239,59 @@ test.describe("rfidReconciliationLoadErrorMessage", () => {
     const message = rfidReconciliationLoadErrorMessage(httpError(400, HTML));
     expect(message).toBe("No se pudo cargar el encuadre.");
     expect(message).not.toMatch(RAW);
+  });
+
+  // EC-1099: el 400 y el 409 muestran el mensaje del backend tal cual.
+  test("400 con mensaje: tal cual", () => {
+    expect(rfidReconciliationLoadErrorMessage(httpError(400, { detail: "Parámetro inválido." }))).toBe(
+      "Parámetro inválido.",
+    );
+    expect(rfidReconciliationLoadErrorMessage(httpError(400, { sin_lecturas: ["Debe ser 0 o 1."] }))).toBe(
+      "Debe ser 0 o 1.",
+    );
+  });
+
+  test("409 con mensaje: tal cual", () => {
+    expect(rfidReconciliationLoadErrorMessage(httpError(409, { detail: "El encuadre cambió." }))).toBe(
+      "El encuadre cambió.",
+    );
+  });
+
+  for (const status of [400, 409, 401, 405]) {
+    test(`${status} sin mensaje: el respaldo, sin invitación a reintentar`, () => {
+      for (const body of [undefined, {}, { detail: "  " }, HTML]) {
+        const message = rfidReconciliationLoadErrorMessage(httpError(status, body));
+        expect(message).toBe("No se pudo cargar el encuadre.");
+        expect(message).not.toMatch(/Intenta de nuevo/);
+      }
+      expect(isRetryableRfidReconciliationLoadError(httpError(status))).toBe(false);
+    });
+  }
+
+  test("403 y 404: no son reintentables", () => {
+    expect(isRetryableRfidReconciliationLoadError(httpError(403))).toBe(false);
+    expect(isRetryableRfidReconciliationLoadError(httpError(404))).toBe(false);
+  });
+
+  for (const status of [408, 429]) {
+    test(`${status}: reintentable, invita a intentar de nuevo aunque traiga mensaje`, () => {
+      for (const body of [undefined, { detail: "Request was throttled." }]) {
+        const error = httpError(status, body);
+        expect(rfidReconciliationLoadErrorMessage(error)).toBe("No se pudo cargar el encuadre. Intenta de nuevo.");
+        expect(isRetryableRfidReconciliationLoadError(error)).toBe(true);
+      }
+    });
+  }
+
+  test("red, timeout y 5xx: reintentables y su mensaje invita a reintentar", () => {
+    for (const [, make] of UNREADABLE) {
+      const error = make();
+      expect(isRetryableRfidReconciliationLoadError(error)).toBe(true);
+      expect(rfidReconciliationLoadErrorMessage(error)).toMatch(/intenta de nuevo/i);
+    }
+    const withBody = httpError(500, { detail: "Traceback interno" });
+    expect(isRetryableRfidReconciliationLoadError(withBody)).toBe(true);
+    expect(rfidReconciliationLoadErrorMessage(withBody)).toBe("No se pudo cargar el encuadre. Intenta de nuevo.");
   });
 });
 
