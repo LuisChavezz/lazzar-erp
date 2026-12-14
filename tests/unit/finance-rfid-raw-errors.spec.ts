@@ -251,15 +251,36 @@ test.describe("rfidReconciliationLoadErrorMessage", () => {
     );
   });
 
-  test("409 con mensaje: tal cual", () => {
+  test("409 con mensaje: tal cual, también en non_field_errors o en un campo", () => {
     expect(rfidReconciliationLoadErrorMessage(httpError(409, { detail: "El encuadre cambió." }))).toBe(
       "El encuadre cambió.",
     );
+    expect(rfidReconciliationLoadErrorMessage(httpError(409, { non_field_errors: ["El encuadre cambió."] }))).toBe(
+      "El encuadre cambió.",
+    );
+    expect(rfidReconciliationLoadErrorMessage(httpError(409, { estatus: ["Ya está cancelado."] }))).toBe(
+      "Ya está cancelado.",
+    );
+  });
+
+  test("400 y 409 con un mensaje que parece HTML: el respaldo", () => {
+    for (const status of [400, 409]) {
+      for (const body of [{ detail: "<html><body>Bad</body></html>" }, { campo: ["<p>x</p>"] }]) {
+        expect(rfidReconciliationLoadErrorMessage(httpError(status, body))).toBe("No se pudo cargar el encuadre.");
+      }
+    }
+  });
+
+  test("un error que no es de axios: sin reintento ni invitación a reintentar", () => {
+    for (const error of [new TypeError("x is undefined"), new Error("forma inesperada"), "texto"]) {
+      expect(isRetryableRfidReconciliationLoadError(error)).toBe(false);
+      expect(rfidReconciliationLoadErrorMessage(error)).toBe("No se pudo cargar el encuadre.");
+    }
   });
 
   for (const status of [400, 409, 401, 405]) {
     test(`${status} sin mensaje: el respaldo, sin invitación a reintentar`, () => {
-      for (const body of [undefined, {}, { detail: "  " }, HTML]) {
+      for (const body of [undefined, {}, { detail: "  " }, { campo: [" "] }, HTML]) {
         const message = rfidReconciliationLoadErrorMessage(httpError(status, body));
         expect(message).toBe("No se pudo cargar el encuadre.");
         expect(message).not.toMatch(/Intenta de nuevo/);
