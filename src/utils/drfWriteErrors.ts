@@ -165,7 +165,9 @@ export const drfActionErrorMessage = (
   }
   const status = (error as AxiosError).response?.status;
   if (status === 400) {
-    return firstDrfFieldMessage(error) ?? fallback;
+    // Un mensaje solo de espacios cuenta como ausente, igual que en el 409.
+    const message = firstDrfFieldMessage(error);
+    return message?.trim() ? message : fallback;
   }
   // 409
   const data = (error as AxiosError).response?.data;

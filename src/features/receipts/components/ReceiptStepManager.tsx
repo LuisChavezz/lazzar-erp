@@ -25,6 +25,7 @@ import { useEffect, useState, type RefObject } from "react";
 import { ArrowRight } from "lucide-react";
 import { StepProgressBar } from "@/src/components/StepProgressBar";
 import { Loader } from "@/src/components/Loader";
+import { Button } from "@/src/components/Button";
 import { useReceiptEntryReconciliation } from "../hooks/useReceiptEntryReconciliation";
 import { useReceiptStepper, STEP_LABELS } from "../hooks/useReceiptStepper";
 import { ReceiptOrderSelector } from "./ReceiptOrderSelector";
@@ -184,12 +185,23 @@ export function ReceiptStepManager({
       {/* Step content */}
       <div className="space-y-6">
         {currentStep === "select-po" && entry.status === "failed" && (
-          <p
+          <div
             role="alert"
-            className="rounded-xl border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-800 dark:text-amber-300"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-3 py-2"
           >
-            {entry.message}
-          </p>
+            <p className="text-xs font-medium text-amber-800 dark:text-amber-300">{entry.message}</p>
+            {/* Solo si falló la carga del encuadre por red, timeout, 5xx, 408 o 429. */}
+            {entry.retry && (
+              <Button
+                variant="secondary"
+                onClick={entry.retry.run}
+                disabled={entry.retry.isRetrying}
+                className="px-3! py-1.5! text-xs!"
+              >
+                Reintentar
+              </Button>
+            )}
+          </div>
         )}
 
         {currentStep === "select-po" && entry.status === "loading" && (

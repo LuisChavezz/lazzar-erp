@@ -1,6 +1,10 @@
 import { useRfidReconciliationDetail } from "@/src/features/rfid-reconciliations/hooks/useRfidReconciliationDetail";
 import { rfidReconciliationLabel } from "@/src/features/rfid-reconciliations/constants/rfidReconciliations";
 import type { RfidReconciliationBase } from "@/src/features/rfid-reconciliations/interfaces/rfid-reconciliation.interface";
+import {
+  isRetryableRfidReconciliationLoadError,
+  rfidReconciliationLoadErrorMessage,
+} from "@/src/features/rfid-reconciliations/utils/rfidReconciliationLoadError";
 import { useReceiptOnboardingOrder } from "./useReceiptOnboardingData";
 import {
   reconciliationCandidate,
@@ -19,8 +23,12 @@ export type ReceiptEntryReconciliation =
   /** Sin encuadre de entrada: flujo normal. */
   | { status: "none" }
   | { status: "loading" }
-  /** No se puede recibir con él: el paso 1 lo dice y sigue el flujo normal. */
-  | { status: "failed"; message: string }
+  /**
+   * No se puede recibir con él: el paso 1 lo dice y sigue el flujo normal.
+   * `retry` solo si falló la carga del encuadre por un error reintentable
+   * (`isRetryableRfidReconciliationLoadError`, EC-1099).
+   */
+  | { status: "failed"; message: string; retry?: { run: () => void; isRetrying: boolean } }
   | {
       status: "ready";
       reconciliation: RfidReconciliationBase;
@@ -47,7 +55,14 @@ export const useReceiptEntryReconciliation = (id: number): ReceiptEntryReconcili
     return { status: "failed", message: `No se encontró el ${lowerFirst(label)}: elige la orden para recibir sin él.` };
   }
   if (detail.isInitialError) {
-    return { status: "failed", message: `No se pudo cargar el ${lowerFirst(label)}: elige la orden para recibir sin él.` };
+    // El mismo mensaje y el mismo criterio de reintento que el detalle del encuadre.
+    const message = `${rfidReconciliationLoadErrorMessage(detail.error, id)} O elige la orden para recibir sin él.`;
+    if (!isRetryableRfidReconciliationLoadError(detail.error)) return { status: "failed", message };
+    return {
+      status: "failed",
+      message,
+      retry: { run: () => void detail.refetch(), isRetrying: detail.isFetching },
+    };
   }
   if (!reconciliation) return { status: "loading" };
   if (problem) return { status: "failed", message: `El ${lowerFirst(label)} ${problem}: elige la orden para recibir sin él.` };

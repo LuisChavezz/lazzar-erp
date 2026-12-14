@@ -121,3 +121,9 @@ test("acción: 400, 404, 409 y 5xx conservan su manejo", () => {
   expect(drfActionErrorMessage(axiosError(409, { detail: ["lista"] }), FALLBACK, GONE)).toBe(FALLBACK);
   expect(drfActionErrorMessage(axiosError(500, { detail: "Algo." }), FALLBACK, GONE)).toBe(FALLBACK);
 });
+
+test("acción: un 400 con un mensaje solo de espacios cae al respaldo (EC-1099)", () => {
+  expect(drfActionErrorMessage(axiosError(400, { detail: "   " }), FALLBACK, GONE)).toBe(FALLBACK);
+  expect(drfActionErrorMessage(axiosError(400, { campo: [" "] }), FALLBACK, GONE)).toBe(FALLBACK);
+  expect(drfActionErrorMessage(axiosError(400, { detail: "  " }), "", GONE)).toBe("");
+});
