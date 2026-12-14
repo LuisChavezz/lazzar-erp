@@ -16,9 +16,25 @@ export interface VariantLabelParts {
  * `variantAttributesLabel`. Cadena vacía si no se conoce ninguna.
  */
 export const describeVariant = ({ nombre, color, talla }: VariantLabelParts): string =>
-  [nombre?.trim() ?? "", variantAttributesLabel(colorNoRepetido(nombre, color), talla?.trim())]
+  [nombre?.trim() ?? "", variantAttributesLabel(colorNoRepetido(nombre, color), tallaNoRepetida(nombre, talla))]
     .filter(Boolean)
     .join(" · ");
+
+/**
+ * La talla, o `null` si el nombre ya TERMINA con ella como palabra aparte: el
+ * nombre de una variante del catálogo es "PRODUCTO - COLOR - TALLA"
+ * ("CHALECO … - MARINO - G"). Solo cuenta la última palabra, nunca una letra
+ * dentro de otra ("M" no se quita por "MARINO").
+ */
+const tallaNoRepetida = (
+  nombre: string | null | undefined,
+  talla: string | null | undefined,
+): string | null => {
+  const tallaLimpia = talla?.trim() ?? "";
+  if (!tallaLimpia) return null;
+  const ultima = (nombre ?? "").trim().split(/[\s-]+/).pop() ?? "";
+  return ultima.toLowerCase() === tallaLimpia.toLowerCase() ? null : tallaLimpia;
+};
 
 /**
  * El color que hay que mostrar junto al nombre: `null` si no hay color o si el

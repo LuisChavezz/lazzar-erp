@@ -27,6 +27,31 @@ test.describe("describeVariant", () => {
     expect(colorNoRepetido("Playera", null)).toBeNull();
   });
 
+  test("no repite la talla con que termina el nombre de la variante", () => {
+    // Celda del empaque: el nombre de la variante ya trae color y talla.
+    expect(
+      describeVariant({ nombre: "CHALECO TOKIO CABALLERO - MARINO - G", color: "MARINO", talla: "G" }),
+    ).toBe("CHALECO TOKIO CABALLERO - MARINO - G");
+    expect(describeVariant({ nombre: "Playera Azul CH", color: "Azul", talla: "ch" })).toBe("Playera Azul CH");
+  });
+
+  test("una letra de la talla dentro de otra palabra no cuenta", () => {
+    expect(describeVariant({ nombre: "CHALECO TOKIO - MARINO", color: null, talla: "M" })).toBe(
+      "CHALECO TOKIO - MARINO · M",
+    );
+    expect(describeVariant({ nombre: "CHALECO MARINO", color: "MARINO", talla: "M" })).toBe("CHALECO MARINO · M");
+  });
+
+  test("sin la talla en el nombre, la agrega", () => {
+    expect(describeVariant({ nombre: "CHALECO TOKIO CABALLERO", color: "MARINO", talla: "G" })).toBe(
+      "CHALECO TOKIO CABALLERO · MARINO · G",
+    );
+    // Las etiquetas que pasan "talla M" no cambian.
+    expect(describeVariant({ nombre: "PLAYERA P500", color: "ROJO", talla: "talla M" })).toBe(
+      "PLAYERA P500 · ROJO · talla M",
+    );
+  });
+
   test("recorta espacios sobrantes", () => {
     expect(describeVariant({ nombre: " Playera ", color: " Vino ", talla: " 2XG " })).toBe(
       "Playera · Vino · 2XG",
