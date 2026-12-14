@@ -39,7 +39,10 @@ interface DialogCase {
 const COMMON_STUBS = {
   "next/link": `exports.__esModule = true; exports.default = "a";`,
   "next/navigation": `exports.useRouter = function () { return { push: function () {} }; };`,
-  "@/src/features/wms-cancellations/components/WmsCancelHeaderActions": noComponent("WmsCancelHeaderActions"),
+  // Solo su botón ("Revertir", "Cancelar"): basta para ver si la acción sigue en pantalla.
+  "@/src/features/wms-cancellations/components/WmsCancelHeaderActions": `exports.WmsCancelHeaderActions = function (props) {
+    return require("react").createElement("button", { type: "button" }, props.buttonLabel);
+  };`,
 };
 
 const TRANSFER: DialogCase = {
@@ -99,6 +102,34 @@ const RECEIPT: DialogCase = {
   },
 };
 
+const SUPPLIER_RETURN: DialogCase = {
+  entry: "@/src/features/supplier-returns/components/SupplierReturnDetailDialog",
+  render: `h(Dialog.SupplierReturnDetailDialog, { returnId: 9, open: true, onOpenChange: function () {} })`,
+  detailPath: "/compras/devoluciones-proveedor/9/",
+  success: {
+    id: 9, folio: "DEV-00009", estatus: "aplicada", fecha: "2026-12-02T14:00:00-06:00", usuario_nombre: "Usuario",
+    proveedor_nombre: "ACME", recepcion_folio: "RC-00061", orden_compra: null, orden_compra_folio: null,
+    almacen_nombre: "PRODUCTO TERMINADO", sucursal_nombre: "Matriz", motivo: "Prenda dañada", detalles: [],
+  },
+  stubs: {
+    "@/src/features/supplier-returns/components/SupplierReturnPdfButton": noComponent("SupplierReturnPdfButton"),
+    "@/src/features/wms-cancellations/components/WmsCancelDialog": noComponent("WmsCancelDialog"),
+    "@/src/features/purchase-orders/hooks/usePurchaseAmountsVisibility": `exports.usePurchaseAmountsVisibility =
+      function () { return { canSeeAmounts: false, isResolved: true }; };`,
+  },
+};
+
+const DIGITAL_STOCK: DialogCase = {
+  entry: "@/src/features/digital-stock/components/DigitalStockDetailDialog",
+  render: `h(Dialog.DigitalStockDetailDialog, {
+    target: { fila: { variante_id: 12, sku: "SKU-12", nombre: "Playera", activo: true }, sucursal: undefined },
+    open: true, onOpenChange: function () {}, module: "sales", pedidoOrigin: "sales-digital-stock",
+  })`,
+  detailPath: "/ventas/stock-digital/12/",
+  success: {},
+  stubs: {},
+};
+
 const scripts = new Map<DialogCase, string>();
 
 /** `responses`: lo que responde el detalle en cada petición, en orden; luego, 200. */
@@ -123,9 +154,11 @@ const mount = async (page: Page, dialog: DialogCase, responses: FakeResponse[]) 
     var client = new query.QueryClient({
       defaultOptions: { queries: { retry: false, staleTime: 900000, refetchOnWindowFocus: false } },
     });
+    // Para provocar una relectura desde la prueba (\`invalidateQueries\`).
+    window.__client = client;
     var session = {
       expires: "2099-01-01T00:00:00.000Z",
-      user: { id: "1", role: "user", permissions: ["R-WMS-PICKING", "R-CONFIGURACION"] },
+      user: { id: "1", role: "user", permissions: ["R-WMS-PICKING", "R-CONFIGURACION", "C-WMS-RECEPCIONES"] },
     };
     createRoot(document.getElementById("root")).render(
       h(SessionProvider, { session: session, refetchOnWindowFocus: false },
@@ -152,6 +185,12 @@ const mount = async (page: Page, dialog: DialogCase, responses: FakeResponse[]) 
 };
 
 const serverError: FakeResponse = { status: 503, body: { detail: "simulado" } };
+
+/** Con datos en pantalla, la siguiente lectura (invalidada) responde `next`. */
+const refetchWith = async (page: Page, responses: FakeResponse[], next: FakeResponse) => {
+  responses.push(next);
+  await page.evaluate(() => (window as unknown as { __client: { invalidateQueries: () => Promise<void> } }).__client.invalidateQueries());
+};
 const retryButton = (page: Page) => page.getByRole("button", { name: "Reintentar" });
 const RAW_TEXT = /Network Error|timeout of|Request failed with status code/;
 
@@ -209,6 +248,24 @@ test.describe("StockTransferDetailDialog", () => {
     });
   }
 
+  test("un 403 al releer con datos en pantalla: vacía el cuerpo y quita Revertir", async ({ page }) => {
+    const responses: FakeResponse[] = [];
+    const backend = await mount(page, TRANSFER, responses);
+    await expect(loaded(page)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Revertir" })).toBeVisible();
+
+    await refetchWith(page, responses, {
+      status: 403,
+      body: { detail: "No tienes permiso para consultar esta información." },
+    });
+
+    await expect(page.getByText("No tienes permiso para consultar esta información.")).toBeVisible();
+    await expect(loaded(page)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Revertir" })).toHaveCount(0);
+    await expect(retryButton(page)).toHaveCount(0);
+    expect(backend.requests).toBe(2);
+  });
+
   test("un 404: el aviso fijo, sin Reintentar", async ({ page }) => {
     const backend = await mount(page, TRANSFER, [{ status: 404, body: { detail: "No encontrado." } }]);
     await expect(page.getByText("No tienes acceso a este traspaso o ya no existe.")).toBeVisible();
@@ -261,6 +318,52 @@ test.describe("PickingDetailByIdDialog", () => {
 
     await context.setOffline(false);
     await expect(page.getByText("Contenido del surtido")).toBeVisible();
+  });
+});
+
+test.describe("SupplierReturnDetailDialog", () => {
+  const loaded = (page: Page) => page.getByText("Prenda dañada");
+  const NO_ACCESS = "No tienes acceso a esta devolución o ya no existe.";
+
+  test("un 403: el motivo del backend, sin Reintentar y pedido una sola vez", async ({ page }) => {
+    const backend = await mount(page, SUPPLIER_RETURN, [
+      { status: 403, body: { detail: "No tienes permiso para esta acción (R-WMS-RECEPCIONES)." } },
+    ]);
+    await expect(page.getByText("No tienes permiso para esta acción (R-WMS-RECEPCIONES).")).toBeVisible();
+    await expect(retryButton(page)).toHaveCount(0);
+    expect(backend.requests).toBe(1);
+  });
+
+  test("un 403 sin motivo: el aviso de acceso de siempre", async ({ page }) => {
+    const backend = await mount(page, SUPPLIER_RETURN, [{ status: 403, body: {} }]);
+    await expect(page.getByText(NO_ACCESS)).toBeVisible();
+    await expect(retryButton(page)).toHaveCount(0);
+    expect(backend.requests).toBe(1);
+  });
+
+  test("un 403 al releer con datos en pantalla: vacía el cuerpo y quita Cancelar", async ({ page }) => {
+    const responses: FakeResponse[] = [];
+    const backend = await mount(page, SUPPLIER_RETURN, responses);
+    await expect(loaded(page)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Cancelar" })).toBeVisible();
+
+    await refetchWith(page, responses, { status: 403, body: { detail: "Sin acceso a devoluciones." } });
+
+    await expect(page.getByText("Sin acceso a devoluciones.")).toBeVisible();
+    await expect(loaded(page)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Cancelar" })).toHaveCount(0);
+    expect(backend.requests).toBe(2);
+  });
+});
+
+test.describe("DigitalStockDetailDialog", () => {
+  test("un 400 con varios campos: sus mensajes unidos (rejectionMessage), pedido una sola vez", async ({ page }) => {
+    const backend = await mount(page, DIGITAL_STOCK, [
+      { status: 400, body: { sucursal: "No es una sucursal de tu empresa.", variante: ["SKU inactivo."] } },
+    ]);
+    await expect(page.getByText("No es una sucursal de tu empresa. · SKU inactivo.")).toBeVisible();
+    await expect(retryButton(page)).toHaveCount(0);
+    expect(backend.requests).toBe(1);
   });
 });
 
