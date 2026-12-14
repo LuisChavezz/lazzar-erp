@@ -2,6 +2,7 @@ import { type QueryClient, useMutation, useQueryClient } from "@tanstack/react-q
 import toast from "react-hot-toast";
 import { AxiosError } from "axios";
 import { firstDrfMessage } from "@/src/utils/firstDrfMessage";
+import { readableTextBody } from "@/src/utils/requestFailureMessage";
 import { createNotaCredito } from "../services/actions";
 import type {
   CreateNotaCreditoPayload,
@@ -108,7 +109,11 @@ const HEADER_FIELDS: NotaCreditoHeaderErrorField[] = [
  * Siempre devuelve un objeto (nunca `null`): ante un error inesperado deja un
  * `formError` genérico para que el banner siempre aparezca.
  */
-export function parseNotaCreditoError(error: unknown): ParsedNotaCreditoError {
+export function parseNotaCreditoError(
+  error: unknown,
+  /** Genérico sin mensaje legible: cada llamador lo redacta para su acción. */
+  fallback = "Error al registrar la nota de crédito.",
+): ParsedNotaCreditoError {
   const result: ParsedNotaCreditoError = {
     fieldErrors: {},
     lineErrors: {},
@@ -122,7 +127,7 @@ export function parseNotaCreditoError(error: unknown): ParsedNotaCreditoError {
   };
 
   if (!(error instanceof AxiosError)) {
-    result.formError = "Error al registrar la nota de crédito.";
+    result.formError = fallback;
     return result;
   }
 
@@ -139,10 +144,12 @@ export function parseNotaCreditoError(error: unknown): ParsedNotaCreditoError {
   result.conflict = error.response?.status === 409;
   const data = error.response?.data;
 
-  // Respuesta 4xx en texto plano.
-  if (typeof data === "string" && data.trim().length > 0) {
-    result.formError = data;
-    result.messages.push(data);
+  // Respuesta 4xx en texto plano: solo si es un mensaje (no vacío ni una página
+  // HTML); si no, el genérico (EC-1090). Red, timeout y 5xx ya salieron arriba.
+  if (typeof data === "string") {
+    const text = readableTextBody(data);
+    result.formError = text ?? fallback;
+    if (text) result.messages.push(text);
     return result;
   }
 
@@ -157,13 +164,13 @@ export function parseNotaCreditoError(error: unknown): ParsedNotaCreditoError {
       result.formError = messages[0];
       result.messages.push(...messages);
     } else {
-      result.formError = "Error al registrar la nota de crédito.";
+      result.formError = fallback;
     }
     return result;
   }
 
   if (!data || typeof data !== "object") {
-    result.formError = error.message || "Error al registrar la nota de crédito.";
+    result.formError = fallback;
     return result;
   }
 

@@ -1,5 +1,7 @@
 import { AxiosError } from "axios";
 import { firstDrfMessage } from "@/src/utils/firstDrfMessage";
+import { isActionOutcomeUnknown } from "@/src/utils/actionOutcome";
+import { readableTextBody, requestFailureMessage } from "@/src/utils/requestFailureMessage";
 
 /** Campos del formulario de alta que el backend puede señalar en un `400`. */
 export type CuentaPorPagarErrorField =
@@ -38,6 +40,12 @@ export type CuentaPorPagarErrorKind = "validation" | "conflict" | "unexpected";
  */
 export interface ParsedCuentaPorPagarError {
   kind: CuentaPorPagarErrorKind;
+  /**
+   * El backend no respondió (`isActionOutcomeUnknown`: red, timeout o un
+   * 502/503/504): la operación pudo aplicarse. NO se puede afirmar que no se
+   * registró ni que no se eliminó nada.
+   */
+  unconfirmed?: boolean;
   formError?: string;
   fieldErrors: Partial<Record<CuentaPorPagarErrorField, string>>;
   messages: string[];
@@ -63,6 +71,47 @@ export const CXP_CONFLICT_FALLBACK_MESSAGE =
 
 const isFormField = (key: string): key is CuentaPorPagarErrorField =>
   FORM_FIELDS.has(key);
+
+/**
+ * Alta sin respuesta. Reenviarla no duplica la cuenta (el backend rechaza una
+ * segunda CxP para la misma factura con un 400), pero sí daría un rechazo
+ * confuso: se pide revisar el listado antes.
+ */
+export const CXP_CREATE_UNCONFIRMED_MESSAGE =
+  "No se recibió respuesta del servidor: la cuenta por pagar pudo haberse registrado. Revisa el listado de cuentas por pagar antes de volver a intentarlo.";
+
+/** Borrado sin respuesta: la cuenta pudo haberse eliminado. */
+export const CXP_DELETE_UNCONFIRMED_MESSAGE =
+  "No se recibió respuesta del servidor: la cuenta por pagar pudo haberse eliminado. Revisa el listado actualizado antes de volver a intentarlo.";
+
+/**
+ * Normaliza el error del alta o del borrado separando antes el resultado
+ * desconocido (`isActionOutcomeUnknown`), como las pólizas: sin respuesta no
+ * se dice que no se aplicó, y el aviso manda a revisar el listado. Lo demás
+ * va a `parseCuentaPorPagarError` (un 409 sigue siendo `conflict`).
+ */
+export function parseCuentaPorPagarActionError(
+  error: unknown,
+  action: "create" | "delete",
+): ParsedCuentaPorPagarError {
+  if (isActionOutcomeUnknown(error)) {
+    const message =
+      action === "create" ? CXP_CREATE_UNCONFIRMED_MESSAGE : CXP_DELETE_UNCONFIRMED_MESSAGE;
+    return {
+      kind: "unexpected",
+      unconfirmed: true,
+      formError: message,
+      fieldErrors: {},
+      messages: [message],
+    };
+  }
+  return parseCuentaPorPagarError(
+    error,
+    action === "create"
+      ? "Error al registrar la cuenta por pagar."
+      : "Error al eliminar la cuenta por pagar.",
+  );
+}
 
 /**
  * Normaliza el error de las operaciones de cuenta por pagar (alta y borrado).
@@ -116,11 +165,22 @@ export function parseCuentaPorPagarError(
   const genericMessage =
     result.kind === "conflict" ? CXP_CONFLICT_FALLBACK_MESSAGE : fallback;
 
+  // Sin respuesta legible (timeout, red, 5xx sin JSON ni texto): el texto en
+  // español, nunca el de axios ni la página HTML del error (EC-1090). Los
+  // hooks separan antes el resultado desconocido (`parseCuentaPorPagarActionError`).
+  const unreadable = requestFailureMessage(error);
+  if (unreadable) {
+    pushFormError(unreadable);
+    return result;
+  }
+
   const data = error.response?.data;
 
-  // Respuesta en texto plano (p. ej. un 500 con string).
-  if (typeof data === "string" && data.trim().length > 0) {
-    pushFormError(data);
+  // Respuesta en texto plano: solo si es un mensaje (no vacío ni HTML).
+  if (typeof data === "string") {
+    const text = readableTextBody(data);
+    if (text) pushFormError(text);
+    else result.formError = genericMessage;
     return result;
   }
 
@@ -137,8 +197,7 @@ export function parseCuentaPorPagarError(
   }
 
   if (!data || typeof data !== "object") {
-    result.formError =
-      result.kind === "conflict" ? genericMessage : error.message || fallback;
+    result.formError = genericMessage;
     return result;
   }
 

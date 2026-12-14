@@ -117,16 +117,11 @@ export const deleteNotaCreditoMutationOptions = (queryClient: QueryClient) =>
         });
       }
       logUnexpectedError(err);
-      // Solo `messages` — no se cae a `parsed.formError`: cuando el parser no
-      // extrae ningún mensaje, ese campo trae un genérico redactado para el ALTA
-      // ("Error al registrar la nota de crédito") o el propio texto de axios, y
-      // ninguno de los dos describe un borrado.
-      const parsed = parseNotaCreditoError(err);
-      toast.error(
-        parsed.messages.length > 0
-          ? parsed.messages.join("\n")
-          : "Error al eliminar la nota de crédito",
-      );
+      // Los mensajes del backend o, si no trae ninguno legible, el genérico del
+      // BORRADO (el parser recibe el mismo respaldo, nunca el del alta).
+      const fallback = "Error al eliminar la nota de crédito.";
+      const parsed = parseNotaCreditoError(err, fallback);
+      toast.error(parsed.messages.length > 0 ? parsed.messages.join("\n") : fallback);
     },
     onSettled: () => invalidateCreditNoteQueries(queryClient, "document"),
     onSuccess: (_data, id) => {

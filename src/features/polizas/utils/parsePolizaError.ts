@@ -1,6 +1,7 @@
 import { AxiosError } from "axios";
 import { firstDrfMessage } from "@/src/utils/firstDrfMessage";
 import { isWholeArrayDrfError } from "@/src/utils/isWholeArrayDrfError";
+import { readableTextBody, requestFailureMessage } from "@/src/utils/requestFailureMessage";
 
 /** Campos de CABECERA que el backend puede señalar en un `400`. */
 export type PolizaHeaderErrorField =
@@ -90,12 +91,22 @@ export function parsePolizaError(
     return result;
   }
 
+  // Sin respuesta legible (timeout, red, 5xx sin JSON ni texto): el texto en
+  // español, nunca el de axios ni la página HTML del error (EC-1090). Los
+  // hooks ya separan antes el resultado desconocido (`isActionOutcomeUnknown`).
+  const unreadable = requestFailureMessage(error);
+  if (unreadable) {
+    pushFormError(unreadable);
+    return result;
+  }
+
   const data = error.response?.data;
 
-  // Respuesta en texto plano (p. ej. un 500 con string).
-  if (typeof data === "string" && data.trim().length > 0) {
-    result.formError = data;
-    result.messages.push(data);
+  // Respuesta en texto plano: solo si es un mensaje (no vacío ni HTML).
+  if (typeof data === "string") {
+    const text = readableTextBody(data);
+    if (text) pushFormError(text);
+    else result.formError = fallback;
     return result;
   }
 
@@ -115,7 +126,7 @@ export function parsePolizaError(
   }
 
   if (!data || typeof data !== "object") {
-    result.formError = error.message || fallback;
+    result.formError = fallback;
     return result;
   }
 

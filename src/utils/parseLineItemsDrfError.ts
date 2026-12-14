@@ -1,6 +1,7 @@
 import { isAxiosError } from "axios";
 import { firstDrfMessage } from "@/src/utils/firstDrfMessage";
 import { isWholeArrayDrfError } from "@/src/utils/isWholeArrayDrfError";
+import { readableTextBody, requestFailureMessage } from "@/src/utils/requestFailureMessage";
 
 /**
  * Error de alta de un documento con LÍNEAS (pago, cobro…), normalizado para que
@@ -102,10 +103,21 @@ export function parseLineItemsDrfError<H extends string>(
     return result;
   }
 
+  // Sin respuesta legible (timeout, red, 5xx sin JSON ni texto): el texto en
+  // español, nunca el de axios ni la página HTML del error (EC-1090).
+  const unreadable = requestFailureMessage(error);
+  if (unreadable) {
+    pushFormMessage(unreadable);
+    return result;
+  }
+
   const data = error.response?.data;
 
-  if (typeof data === "string" && data.trim().length > 0) {
-    pushFormMessage(data);
+  // Texto plano: solo si es un mensaje (no vacío ni HTML); si no, el genérico.
+  if (typeof data === "string") {
+    const text = readableTextBody(data);
+    if (text) pushFormMessage(text);
+    else result.formError = genericMessage;
     return result;
   }
 
@@ -119,7 +131,7 @@ export function parseLineItemsDrfError<H extends string>(
   }
 
   if (!data || typeof data !== "object") {
-    result.formError = error.message || genericMessage;
+    result.formError = genericMessage;
     return result;
   }
 

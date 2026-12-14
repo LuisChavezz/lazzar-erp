@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { createCuentaPorPagar } from "../services/actions";
 import {
-  parseCuentaPorPagarError,
+  parseCuentaPorPagarActionError,
   type ParsedCuentaPorPagarError,
 } from "../utils/parseCuentaPorPagarError";
 
@@ -49,7 +49,9 @@ export const useCreateCuentaPorPagar = (
       void queryClient.invalidateQueries({ queryKey: ["cuentas-por-pagar"] });
       void queryClient.invalidateQueries({ queryKey: ["facturas-proveedor"] });
 
-      const parsed = parseCuentaPorPagarError(error);
+      // Sin respuesta (`unconfirmed`) la cuenta pudo registrarse: el aviso lo
+      // dice y manda a revisar el listado, que se acaba de invalidar.
+      const parsed = parseCuentaPorPagarActionError(error, "create");
       onServerError?.(parsed);
 
       toast.error(
