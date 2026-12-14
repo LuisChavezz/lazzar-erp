@@ -252,11 +252,11 @@ const stockMovementReportColumns: ColumnDef<StockMovementReportRow>[] = [
       const n = Number(signed) || 0;
       // Movimientos en 0 que sí llevan piezas: se muestran las piezas, sin signo.
       // - Transferencia sin filtro de almacén: el backend la manda en 0 porque no
-      //   cambia el total; en el azul de su tipo. Con un almacén filtrado trae su
-      //   signo y cae al caso común.
-      // - Devolución documental (`isDocumentaryReturnMovement`): en slate, porque
-      //   el azul es del texto accionable. La reversa de Calidad trae su signo y
-      //   cae al caso común.
+      //   cambia el total. Conserva el color que ya tenía (EC-1100 no lo toca).
+      //   Con un almacén filtrado trae su signo y cae al caso común.
+      // - Devolución documental (`isDocumentaryReturnMovement`): en slate; un
+      //   color nuevo no usa azul, que la guía reserva al texto accionable. La
+      //   reversa de Calidad trae su signo y cae al caso común.
       const zeroTransfer = row.original.tipo_movimiento === "TRANSFERENCIA" && n === 0;
       if (zeroTransfer || isDocumentaryReturnMovement(row.original.origen_tipo, n)) {
         return (
