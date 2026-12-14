@@ -17,6 +17,7 @@ import { PurchaseOrderPreOrdenLinks } from "@/src/features/purchase-orders/compo
 import { getReceiptColumns } from "@/src/features/receipts/components/ReceiptColumns";
 import { getSupplierPurchaseOrderHistoryColumns } from "@/src/features/suppliers/components/SupplierPurchaseOrderHistoryColumns";
 import { toReactElement } from "./support/pwJsx";
+import { session } from "./support/session";
 
 /**
  * EC-1071: las celdas REALES de los siete enlaces que cruzan módulos. Con el
@@ -24,11 +25,6 @@ import { toReactElement } from "./support/pwJsx";
  * texto, sin `<a>`; con el permiso del destino, enlace. Así, si una celda
  * vuelve a un `next/link` sin revisar acceso, esta prueba falla.
  */
-
-const session = (permissions: string[]) => ({
-  expires: "2099-01-01T00:00:00.000Z",
-  user: { id: "1", role: "user", permissions },
-});
 
 const render = (permissions: string[], node: unknown) =>
   renderToStaticMarkup(

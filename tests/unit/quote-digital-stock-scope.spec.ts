@@ -5,16 +5,12 @@ import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { QuoteDetailsProducts } from "@/src/features/quotes/components/QuoteDetailsProducts";
 import { toReactElement } from "./support/pwJsx";
+import { session } from "./support/session";
 
 /**
  * EC-1069: las columnas de stock digital por renglón de la cotización dicen a
  * la vista que son de toda la empresa (su alcance, decidido en EC-978).
  */
-
-const session = (permissions: string[]) => ({
-  expires: "2099-01-01T00:00:00.000Z",
-  user: { id: "1", role: "user", permissions },
-});
 
 const render = (value: unknown, element: ReactElement) =>
   renderToStaticMarkup(

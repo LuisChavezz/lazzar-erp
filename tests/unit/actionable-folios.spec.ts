@@ -16,6 +16,7 @@ import { PedidoFolioLink } from "@/src/features/orders/components/PedidoFolioLin
 import { purchaseOrderDetailHref } from "@/src/features/purchase-orders/constants/purchaseOrderDetailOrigins";
 import { canAccessRoute } from "@/src/utils/routeAccess";
 import { toReactElement } from "./support/pwJsx";
+import { session } from "./support/session";
 
 /**
  * EC-1071: todo texto accionable (folio o nombre que abre un detalle, un
@@ -24,11 +25,6 @@ import { toReactElement } from "./support/pwJsx";
  * cuando no. Se renderiza en el servidor: `SessionProvider` con la sesión dada
  * (`undefined` = aún cargando) y, para el menú de Radix, su `Theme`.
  */
-
-const session = (permissions: string[]) => ({
-  expires: "2099-01-01T00:00:00.000Z",
-  user: { id: "1", role: "user", permissions },
-});
 
 const render = (value: unknown, node: unknown) =>
   renderToStaticMarkup(

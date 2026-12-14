@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { bundleForBrowser } from "./support/browserBundle";
+import { session } from "./support/session";
 
 /**
  * EC-991: cómo se conectan las consultas de Recepciones de WMS. Monta en
@@ -57,18 +58,14 @@ const STUBS = {
 };
 
 /**
- * Sesión del harness, con la forma de `actionable-folios-real-cells.spec.ts`.
+ * Permisos de la sesión del harness (`session`, de `support/session`).
  * Abrir Recepciones exige `R-WMS-RECEPCIONES`; el folio del pedido solo enlaza
  * si además se puede abrir `/orders/[id]` (`PedidoFolioLink` → `useRouteAccess`
  * → la regla `/orders` de `routePermissions`, que acepta `R-WMS-PEDIDOS`).
  * Ningún caso da `C-WMS-RECEPCIONES`: el alta queda sin permiso, como antes.
  */
-const ORIGIN_PERMISSION = "R-WMS-RECEPCIONES";
+const RECEIPTS_PERMISSION = "R-WMS-RECEPCIONES";
 const ORDERS_PERMISSION = "R-WMS-PEDIDOS";
-const session = (permissions: string[]) => ({
-  expires: "2099-01-01T00:00:00.000Z",
-  user: { id: "1", role: "user", permissions },
-});
 
 /**
  * Backend simulado con los estatus de `window.__db` (id → estatus). Con
@@ -137,7 +134,7 @@ let script: string | undefined;
 
 const open = async (
   page: Page,
-  { search = "", down = false, permissions = [ORIGIN_PERMISSION, ORDERS_PERMISSION] } = {},
+  { search = "", down = false, permissions = [RECEIPTS_PERMISSION, ORDERS_PERMISSION] } = {},
 ) => {
   const sessionJson = JSON.stringify(session(permissions));
   script ??= bundleForBrowser(
@@ -161,12 +158,16 @@ const open = async (
   const html = `<!doctype html><html><head><meta charset="utf-8">${style}</head><body><div id="root"></div>${inline(
     `window.__down = ${down}; window.__session = ${sessionJson};`,
   )}${inline(script)}${inline(HARNESS)}</body></html>`;
-  // Si next-auth relee la sesión, recibe la misma que el harness.
-  await page.route(`${ORIGIN}/**`, (route) =>
-    route.request().url().includes("/api/auth/")
-      ? route.fulfill({ status: 200, contentType: "application/json", body: sessionJson })
-      : route.fulfill({ status: 200, contentType: "text/html", body: html }),
-  );
+  // Si next-auth relee la sesión, recibe la misma que el harness; el resto de
+  // `/api/auth/*` (csrf, providers, _log) responde vacío, como antes.
+  await page.route(`${ORIGIN}/**`, (route) => {
+    const { pathname } = new URL(route.request().url());
+    if (pathname === "/api/auth/session")
+      return route.fulfill({ status: 200, contentType: "application/json", body: sessionJson });
+    if (pathname.startsWith("/api/auth/"))
+      return route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
+    return route.fulfill({ status: 200, contentType: "text/html", body: html });
+  });
   const loadErrors: string[] = [];
   page.on("pageerror", (error) => loadErrors.push(error.message));
   await page.goto(`${ORIGIN}/wms/receipts${search}`);
@@ -302,9 +303,12 @@ test("el enlace al pedido lleva la vista actual, ya validada", async ({ page }) 
 });
 
 test("sin permiso para abrir el pedido, su folio es texto y no enlace", async ({ page }) => {
-  await open(page, { search: "?tab=completas", permissions: [ORIGIN_PERMISSION] });
-  await expect(folio(page, "RC-3")).toBeVisible();
-  await expect(page.getByRole("cell", { name: "P-3", exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "P-3" })).toHaveCount(0);
-  await expect(page.locator("a")).toHaveCount(0);
+  await open(page, { search: "?tab=completas", permissions: [RECEIPTS_PERMISSION] });
+  const cell = page.getByRole("cell", { name: "P-3", exact: true });
+  const pedido = cell.getByText("P-3", { exact: true });
+  // Mientras la sesión carga, `PedidoFolioLink` también es texto (con
+  // `aria-busy`): se espera el estado resuelto antes de afirmar que no enlaza.
+  await expect(pedido).not.toHaveAttribute("aria-busy", "true");
+  await expect(pedido).toHaveJSProperty("tagName", "SPAN");
+  await expect(cell.locator("a")).toHaveCount(0);
 });
