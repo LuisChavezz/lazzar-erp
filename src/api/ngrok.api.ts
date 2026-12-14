@@ -1,5 +1,6 @@
 import "server-only";
 import axios from "axios";
+import { DEFAULT_REQUEST_TIMEOUT_MS } from "@/src/constants/httpTimeouts";
 
 /**
  * Cliente axios para el servidor de archivos interno expuesto vía túnel ngrok.
@@ -30,12 +31,19 @@ const getNgrokConfig = () => {
   return { baseURL, token };
 };
 
+/* Mismo tope que `v1_api` (EC-939, EC-1104): sin él, un túnel que acepta la
+ * conexión y no responde dejaba al Route Handler esperando hasta el límite de
+ * la función. La subida pasa `SLOW_REQUEST_TIMEOUT_MS` por llamada.
+ * `clarifyTimeoutError` hace que el timeout llegue como `ETIMEDOUT`
+ * (`isRequestTimeoutError`). */
 const ngrok_api = axios.create({
   headers: {
     // Omite la pantalla de advertencia del free tier de ngrok.
     "ngrok-skip-browser-warning": "true",
   },
   proxy: false,
+  timeout: DEFAULT_REQUEST_TIMEOUT_MS,
+  transitional: { clarifyTimeoutError: true },
 });
 
 /* Configuración perezosa: resolver las variables por petición hace que una

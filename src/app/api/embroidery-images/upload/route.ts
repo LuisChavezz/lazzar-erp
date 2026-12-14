@@ -2,6 +2,8 @@ import axios from "axios";
 import { NextResponse } from "next/server";
 import { ngrok_api } from "@/src/api/ngrok.api";
 import { requireAuthenticatedSession } from "@/src/lib/routeHandlers";
+import { SLOW_REQUEST_TIMEOUT_MS } from "@/src/constants/httpTimeouts";
+import { isRequestTimeoutError, REQUEST_TIMEOUT_MESSAGE } from "@/src/utils/requestTimeout";
 import {
   MAX_EMBROIDERY_IMAGE_BYTES,
   MAX_EMBROIDERY_IMAGE_LABEL,
@@ -80,14 +82,21 @@ export async function POST(request: Request) {
   forwarded.append("image", image, image.name);
 
   try {
+    // Tope lento: una subida puede pasar legítimamente de 30 s (EC-1104).
     const { data } = await ngrok_api.post<NgrokUploadResponse>(
       "/api/external-upload",
       forwarded,
+      { timeout: SLOW_REQUEST_TIMEOUT_MS },
     );
 
     return NextResponse.json(data);
   } catch (error) {
     console.error("Error al subir la imagen de bordado:", error);
+
+    // El túnel no respondió dentro del tope de la subida (EC-1104).
+    if (isRequestTimeoutError(error)) {
+      return NextResponse.json({ error: REQUEST_TIMEOUT_MESSAGE }, { status: 504 });
+    }
 
     if (axios.isAxiosError(error)) {
       return NextResponse.json(
