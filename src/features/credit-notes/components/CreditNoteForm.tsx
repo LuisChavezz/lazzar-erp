@@ -14,6 +14,7 @@ import {
   FormSubmitButton,
 } from "@/src/components/FormButtons";
 import { Button } from "@/src/components/Button";
+import { ConfirmDialog } from "@/src/components/ConfirmDialog";
 import { PendingCreateNotice } from "@/src/components/PendingCreateNotice";
 import { FormSection } from "@/src/components/FormSection";
 import { COMPACT_FIELD_CLS } from "@/src/constants/formStyles";
@@ -115,16 +116,21 @@ export default function CreditNoteForm({
     addLines,
     removeLine,
     submitAs,
+    validateAs,
     retryPendingCreate,
     handleFormSubmit,
     handleReset,
   } = useCreditNoteForm({ cuenta, onSuccess, submitLockRef, pendingCreate });
 
   const [isLinesPickerOpen, setIsLinesPickerOpen] = useState(false);
+  // Confirmación de "Emitir nota" (EC-1110): emitir mueve el saldo de la cuenta
+  // por cobrar y puede timbrar un CFDI, como el "Emitir" de la lista.
+  const [isEmitConfirmOpen, setIsEmitConfirmOpen] = useState(false);
 
   // ── Suscripciones reactivas ──────────────────────────────────────────────
   const factura = useStore(form.store, (state) => state.values.factura);
   const facturaFolio = useStore(form.store, (state) => state.values.factura_folio);
+  const folio = useStore(form.store, (state) => state.values.folio);
   const monedaCodigo = useStore(form.store, (state) => state.values.moneda_codigo);
   const cxcSaldo = useStore(form.store, (state) => state.values.cxc_saldo);
   const lines = useStore(form.store, (state) => state.values.nota_credito_detalles);
@@ -562,8 +568,8 @@ export default function CreditNoteForm({
             </div>
           </FormSection>
 
-          {/* El alta con "Emitir nota" no pasa por una confirmación: el aviso del
-              timbrado va visible junto a los botones, descrito por "Emitir nota". */}
+          {/* La confirmación de "Emitir nota" lleva el aviso del timbrado; aquí
+              quedan el motivo del bloqueo y el aviso de factura sin timbrar. */}
           {emitBlockReason ? (
             <p
               id="credit-note-emit-block-reason"
@@ -573,23 +579,15 @@ export default function CreditNoteForm({
               {emitBlockReason}
             </p>
           ) : (
-            <>
+            unstampedWarning && (
               <p
-                id="credit-note-emit-stamp-warning"
-                className="mb-3 text-xs text-amber-600 dark:text-amber-400 text-right"
+                id="credit-note-emit-unstamped-warning"
+                role="status"
+                className="mb-3 text-xs font-medium text-amber-700 dark:text-amber-400 text-right"
               >
-                {CREDIT_NOTE_EMIT_STAMP_WARNING}
+                {`${unstampedWarning} ${UNSTAMPED_EMIT_CONSEQUENCE}`}
               </p>
-              {unstampedWarning && (
-                <p
-                  id="credit-note-emit-unstamped-warning"
-                  role="status"
-                  className="mb-3 text-xs font-medium text-amber-700 dark:text-amber-400 text-right"
-                >
-                  {`${unstampedWarning} ${UNSTAMPED_EMIT_CONSEQUENCE}`}
-                </p>
-              )}
-            </>
+            )
           )}
           <div className="flex flex-wrap items-center justify-end gap-3">
             <FormSecondaryButton
@@ -600,8 +598,8 @@ export default function CreditNoteForm({
             />
             <FormCancelButton onClick={handleReset} disabled={isPending} />
             {/* Dos salidas explícitas. Guardar como borrador NO toca la cuenta
-                por cobrar; emitir aplica el crédito de inmediato. El `fieldset`
-                de arriba deshabilita ambos
+                por cobrar; emitir aplica el crédito de inmediato y pasa antes
+                por una confirmación. El `fieldset` de arriba deshabilita ambos
                 mientras hay un envío en vuelo o pendiente, así que la etiqueta
                 de pendiente solo hace falta en el que se pulsó. */}
             <FormSubmitButton
@@ -623,18 +621,18 @@ export default function CreditNoteForm({
             </FormSubmitButton>
             <FormSubmitButton
               type="button"
-              onClick={() => submitAs("Emitida")}
+              onClick={() => {
+                if (validateAs("Emitida")) setIsEmitConfirmOpen(true);
+              }}
               disabled={emitDisabled}
               aria-describedby={
                 isBlocked
                   ? PENDING_NOTE_ID
                   : emitBlockReason
                     ? "credit-note-emit-block-reason"
-                    : emitDisabled
-                      ? undefined
-                      : unstampedWarning
-                        ? "credit-note-emit-stamp-warning credit-note-emit-unstamped-warning"
-                        : "credit-note-emit-stamp-warning"
+                    : unstampedWarning && !emitDisabled
+                      ? "credit-note-emit-unstamped-warning"
+                      : undefined
               }
               isPending={isPending && estatusIntent === "Emitida"}
               loadingLabel="Emitiendo..."
@@ -645,6 +643,22 @@ export default function CreditNoteForm({
           </div>
         </fieldset>
       </form>
+
+      <ConfirmDialog
+        open={isEmitConfirmOpen}
+        onOpenChange={setIsEmitConfirmOpen}
+        title="Emitir Nota de Crédito"
+        description={`¿Deseas emitir la nota ${folio.trim() || "de crédito"} por ${
+          total === null ? "—" : formatMoneyValueOrDash(total, monedaCodigo)
+        } sobre la factura ${facturaFolio || `#${factura}`}? Su total se descontará del saldo por cobrar de la factura y podrá marcarla como pagada. Después de emitirla ya no podrá eliminarse. ${CREDIT_NOTE_EMIT_STAMP_WARNING}${
+          unstampedWarning ? ` ${unstampedWarning}` : ""
+        }`}
+        confirmText="Emitir nota"
+        cancelText="Volver"
+        // Se cierra al confirmar y el envío sigue en el formulario: su botón
+        // muestra "Emitiendo..." y el candado del envío corta un segundo clic.
+        onConfirm={() => submitAs("Emitida")}
+      />
 
       {/* Selector apilado ENCIMA del formulario, que permanece montado detrás
           para no perder lo capturado. */}

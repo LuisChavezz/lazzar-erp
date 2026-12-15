@@ -348,6 +348,25 @@ export function useCreditNoteForm({
     void runWithSubmitLock(submitLockRef, () => form.handleSubmit());
   };
 
+  /**
+   * Valida lo capturado como si se enviara con `estatus`, sin enviarlo: antes
+   * de pedir la confirmación de "Emitir nota", para no confirmar una nota que el
+   * esquema va a rechazar. Pinta los errores, como el envío.
+   */
+  const validateAs = (estatus: NotaCreditoFormValues["estatus"]): boolean => {
+    if (submitLockRef.current || pendingCreate.isBlocked) return false;
+    form.setFieldValue("estatus", estatus);
+    setServerBanner(null);
+    const parsed = NotaCreditoFormSchema.safeParse(form.state.values);
+    if (parsed.success) return true;
+    const nextErrors: Record<string, string> = {};
+    parsed.error.issues.forEach((issue) => {
+      const key = issue.path.join(".");
+      if (!nextErrors[key]) nextErrors[key] = issue.message;
+    });
+    setErrors(nextErrors);
+    return false;
+  };
 
   /**
    * `onSubmit` nativo del `<form>`: se dispara al pulsar Enter dentro de un
@@ -381,6 +400,7 @@ export function useCreditNoteForm({
     addLines,
     removeLine,
     submitAs,
+    validateAs,
     /**
      * «Reintentar envío» desde este paso: un rechazo definitivo del reenvío se
      * reparte en el formulario (`handleRetryFailure`).
