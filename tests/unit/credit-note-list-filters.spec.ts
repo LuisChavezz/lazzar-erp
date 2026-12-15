@@ -149,6 +149,8 @@ test.describe("columnas", () => {
       "Timbrada",
       "Sin timbrar",
       "Timbrado pendiente",
+      "Cancelación solicitada",
+      "Cancelado ante el SAT",
     ]);
     expect(column("cliente_nombre").meta?.headerFilter).toBeUndefined();
     expect(column("vendedor_nombre").meta?.headerFilter).toBeUndefined();

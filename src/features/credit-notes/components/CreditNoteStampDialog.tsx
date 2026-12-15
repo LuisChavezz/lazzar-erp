@@ -36,7 +36,7 @@ export function CreditNoteStampDialog({ nota, open, onOpenChange }: CreditNoteSt
       open={open}
       onOpenChange={onOpenChange}
       title="Timbrar nota de crédito"
-      description={`Se timbrará ante el SAT el CFDI de egreso de la nota ${notaLabel}, relacionado con la factura${facturaLabel}. Es un acto fiscal irreversible: una vez timbrado, el CFDI no puede cancelarse desde el ERP.`}
+      description={`Se timbrará ante el SAT el CFDI de egreso de la nota ${notaLabel}, relacionado con la factura${facturaLabel}. Es un acto fiscal irreversible: una vez timbrado, el CFDI solo puede anularse cancelando la nota, que lo cancela ante el SAT.`}
       isStamping={isStamping}
       isIdle={isIdle}
       onConfirm={() => {

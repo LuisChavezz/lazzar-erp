@@ -44,7 +44,7 @@ const STUBS = {
     exports.getNotaCredito = function (id) { return window.__detail(id); };
     exports.emitirNotaCredito = function (id) { return window.__emit(id); };
     exports.timbrarNotaCredito = function (id) { return window.__stamp(id); };
-    exports.cancelarNotaCredito = function (id, motivo) { return window.__cancel(id, motivo); };
+    exports.cancelarNotaCredito = function (args) { return window.__cancel(args.id, args.motivo); };
   `,
   "@/src/features/invoicing/services/actions": `
     exports.getInvoiceDetail = function (id) {

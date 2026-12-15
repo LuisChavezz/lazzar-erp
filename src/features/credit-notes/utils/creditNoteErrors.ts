@@ -283,28 +283,39 @@ export const reconcileNotaCreditoCfdiErrorMessage = (error: unknown): string => 
   );
 };
 
-/** Cancelación sin confirmar: pudo aplicarse (nota Cancelada y saldo devuelto). */
+/**
+ * Cancelación sin confirmar: pudo aplicarse (nota Cancelada y saldo devuelto) y,
+ * si estaba timbrada, su CFDI pudo cancelarse ante el SAT.
+ */
 export const CREDIT_NOTE_CANCEL_UNCONFIRMED_MESSAGE =
-  "No se pudo confirmar la cancelación: el servidor no respondió a tiempo. Revisa el estatus de la nota antes de reintentar; pudo quedar cancelada.";
+  "No se pudo confirmar la cancelación: el servidor no respondió a tiempo. Revisa el estatus de la nota antes de reintentar; pudo quedar cancelada, y su CFDI ante el SAT.";
 
 /**
  * Mensaje de un fallo de `cancelar/` (EC-761), en el orden de
  * `cancelInvoiceErrorMessage`. Un `403` solo muestra su motivo
  * (`forbiddenDetailMessage`, sin `E-FIN-FACTURAS`) o el respaldo, nunca un
  * campo, como `handleDrfWriteError`. Un fallo sin confirmar (red, timeout,
- * 5xx) no muestra el cuerpo: la cancelación pudo aplicarse. Si no, el motivo
- * del backend bajo `cfdi` tal cual (timbrado sin confirmar, CFDI de egreso
- * timbrado; DRF lo manda como lista y `drfFieldMessage` lee las dos formas),
- * luego `estatus`, cualquier otro campo (`poliza`) o el `detail` (`404`, `409`)
- * y al final el respaldo genérico.
+ * 5xx) no muestra el cuerpo: la cancelación pudo aplicarse
+ * (`unconfirmedMessage`; el de cancelar solo el CFDI lo cambia). Si no, el
+ * motivo del backend tal cual (DRF lo manda como lista o como texto y
+ * `drfFieldMessage` lee las dos formas): bajo `cfdi` (timbrado sin confirmar,
+ * el SAT o Facturama no cancelaron el CFDI o no respondieron, otra cancelación
+ * en curso), bajo `motivo_sat` (falta, no es del catálogo o no es el ya fijado,
+ * nucleo-erp#1885) o bajo `estatus` (ya cancelada); luego cualquier otro campo
+ * (`poliza`) o el `detail` (`404`, `409`) y al final el respaldo genérico. El
+ * `400` de `cancelacion_pendiente` no llega aquí: el hook lo separa antes.
  */
-export const cancelNotaCreditoErrorMessage = (error: unknown): string => {
+export const cancelNotaCreditoErrorMessage = (
+  error: unknown,
+  unconfirmedMessage: string = CREDIT_NOTE_CANCEL_UNCONFIRMED_MESSAGE,
+): string => {
   const fallback = "Error al cancelar la nota de crédito";
   if (error instanceof PrecheckError) return error.message;
   if (isForbiddenError(error)) return forbiddenDetailMessage(error) ?? fallback;
-  if (isUnconfirmedFailure(error)) return CREDIT_NOTE_CANCEL_UNCONFIRMED_MESSAGE;
+  if (isUnconfirmedFailure(error)) return unconfirmedMessage;
   return (
     drfFieldMessage(error, "cfdi") ??
+    drfFieldMessage(error, "motivo_sat") ??
     drfFieldMessage(error, "estatus") ??
     firstDrfFieldMessage(error) ??
     extractErrorMessage(error, fallback)

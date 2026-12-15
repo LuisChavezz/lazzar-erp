@@ -26,6 +26,10 @@ import {
 } from "../utils/creditNoteCfdiState";
 import { getClienteLabel, getFacturaLabel, getNotaLabel } from "../utils/creditNoteLabels";
 import { useCreditNoteRowActionsContext } from "../hooks/useCreditNoteRowActions";
+import {
+  CANCEL_CANCELLED_CREDIT_NOTE_CFDI_LABEL,
+  isCancelledCreditNoteCfdiOffered,
+} from "../utils/creditNoteCancellation";
 import { getCreditNoteBreakdownBlockReason } from "../utils/creditNoteBreakdown";
 
 // ── Folio: menú de la fila ────────────────────────────────────────────────────
@@ -44,15 +48,16 @@ import { getCreditNoteBreakdownBlockReason } from "../utils/creditNoteBreakdown"
  * interacción.
  */
 function CreditNoteFolioCell({ nota }: { nota: NotaCreditoListRow }) {
-  const { onViewDetail, onEmitir, onCancel, onDelete, write } =
+  const { onViewDetail, onEmitir, onCancel, onCancelCfdi, onDelete, write } =
     useCreditNoteRowActionsContext();
   const { id, estatus } = nota;
   const isDraft = estatus === "Borrador";
   const writeBlock = financeWriteBlock(write, CREDIT_NOTE_WRITE_PERMISSION_REASON);
   const emitBlock = financeWriteBlock(write, CREDIT_NOTE_EMIT_PERMISSION_REASON);
   // Sin permiso de escritura, el motivo del permiso manda sobre el del CFDI.
-  const cfdiCancelBlockReason =
-    estatus !== "Cancelada" ? getCreditNoteCancelBlockReason(nota) : null;
+  // Solo el timbrado sin confirmar bloquea: una nota timbrada se cancela
+  // cancelando antes su CFDI ante el SAT (nucleo-erp#1885).
+  const cfdiCancelBlockReason = getCreditNoteCancelBlockReason(nota);
   // Borrador anterior a nucleo-erp#1549 que no cuadra: no se emite.
   const breakdownBlockReason = getCreditNoteBreakdownBlockReason(nota);
 
@@ -74,15 +79,26 @@ function CreditNoteFolioCell({ nota }: { nota: NotaCreditoListRow }) {
         : (breakdownBlockReason ?? undefined),
     },
     // Cancelar sobre lo que aún puede cancelarse. Sobre una `Emitida` devuelve
-    // el importe a la cuenta por cobrar; sobre un `Borrador` lo archiva sin
-    // tocar saldos. Con CFDI timbrado (o un timbrado pendiente) se muestra
-    // deshabilitado con su motivo: el backend no cancela el CFDI ante el SAT y
-    // lo dejaría vigente.
+    // el importe a la cuenta por cobrar y, si está timbrada, cancela antes su
+    // CFDI ante el SAT; sobre un `Borrador` lo archiva sin tocar saldos. Con un
+    // timbrado pendiente se muestra deshabilitado con su motivo.
     {
       label: "Cancelar nota",
       icon: BanIcon,
       onSelect: () => onCancel(id),
       visible: estatus !== "Cancelada",
+      disabled: writeBlock.disabled || cfdiCancelBlockReason !== null,
+      description: writeBlock.disabled
+        ? writeBlock.description
+        : (cfdiCancelBlockReason ?? undefined),
+    },
+    // Una nota ya `Cancelada` con su CFDI vigente: solo falta cancelarlo ante
+    // el SAT (mismo endpoint; no toca la cuenta por cobrar ni la póliza).
+    {
+      label: CANCEL_CANCELLED_CREDIT_NOTE_CFDI_LABEL,
+      icon: BanIcon,
+      onSelect: () => onCancelCfdi(id),
+      visible: isCancelledCreditNoteCfdiOffered(nota),
       disabled: writeBlock.disabled || cfdiCancelBlockReason !== null,
       description: writeBlock.disabled
         ? writeBlock.description

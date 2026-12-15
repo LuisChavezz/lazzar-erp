@@ -331,9 +331,9 @@ test.describe("factura al emitir (precheck y avisos)", () => {
     expect(getRelatedInvoiceEmitBlockReason(factura({ activo: undefined }))).toBeNull();
   });
 
-  test("el aviso de emisión no afirma que siempre se timbra", () => {
-    expect(CREDIT_NOTE_EMIT_STAMP_WARNING.startsWith("Si la empresa timbra con Facturama")).toBe(
-      true,
+  test("el aviso de emisión no afirma que siempre se timbra y dice cómo se anula el CFDI", () => {
+    expect(CREDIT_NOTE_EMIT_STAMP_WARNING).toBe(
+      "Si la empresa timbra con Facturama, al emitirla se intentará timbrar su CFDI de egreso ante el SAT, y para eso la factura debe estar timbrada. Es un acto fiscal irreversible: una vez timbrado, el CFDI solo puede anularse cancelando la nota, que lo cancela ante el SAT. Si Facturama rechaza el timbrado, la emisión se revierte y el saldo por cobrar no cambia; si no lo confirma, la nota queda emitida con el timbrado pendiente de confirmación.",
     );
   });
 });

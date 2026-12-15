@@ -9,7 +9,7 @@ import { INVOICE_STATUS } from "@/src/features/invoicing/constants/invoiceStatus
 import type { NotaCredito } from "../interfaces/credit-note.interface";
 
 /** ¿La nota ya tiene CFDI de egreso timbrado? */
-export const isCreditNoteStamped = (nota: Pick<NotaCredito, "cfdi_uuid">): boolean =>
+export const isCreditNoteStamped = (nota: { cfdi_uuid?: string | null }): boolean =>
   Boolean(nota.cfdi_uuid);
 
 /**
@@ -18,7 +18,7 @@ export const isCreditNoteStamped = (nota: Pick<NotaCredito, "cfdi_uuid">): boole
  * Mientras siga marcado, `timbrar/` y `cancelar/` lo rechazan; se resuelve con
  * "Conciliar con Facturama" (`conciliar-cfdi/`, EC-709).
  */
-export const isCreditNoteStampPending = (nota: Pick<NotaCredito, "cfdi_pendiente">): boolean =>
+export const isCreditNoteStampPending = (nota: { cfdi_pendiente?: boolean }): boolean =>
   nota.cfdi_pendiente === true;
 
 /**
@@ -254,24 +254,21 @@ export const creditNoteStampPendingHint = (canReconcile: boolean): string =>
     ? "Facturama no lo confirmó. Concílialo para traer el timbre o liberarlo."
     : "Facturama no lo confirmó. Alguien con permiso de facturación debe conciliarlo con Facturama.";
 
+/** Explicación de una cancelación bloqueada por el timbrado sin confirmar. */
+export const CREDIT_NOTE_CANCEL_BLOCKED_BY_PENDING_STAMP_MESSAGE =
+  "Tiene un timbrado pendiente de confirmación: no se puede cancelar. Usa \"Conciliar con Facturama\" en el detalle de la nota.";
+
 /**
- * Motivo por el que "Cancelar nota" se muestra BLOQUEADO, o `null` si se
- * puede cancelar. El backend no cancela ante el SAT el CFDI de una nota:
- * `cancelar/` devolvería el importe a la cuenta por cobrar y dejaría el CFDI de
- * egreso vigente. Con el timbrado pendiente pudo existir ese CFDI, así que
- * también se bloquea.
+ * Motivo por el que "Cancelar nota" (y "Cancelar CFDI ante el SAT") se
+ * muestra BLOQUEADO, o `null` si se puede cancelar. Solo el timbrado sin
+ * confirmar (`cfdi_pendiente`) lo bloquea: pudo existir un CFDI sin `cfdi_uuid`
+ * que `cancelar/` no cancelaría, y el backend lo rechaza (`400 {"cfdi"}`). Una
+ * nota timbrada SÍ se cancela: desde nucleo-erp#1885 `cancelar/` cancela antes
+ * su CFDI de egreso ante el SAT. Mismo criterio que
+ * `getInvoiceCancelBlockReason`.
  */
-export const getCreditNoteCancelBlockReason = (
-  nota: Pick<NotaCredito, "cfdi_uuid" | "cfdi_pendiente">,
-): string | null => {
-  if (isCreditNoteStamped(nota)) {
-    return "Esta nota ya está timbrada y su CFDI aún no puede cancelarse ante el SAT: cancelarla en el ERP lo dejaría vigente.";
-  }
-  if (isCreditNoteStampPending(nota)) {
-    return "Tiene un timbrado pendiente de confirmación: no se puede cancelar. Usa \"Conciliar con Facturama\" en el detalle de la nota.";
-  }
-  return null;
-};
+export const getCreditNoteCancelBlockReason = (nota: { cfdi_pendiente?: boolean }): string | null =>
+  isCreditNoteStampPending(nota) ? CREDIT_NOTE_CANCEL_BLOCKED_BY_PENDING_STAMP_MESSAGE : null;
 
 /**
  * Aviso de la emisión, según nucleo-erp #732. Solo en la empresa dueña de la
@@ -282,6 +279,8 @@ export const getCreditNoteCancelBlockReason = (
  * `Cancelada`, un borrador vuelve a `Borrador`); si no confirma, la nota queda
  * emitida con el timbrado pendiente. En otra empresa solo se aplica la nota. El
  * front no sabe cuál es la empresa de Facturama, así que todo va condicionado.
+ * Un CFDI timbrado solo se anula cancelando la nota, que lo cancela antes ante
+ * el SAT (nucleo-erp#1885).
  */
 export const CREDIT_NOTE_EMIT_STAMP_WARNING =
-  "Si la empresa timbra con Facturama, al emitirla se intentará timbrar su CFDI de egreso ante el SAT, y para eso la factura debe estar timbrada. Es un acto fiscal irreversible: una vez timbrado, el CFDI no puede cancelarse desde el ERP. Si Facturama rechaza el timbrado, la emisión se revierte y el saldo por cobrar no cambia; si no lo confirma, la nota queda emitida con el timbrado pendiente de confirmación.";
+  "Si la empresa timbra con Facturama, al emitirla se intentará timbrar su CFDI de egreso ante el SAT, y para eso la factura debe estar timbrada. Es un acto fiscal irreversible: una vez timbrado, el CFDI solo puede anularse cancelando la nota, que lo cancela ante el SAT. Si Facturama rechaza el timbrado, la emisión se revierte y el saldo por cobrar no cambia; si no lo confirma, la nota queda emitida con el timbrado pendiente de confirmación.";

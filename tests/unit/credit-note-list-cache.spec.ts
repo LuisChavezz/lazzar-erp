@@ -7,7 +7,7 @@ import toast, { useToasterStore } from "react-hot-toast";
 import { v1_api } from "@/src/api/v1.api";
 import { deleteNotaCreditoMutationOptions } from "@/src/features/credit-notes/hooks/useDeleteNotaCredito";
 import { reconcileNotaCreditoCfdiMutationOptions } from "@/src/features/credit-notes/hooks/useReconcileNotaCreditoCfdi";
-import { creditNoteCancelDialogContent } from "@/src/features/credit-notes/utils/creditNoteCancelAction";
+import { applyCreditNoteCancelResult } from "@/src/features/credit-notes/utils/creditNoteCancelAction";
 
 /**
  * EC-1003: el listado de notas de crédito lleva sus filtros en la llave, así que
@@ -251,9 +251,8 @@ test("conciliar escribe solo estatus y CFDI en el detalle, sin tocar las listas"
 
 test("cancelar escribe el estatus en todas las variantes y conserva vendedor y moneda", async () => {
   const client = seededClient();
-  const { action } = creditNoteCancelDialogContent(client, { id: 1, folio: "NC-1" });
   // La respuesta de `cancelar/` no trae vendedor ni moneda, y otro total no debe pisar el de la fila.
-  await action.applyResult?.(client, {
+  await applyCreditNoteCancelResult(client, {
     id: 1,
     folio: "NC-1",
     estatus: "Cancelada",
@@ -265,4 +264,24 @@ test("cancelar escribe el estatus en todas las variantes y conserva vendedor y m
   expect(client.getQueryData(ALL)).toEqual([cancelled, row(2), row(3)]);
   expect(client.getQueryData(BY_VENDEDOR)).toEqual([cancelled, row(2)]);
   expect(client.getQueryData(BY_CLIENTE)).toEqual([row(3)]);
+});
+
+test("cancelar escribe el estado del CFDI en las filas y en el detalle en caché (EC-927)", async () => {
+  const client = seededClient();
+  const detail = { ...row(1), estatus: "Cancelada", cfdi_uuid: "UUID-1", cfdi_cancelado: false, total: "116.00" };
+  client.setQueryData(DETAIL, detail);
+  await applyCreditNoteCancelResult(client, {
+    id: 1,
+    estatus: "Cancelada",
+    cfdi_cancelado: true,
+    cfdi_cancelacion_solicitada: false,
+    total: "0.00",
+  } as never);
+
+  expect(client.getQueryData(ALL)).toEqual([
+    { ...row(1), estatus: "Cancelada", cfdi_cancelado: true, cfdi_cancelacion_solicitada: false },
+    row(2),
+    row(3),
+  ]);
+  expect(client.getQueryData(DETAIL)).toEqual({ ...detail, cfdi_cancelado: true, cfdi_cancelacion_solicitada: false });
 });

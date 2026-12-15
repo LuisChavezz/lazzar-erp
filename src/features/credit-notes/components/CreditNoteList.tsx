@@ -2,8 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { CancelReasonDialogFor } from "@/src/features/document-cancellation/components/CancelReasonDialog";
-import { creditNoteCancelDialogContent } from "../utils/creditNoteCancelAction";
 import toast from "react-hot-toast";
 import { useSession } from "next-auth/react";
 import { DataTable, type DataTableHandle } from "@/src/components/DataTable";
@@ -31,6 +29,8 @@ import { getCreditNoteColumns, getCreditNoteHeaderFilters } from "./CreditNoteCo
 import { CreditNoteRowActionsProvider } from "../hooks/useCreditNoteRowActions";
 import { CreditNoteDetailDialog } from "./CreditNoteDetailDialog";
 import { CreditNoteCreateDialog } from "./CreditNoteCreateDialog";
+import { CreditNoteCancelDialog } from "./CreditNoteCancelDialog";
+import { CancelledCreditNoteCfdiCancelDialog } from "./CancelledCreditNoteCfdiCancelDialog";
 import { useRowActionLock } from "@/src/hooks/useRowActionLock";
 import { usePendingRecordIds } from "@/src/hooks/usePendingRecordIds";
 import { useCreditNoteDialogNota } from "../hooks/useCreditNoteDialogNota";
@@ -140,12 +140,14 @@ export default function CreditNoteList() {
   });
   const [emitTargetId, setEmitTargetId] = useState<number | null>(null);
   const [cancelTargetId, setCancelTargetId] = useState<number | null>(null);
+  // "Cancelar CFDI ante el SAT" de una nota ya `Cancelada` (nucleo-erp#1885).
+  const [cancelCfdiTargetId, setCancelCfdiTargetId] = useState<number | null>(null);
   const [deleteTargetId, setDeleteTargetId] = useState<number | null>(null);
 
-  // La nota del diálogo abierto (detalle, emisión o cancelación; la emisión se
-  // abre también desde el detalle de la MISMA nota). Su estado sale de
-  // `["credit-note-detail", id]`; la fila solo la abre al instante.
-  const dialogId = openDetailId ?? emitTargetId ?? cancelTargetId;
+  // La nota del diálogo abierto (detalle, emisión, cancelación o cancelación del
+  // CFDI; la emisión se abre también desde el detalle de la MISMA nota). Su
+  // estado sale de `["credit-note-detail", id]`; la fila solo la abre al instante.
+  const dialogId = openDetailId ?? emitTargetId ?? cancelTargetId ?? cancelCfdiTargetId;
   const { nota: dialogNota, isGone } = useCreditNoteDialogNota(dialogId, {
     row: notasCredito.find((nota) => nota.id === dialogId),
     updatedAt: dataUpdatedAt,
@@ -166,6 +168,8 @@ export default function CreditNoteList() {
   // entonces. Se toma en la pasada siguiente, ya con la de esta apertura.
   const [settledDialogId, setSettledDialogId] = useState(dialogId);
   if (settledDialogId !== dialogId) setSettledDialogId(dialogId);
+  const dialogSettled = settledDialogId === dialogId;
+  const cancelCfdiNota = cancelCfdiTargetId === null ? undefined : findNota(cancelCfdiTargetId);
   const emitSession = useDialogSession(
     emitTargetId !== null && settledDialogId === dialogId,
     etiqueta(emitTargetId),
@@ -178,6 +182,7 @@ export default function CreditNoteList() {
     setOpenDetailId(clear);
     setEmitTargetId(clear);
     setCancelTargetId(clear);
+    setCancelCfdiTargetId(clear);
     setEmitRejection((current) => (current?.id === id ? null : current));
   };
   // Los diálogos solo se cierran solos si el servidor confirma que la nota ya no
@@ -202,8 +207,8 @@ export default function CreditNoteList() {
   // `useRowActionLock`). Emitir MUEVE el saldo de la cuenta por cobrar: dos
   // peticiones simultáneas sobre la misma nota lo aplicarían dos veces, porque
   // el backend decide comparando contra el estatus anterior, que ambas leerían
-  // igual. Cancelar tiene el candado por nota de `CancelReasonDialog`
-  // (`creditNoteCancelDialogContent`).
+  // igual. Cancelar tiene el candado por nota de su mutación
+  // (`useCancelNotaCredito`, `cancelNotaCreditoMutationKey`).
   //
   // El `isPending` de la mutación no sirve de guarda —solo se ve tras un
   // re-render, y los dos clics de un doble clic llegan antes; verificado en el
@@ -257,8 +262,9 @@ export default function CreditNoteList() {
     }
     setEmitTargetId(id);
   };
-  // El menú ya deshabilita "Cancelar nota" con CFDI timbrado o pendiente; se
-  // repite aquí por si la fila cambió entre pintar el menú y seleccionar.
+  // El menú ya deshabilita "Cancelar nota" con el timbrado pendiente; se repite
+  // aquí por si la fila cambió entre pintar el menú y seleccionar. Una nota
+  // timbrada sí se cancela: el diálogo pide el motivo SAT (nucleo-erp#1885).
   const handleCancel = (id: number) => {
     if (!guardFinanceWrite(write, CREDIT_NOTE_WRITE_PERMISSION_REASON)) return;
     const nota = findNota(id);
@@ -268,6 +274,17 @@ export default function CreditNoteList() {
       return;
     }
     setCancelTargetId(id);
+  };
+  // Lo mismo para "Cancelar CFDI ante el SAT" de una nota ya cancelada.
+  const handleCancelCfdi = (id: number) => {
+    if (!guardFinanceWrite(write, CREDIT_NOTE_WRITE_PERMISSION_REASON)) return;
+    const nota = findNota(id);
+    const blockReason = nota ? getCreditNoteCancelBlockReason(nota) : null;
+    if (blockReason) {
+      toast.error(blockReason);
+      return;
+    }
+    setCancelCfdiTargetId(id);
   };
   const handleDelete = (id: number) => {
     if (!guardFinanceWrite(write, CREDIT_NOTE_WRITE_PERMISSION_REASON)) return;
@@ -290,6 +307,7 @@ export default function CreditNoteList() {
     onViewDetail: fromRow(handleViewDetail),
     onEmitir: fromRow(handleEmitir),
     onCancel: fromRow(handleCancel),
+    onCancelCfdi: fromRow(handleCancelCfdi),
     onDelete: fromRow(handleDelete),
     write,
   };
@@ -485,15 +503,33 @@ export default function CreditNoteList() {
         />
       )}
 
-      {/* Cancelar con el motivo obligatorio (EC-950). El candado contra el doble
-          envío es la mutación por nota del diálogo: dos cancelaciones de una
-          nota EMITIDA devolverían su importe dos veces a la cuenta por cobrar. */}
-      <CancelReasonDialogFor
-        target={cancelTargetId === null ? null : { id: cancelTargetId, folio: etiqueta(cancelTargetId) }}
-        content={(nota) => creditNoteCancelDialogContent(queryClient, nota)}
-        open={cancelTargetId !== null}
+      {/* Cancelar con el motivo obligatorio (EC-950) y, con un CFDI vigente, el
+          motivo SAT (nucleo-erp#1885). El candado contra el doble envío es la
+          mutación por nota del hook: dos cancelaciones de una nota EMITIDA
+          devolverían su importe dos veces a la cuenta por cobrar. Como la
+          emisión, toma su copia en la pasada siguiente a la que se abre
+          (`dialogSettled`), ya con la nota de esta apertura. Sin la nota en
+          ninguna lista ni en caché, solo con su id y su folio: el precheck lee
+          la fresca y, si tiene un CFDI vigente, pide confirmar de nuevo. */}
+      <CreditNoteCancelDialog
+        nota={
+          cancelTargetId === null
+            ? null
+            : (findNota(cancelTargetId) ?? { id: cancelTargetId, folio: null })
+        }
+        open={cancelTargetId !== null && dialogSettled}
         onOpenChange={(open) => {
           if (!open) setCancelTargetId(null);
+        }}
+      />
+
+      {/* "Cancelar CFDI ante el SAT" de una nota ya cancelada: mismo endpoint y
+          mismo candado por nota; solo se ofrece con la nota a la mano. */}
+      <CancelledCreditNoteCfdiCancelDialog
+        nota={cancelCfdiNota ?? null}
+        open={cancelCfdiNota !== undefined && dialogSettled}
+        onOpenChange={(open) => {
+          if (!open) setCancelCfdiTargetId(null);
         }}
       />
 

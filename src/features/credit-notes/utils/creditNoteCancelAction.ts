@@ -1,78 +1,77 @@
 import type { QueryClient } from "@tanstack/react-query";
-import type { CancelDialogContent } from "@/src/features/document-cancellation/components/CancelReasonDialog";
-import type { CancelError } from "@/src/features/document-cancellation/utils/cancelErrors";
+import { FINANCE_CANCELLED_FIELDS } from "@/src/features/finance-cancellation/utils/financeCancelAction";
 import {
-  classifyFinanceCancelError,
-  financeCancelAction,
-  writeCancelledRow,
-} from "@/src/features/finance-cancellation/utils/financeCancelAction";
+  mergeCachedRecord,
+  patchCachedRowById,
+  pickPresentFields,
+  resultRecordId,
+} from "@/src/utils/cachedRows";
+import { cancelacionPendienteMessage } from "@/src/utils/cancelacionPendienteMessage";
+import { drfFieldMessage } from "@/src/utils/firstDrfFieldMessage";
 import { PrecheckError } from "@/src/hooks/useMutationLock";
 import { cancelarNotaCredito } from "../services/actions";
 import type { NotaCredito } from "../interfaces/credit-note.interface";
-import { fetchFreshNotaCredito } from "../hooks/fetchFreshNotaCredito";
-import { invalidateCreditNoteQueries } from "../hooks/invalidateCreditNoteQueries";
-import { cancelNotaCreditoErrorMessage, CREDIT_NOTE_CANCEL_UNCONFIRMED_MESSAGE } from "./creditNoteErrors";
-import { getCreditNoteCancelBlockReason } from "./creditNoteStamping";
-
-/** Lo mínimo para cancelar y nombrar la nota. */
-export type CreditNoteCancelTarget = Pick<NotaCredito, "id" | "folio">;
-
-/** Candado de la cancelación, ÚNICO por nota. */
-export const cancelNotaCreditoMutationKey = (id: number) => ["cancelar-nota-credito", id] as const;
-
-const label = (nota: CreditNoteCancelTarget) => nota.folio || `#${nota.id}`;
 
 /**
- * Errores de la cancelación de una nota: la clase la decide
- * `classifyFinanceCancelError` (con `cfdi`: timbrada o con timbrado pendiente) y
- * el texto, salvo el de `motivo`, `cancelNotaCreditoErrorMessage` (el `cfdi`
- * antes que cualquier otro campo, el `403` sin HTML, el corte sin respuesta).
+ * Candado de la cancelación, ÚNICO por nota: lo comparten "Cancelar nota" y
+ * "Cancelar CFDI ante el SAT" (mismo endpoint).
  */
-export const classifyCreditNoteCancelError = (error: unknown): CancelError => {
-  const classified = classifyFinanceCancelError(error, {
-    documentLabel: "la nota de crédito",
-    blockingKeys: ["cfdi"],
-    unconfirmedMessage: CREDIT_NOTE_CANCEL_UNCONFIRMED_MESSAGE,
-  });
-  return classified.kind === "motivo" ? classified : { ...classified, message: cancelNotaCreditoErrorMessage(error) };
+export const cancelNotaCreditoMutationKey = (id: number) => ["cancelar-nota-credito", id] as const;
+
+/**
+ * `POST cancelar/` con la cancelación solicitada separada: un `400` con la llave
+ * `cancelacion_pendiente` (`cancelacionPendienteMessage`, por la LLAVE, nunca
+ * por el texto) es el resultado `requested`, no un error; cualquier otro fallo
+ * se propaga. Como `postInvoiceCancel`.
+ */
+export const postNotaCreditoCancel = async (
+  args: Parameters<typeof cancelarNotaCredito>[0],
+): Promise<{ outcome: "posted"; nota: NotaCredito } | { outcome: "requested"; message: string }> => {
+  try {
+    return { outcome: "posted", nota: await cancelarNotaCredito(args) };
+  } catch (error) {
+    const message = cancelacionPendienteMessage(error);
+    if (message) return { outcome: "requested", message };
+    throw error;
+  }
 };
 
 /**
- * "Cancelar nota" con motivo (`POST /finanzas/notas-credito/{id}/cancelar/`,
- * nucleo-erp#1356, EC-950). El motivo va en el BODY: `?motivo=` es el filtro
- * del listado por el campo `motivo` de la nota y daría `404`.
- *
- * Antes del `POST` pide la nota FRESCA y se detiene (`PrecheckError`) si ya
- * está cancelada, timbrada o con el timbrado pendiente
- * (`getCreditNoteCancelBlockReason`). Un `Borrador` sí se cancela: nunca tuvo
- * CFDI. Al terminar relee nota, factura, cuenta por cobrar y pedido
- * (`invalidateCreditNoteQueries`): cancelar una EMITIDA devuelve su importe al
- * saldo de la cuenta por cobrar.
+ * El `400 {"motivo": ...}` de `cancelar/` (EC-950): el diálogo lo pinta bajo su
+ * campo, así que no va en toast. Como `cancelInvoiceMotivoError`.
  */
-export const creditNoteCancelDialogContent = (
-  queryClient: QueryClient,
-  nota: CreditNoteCancelTarget,
-): CancelDialogContent<NotaCredito> => ({
-  action: {
-    ...financeCancelAction({
-      mutationKey: cancelNotaCreditoMutationKey(nota.id),
-      run: async (motivo) => {
-        const current = await fetchFreshNotaCredito(queryClient, nota.id);
-        if (current.estatus === "Cancelada") throw new PrecheckError(`La nota ${label(current)} ya estaba cancelada.`);
-        const blockReason = getCreditNoteCancelBlockReason(current);
-        if (blockReason) throw new PrecheckError(blockReason);
-        return cancelarNotaCredito(nota.id, motivo);
-      },
-      applyResult: (client, result) => writeCancelledRow(client, ["credit-notes"], result),
-      refresh: (client) => void invalidateCreditNoteQueries(client, "balances"),
-      documentLabel: "la nota de crédito",
-      successMessage: () => "Nota de crédito cancelada correctamente",
-    }),
-    classifyError: classifyCreditNoteCancelError,
-  },
-  title: "Cancelar nota de crédito",
-  description: `La nota ${label(nota)} quedará como Cancelada. Si estaba emitida, su importe se devolverá al saldo por cobrar de la factura. La nota se conserva en el listado. Esta acción no se puede deshacer.`,
-  submitLabel: "Cancelar nota",
-  pendingLabel: "Cancelando…",
-  motivoPlaceholder: "Explica por qué se cancela la nota",
-});
+export const cancelNotaCreditoMotivoError = (error: unknown): string | undefined =>
+  error instanceof PrecheckError ? undefined : drfFieldMessage(error, "motivo");
+
+/**
+ * Los campos de estado que escribe una cancelación (EC-927): el estatus, quién,
+ * cuándo y por qué (`FINANCE_CANCELLED_FIELDS`) y el estado de la cancelación
+ * del CFDI ante el SAT (nucleo-erp#1885).
+ */
+const CREDIT_NOTE_CANCEL_STATUS_FIELDS = [
+  ...FINANCE_CANCELLED_FIELDS,
+  "cfdi_cancelado",
+  "cfdi_cancelacion_solicitada",
+  "cfdi_cancelacion_motivo",
+  "cfdi_cancelacion_en_curso_desde",
+] as const;
+
+/**
+ * Lo que una cancelación (de la nota o solo de su CFDI) escribe antes de releer
+ * (EC-927): sus campos de estado, en cada variante del listado y en el detalle
+ * en caché, para que un refetch fallido no deje ofreciendo la acción otra vez.
+ * Nunca importes ni el resto de la respuesta: la fila conserva vendedor y
+ * moneda, que la respuesta de `cancelar/` no trae. Best-effort: no lanza.
+ */
+export const applyCreditNoteCancelResult = async (queryClient: QueryClient, result: NotaCredito) => {
+  const values = pickPresentFields<Record<(typeof CREDIT_NOTE_CANCEL_STATUS_FIELDS)[number], unknown>>(
+    result,
+    CREDIT_NOTE_CANCEL_STATUS_FIELDS,
+  );
+  const id = resultRecordId(result);
+  if (id === null || Object.keys(values).length === 0) return;
+  await Promise.all([
+    patchCachedRowById<object>(queryClient, ["credit-notes"], id, (row) => ({ ...row, ...values })),
+    mergeCachedRecord(queryClient, ["credit-note-detail", id], id, values),
+  ]);
+};

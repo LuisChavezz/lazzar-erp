@@ -1,5 +1,6 @@
 import { v1_api } from "@/src/api/v1.api";
 import { SLOW_REQUEST_TIMEOUT_MS } from "@/src/constants/httpTimeouts";
+import type { SatCancelMotive } from "@/src/constants/satCancelMotives";
 import type {
   CreateNotaCreditoPayload,
   EmitirNotaCreditoPayload,
@@ -109,17 +110,38 @@ export const emitirNotaCredito = async (id: number): Promise<NotaCredito> => {
  * choca con el filtro del listado por el campo `motivo` de la nota y responde
  * `404`.
  *
- * Devuelve 200 con el documento y los datos de la cancelación. Cancelar una
- * nota ya cancelada responde `400 estatus`. Si la nota estaba `Emitida`, el backend DEVUELVE el
- * importe acreditado al saldo de la cuenta por cobrar y reajusta su estatus
- * (`Pendiente` o `Parcial`); si estaba en `Borrador` solo la marca `Cancelada`,
- * porque nunca tocó la CxC. Tope lento (`SLOW_REQUEST_TIMEOUT_MS`): puede
- * cancelar su CFDI ante Facturama.
+ * Devuelve 200 con la nota y los datos de la cancelación. Si la nota estaba
+ * `Emitida`, el backend DEVUELVE el importe acreditado al saldo de la cuenta
+ * por cobrar y genera la contrapóliza; si estaba en `Borrador` solo la marca
+ * `Cancelada`, porque nunca tocó la CxC.
+ *
+ * Con su CFDI de egreso vigente (nucleo-erp#1885) primero lo cancela ante el
+ * SAT con `motivo_sat` ("02" | "03", obligatorio y sin valor por defecto) y
+ * solo con `canceled` cancela la nota en el ERP. Si falta que el receptor
+ * acepte responde `400 {"cancelacion_pendiente"}` (la nota sigue `Emitida`);
+ * si Facturama no respondió o rechazó, `400 {"cfdi"}`. Sobre una nota ya
+ * `Cancelada` con el CFDI vigente solo cancela el CFDI ante el SAT, sin tocar
+ * CxC ni póliza (`motivo` va a `observaciones`); ya cancelada con el CFDI
+ * cancelado (o sin CFDI) responde `400 estatus`. Tope lento
+ * (`SLOW_REQUEST_TIMEOUT_MS`): espera a Facturama.
  */
-export const cancelarNotaCredito = async (id: number, motivo: string): Promise<NotaCredito> => {
+export const cancelarNotaCredito = async ({
+  id,
+  motivo,
+  motivoSat,
+}: {
+  id: number;
+  motivo: string;
+  /**
+   * Motivo SAT (`motivo_sat`), obligatorio cuando la llamada cancela un CFDI
+   * vigente; `null` cuando no va al SAT (sin timbrar o CFDI ya cancelado) y
+   * entonces no se manda.
+   */
+  motivoSat: SatCancelMotive | null;
+}): Promise<NotaCredito> => {
   const { data } = await v1_api.post<NotaCredito>(
     `/finanzas/notas-credito/${id}/cancelar/`,
-    { motivo },
+    { motivo, ...(motivoSat ? { motivo_sat: motivoSat } : {}) },
     { timeout: SLOW_REQUEST_TIMEOUT_MS },
   );
   return data;

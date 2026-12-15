@@ -8,10 +8,13 @@ export interface CreditNoteRowActionsContextValue {
   onViewDetail: (id: number) => void;
   onEmitir: (id: number) => void;
   onCancel: (id: number) => void;
+  /** "Cancelar CFDI ante el SAT" de una nota ya `Cancelada` (nucleo-erp#1885). */
+  onCancelCfdi: (id: number) => void;
   onDelete: (id: number) => void;
   /**
    * Estado de escritura de Finanzas (`getFinanceWriteState`). Sin el permiso,
-   * "Emitir nota", "Cancelar nota" y "Eliminar borrador" se muestran
+   * "Emitir nota", "Cancelar nota", "Cancelar CFDI ante el SAT" y "Eliminar
+   * borrador" se muestran
    * deshabilitados con su motivo.
    */
   write: FinanceWriteState;

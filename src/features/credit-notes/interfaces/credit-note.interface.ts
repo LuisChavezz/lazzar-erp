@@ -136,6 +136,29 @@ export interface NotaCredito extends DocumentCancellationFields {
    * `conciliar-cfdi/` ("Conciliar con Facturama", EC-709).
    */
   cfdi_pendiente: boolean;
+  /**
+   * Desde cuándo está reservado el timbrado sin confirmar (ISO con zona), o
+   * `null`. Solo lectura (nucleo-erp#1885).
+   */
+  cfdi_pendiente_desde?: string | null;
+  /**
+   * El CFDI de egreso ya está cancelado ante el SAT (nucleo-erp#1885). Lo
+   * escribe `cancelar/` en su propia transacción, antes de cancelar la nota en
+   * el ERP. Solo lectura, como los otros tres campos de la cancelación ante el
+   * SAT; los mismos nombres que en la factura. Opcionales: una respuesta de un
+   * backend anterior no los trae.
+   */
+  cfdi_cancelado?: boolean;
+  /** La cancelación ante el SAT está solicitada y falta que el receptor la acepte. */
+  cfdi_cancelacion_solicitada?: boolean;
+  /** Motivo SAT ("02" | "03") con que se pidió la cancelación; fija el del reintento. */
+  cfdi_cancelacion_motivo?: string | null;
+  /**
+   * Reserva de una cancelación ante el SAT en vuelo o que terminó sin
+   * respuesta de Facturama (ISO con zona), o `null`. Mientras exista, el
+   * reintento debe usar el mismo motivo.
+   */
+  cfdi_cancelacion_en_curso_desde?: string | null;
   /** Líneas anidadas. Puede venir vacío — el backend no exige ninguna. */
   nota_credito_detalles: NotaCreditoDetalle[];
   /**
