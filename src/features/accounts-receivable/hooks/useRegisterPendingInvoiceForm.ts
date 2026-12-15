@@ -201,7 +201,14 @@ export function useRegisterPendingInvoiceForm({
 
         // La clave y el cuerpo se fijan AQUÍ, una sola vez: «Reintentar envío»
         // manda exactamente los mismos bytes.
-        const submission = pendingCreate.begin(body, null);
+        const submission = pendingCreate.begin(body, {
+          cliente:
+            customerOptions.find((option) => option.value === parsed.cliente)?.label ??
+            `Cliente #${parsed.cliente}`,
+          total: parsed.total,
+          moneda: getCurrencyCode(parsed.moneda),
+          referencia: referencia || null,
+        });
         if (!submission) return;
         await registerInvoice(submission);
         pendingCreate.clear();

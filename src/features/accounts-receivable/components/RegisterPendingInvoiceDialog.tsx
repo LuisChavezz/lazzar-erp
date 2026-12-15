@@ -35,6 +35,7 @@ import { sanitizeDecimalInput } from "@/src/utils/decimal";
 import { requiresTipoCambio } from "@/src/utils/tipoCambio";
 import { useRegisterPendingInvoiceForm } from "../hooks/useRegisterPendingInvoiceForm";
 import {
+  describeRegisterPendingInvoiceSubmission,
   registerPendingInvoiceMutationKey,
   useRegisterPendingInvoicePendingCreate,
   type RegisterPendingInvoicePendingCreate,
@@ -539,6 +540,13 @@ function RegisterPendingInvoiceForm({
             isRetrying={pendingCreate.isRetrying}
             lastAttempt={pendingCreate.lastAttempt}
             hint={pendingCreate.hint}
+            // Al reabrir el diálogo el formulario arranca vacío: lo pendiente se
+            // nombra aquí.
+            summary={
+              pendingCreate.pendingMeta
+                ? describeRegisterPendingInvoiceSubmission(pendingCreate.pendingMeta)
+                : null
+            }
             onRetry={retryPendingCreate}
           />
         </div>

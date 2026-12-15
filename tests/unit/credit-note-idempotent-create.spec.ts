@@ -4,7 +4,10 @@ import { QueryClient } from "@tanstack/react-query";
 import { v1_api } from "@/src/api/v1.api";
 import { createNotaCredito } from "@/src/features/credit-notes/services/actions";
 import { registerPendingInvoice } from "@/src/features/accounts-receivable/services/actions";
-import { registerPendingInvoiceErrorText } from "@/src/features/accounts-receivable/hooks/useRegisterPendingInvoice";
+import {
+  describeRegisterPendingInvoiceSubmission,
+  registerPendingInvoiceErrorText,
+} from "@/src/features/accounts-receivable/hooks/useRegisterPendingInvoice";
 import {
   classifyNotaCreditoRetryError,
   notaCreditoRetryFailureMessage,
@@ -261,4 +264,17 @@ test.describe("texto sin respuesta: neutro en el parser", () => {
       expect(parsed.messages.join(" ")).not.toContain("Reintentar envío");
     }
   });
+});
+
+test("registrar-pendiente-cobro: el aviso del envío pendiente nombra cliente, total y referencia", () => {
+  const text = describeRegisterPendingInvoiceSubmission({
+    cliente: "QA-249 Cliente B SA",
+    total: "116.00",
+    moneda: "MXN",
+    referencia: "PENDIENTE-JULIO",
+  });
+  expect(text).toContain("QA-249 Cliente B SA");
+  expect(text).toContain("116.00");
+  expect(text).toContain("ref. PENDIENTE-JULIO");
+  expect(describeRegisterPendingInvoiceSubmission({ cliente: "C", total: "1.00", moneda: null, referencia: null })).not.toContain("ref.");
 });

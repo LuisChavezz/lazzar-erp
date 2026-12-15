@@ -13,6 +13,7 @@ import { usePendingCreate, type CreateSubmission, type PendingCreate } from "@/s
 import { isCreateOutcomeUnknown } from "@/src/utils/actionOutcome";
 import { handleDrfWriteError } from "@/src/utils/drfWriteErrors";
 import { firstDrfMessage } from "@/src/utils/firstDrfMessage";
+import { formatMoneyValueOrDash } from "@/src/utils/formatCurrency";
 import {
   pendingCreateCancelledMessage,
   pendingCreateUnconfirmedMessage,
@@ -32,6 +33,28 @@ type SetRegisterPendingInvoiceError = (
 ) => void;
 
 const GENERIC_ERROR = "No se pudo registrar la factura. Intenta de nuevo.";
+
+/**
+ * Lo que se guarda del envío (el `meta` de `usePendingCreate`) para nombrarlo en
+ * el aviso del envío pendiente: al cerrar y volver a abrir el diálogo, el
+ * formulario arranca vacío y no muestra qué va a reenviar «Reintentar envío».
+ */
+export interface RegisterPendingInvoiceSentSummary {
+  cliente: string;
+  total: string;
+  moneda: string | null;
+  referencia: string | null;
+}
+
+/** "Cliente · $116.00 · ref. PENDIENTE-JULIO". */
+export const describeRegisterPendingInvoiceSubmission = (summary: RegisterPendingInvoiceSentSummary): string =>
+  [
+    summary.cliente,
+    formatMoneyValueOrDash(summary.total, summary.moneda),
+    summary.referencia ? `ref. ${summary.referencia}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
 /**
  * Texto de un error del alta, y reparto de los errores de campo de un `400` en
@@ -132,7 +155,7 @@ export const useRegisterPendingInvoice = (
  */
 export const useRegisterPendingInvoicePendingCreate = ({ onDone }: { onDone?: () => void } = {}) => {
   const queryClient = useQueryClient();
-  return usePendingCreate<RegisterPendingInvoiceResponse, null>({
+  return usePendingCreate<RegisterPendingInvoiceResponse, RegisterPendingInvoiceSentSummary>({
     mutationKey: registerPendingInvoiceMutationKey,
     documento: "factura",
     send: registerPendingInvoice,
@@ -143,4 +166,7 @@ export const useRegisterPendingInvoicePendingCreate = ({ onDone }: { onDone?: ()
   });
 };
 
-export type RegisterPendingInvoicePendingCreate = PendingCreate<RegisterPendingInvoiceResponse, null>;
+export type RegisterPendingInvoicePendingCreate = PendingCreate<
+  RegisterPendingInvoiceResponse,
+  RegisterPendingInvoiceSentSummary
+>;

@@ -117,6 +117,9 @@ export function usePendingCreate<T, M>({
   // El envío en curso o perdido; el ref se lee en los handlers (síncrono).
   const submissionRef = useRef<PendingSubmission<M> | null>(null);
   const [lost, setLost] = useState(false);
+  // Lo que el módulo guardó del envío perdido (`meta`), para nombrarlo en el
+  // aviso aunque el formulario se haya desmontado.
+  const [lostMeta, setLostMeta] = useState<M | null>(null);
   // Lo que respondió el último reenvío que no resolvió nada.
   const [lastAttempt, setLastAttempt] = useState<string | null>(null);
   // Reenvíos seguidos que respondieron 5xx.
@@ -127,6 +130,7 @@ export function usePendingCreate<T, M>({
   const reset = () => {
     submissionRef.current = null;
     setLost(false);
+    setLostMeta(null);
     setLastAttempt(null);
     setServerErrorStreak(0);
   };
@@ -202,6 +206,8 @@ export function usePendingCreate<T, M>({
   return {
     /** Respuesta perdida: no se puede capturar otro documento hasta resolverla. */
     isBlocked: lost,
+    /** El `meta` del envío pendiente (`null` sin envío perdido). */
+    pendingMeta: lostMeta,
     /** Reenvío en vuelo, incluida la clasificación del módulo (`classifyRetryError`). */
     isRetrying,
     /** Lo que respondió el último "Reintentar envío" sin resolver nada. */
@@ -217,6 +223,7 @@ export function usePendingCreate<T, M>({
     markLost: () => {
       if (!submissionRef.current) return;
       setLost(true);
+      setLostMeta(submissionRef.current.meta);
       refresh();
     },
     clear: reset,
