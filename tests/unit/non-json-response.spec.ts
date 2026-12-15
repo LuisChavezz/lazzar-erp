@@ -11,6 +11,11 @@ import { drfActionErrorMessage, isClientError } from "@/src/utils/drfWriteErrors
 import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
 import { listErrorMessage } from "@/src/utils/listErrorMessage";
 import { requestFailureMessage, SERVER_ERROR_MESSAGE } from "@/src/utils/requestFailureMessage";
+import { isUnconfirmedFailure } from "@/src/features/credit-notes/utils/creditNoteErrors";
+import { mayHaveSavedPacking } from "@/src/features/packing/hooks/useCreatePacking";
+import { isUncertainRegisterOutcome } from "@/src/features/rfid-labels/hooks/useRegisterRfidLabel";
+import { classifyBatchError } from "@/src/features/rfid-reconciliations/utils/rfidReadResult";
+import { uploadPdfErrorMessage } from "@/src/features/supplier-invoices/utils/supplierInvoicePdfErrors";
 
 /**
  * EC-1104 (#553): `v1_api` y `api` rechazan una respuesta EXITOSA que no es
@@ -237,4 +242,23 @@ test("isNonJsonResponseError no confunde un 5xx (también ERR_BAD_RESPONSE) ni o
   expect(isNonJsonResponseError(serverError)).toBe(false);
   expect(isNonJsonResponseError(new AxiosError("Network Error", AxiosError.ERR_NETWORK, config))).toBe(false);
   expect(isNonJsonResponseError(new Error("x"))).toBe(false);
+});
+
+test("las reglas locales de resultado incierto tratan el 200 no JSON como un 5xx", async () => {
+  const failure = await failureOf(v1_api.post("/html/", { x: 1 }));
+  // Notas de crédito (emitir, timbrar, conciliar, cancelar), packing y registro RFID.
+  expect(isUnconfirmedFailure(failure)).toBe(true);
+  expect(mayHaveSavedPacking(failure)).toBe(true);
+  expect(isUncertainRegisterOutcome(failure)).toBe(true);
+  // La lectura RFID reintenta la tanda en vez de darla por rechazada.
+  expect(classifyBatchError(failure, 2).kind).toBe("retry");
+  // La subida del PDF de la factura de proveedor da el mensaje de servidor.
+  expect(uploadPdfErrorMessage(failure)).toBe("El servidor no pudo guardar el PDF. Intenta de nuevo en unos momentos.");
+
+  // Un 4xx JSON sigue siendo un rechazo definitivo para todas.
+  const conflict = await failureOf(v1_api.post("/conflict/"));
+  expect(isUnconfirmedFailure(conflict)).toBe(false);
+  expect(mayHaveSavedPacking(conflict)).toBe(false);
+  expect(isUncertainRegisterOutcome(conflict)).toBe(false);
+  expect(classifyBatchError(conflict, 2).kind).not.toBe("retry");
 });

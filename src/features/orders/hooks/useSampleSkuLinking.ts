@@ -10,6 +10,7 @@ import {
 } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { AxiosError } from "axios";
+import { isNonJsonResponseError } from "@/src/utils/assertJsonResponse";
 import { firstRejectionMessage } from "@/src/utils/firstDrfMessage";
 import { isRequestTimeoutError } from "@/src/utils/requestTimeout";
 import { plural } from "@/src/utils/kpiFormat";
@@ -137,7 +138,10 @@ const describeLinkError = (error: unknown): LinkError => {
   if (status === 401 || status === 403) {
     return order("Tu sesión expiró o no tienes acceso a este pedido.");
   }
-  if (status >= 500) return order("El servidor no pudo procesar la solicitud.");
+  // Un 200 que no es JSON (EC-1104) no trae un mensaje del backend: como un 5xx.
+  if (status >= 500 || isNonJsonResponseError(error)) {
+    return order("El servidor no pudo procesar la solicitud.");
+  }
   return order(
     firstRejectionMessage(data, ["detail", "non_field_errors", "error"]) ?? FALLBACK_ERROR,
   );
