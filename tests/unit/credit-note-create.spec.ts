@@ -21,7 +21,7 @@ import {
   getCreditNoteBreakdownBlockReason,
   isCreditNoteBreakdownBalanced,
 } from "@/src/features/credit-notes/utils/creditNoteBreakdown";
-import { canContinueFromInvoiceStep } from "@/src/features/credit-notes/utils/creditNoteWizard";
+import { canContinueFromInvoiceStep, isEmitConfirmationValid } from "@/src/features/credit-notes/utils/creditNoteWizard";
 import { resolveSelectedCuenta } from "@/src/utils/documentSelection";
 
 /**
@@ -261,5 +261,13 @@ test.describe("asistente: Paso 1 → Paso 2", () => {
     expect(resolveSelectedCuenta([{ factura_id: 7, saldo: "1.00" }, vigente], 102)).toBe(vigente);
     expect(resolveSelectedCuenta([{ factura_id: 7, saldo: "1.00" }], 102)).toBeNull();
     expect(resolveSelectedCuenta([vigente], null)).toBeNull();
+  });
+});
+
+test.describe("confirmación de Emitir nota (EC-1110)", () => {
+  test("si emitir se bloquea con ella abierta, ni sigue abierta ni envía", () => {
+    expect(isEmitConfirmationValid({ requested: true, emitDisabled: false })).toBe(true);
+    expect(isEmitConfirmationValid({ requested: true, emitDisabled: true })).toBe(false);
+    expect(isEmitConfirmationValid({ requested: false, emitDisabled: false })).toBe(false);
   });
 });

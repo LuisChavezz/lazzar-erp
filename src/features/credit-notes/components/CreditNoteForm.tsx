@@ -38,6 +38,7 @@ import {
 import { SectionErrorNotice } from "@/src/components/SectionErrorNotice";
 import { useCreditNoteInvoice } from "../hooks/useCreditNoteInvoice";
 import { getCreditNoteInvoiceGate, getCreditNoteInvoiceState } from "../utils/creditNoteInvoiceGate";
+import { isEmitConfirmationValid } from "../utils/creditNoteWizard";
 
 interface CreditNoteFormProps {
   /** Cuenta por cobrar de la factura elegida en el Paso 1 del asistente. */
@@ -179,6 +180,11 @@ export default function CreditNoteForm({
   // este formulario bloqueado (decisión de EC-639); fuera de ella procede.
   const emitDisabled =
     draftBlockReason !== null || emitPermissionBlock.disabled || emitBlockReason !== null;
+  // Si emitir se bloquea con la confirmación abierta, se cierra (ajuste de
+  // estado durante el render: no hay efecto que sincronizar).
+  if (isEmitConfirmOpen && !isEmitConfirmationValid({ requested: true, emitDisabled })) {
+    setIsEmitConfirmOpen(false);
+  }
   const unstampedWarning =
     !emitDisabled && selectedInvoice.status === "loaded"
       ? getInvoiceUnstampedEmitWarning(selectedInvoice.invoice)
@@ -657,7 +663,10 @@ export default function CreditNoteForm({
         cancelText="Volver"
         // Se cierra al confirmar y el envío sigue en el formulario: su botón
         // muestra "Emitiendo..." y el candado del envío corta un segundo clic.
-        onConfirm={() => submitAs("Emitida")}
+        // Si emitir se bloqueó con ella abierta, no envía.
+        onConfirm={() => {
+          if (isEmitConfirmationValid({ requested: isEmitConfirmOpen, emitDisabled })) submitAs("Emitida");
+        }}
       />
 
       {/* Selector apilado ENCIMA del formulario, que permanece montado detrás
