@@ -135,6 +135,24 @@ test.describe("probeSession (EC-1104)", () => {
     }
   });
 
+  test("sin AbortSignal.any (Safari 17.3, Firefox 123) la consulta funciona y conserva el tope", async () => {
+    const originalFetch = globalThis.fetch;
+    const originalAny = AbortSignal.any;
+    // @ts-expect-error -- se simula un navegador sin `AbortSignal.any`.
+    delete AbortSignal.any;
+    try {
+      globalThis.fetch = (async () =>
+        new Response(JSON.stringify({}), { status: 200, headers: { "Content-Type": "application/json" } })) as typeof fetch;
+      await expect(probeSession(new AbortController().signal)).resolves.toBe("none");
+
+      globalThis.fetch = hangingFetch as typeof fetch;
+      await expect(probeSession(new AbortController().signal, 30)).resolves.toBe("failed");
+    } finally {
+      globalThis.fetch = originalFetch;
+      AbortSignal.any = originalAny;
+    }
+  });
+
   test("el desmontaje (signal propia) sigue cortando la consulta antes del tope", async () => {
     const originalFetch = globalThis.fetch;
     globalThis.fetch = hangingFetch as typeof fetch;
