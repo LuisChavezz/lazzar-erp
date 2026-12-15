@@ -69,11 +69,19 @@ const HARNESS = `
       onDone: function () { window.__done++; },
       classifyRetryError: mode === "custom" ? function (error, meta) {
         window.__classified.push(meta);
+        if (window.__classifyMode === "throw") return Promise.reject(new Error("clasificador roto"));
+        if (window.__classifyMode === "hold") {
+          return new Promise(function (resolve) {
+            window.__releaseClassify = function () { resolve(window.__customOutcome); };
+          });
+        }
         return Promise.resolve(window.__customOutcome);
       } : undefined,
     });
     window.__pc = pc;
-    return h("p", { "data-testid": "state" }, pc.isBlocked ? "bloqueado" : "libre");
+    return h("div", null,
+      h("p", { "data-testid": "state" }, pc.isBlocked ? "bloqueado" : "libre"),
+      h("p", { "data-testid": "retrying" }, pc.isRetrying ? "reintentando" : "quieto"));
   }
 
   function Nota() {
@@ -83,6 +91,7 @@ const HARNESS = `
   }
 
   var client = new Query.QueryClient({ defaultOptions: { queries: { retry: false } } });
+  window.__client = client;
   ReactDOMClient.createRoot(document.getElementById("root")).render(
     h(Query.QueryClientProvider, { client: client }, doc === "nota" ? h(Nota) : h(Generic), h(Toaster)));
 `;
@@ -96,6 +105,9 @@ interface HarnessWindow {
   __done: number;
   __fresh: unknown;
   __customOutcome: unknown;
+  __classifyMode?: "throw" | "hold";
+  __releaseClassify?: () => void;
+  __client: { isMutating: (filters?: { mutationKey?: unknown[] }) => number };
   __pc: {
     isBlocked: boolean;
     lastAttempt: string | null;
@@ -212,6 +224,47 @@ test.describe("usePendingCreate con classifyRetryError", () => {
     await expect(page.getByTestId("state")).toHaveText("libre");
     await expect(page.getByText("La nota existe.")).toBeVisible();
     expect(await read(page, "__done")).toBe(1);
+  });
+
+  test("si el clasificador lanza, el envío sigue pendiente con su clave y se puede reintentar", async ({ page }) => {
+    await open(page, "doc=generic&mode=custom");
+    await page.evaluate(() => {
+      (window as unknown as HarnessWindow).__classifyMode = "throw";
+    });
+    const key = await loseFirstSubmit(page, null);
+    await setScript(page, [{ status: 400, data: {} }, { ok: { id: 9 } }]);
+    expect(await retry(page)).toBe("pending");
+    await expect(page.getByTestId("state")).toHaveText("bloqueado");
+    await expect(page.getByTestId("retrying")).toHaveText("quieto");
+    expect(await page.evaluate(() => (window as unknown as HarnessWindow).__pc.lastAttempt)).toBe(
+      "No se pudo confirmar en qué quedó el envío. Vuelve a reintentarlo; no se registra dos veces.",
+    );
+    expect(await read(page, "__failed")).toEqual([]);
+    // El candado del reenvío se soltó: el siguiente reintento sale, con la misma clave.
+    expect(await retry(page)).toBe("created");
+    expect((await read(page, "__sent")).map((s) => s.key)).toEqual([key, key]);
+  });
+
+  test("mientras clasifica, el reenvío sigue en vuelo: botón ocupado y diálogo sin cerrar", async ({ page }) => {
+    await open(page, "doc=generic&mode=custom");
+    await page.evaluate(() => {
+      const w = window as unknown as HarnessWindow;
+      w.__classifyMode = "hold";
+      w.__customOutcome = { kind: "resolved", message: "La nota existe." };
+    });
+    await loseFirstSubmit(page, null);
+    await setScript(page, [{ status: 400, data: {} }]);
+    const pending = page.evaluate(() => (window as unknown as HarnessWindow).__pc.retry());
+    await expect.poll(() => page.evaluate(() => typeof (window as unknown as HarnessWindow).__releaseClassify)).toBe("function");
+    await expect(page.getByTestId("retrying")).toHaveText("reintentando");
+    expect(await page.evaluate(() => (window as unknown as HarnessWindow).__client.isMutating({ mutationKey: ["prueba"] }))).toBe(1);
+    // Un segundo clic durante la clasificación no manda otro envío.
+    expect(await retry(page)).toBe("pending");
+    await page.evaluate(() => (window as unknown as HarnessWindow).__releaseClassify!());
+    expect(await pending).toBe("resolved");
+    await expect(page.getByTestId("retrying")).toHaveText("quieto");
+    expect(await page.evaluate(() => (window as unknown as HarnessWindow).__client.isMutating({ mutationKey: ["prueba"] }))).toBe(0);
+    expect((await read(page, "__sent")).length).toBe(1);
   });
 
   test("undefined deja la regla común", async ({ page }) => {

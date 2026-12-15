@@ -105,6 +105,13 @@ export const PENDING_RETRY_LOST_MESSAGE =
 export const PENDING_RETRY_UNCONFIRMED_MESSAGE =
   "No se pudo confirmar el envío. Revisa tu sesión y tus permisos y vuelve a reintentarlo.";
 
+/**
+ * La clasificación propia del módulo (`classifyRetryError`) falló: no se sabe en
+ * qué quedó el documento, así que el envío sigue pendiente con su clave.
+ */
+export const PENDING_RETRY_CLASSIFY_FAILED_MESSAGE =
+  "No se pudo confirmar en qué quedó el envío. Vuelve a reintentarlo; no se registra dos veces.";
+
 /** Tras varios 5xx seguidos al reintentar. */
 export const PENDING_RETRY_SERVER_ERROR_HINT =
   "El servidor sigue respondiendo con error. Revisa el listado antes de volver a capturar; si persiste, recarga la página o contacta a soporte.";

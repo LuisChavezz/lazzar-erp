@@ -3,6 +3,7 @@ import { useMutation, type MutationKey } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { newIdempotencyKey } from "@/src/utils/idempotencyKey";
 import {
+  PENDING_RETRY_CLASSIFY_FAILED_MESSAGE,
   PENDING_RETRY_SERVER_ERROR_HINT,
   classifyPendingRetryError,
   type PendingCreateDocument,
@@ -19,6 +20,17 @@ export interface CreateSubmission {
 interface PendingSubmission<M> extends CreateSubmission {
   /** Lo que el módulo necesita para nombrar los errores del reenvío (sus líneas). */
   meta: M;
+}
+
+/**
+ * El error de un reenvío ya clasificado por el módulo (`classifyRetryError`),
+ * dentro de la mutación: `outcome` `undefined` deja la regla común.
+ */
+class ClassifiedRetryError {
+  constructor(
+    readonly error: unknown,
+    readonly outcome: PendingRetryOutcome | undefined,
+  ) {}
 }
 
 /** 5xx seguidos al reintentar a partir de los cuales el aviso sugiere revisar o recargar. */
@@ -60,8 +72,10 @@ export interface PendingCreateConfig<T, M> {
    * (`classifyPendingRetryError`), para un módulo cuyo alta puede responder un
    * error con el documento YA registrado (la nota de crédito: un `400` con
    * `nota_credito`). Devolver `undefined` deja la regla común. Puede ser
-   * asíncrono (p. ej. releer el documento antes de decidir). Sin él, el reenvío
-   * se clasifica exactamente como antes.
+   * asíncrono (p. ej. releer el documento antes de decidir): corre DENTRO de la
+   * mutación del reenvío, así que `isRetrying` y el candado del diálogo
+   * (`isMutating`) la cubren. Si lanza, el envío sigue pendiente con su clave.
+   * Sin él, el reenvío se clasifica exactamente como antes.
    */
   classifyRetryError?: (
     error: unknown,
@@ -117,24 +131,39 @@ export function usePendingCreate<T, M>({
     setServerErrorStreak(0);
   };
 
+  // Con `classifyRetryError`, la clasificación corre dentro de la mutación: el
+  // reenvío sigue "en vuelo" (botón, `isMutating` del diálogo) hasta decidir.
+  // Sin él, la mutación es la de siempre.
   const { mutateAsync, isPending: isRetrying } = useMutation({
     mutationKey,
-    mutationFn: (submission: CreateSubmission) => send(submission),
+    mutationFn: async ({ submission, meta }: { submission: CreateSubmission; meta: M }) => {
+      if (!classifyRetryError) return send(submission);
+      try {
+        return await send(submission);
+      } catch (error) {
+        let outcome: PendingRetryOutcome | undefined;
+        try {
+          outcome = await classifyRetryError(error, meta);
+        } catch {
+          // El documento pudo registrarse: nunca `failed`, se conserva la clave.
+          outcome = { kind: "pending", message: PENDING_RETRY_CLASSIFY_FAILED_MESSAGE };
+        }
+        throw new ClassifiedRetryError(error, outcome);
+      }
+    },
   });
 
-  const retry = async (options: PendingRetryOptions<M> = {}): Promise<"created" | "resolved" | "failed" | "pending"> => {
-    const submission = submissionRef.current;
-    if (!submission || retryingRef.current) return "pending";
-    retryingRef.current = true;
+  const settleRetry = async (
+    submission: PendingSubmission<M>,
+    options: PendingRetryOptions<M>,
+  ): Promise<"created" | "resolved" | "failed" | "pending"> => {
     let document: T;
     try {
-      document = await mutateAsync({ key: submission.key, body: submission.body });
-    } catch (error) {
-      // Sin `classifyRetryError` no hay ningún `await` aquí: el camino común es
-      // el de siempre, síncrono.
-      const custom = classifyRetryError ? await classifyRetryError(error, submission.meta) : undefined;
-      retryingRef.current = false;
-      const outcome = custom ?? classifyPendingRetryError(error, documento);
+      document = await mutateAsync({ submission: { key: submission.key, body: submission.body }, meta: submission.meta });
+    } catch (thrown) {
+      const classified = thrown instanceof ClassifiedRetryError ? thrown : null;
+      const error = classified ? classified.error : thrown;
+      const outcome = classified?.outcome ?? classifyPendingRetryError(error, documento);
       refresh();
       if (outcome.kind === "pending") {
         setLastAttempt(outcome.message);
@@ -153,16 +182,27 @@ export function usePendingCreate<T, M>({
       options.onFailed?.(error, submission.meta);
       return "failed";
     }
-    retryingRef.current = false;
     reset();
     onCreated(document);
     onDone?.();
     return "created";
   };
 
+  const retry = async (options: PendingRetryOptions<M> = {}): Promise<"created" | "resolved" | "failed" | "pending"> => {
+    const submission = submissionRef.current;
+    if (!submission || retryingRef.current) return "pending";
+    retryingRef.current = true;
+    try {
+      return await settleRetry(submission, options);
+    } finally {
+      retryingRef.current = false;
+    }
+  };
+
   return {
     /** Respuesta perdida: no se puede capturar otro documento hasta resolverla. */
     isBlocked: lost,
+    /** Reenvío en vuelo, incluida la clasificación del módulo (`classifyRetryError`). */
     isRetrying,
     /** Lo que respondió el último "Reintentar envío" sin resolver nada. */
     lastAttempt,
