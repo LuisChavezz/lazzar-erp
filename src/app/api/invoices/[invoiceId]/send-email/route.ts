@@ -12,10 +12,12 @@
  * cookies auth-jwt / auth-refresh-jwt que solo el browser puede enviar a ese
  * dominio. La validación autoritativa del envío vive AQUÍ (no solo en el botón
  * deshabilitado del cliente), en varias capas antes de renderizar:
- *   1. Sesión activa + lectura de Facturación: R-CONTABILIDAD-FACTURACION o
- *      R-CONTABILIDAD (las rutas de
- *      `src/app/api/**` no
- *      pasan por `src/proxy.ts`, así que este handler necesita su propio chequeo).
+ *   1. Sesión activa + lectura de Facturación (R-CONTABILIDAD-FACTURACION o
+ *      R-CONTABILIDAD) + `E-FIN-FACTURAS` (`canSendInvoiceEmail`, EC-1106; las
+ *      rutas de `src/app/api/**` no pasan por `src/proxy.ts`, así que este
+ *      handler necesita su propio chequeo). Es una barrera de la interfaz: el
+ *      envío real (`POST /ai/google/gmail/send/`) solo exige sesión en el
+ *      backend.
  *   2. La forma de `invoice` se valida con `invoiceEmailPayloadSchema` para no
  *      confiar en un payload arbitrario y evitar que un campo faltante rompa el
  *      render.
@@ -40,6 +42,7 @@ import {
 } from "@/src/features/invoicing/services/email/invoiceEmailContent.server";
 import { invoiceEmailPayloadSchema } from "@/src/features/invoicing/schemas/invoice-email-payload.schema";
 import { isInvoiceSendable } from "@/src/features/invoicing/constants/invoiceStatus";
+import { canSendInvoiceEmail } from "@/src/features/invoicing/utils/invoiceEmailPermission";
 import type { Invoice } from "@/src/features/invoicing/interfaces/invoice.interface";
 
 export const runtime = "nodejs";
@@ -59,6 +62,16 @@ export async function POST(
 
   if ("errorResponse" in authResult) {
     return authResult.errorResponse;
+  }
+
+  // Y además `E-FIN-FACTURAS`, como "Enviar CFDI" (EC-1106): mandar la factura
+  // al cliente es una escritura de Finanzas. Misma regla que la acción del
+  // detalle y la del listado (`canSendInvoiceEmail`).
+  if (!canSendInvoiceEmail(authResult.session.user)) {
+    return NextResponse.json(
+      { error: "No tienes permiso para enviar facturas por correo." },
+      { status: 403 },
+    );
   }
 
   const { invoiceId } = await params;

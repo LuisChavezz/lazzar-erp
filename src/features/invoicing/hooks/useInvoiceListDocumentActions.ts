@@ -43,6 +43,8 @@ class InvoiceListActionError extends Error {}
 // columnas (ver `createRowActionsContext`).
 
 export interface InvoiceRowActionsContextValue {
+  /** ¿Se ofrece "Enviar correo"? Sin el permiso se oculta (`canSendInvoiceEmail`). */
+  canSendEmail: boolean;
   onSendEmail: (id: number) => void;
   /** Ids de factura con una acción de correo en curso. */
   pendingIds: number[];
@@ -92,7 +94,7 @@ export const useInvoiceRowActionsContext = useRowActionsContext;
  */
 export function useInvoiceListDocumentActions(): Omit<
   InvoiceRowActionsContextValue,
-  "canCancel" | "onCancel" | "canCancelCfdi" | "onCancelCfdi"
+  "canSendEmail" | "canCancel" | "onCancel" | "canCancelCfdi" | "onCancelCfdi"
 > & {
   /** Sesión del diálogo de confirmación del correo (`useSendEmailConfirmation`). */
   emailDialog: SendEmailDialogSession<PreparedInvoiceEmail> | null;

@@ -5,7 +5,9 @@ import { useSendEmailConfirmation } from "@/src/features/google/hooks/useSendEma
 import { usePdfCompany } from "@/src/hooks/usePdfCompany";
 import { selectMutationRecordId } from "@/src/utils/mutationRecordId";
 import type { Invoice } from "../interfaces/invoice.interface";
+import type { PermissionContext } from "@/src/interfaces/permission-context.interface";
 import { getInvoiceEmailBlocker } from "../utils/invoiceEmailBlocker";
+import { canSendInvoiceEmail } from "../utils/invoiceEmailPermission";
 import {
   prepareInvoiceEmailMutationKey,
   sendInvoiceEmailMutationKey,
@@ -21,9 +23,10 @@ import {
  * (`useInvoiceListDocumentActions`). "Descargar PDF" es `InvoicePdfButton`, en
  * la barra de la página (EC-859).
  *
- * - Enviar correo solo existe en un estatus enviable (no Cancelada) y en una
- *   factura ACTIVA: no debe salir hacia el cliente un comprobante cancelado o
- *   eliminado como si estuviera vigente.
+ * - Enviar correo solo existe con `E-FIN-FACTURAS` (`canSendInvoiceEmail`, el
+ *   permiso de "Enviar CFDI", EC-1106), en un estatus enviable (no Cancelada)
+ *   y en una factura ACTIVA: no debe salir hacia el cliente un comprobante
+ *   cancelado o eliminado como si estuviera vigente.
  *   Cuando no se cumple, la acción se OCULTA (no se muestra deshabilitada).
  *   Se deshabilita sin correo de destino (`correo_facturas === null`, resuelto
  *   server-side: pedido → cliente → null) o con un envío en curso.
@@ -35,7 +38,11 @@ import {
  *   desmontaría a media preparación. Aquí llega `onSendEmail`, y el "en curso"
  *   se lee de la `MutationCache` para esta factura.
  */
-export function useInvoiceDocumentActions(invoice: Invoice, onSendEmail: (invoiceId: number) => void) {
+export function useInvoiceDocumentActions(
+  invoice: Invoice,
+  user: PermissionContext | null | undefined,
+  onSendEmail: (invoiceId: number) => void,
+) {
   const preparingIds = useMutationState({
     filters: { mutationKey: [...prepareInvoiceEmailMutationKey], status: "pending" },
     select: selectMutationRecordId,
@@ -56,7 +63,7 @@ export function useInvoiceDocumentActions(invoice: Invoice, onSendEmail: (invoic
   const hasNoRecipientEmail = emailBlocker?.reason === "no-recipient";
 
   return {
-    canSendEmail: emailBlocker === null || hasNoRecipientEmail,
+    canSendEmail: canSendInvoiceEmail(user) && (emailBlocker === null || hasNoRecipientEmail),
     hasNoRecipientEmail,
     /** Motivo a mostrar en el botón deshabilitado por falta de destinatario. */
     noRecipientMessage: hasNoRecipientEmail ? emailBlocker.message : undefined,

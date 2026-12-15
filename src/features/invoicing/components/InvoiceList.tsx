@@ -10,6 +10,7 @@ import { useUrlFilters } from "@/src/hooks/useUrlFilters";
 import { buildDistinctFilterOptions } from "@/src/utils/columnFilterOptions";
 import { listErrorMessage } from "@/src/utils/listErrorMessage";
 import { hasPermission } from "@/src/utils/permissions";
+import { canSendInvoiceEmail } from "../utils/invoiceEmailPermission";
 import { urlFiltersMatch } from "@/src/utils/urlFiltersMatch";
 import { Button } from "@/src/components/Button";
 import { DocumentListFilters } from "@/src/components/DocumentListFilters";
@@ -104,6 +105,7 @@ export const InvoiceList = () => {
   const { emailDialog, ...documentActions } = useInvoiceListDocumentActions();
   const rowActions = {
     ...documentActions,
+    canSendEmail: canSendInvoiceEmail(session?.user),
     canCancel: (invoice: InvoiceListRow) =>
       canCancelInvoice(invoice, session?.user),
     onCancel: setInvoiceToCancel,
