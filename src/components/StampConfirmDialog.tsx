@@ -47,6 +47,14 @@ interface StampConfirmDialogProps {
  * qué pasó y, si falló, el botón sigue en su lugar. No queda abierto para
  * reintentar de inmediato porque una falla de red o un timeout de Facturama
  * puede haber timbrado de todos modos; el refetch muestra el estado real.
+ *
+ * Excepción: un `4xx` DEFINITIVO (el backend respondió y no cambió nada) que el
+ * llamador puede pintar dentro del diálogo. Ahí no hay estado dudoso que
+ * refrescar y el diálogo sigue abierto. Caso actual:
+ * `CancelledInvoiceCfdiCancelDialog`, que lista los pasos numerados del `400`
+ * por documentos vigentes que dependen de la factura (`onBlocked` de
+ * `useCancelCancelledInvoiceCfdi`, EC-1106). Ante una falla de red, un timeout
+ * o un `5xx`, ese diálogo también se cierra.
  */
 export function StampConfirmDialog({
   open,
