@@ -7,14 +7,16 @@ import type {
 
 /**
  * Página del stock digital (`?page=&page_size=` → `{count, next, previous,
- * results}`). Los filtros llegan ya validados desde `useServerTable`.
+ * results}`). Los filtros llegan ya validados desde `useServerTable`. Con
+ * `signal`, una búsqueda que quedó vieja se cancela en vez de esperar su respuesta.
  */
 export const getDigitalStockPage = async (
   params: Record<string, string | number>,
+  signal?: AbortSignal,
 ): Promise<PaginatedListResponse<StockDigitalFila>> => {
   const { data } = await v1_api.get<PaginatedListResponse<StockDigitalFila>>(
     "/ventas/stock-digital/",
-    { params },
+    { params, signal },
   );
   return data;
 };

@@ -34,6 +34,7 @@ import {
 import { useDigitalStockDetail } from "../hooks/useDigitalStockDetail";
 import { digitalStockErrorMessage } from "../utils/digitalStockErrors";
 import { DigitalStockQuantity } from "./DigitalStockQuantity";
+import { DigitalStockProximaEntrada } from "./DigitalStockProximaEntrada";
 
 interface DigitalStockDetailDialogProps {
   /**
@@ -243,7 +244,15 @@ function DetalleBody({
             <DigitalStockQuantity value={detalle.disponible_digital} shortageWhenNegative bold />
           </HeaderStat>
           <HeaderStat label="Próxima entrada">
-            {detalle.proxima_entrada ? formatShortCalendarDate(detalle.proxima_entrada) : "Sin fecha"}
+            {detalle.proxima_entrada || detalle.proxima_entrada_folio ? (
+              <DigitalStockProximaEntrada
+                fecha={detalle.proxima_entrada}
+                folio={detalle.proxima_entrada_folio ?? null}
+                tipo={detalle.proxima_entrada_tipo ?? null}
+              />
+            ) : (
+              "Sin fecha"
+            )}
           </HeaderStat>
         </HeaderStatRow>
       </div>

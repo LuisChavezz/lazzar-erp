@@ -8,7 +8,14 @@ import { readServerTableState } from "@/src/utils/serverTableParams";
 import { useValidWorkspaceBranchId } from "@/src/features/workspace/hooks/useValidWorkspaceBranchId";
 import type { StockDigitalFila } from "../interfaces/digital-stock.interface";
 import { getDigitalStockPage } from "../services/actions";
-import { DIGITAL_STOCK_KEY, digitalStockTable } from "../constants/digitalStockTable";
+import {
+  DIGITAL_STOCK_GROUP_BY_PRODUCT,
+  DIGITAL_STOCK_KEY,
+  DIGITAL_STOCK_SEARCH_DEBOUNCE_MS,
+  digitalStockProductTable,
+  digitalStockTable,
+  type DigitalStockView,
+} from "../constants/digitalStockTable";
 import { digitalStockErrorMessage } from "../utils/digitalStockErrors";
 import {
   digitalStockRequest,
@@ -34,18 +41,33 @@ const digitalStockAdapter = pageNumberAdapter<StockDigitalFila>();
  * su estado de carga en vez de consultar toda la empresa para luego repetir.
  * "Limpiar filtros" quita la sucursal y, con ella, vuelve la preselección.
  */
-export const useDigitalStockTable = () => {
+export const useDigitalStockTable = (view: DigitalStockView) => {
+  // Fija por montaje: quien cambia de vista remonta el hook (`key`), porque
+  // `useServerTable` no admite cambiar de definición en caliente.
+  const byProduct = view === "producto";
+  const definition = byProduct ? digitalStockProductTable : digitalStockTable;
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const sucursal = readServerTableState(digitalStockTable, (key) => searchParams.get(key)).filters
+  const sucursal = readServerTableState(definition, (key) => searchParams.get(key)).filters
     .sucursal;
   const { branchId, isLoading: isBranchLoading } = useValidWorkspaceBranchId();
   const defaultBranch = resolveDigitalStockDefaultBranch({ sucursal, branchId, isBranchLoading });
 
   const table = useServerTable({
-    definition: digitalStockTable,
-    queryKey: DIGITAL_STOCK_KEY,
-    queryFn: (params) => getDigitalStockPage(digitalStockRequest(params)),
+    definition,
+    // Bajo el mismo prefijo (lo invalida igual) pero aparte: con `agrupar`,
+    // `page` y `page_size` cuentan productos y no SKUs.
+    queryKey: byProduct ? [...DIGITAL_STOCK_KEY, "producto"] : DIGITAL_STOCK_KEY,
+    queryFn: (params, { signal }) =>
+      getDigitalStockPage(
+        byProduct
+          ? { ...digitalStockRequest(params), ...DIGITAL_STOCK_GROUP_BY_PRODUCT }
+          : digitalStockRequest(params),
+        signal,
+      ),
+    // Una pausa algo más larga que el resto de las listas: es el buscador que
+    // más gente usa a la vez, y cada consulta recorre todo el catálogo de SKUs.
+    searchDebounceMs: DIGITAL_STOCK_SEARCH_DEBOUNCE_MS,
     adapter: digitalStockAdapter,
     toastId: "digital-stock-table-refetch-error",
     refetchErrorMessage:

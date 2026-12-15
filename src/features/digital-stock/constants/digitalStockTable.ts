@@ -62,8 +62,51 @@ export const variantIdsParam: ServerTableParam<number[]> = {
 };
 
 /**
+ * Letras mínimas para buscar: `q` va contra índices trigram (SKU y nombres), y
+ * con menos de 3 letras el backend no puede usarlos y recorre todo el catálogo.
+ */
+export const DIGITAL_STOCK_SEARCH_MIN_LENGTH = 3;
+
+/** Pausa (ms) entre la última tecla y la consulta. */
+export const DIGITAL_STOCK_SEARCH_DEBOUNCE_MS = 400;
+
+/** Palabras que acepta `q`: con más, el backend responde 400 `{"q": [...]}` (nucleo-erp#1888). */
+export const DIGITAL_STOCK_SEARCH_MAX_WORDS = 10;
+
+const searchWords = (value: string): string[] => value.split(/\s+/).filter(Boolean);
+
+/** La búsqueda trae más palabras de las que acepta el backend. */
+export const exceedsDigitalStockSearchWords = (value: string): boolean =>
+  searchWords(value).length > DIGITAL_STOCK_SEARCH_MAX_WORDS;
+
+/**
+ * Una búsqueda más corta que `DIGITAL_STOCK_SEARCH_MIN_LENGTH` cuenta como
+ * vacía: no se manda al backend ni llega a la URL. Con más de
+ * `DIGITAL_STOCK_SEARCH_MAX_WORDS` palabras se mandan solo las primeras: cada
+ * palabra acota (todas deben coincidir), así que nunca se pierde un resultado.
+ */
+export const digitalStockSearchNormalize = (value: string): string => {
+  if (value.length < DIGITAL_STOCK_SEARCH_MIN_LENGTH) return "";
+  return exceedsDigitalStockSearchWords(value)
+    ? searchWords(value).slice(0, DIGITAL_STOCK_SEARCH_MAX_WORDS).join(" ")
+    : value;
+};
+
+const digitalStockFilters = {
+  solo: enumParam(DIGITAL_STOCK_SOLO_VALUES),
+  categoria: positiveIdParam,
+  color: positiveIdParam,
+  talla: positiveIdParam,
+  sucursal: idOrNoneParam(DIGITAL_STOCK_ALL_BRANCHES),
+  variantes: variantIdsParam,
+};
+
+const digitalStockSearch = { param: "q", normalize: digitalStockSearchNormalize };
+
+/**
  * Contrato del listado con `GET /ventas/stock-digital/` (nucleo-erp #1415):
- * - `q`: SKU, nombre de la variante o del producto.
+ * - `q`: por palabras, en cualquier orden; cada una debe estar en el SKU, el
+ *   producto o el color (nucleo-erp#1888). Hasta 10 palabras.
  * - `solo`: ver `DIGITAL_STOCK_SOLO_VALUES`; su ausencia significa "todos".
  * - `categoria`, `color`, `talla`: ids enteros.
  * - `sucursal`: id entero, o `DIGITAL_STOCK_ALL_BRANCHES` (solo de la URL).
@@ -75,18 +118,39 @@ export const variantIdsParam: ServerTableParam<number[]> = {
  * `producto` también existe en el endpoint, pero esta pantalla no lo ofrece.
  */
 export const digitalStockTable = defineServerTable({
-  filters: {
-    solo: enumParam(DIGITAL_STOCK_SOLO_VALUES),
-    categoria: positiveIdParam,
-    color: positiveIdParam,
-    talla: positiveIdParam,
-    sucursal: idOrNoneParam(DIGITAL_STOCK_ALL_BRANCHES),
-    variantes: variantIdsParam,
-  },
-  search: { param: "q" },
+  filters: digitalStockFilters,
+  search: digitalStockSearch,
   pageSizes: [20, 50, 100, 200],
   defaultPageSize: 50,
 });
+
+/**
+ * Vista por producto (la matriz): el mismo listado con `?agrupar=producto`.
+ * `count` y `page_size` cuentan PRODUCTOS (20 por omisión, máximo 50) y cada
+ * página trae todos los SKUs de sus productos, con la misma fila y el mismo
+ * orden, así que un producto nunca queda partido entre páginas. Los filtros
+ * siguen aplicando por SKU (`solo=faltantes` trae solo los faltantes de cada
+ * producto). Mismos filtros y búsqueda que `digitalStockTable`: cambiar de
+ * vista conserva los criterios de la URL.
+ */
+export const digitalStockProductTable = defineServerTable({
+  filters: digitalStockFilters,
+  search: digitalStockSearch,
+  pageSizes: [10, 20, 50],
+  defaultPageSize: 20,
+});
+
+/** `?agrupar=` de la vista por producto. */
+export const DIGITAL_STOCK_GROUP_BY_PRODUCT = { agrupar: "producto" } as const;
+
+/** Vista de la pantalla: matriz por producto (la de siempre) o una fila por SKU. */
+export type DigitalStockView = "producto" | "sku";
+
+/** `?vista=sku`; sin el parámetro (o con otro valor) es la vista por producto. */
+export const DIGITAL_STOCK_VIEW_PARAM = "vista";
+
+export const digitalStockViewFrom = (raw: string | null): DigitalStockView =>
+  raw === "sku" ? "sku" : "producto";
 
 export type DigitalStockFilterValues = ServerTableFilterValues<
   (typeof digitalStockTable)["filters"]

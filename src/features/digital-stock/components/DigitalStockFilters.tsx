@@ -3,6 +3,7 @@
 import { FormSelect } from "@/src/components/FormSelect";
 import { QuickFilterChips } from "@/src/components/QuickFilterChips";
 import type { Branch } from "@/src/features/branches/interfaces/branch.interface";
+import { useProductCategories } from "@/src/features/product-categories/hooks/useProductCategories";
 import { digitalStockSucursalId } from "../utils/digitalStockBranch";
 import {
   DIGITAL_STOCK_ALL_BRANCHES,
@@ -49,11 +50,12 @@ interface DigitalStockFiltersProps {
 }
 
 /**
- * Filtros del stock digital fuera de la tabla: atajos de `?solo=`, sucursal y,
+ * Filtros del stock digital fuera de la tabla: atajos de `?solo=`, tipo
+ * (categoría), sucursal y,
  * cuando se llega desde un pedido, el aviso de que solo se ven sus SKUs
  * (`?variantes=`). Todos son del SERVIDOR: cada cambio reescribe la URL y la
- * lista vuelve a la página 1. La búsqueda vive en la barra de la tabla y
- * categoría, color y talla en los encabezados de sus columnas. Los atajos no
+ * lista vuelve a la página 1. La búsqueda vive en `DigitalStockSearchBar` y,
+ * en la vista por SKU, color y talla en los encabezados de sus columnas. Los atajos no
  * llevan conteo: el endpoint no lo devuelve.
  */
 export function DigitalStockFilters({
@@ -67,6 +69,13 @@ export function DigitalStockFilters({
 }: DigitalStockFiltersProps) {
   const sucursalId = digitalStockSucursalId(filters.sucursal);
   const variantCount = filters.variantes?.length ?? 0;
+  // Tipos de prenda, como las pestañas de la lista de Excel: las categorías con
+  // línea comercial (las de línea vacía son de materia prima y no tienen stock digital).
+  const { categories, isLoading: isCategoriesLoading } = useProductCategories();
+  const tipos = categories
+    .filter((category) => category.linea !== "")
+    .sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+  const categoriaId = filters.categoria;
   return (
     <div className="space-y-3">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
@@ -77,8 +86,35 @@ export function DigitalStockFilters({
           onChange={(key) => setFilter("solo", isSoloValue(key) ? key : undefined)}
         />
 
-        <div className="flex items-end gap-4">
-          <div className="w-full sm:w-64">
+        <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
+          <div className="w-full sm:w-56">
+            <FormSelect
+              label="Tipo"
+              value={categoriaId !== undefined ? String(categoriaId) : ""}
+              disabled={isCategoriesLoading}
+              onChange={(event) => {
+                const id = Number(event.target.value);
+                setFilter("categoria", Number.isInteger(id) && id > 0 ? id : undefined);
+              }}
+            >
+              <option value="" className={OPTION_CLS}>
+                Todos los tipos
+              </option>
+              {/* Una categoría de la URL que la lista no trae se conserva como
+                  opción para que el select no aparente "Todos". */}
+              {categoriaId !== undefined && !tipos.some((tipo) => tipo.id === categoriaId) && (
+                <option value={String(categoriaId)} className={OPTION_CLS}>
+                  Tipo #{categoriaId}
+                </option>
+              )}
+              {tipos.map((tipo) => (
+                <option key={tipo.id} value={String(tipo.id)} className={OPTION_CLS}>
+                  {tipo.nombre}
+                </option>
+              ))}
+            </FormSelect>
+          </div>
+          <div className="w-full sm:w-56">
             <FormSelect
               label="Sucursal"
               value={sucursalId !== undefined ? String(sucursalId) : ""}
