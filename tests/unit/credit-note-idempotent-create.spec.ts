@@ -8,6 +8,7 @@ import { registerPendingInvoiceErrorText } from "@/src/features/accounts-receiva
 import {
   classifyNotaCreditoRetryError,
   notaCreditoRetryFailureMessage,
+  parseNotaCreditoError,
   sendNotaCredito,
   type NotaCreditoSentMeta,
 } from "@/src/features/credit-notes/hooks/useCreateNotaCredito";
@@ -246,5 +247,18 @@ test.describe("textos y códigos del alta pendiente", () => {
       fields[field] = message;
     });
     expect(fields).toEqual({ folio: "Ya existe una factura activa con ese folio." });
+  });
+});
+
+test.describe("texto sin respuesta: neutro en el parser", () => {
+  test("el borrado (y todo lo que usa el parser) no habla de «Reintentar envío»", () => {
+    for (const error of [new AxiosError("Network Error", "ERR_NETWORK"), httpError(504, "")]) {
+      const parsed = parseNotaCreditoError(error, "Error al eliminar la nota de crédito.");
+      expect(parsed.unconfirmed).toBe(true);
+      expect(parsed.messages).toEqual([
+        "No se pudo confirmar el resultado: el servidor no respondió a tiempo. Revisa el listado antes de reintentar; si la nota iba a emitirse, pudo emitirse y timbrarse.",
+      ]);
+      expect(parsed.messages.join(" ")).not.toContain("Reintentar envío");
+    }
   });
 });

@@ -71,6 +71,14 @@ export interface ParsedNotaCreditoError {
   messages: string[];
 }
 
+/**
+ * Sin respuesta legible: texto NEUTRO, porque el parser también lo usa el
+ * borrado (`useDeleteNotaCredito`). El alta lo cambia por el de «Reintentar
+ * envío» en su `onError` (EC-1110), que es el único flujo con ese botón.
+ */
+const UNCONFIRMED_MESSAGE =
+  "No se pudo confirmar el resultado: el servidor no respondió a tiempo. Revisa el listado antes de reintentar; si la nota iba a emitirse, pudo emitirse y timbrarse.";
+
 
 const HEADER_FIELDS: NotaCreditoHeaderErrorField[] = [
   "factura",
@@ -138,11 +146,9 @@ export function parseNotaCreditoError(
   // página de error de la plataforma— y nunca se muestra. Emitir guarda la nota
   // y luego timbra, así que tampoco se puede decir que no se guardó nada.
   if (isUnconfirmedFailure(error)) {
-    // El envío queda pendiente de «Reintentar envío», con la misma clave (EC-1110).
-    const message = pendingCreateUnconfirmedMessage(error, "nota de crédito");
     result.unconfirmed = true;
-    result.formError = message;
-    result.messages.push(message);
+    result.formError = UNCONFIRMED_MESSAGE;
+    result.messages.push(UNCONFIRMED_MESSAGE);
     return result;
   }
 
@@ -577,6 +583,13 @@ export const useCreateNotaCredito = (
           id: CREATE_FAILURE_TOAST_ID,
           duration: STAMP_FAILED_TOAST_DURATION_MS,
         });
+        return;
+      }
+      // Sin respuesta: el envío quedó pendiente con su clave y el aviso dice
+      // que «Reintentar envío» no la registra dos veces (EC-1110). Solo aquí:
+      // el parser es neutro, porque también lo usa el borrado.
+      if (outcome?.kind === "lost") {
+        toast.error(pendingCreateUnconfirmedMessage(error, "nota de crédito"));
         return;
       }
       toast.error(
