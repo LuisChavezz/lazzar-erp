@@ -279,6 +279,8 @@ export const getCreditNoteCancelBlockReason = (nota: { cfdi_pendiente?: boolean 
  * `Cancelada`, un borrador vuelve a `Borrador`); si no confirma, la nota queda
  * emitida con el timbrado pendiente. En otra empresa solo se aplica la nota. El
  * front no sabe cuál es la empresa de Facturama, así que todo va condicionado.
+ * Un CFDI timbrado solo se anula cancelando la nota, que lo cancela antes ante
+ * el SAT (nucleo-erp#1885).
  */
 export const CREDIT_NOTE_EMIT_STAMP_WARNING =
-  "Si la empresa timbra con Facturama, al emitirla se intentará timbrar su CFDI de egreso ante el SAT, y para eso la factura debe estar timbrada. Es un acto fiscal irreversible: una vez timbrado, el CFDI no puede cancelarse desde el ERP. Si Facturama rechaza el timbrado, la emisión se revierte y el saldo por cobrar no cambia; si no lo confirma, la nota queda emitida con el timbrado pendiente de confirmación.";
+  "Si la empresa timbra con Facturama, al emitirla se intentará timbrar su CFDI de egreso ante el SAT, y para eso la factura debe estar timbrada. Es un acto fiscal irreversible: una vez timbrado, el CFDI solo puede anularse cancelando la nota, que lo cancela ante el SAT. Si Facturama rechaza el timbrado, la emisión se revierte y el saldo por cobrar no cambia; si no lo confirma, la nota queda emitida con el timbrado pendiente de confirmación.";
