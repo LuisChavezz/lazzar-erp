@@ -28,7 +28,7 @@ export const embroideryImagesQueryKey = (email: string) =>
  * línea, con su "Reintentar".
  */
 export const useFetchEmbroideryImages = (email: string | null | undefined) => {
-  const { data, hasLoaded, isFetching, isInitialError, refetch } = useGuardedQuery<
+  const { data, hasLoaded, isFetching, isInitialError, error, refetch } = useGuardedQuery<
     NgrokImagesResponse,
     Error
   >(
@@ -43,5 +43,7 @@ export const useFetchEmbroideryImages = (email: string | null | undefined) => {
     },
   );
 
-  return { data, hasLoaded, isFetching, isInitialError, refetch };
+  // `error` (ya filtrado por `useGuardedQuery`) da el motivo del fallo inicial
+  // a sus avisos, p. ej. el de tiempo agotado (EC-1104).
+  return { data, hasLoaded, isFetching, isInitialError, error, refetch };
 };

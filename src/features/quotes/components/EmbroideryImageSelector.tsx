@@ -20,6 +20,10 @@ import { ArrowLeftIcon, PhotoIcon, UploadIcon } from "@/src/components/Icons";
 import { useUploadEmbroideryImage } from "../hooks/useUploadEmbroideryImage";
 import { GalleryImageItem } from "./GalleryImageItem";
 import {
+  embroideryGalleryErrorMessage,
+  GALLERY_INLINE_ERROR_FALLBACK,
+} from "../constants/embroideryGalleryErrors";
+import {
   DEFAULT_UPLOAD_PATH,
   MAX_EMBROIDERY_IMAGE_BYTES,
   MAX_EMBROIDERY_IMAGE_LABEL,
@@ -55,6 +59,8 @@ interface EmbroideryImageSelectorProps {
   galleryImages: NgrokImageItem[];
   isFetchingGallery: boolean;
   isGalleryError: boolean;
+  /** Error de la carga inicial de la galería, para su mensaje (EC-1104). */
+  galleryError?: unknown;
   onRetryGallery: () => void;
   /**
    * Callback invocado cuando el usuario SUBE un archivo al servidor.
@@ -73,6 +79,7 @@ export function EmbroideryImageSelector({
   galleryImages,
   isFetchingGallery,
   isGalleryError,
+  galleryError,
   onRetryGallery,
   onImageUploaded,
   onImageFromGallery,
@@ -298,7 +305,7 @@ export function EmbroideryImageSelector({
           {isGalleryError && !isFetchingGallery && (
             <div className="flex flex-col items-center gap-2 py-5 text-center rounded-2xl border border-dashed border-rose-200 dark:border-rose-500/20 bg-rose-50/50 dark:bg-rose-500/5">
               <p className="text-xs text-rose-500 dark:text-rose-400">
-                No se pudo conectar al servidor.
+                {embroideryGalleryErrorMessage(galleryError, GALLERY_INLINE_ERROR_FALLBACK)}
               </p>
               <button
                 type="button"

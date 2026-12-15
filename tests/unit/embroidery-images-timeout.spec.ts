@@ -11,6 +11,11 @@ import {
   uploadEmbroideryImage,
 } from "@/src/features/quotes/services/ngrok.actions";
 import { isRequestTimeoutError, REQUEST_TIMEOUT_MESSAGE } from "@/src/utils/requestTimeout";
+import {
+  embroideryGalleryErrorMessage,
+  GALLERY_INLINE_ERROR_FALLBACK,
+  GALLERY_TOAST_ERROR_FALLBACK,
+} from "@/src/features/quotes/constants/embroideryGalleryErrors";
 
 /**
  * EC-1104 (#531): el cliente del túnel de imágenes (`ngrok_api`, server-only)
@@ -129,5 +134,34 @@ test.describe("galería y subida desde el navegador", () => {
       });
     };
     await expect(fetchEmbroideryImages()).rejects.toThrow(REQUEST_TIMEOUT_MESSAGE);
+  });
+});
+
+test.describe("mensaje del fallo de la galería en línea y en el toast (EC-1104)", () => {
+  const previous = {
+    baseURL: embroideryImagesClient.defaults.baseURL,
+    adapter: embroideryImagesClient.defaults.adapter,
+    timeout: embroideryImagesClient.defaults.timeout,
+  };
+  test.afterEach(() => {
+    Object.assign(embroideryImagesClient.defaults, previous);
+  });
+
+  test("un túnel colgado muestra el mensaje de tiempo agotado en los dos avisos", async () => {
+    await withHangingServer(async (baseURL) => {
+      Object.assign(embroideryImagesClient.defaults, { baseURL, adapter: "http", timeout: 200 });
+      const failure = await fetchEmbroideryImages().catch((error: unknown) => error);
+      expect(embroideryGalleryErrorMessage(failure, GALLERY_INLINE_ERROR_FALLBACK)).toBe(REQUEST_TIMEOUT_MESSAGE);
+      expect(embroideryGalleryErrorMessage(failure, GALLERY_TOAST_ERROR_FALLBACK)).toBe(REQUEST_TIMEOUT_MESSAGE);
+    });
+  });
+
+  test("sin error disponible quedan los textos de siempre", () => {
+    expect(embroideryGalleryErrorMessage(undefined, GALLERY_INLINE_ERROR_FALLBACK)).toBe(
+      "No se pudo conectar al servidor.",
+    );
+    expect(embroideryGalleryErrorMessage(null, GALLERY_TOAST_ERROR_FALLBACK)).toBe(
+      "No se pudieron cargar las imágenes del servidor.",
+    );
   });
 });
