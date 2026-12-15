@@ -52,6 +52,12 @@ export interface CobroDetalle {
    */
   factura_id?: number;
   factura_folio?: string | null;
+  /**
+   * Método de pago de la factura de la línea (EC-1107): el `metodo_pago` de su
+   * pedido, `null` si la factura no tiene pedido o es de otra empresa. Solo en
+   * listado y retrieve. No confundir con `Cobro.metodo_pago` (forma de cobro).
+   */
+  factura_metodo_pago?: "PUE" | "PPD" | "NA" | null;
 }
 
 export interface Cobro extends DocumentCancellationFields {
@@ -144,6 +150,13 @@ export interface Cobro extends DocumentCancellationFields {
   rep_cancelado_uuid: string | null;
   /** Datetime de la cancelación del REP ante el SAT. */
   rep_fecha_cancelacion: string | null;
+  /**
+   * `true` solo si el cobro tiene líneas y TODAS son de facturas PPD de su
+   * empresa (EC-1107). Solo en listado y retrieve: las respuestas de escritura
+   * no lo traen. No dice que el REP se pueda timbrar: las demás condiciones
+   * siguen en `isCobroRepStampable` y en el backend.
+   */
+  facturas_ppd?: boolean;
   created_at: string;
   updated_at: string;
   cobro_detalles: CobroDetalle[];

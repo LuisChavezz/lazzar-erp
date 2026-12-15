@@ -5,14 +5,20 @@ import type { Cobro } from "../interfaces/collection.interface";
  * Estado del REP (complemento de pago) de un cobro, UNO solo por cobro. No es
  * su estatus: un cobro `Cancelado` antiguo puede conservar su REP vigente.
  *
+ * `no_aplica`: sus facturas no son todas PPD (`facturas_ppd === false`,
+ * EC-1108), así que no lleva complemento de pago. Un cobro mixto PUE/PPD
+ * también: el REP del backend es todo o nada.
+ *
  * `sin_rep` no significa que falte timbrarlo: el cobro no dice si sus facturas
- * son PPD ni si están timbradas.
+ * están timbradas, y sin `facturas_ppd` (una forma que no lo trae) tampoco si
+ * son PPD.
  */
 export type CobroRepState =
   | "timbrado"
   | "cancelacion_solicitada"
   | "timbrado_pendiente"
   | "cancelado_sat"
+  | "no_aplica"
   | "sin_rep";
 
 /**
@@ -22,7 +28,9 @@ export type CobroRepState =
  * 2. Con UUID → timbrado. El de un REP vuelto a timbrar gana al cancelado antes.
  * 3. `rep_pendiente` → timbrado sin confirmar en Facturama.
  * 4. `rep_cancelado_uuid` → cancelado ante el SAT (el backend quita `rep_uuid`).
- * 5. Nada de lo anterior → sin REP.
+ * 5. `facturas_ppd === false` → no aplica. Solo sustituye a "sin REP": un REP
+ *    real (vigente, pendiente o cancelado) gana aunque las facturas no sean PPD.
+ * 6. Nada de lo anterior → sin REP (también sin `facturas_ppd`).
  *
  * `rep_cancelacion_en_curso_desde` no cambia el estado: es un intento de
  * cancelación en curso o sin respuesta.
@@ -30,20 +38,22 @@ export type CobroRepState =
 export const getCobroRepState = (
   cobro: Pick<
     Cobro,
-    "rep_uuid" | "rep_pendiente" | "rep_cancelacion_solicitada" | "rep_cancelado_uuid"
+    "rep_uuid" | "rep_pendiente" | "rep_cancelacion_solicitada" | "rep_cancelado_uuid" | "facturas_ppd"
   >,
 ): CobroRepState => {
   if (cobro.rep_uuid) {
     return cobro.rep_cancelacion_solicitada ? "cancelacion_solicitada" : "timbrado";
   }
   if (cobro.rep_pendiente) return "timbrado_pendiente";
-  return cobro.rep_cancelado_uuid ? "cancelado_sat" : "sin_rep";
+  if (cobro.rep_cancelado_uuid) return "cancelado_sat";
+  return cobro.facturas_ppd === false ? "no_aplica" : "sin_rep";
 };
 
 /**
  * Rótulo y colores de cada estado: los mismos que la columna «CFDI» de
  * facturas. La celda, la búsqueda, el filtro y la exportación usan este texto.
- * "Sin REP" va en gris: no es un aviso.
+ * "Sin REP" va en gris: no es un aviso. "No aplica" tampoco lo es, y va en
+ * púrpura, el tono que queda libre en este mapa y en la fila del cobro.
  */
 export const COBRO_REP_STATE_CONFIG: Record<
   CobroRepState,
@@ -68,6 +78,11 @@ export const COBRO_REP_STATE_CONFIG: Record<
     label: "Cancelado ante el SAT",
     cls: "bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-400",
     dot: "bg-red-500",
+  },
+  no_aplica: {
+    label: "No aplica",
+    cls: "bg-purple-50 text-purple-700 dark:bg-purple-500/10 dark:text-purple-400",
+    dot: "bg-purple-500",
   },
   sin_rep: {
     label: "Sin REP",

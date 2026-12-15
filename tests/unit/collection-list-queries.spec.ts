@@ -84,7 +84,7 @@ const STUBS = {
  * filas de cuando SALIÓ, como un servidor lento. `afterWrite` es el modo que
  * toman todas las lecturas de cobros en cuanto el servidor aplica una escritura.
  * `__hidden[clave]` son los ids que esa lista no trae. Las escrituras responden
- * sin la factura de cada línea.
+ * sin la factura de cada línea ni `facturas_ppd`.
  *
  * El alta es idempotente como la de nucleo-erp (EC-1031): guarda cada envío
  * (`__submissions`: la `Idempotency-Key` y el cuerpo TAL CUAL llegó) y, con una
@@ -122,6 +122,7 @@ const HARNESS = `
       rep_uuid: null, rep_facturama_id: null, rep_fecha_timbrado: null, rep_pendiente: false,
       rep_cancelacion_solicitada: false, rep_cancelacion_motivo: null,
       rep_cancelacion_en_curso_desde: null, rep_cancelado_uuid: null, rep_fecha_cancelacion: null,
+      facturas_ppd: true,
       motivo_cancelacion: "", fecha_cancelacion: null, cancelado_por: null, cancelado_por_nombre: null,
       cobro_detalles: [linea(id * 10, id * 100, "F-" + id, "100.00")]
     }, values);
@@ -204,7 +205,8 @@ const HARNESS = `
       if (window.__mode.afterWrite) {
         ["all", "7", "8", "detail"].forEach(function (read) { window.__mode[read] = window.__mode.afterWrite; });
       }
-      return result && Object.assign({}, result, {
+      if (!result) return result;
+      var written = Object.assign({}, result, {
         cobro_detalles: result.cobro_detalles.map(function (line) {
           var copy = Object.assign({}, line);
           delete copy.factura_id;
@@ -212,6 +214,9 @@ const HARNESS = `
           return copy;
         })
       });
+      // Como \`CobroSerializer\`: las escrituras no traen \`facturas_ppd\` (EC-1107).
+      delete written.facturas_ppd;
+      return written;
     }, rejection || { estatus: "El documento ya está cancelado." });
   };
   var update = function (id, values) {
@@ -868,6 +873,31 @@ test.describe("acciones", () => {
     await expect(page.getByText("REP del cobro COB-1 timbrado. UUID UUID-NUEVO")).toBeVisible();
     await expect(dialogs(page)).toHaveCount(0);
     await expectInBothLists(page, 1, ["Timbrado", "F-A+2"]);
+  });
+
+  test("un cobro de facturas no PPD no ofrece «Timbrar REP» y su REP «No aplica»", async ({ page }) => {
+    await open(page, { search: "?cliente=7" });
+    await expect(row(page, 1)).toContainText("Sin REP");
+    await setValues(page, 1, { facturas_ppd: false });
+    await invalidate(page, "cobros");
+    await expect(row(page, 1)).toContainText("No aplica");
+    await menu(page, 1).click();
+    await expect(page.getByRole("menuitem")).toHaveText(["Ver detalle"]);
+    await page.getByRole("menuitem", { name: "Ver detalle" }).click();
+    await expect(detail(page)).toContainText("No aplica");
+    await expect(detail(page).getByRole("button", { name: "Timbrar REP" })).toHaveCount(0);
+    expect(await writesOf(page, "stamp")).toEqual([]);
+  });
+
+  test("timbrar: si la lectura previa ya no es de facturas PPD, no hay POST", async ({ page }) => {
+    await open(page, { search: "?cliente=7" });
+    await chooseAction(page, 1, "Timbrar REP");
+    await setValues(page, 1, { facturas_ppd: false });
+    await top(page).getByRole("button", { name: "Timbrar REP" }).click();
+    await expect(page.getByText("El REP del cobro COB-1 ya no puede timbrarse.")).toBeVisible();
+    expect(await writesOf(page, "stamp")).toEqual([]);
+    // La relectura de las listas trae el estado nuevo.
+    await expect(row(page, 1)).toContainText("No aplica");
   });
 
   test("cancelar el REP: el detalle y las listas pasan a «Cancelado ante el SAT»", async ({ page }) => {

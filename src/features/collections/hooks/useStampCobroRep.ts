@@ -17,8 +17,8 @@ export const stampCobroRepMutationKey = (cobroId: number) => ["stamp-cobro-rep",
 
 /**
  * Resultado de timbrar. `not-stampable`: el retrieve previo encontró el cobro
- * ya con REP, con un timbrado pendiente de confirmación, o ya no `Aplicado` y
- * activo, y NO se hizo el POST.
+ * ya con REP, con un timbrado pendiente de confirmación, ya no `Aplicado` y
+ * activo, o con alguna factura que no es PPD, y NO se hizo el POST.
  */
 export type StampCobroRepResult =
   | { outcome: "stamped"; cobro: Cobro }
@@ -32,7 +32,8 @@ export type StampCobroRepResult =
  * - Candado contra el doble envío: la mutación misma, con `mutationKey` POR
  *   COBRO (`useMutationLock`).
  * - Antes del POST pide el retrieve FRESCO del cobro: si ya trae `rep_uuid`,
- *   `rep_pendiente` o dejó de ser un `Aplicado` activo, NO hace el POST.
+ *   `rep_pendiente`, dejó de ser un `Aplicado` activo o no es de facturas PPD
+ *   (`isCobroRepStampable`), NO hace el POST.
  * - De la respuesta 200 solo se escriben los campos del REP, en las listas y en
  *   el detalle.
  * - Al TERMINAR, con cualquier resultado, relee las listas y el detalle: un 400

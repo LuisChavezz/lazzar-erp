@@ -13,7 +13,10 @@ export const cobroLinea = (overrides: Partial<CobroDetalle> = {}): CobroDetalle 
   ...overrides,
 });
 
-/** Cobro aplicado en USD y sin REP, como lo mandan el listado y el retrieve. */
+/**
+ * Cobro aplicado en USD y sin REP, de facturas PPD (`facturas_ppd`, EC-1108),
+ * como lo mandan el listado y el retrieve.
+ */
 export const cobroRow = (overrides: Partial<Cobro> = {}): Cobro => ({
   id: 18,
   empresa: 1,
@@ -46,6 +49,7 @@ export const cobroRow = (overrides: Partial<Cobro> = {}): Cobro => ({
   rep_cancelacion_en_curso_desde: null,
   rep_cancelado_uuid: null,
   rep_fecha_cancelacion: null,
+  facturas_ppd: true,
   created_at: "2026-10-22T12:00:00-06:00",
   updated_at: "2026-10-22T12:05:00-06:00",
   cobro_detalles: [cobroLinea()],
