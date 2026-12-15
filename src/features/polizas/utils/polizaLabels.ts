@@ -17,8 +17,8 @@ export const getResponsableLabel = (
 export type PolizaCuadre = "Cuadra" | "No cuadra" | "Sin importes";
 
 /**
- * Estado del cuadre. Lo calcula el BACKEND (`cuadre_correcto`, la misma regla y
- * la misma tolerancia de un centavo que aplica al contabilizar); aquí no se
+ * Estado del cuadre. Lo calcula el BACKEND (`cuadre_correcto`, la misma regla
+ * que aplica al contabilizar: cargos iguales a abonos, al centavo); aquí no se
  * suman las líneas. La excepción es una póliza con los dos totales en cero:
  * llega con `cuadre_correcto: true` (0 == 0) y no hay nada que cuadre.
  */

@@ -165,10 +165,11 @@ export interface Poliza extends DocumentCancellationFields {
   /** Suma de `abono` de los movimientos. Calculada, decimal en string. */
   total_abonos: string;
   /**
-   * `abs(total_cargos − total_abonos) <= 0.01` según el backend
-   * (`PolizaSerializer.get_cuadre_correcto`). Calculado, solo lectura.
+   * `total_cargos == total_abonos`, al centavo, según el backend
+   * (`PolizaSerializer.get_cuadre_correcto`, nucleo-erp#1885). Calculado, solo
+   * lectura.
    *
-   * Es la MISMA regla —incluida la tolerancia de un centavo— que
+   * Es la MISMA regla —sin tolerancia— que
    * `PolizaService.validar_suma_cero` aplica al contabilizar, así que este campo
    * predice exactamente si la acción `contabilizar` va a pasar o a responder
    * 400. Por eso el listado lo usa para habilitar la acción en vez de sumar las

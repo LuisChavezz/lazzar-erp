@@ -232,7 +232,8 @@ const HARNESS = `
     var created = poliza(id, Object.assign({}, body, {
       folio: "POL-" + String(id).padStart(6, "0"), folio_consecutivo: id, usuario_creacion: Number(window.__user.id),
       fecha: "2026-12-01", total_cargos: cargos.toFixed(2), total_abonos: abonos.toFixed(2),
-      cuadre_correcto: Math.abs(cargos - abonos) <= 0.01,
+      // Al centavo, como get_cuadre_correcto desde nucleo-erp#1885.
+      cuadre_correcto: cargos.toFixed(2) === abonos.toFixed(2),
       poliza_detalles: body.poliza_detalles.map(function (line, i) { return linea(91 + i, line); })
     }));
     rows = [created].concat(rows);
