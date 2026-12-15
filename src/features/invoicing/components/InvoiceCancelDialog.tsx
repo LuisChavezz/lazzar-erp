@@ -13,6 +13,7 @@ import {
 } from "@/src/constants/satCancelMotives";
 import { useDialogSession } from "@/src/hooks/useDialogSession";
 import { useCancelInvoice } from "../hooks/useCancelInvoice";
+import { invoiceCancelErrorContent } from "./invoiceCancelErrorContent";
 import {
   getInvoiceCancelCfdiNotice,
   getInvoiceLockedSatCancelMotive,
@@ -274,7 +275,8 @@ function InvoiceCancelForm({ target, isPending, onClose, onSubmit }: InvoiceCanc
       <p id={motivoHelpId} className="-mt-2 ml-1 text-xs text-slate-500 dark:text-slate-400">
         Queda como motivo de la cancelación; no se envía al SAT. Máximo {CANCEL_REASON_MAX} caracteres.
       </p>
-      <FormErrorBanner message={submitError} />
+      {/* Los pasos de una factura con documentos vigentes van como lista. */}
+      <FormErrorBanner message={invoiceCancelErrorContent(submitError)} />
       <div className="flex justify-end gap-3 pt-1">
         <FormCancelButton label="Volver" onClick={onClose} disabled={isPending} />
         <FormSubmitButton

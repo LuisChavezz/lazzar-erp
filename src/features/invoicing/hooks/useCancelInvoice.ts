@@ -31,6 +31,7 @@ import { PrecheckError, useMutationLock } from "@/src/hooks/useMutationLock";
 import { isActionOutcomeUnknown } from "@/src/utils/actionOutcome";
 import { invoiceRetrieveFreshOptions } from "./useInvoiceRetrieveFresh";
 import { drfFieldMessage } from "@/src/utils/firstDrfFieldMessage";
+import { invoiceCancelErrorToastOptions } from "../utils/invoiceCancelBlockedSteps";
 
 /**
  * El `400 {"motivo": ...}` de `cancelar/` (EC-950): el diálogo lo pinta bajo su
@@ -254,7 +255,9 @@ export const useCancelInvoice = (invoiceId: number) => {
     onError: (error) => {
       // El `400` de `motivo` lo pinta el diálogo bajo el campo; no cambió nada.
       if (cancelInvoiceMotivoError(error)) return;
-      toast.error(errorMessageOf(error));
+      // Los pasos de una factura con documentos vigentes necesitan más tiempo.
+      const message = errorMessageOf(error);
+      toast.error(message, invoiceCancelErrorToastOptions(message));
       // Sin respuesta del backend (`isActionOutcomeUnknown`, EC-939) la cancelación
       // pudo aplicarse: como `useCancelCobro`, se relee TODO lo que mueve, no solo
       // la factura. El pedido sale del retrieve fresco que dejó el precheck.

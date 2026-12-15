@@ -11,7 +11,9 @@ import { useDialogSession } from "@/src/hooks/useDialogSession";
 import { FormTextarea } from "@/src/components/FormTextarea";
 import { CANCEL_REASON_MAX } from "@/src/features/document-cancellation/constants/documentCancellation";
 import { CancelReasonFormSchema } from "@/src/features/document-cancellation/schemas/cancel-reason.schema";
+import { FormErrorBanner } from "@/src/components/FormErrorBanner";
 import { useCancelCancelledInvoiceCfdi } from "../hooks/useCancelCancelledInvoiceCfdi";
+import { invoiceCancelErrorContent } from "./invoiceCancelErrorContent";
 import {
   CANCEL_CANCELLED_INVOICE_CFDI_LABEL,
   CANCELLED_INVOICE_CFDI_ALREADY_REQUESTED_MESSAGE,
@@ -56,7 +58,9 @@ const REQUESTED_SINCE_OPENED_MESSAGE =
  *
  * Lo monta el dueño de la vista (`InvoiceList`, `InvoiceMainSheet`), no la
  * celda. Usa la confirmación del timbrado (`StampConfirmDialog`): no se cierra
- * a media petición y se cierra al TERMINAR con cualquier resultado. El
+ * a media petición y se cierra al TERMINAR con cualquier resultado, salvo el
+ * rechazo por documentos vigentes que dependen de la factura (REP, cobros,
+ * notas): sus pasos numerados se listan en el diálogo, que sigue abierto. El
  * toast dice qué pasó y, ante una falla de red o de Facturama, el refetch
  * muestra el estado real del CFDI antes de reintentar. Si la cancelación quedó
  * solicitada, o su motivo quedó fijo en otro, después de abrirlo, el hook no
@@ -96,6 +100,10 @@ export function CancelledInvoiceCfdiCancelDialog({
   const motivo = reason !== null && reason.sessionId === session.id ? reason.text : "";
   const motivoError = reason !== null && reason.sessionId === session.id ? reason.error : null;
   const motivoSat = lockedMotive ?? chosenMotive;
+  // Rechazo con los pasos numerados (REP, cobros o notas vigentes) en ESTA
+  // apertura: el diálogo sigue abierto y los lista.
+  const [blocked, setBlocked] = useState<{ sessionId: number; message: string } | null>(null);
+  const blockedMessage = blocked !== null && blocked.sessionId === session.id ? blocked.message : null;
 
   const { cancelCfdi, isCancelling, isIdle } = useCancelCancelledInvoiceCfdi(target?.id ?? 0);
 
@@ -126,11 +134,13 @@ export function CancelledInvoiceCfdiCancelDialog({
           setReason({ sessionId, text: motivo, error: parsed.error.issues[0]?.message ?? "Motivo inválido" });
           return;
         }
+        setBlocked(null);
         cancelCfdi(
           { shownRequested: requested, motivoSat, motivo: parsed.data.motivo },
           {
             onDone: () => onOpenChange(false),
             onMotivoError: (message) => setReason({ sessionId, text: motivo, error: message }),
+            onBlocked: (message) => setBlocked({ sessionId, message }),
             onNeedsConfirmation: (invoice) =>
               setFresh({
                 sessionId,
@@ -176,6 +186,7 @@ export function CancelledInvoiceCfdiCancelDialog({
               {CANCEL_REASON_MAX} caracteres.
             </p>
           </div>
+          <FormErrorBanner message={invoiceCancelErrorContent(blockedMessage)} />
         </div>
       )}
     </StampConfirmDialog>
