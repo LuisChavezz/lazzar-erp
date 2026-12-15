@@ -31,6 +31,7 @@ import { PrecheckError, useMutationLock } from "@/src/hooks/useMutationLock";
 import { isActionOutcomeUnknown } from "@/src/utils/actionOutcome";
 import { invoiceRetrieveFreshOptions } from "./useInvoiceRetrieveFresh";
 import { drfFieldMessage } from "@/src/utils/firstDrfFieldMessage";
+import { invoiceCancelErrorToastOptions } from "../utils/invoiceCancelBlockedSteps";
 
 /**
  * El `400 {"motivo": ...}` de `cancelar/` (EC-950): el diálogo lo pinta bajo su
@@ -43,7 +44,9 @@ export const cancelInvoiceMotivoError = (error: unknown): string | undefined =>
  * Lo que una cancelación REAL mueve fuera de la factura: las piezas pendientes
  * del pedido (onboarding), el pedido 360° y su lista, las cuentas por cobrar
  * (listado y detalle), las pólizas (contrapóliza) y los clientes de
- * contabilidad (saldo a favor). Corre tras el éxito y tras un corte sin
+ * contabilidad (su saldo: la CxC pasa a cancelada). No hay saldo a favor que
+ * refrescar: desde nucleo-erp#1885 el backend no cancela una factura con
+ * cobros aplicados. Corre tras el éxito y tras un corte sin
  * respuesta, cuando la cancelación pudo aplicarse (EC-939). Sin `pedidoId`
  * (no se conoce) solo relee los prefijos, que ya alcanzan la lista de pedidos.
  */
@@ -186,7 +189,9 @@ const errorMessageOf = cancelInvoiceMutationErrorMessage;
  * depende de ella: las piezas pendientes del pedido (onboarding), el pedido
  * 360° y su lista, las cuentas por cobrar (listado y detalle: su CxC pasa a
  * cancelada), las pólizas (contrapóliza de una Emitida) y los clientes de
- * contabilidad (saldo a favor por los cobros que se conservan).
+ * contabilidad (su saldo). Lo cobrado no se convierte en saldo a favor: con
+ * cobros aplicados, REP o notas vigentes el backend rechaza la cancelación
+ * (nucleo-erp#1885, ver Errores).
  *
  * Cancelación solicitada: un `400` con la llave `cancelacion_pendiente`
  * (`cancelacionPendienteMessage`, por la LLAVE, nunca por el texto) es el
@@ -198,9 +203,11 @@ const errorMessageOf = cancelInvoiceMutationErrorMessage;
  *
  * Errores: el mensaje del backend tal cual (`cancelInvoiceErrorMessage`: el
  * `400` de `cfdi` cuando el SAT o Facturama no cancelaron el CFDI o no
- * respondieron, el de `motivo_sat`, o el de `estatus` por notas de crédito), en un toast y en el
- * `onError` de la llamada, para que el diálogo lo muestre también. Esos `400`
- * no guardan nada.
+ * respondieron, el de `motivo_sat`, o el de `estatus` cuando REP, cobros
+ * aplicados o notas de crédito vigentes dependen de la factura), en un toast y
+ * en el `onError` de la llamada, para que el diálogo lo muestre también. El de
+ * `estatus` trae los pasos numerados: el diálogo los lista y su toast dura más
+ * (`invoiceCancelBlockedSteps`). Esos `400` no guardan nada.
  */
 export const useCancelInvoice = (invoiceId: number) => {
   const queryClient = useQueryClient();
@@ -254,7 +261,9 @@ export const useCancelInvoice = (invoiceId: number) => {
     onError: (error) => {
       // El `400` de `motivo` lo pinta el diálogo bajo el campo; no cambió nada.
       if (cancelInvoiceMotivoError(error)) return;
-      toast.error(errorMessageOf(error));
+      // Los pasos de una factura con documentos vigentes necesitan más tiempo.
+      const message = errorMessageOf(error);
+      toast.error(message, invoiceCancelErrorToastOptions(message));
       // Sin respuesta del backend (`isActionOutcomeUnknown`, EC-939) la cancelación
       // pudo aplicarse: como `useCancelCobro`, se relee TODO lo que mueve, no solo
       // la factura. El pedido sale del retrieve fresco que dejó el precheck.

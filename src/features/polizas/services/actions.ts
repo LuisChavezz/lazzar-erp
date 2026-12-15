@@ -76,7 +76,8 @@ export const createPoliza = async (
  *  - retorna sin hacer nada (200) si ya estaba `Contabilizada` — idempotente;
  *  - responde 400 `{"estatus": [...]}` si está `Cancelada`;
  *  - ejecuta `validar_suma_cero` y responde 400
- *    `{"poliza_detalles": [...]}` si `abs(Σcargo − Σabono) > 0.01`;
+ *    `{"poliza_detalles": [...]}` si `Σcargo ≠ Σabono` (al centavo, sin
+ *    tolerancia, desde nucleo-erp#1885);
  *  - y solo entonces cambia el estatus.
  *
  * Un `PATCH { estatus }` no sirve: el backend ignora `estatus` en el alta y en

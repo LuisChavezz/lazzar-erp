@@ -122,7 +122,7 @@ function InvoiceDocumentActions({
   user: PermissionContext | null | undefined;
   onSendEmail: (invoiceId: number) => void;
 }) {
-  const actions = useInvoiceDocumentActions(invoice, onSendEmail);
+  const actions = useInvoiceDocumentActions(invoice, user, onSendEmail);
   const canEmit = canEmitInvoice(invoice, user);
   const emitBlockReason = canEmit ? getInvoiceEmitBlockReason(invoice) : null;
   // Con el timbrado sin confirmar, "Conciliar con Facturama" REEMPLAZA a
@@ -205,9 +205,10 @@ function InvoiceDocumentActions({
           label="Conciliar con Facturama"
           renderDialog={(dialog) => <InvoiceCfdiReconcileDialog invoice={invoice} {...dialog} />}
         />
-        {/* "Enviar CFDI": el PDF y el XML oficiales. Mismo permiso que "Enviar correo";
-            oculto en una eliminada y bloqueado, con su nota, si está cancelada, con el
-            CFDI cancelado ante el SAT, con el timbrado pendiente o sin timbrar
+        {/* "Enviar CFDI": el PDF y el XML oficiales. Mismo permiso que "Enviar correo"
+            (`E-FIN-FACTURAS`; sin él, los dos se ocultan); oculto en una eliminada y
+            bloqueado, con su nota, si está cancelada, con el CFDI cancelado ante el
+            SAT, con el timbrado pendiente o sin timbrar
             (`getInvoiceCfdiEmailAvailability`). */}
         <DocumentActionWithDialog
           offered={cfdiEmail.state !== "hidden"}
@@ -237,7 +238,8 @@ function InvoiceDocumentActions({
           </Button>
         )}
       </div>
-      {nonFiscalPdf && (
+      {/* El aviso describe el adjunto del correo: sin "Enviar correo" no va. */}
+      {nonFiscalPdf && actions.canSendEmail && (
         <p id={nonFiscalNoteId} className="text-xs text-slate-500 dark:text-slate-400 max-w-md lg:text-right">
           {INVOICE_NON_FISCAL_PDF_MESSAGE}
         </p>

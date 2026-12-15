@@ -8,6 +8,7 @@ import { PrecheckError, useMutationLock } from "@/src/hooks/useMutationLock";
 import { emitInvoice, patchInvoice } from "../services/actions";
 import type { Invoice, InvoiceEmitResponse } from "../interfaces/invoice.interface";
 import {
+  describeNotEmittableInvoice,
   emitInvoiceErrorMessage,
   invoiceStampedWithoutTipoCambioMessage,
   isInvoiceEmittable,
@@ -30,8 +31,10 @@ export const emitInvoiceMutationKey = (invoiceId: number) =>
 
 /**
  * Resultado de emitir. `not-emittable`: la factura ya no es un `Borrador`
- * activo (otra persona la emitió o canceló, o la eliminó), visto en el retrieve
- * previo —sin PATCH ni POST— o al releerla tras un `400` del PATCH.
+ * activo (la emitió un intento anterior sin respuesta u otra persona, la
+ * canceló o la eliminó), visto en el retrieve previo —sin PATCH ni POST— o al
+ * releerla tras un `400` del PATCH. El aviso depende de cómo quedó
+ * (`describeNotEmittableInvoice`).
  */
 export type EmitInvoiceResult =
   | { outcome: "emitted"; invoice: Invoice; poliza: InvoiceEmitResponse["poliza"] }
@@ -144,7 +147,11 @@ export const useEmitInvoice = (invoiceId: number) => {
     onSuccess: (result) => {
       const label = result.invoice.folio || `#${result.invoice.id}`;
       if (result.outcome === "not-emittable") {
-        toast.error(`La factura ${label} ya no está en Borrador; no se emitió.`);
+        // Ya `Emitida` es un aviso, no un error: tras un corte sin respuesta el
+        // primer `emitir/` pudo aplicarse (EC-1106).
+        const { kind, message } = describeNotEmittableInvoice(result.invoice);
+        if (kind === "emitted") toast(message, { icon: "ℹ️" });
+        else toast.error(message);
         return;
       }
       // `poliza: null`: la empresa no contabiliza automáticamente; no se promete una.
@@ -159,8 +166,13 @@ export const useEmitInvoice = (invoiceId: number) => {
       toast.error(error instanceof PrecheckError ? error.message : emitInvoiceErrorMessage(error));
     },
     onSettled: (result, error, { progress }) => {
+      // También si la relectura la encontró ya `Emitida`: su CxC, su póliza y el
+      // pedido pudieron cambiar sin que esta pantalla lo supiera.
       const mayHaveEmitted =
-        result?.outcome === "emitted" || (progress.emitSent && !isClientErrorResponse(error));
+        result?.outcome === "emitted" ||
+        (result?.outcome === "not-emittable" &&
+          describeNotEmittableInvoice(result.invoice).kind === "emitted") ||
+        (progress.emitSent && !isClientErrorResponse(error));
       // `not-emittable` sin PATCH: el retrieve fresco ya está en la caché.
       invalidateInvoiceBaseQueries(queryClient, invoiceId, {
         sentRequest: result?.outcome !== "not-emittable" || progress.patched,

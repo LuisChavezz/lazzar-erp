@@ -12,7 +12,9 @@ import {
   type SatCancelMotive,
 } from "@/src/constants/satCancelMotives";
 import { useDialogSession } from "@/src/hooks/useDialogSession";
+import { useFormFieldErrors } from "@/src/hooks/useFormFieldErrors";
 import { useCancelInvoice } from "../hooks/useCancelInvoice";
+import { invoiceCancelErrorContent } from "./invoiceCancelErrorContent";
 import {
   getInvoiceCancelCfdiNotice,
   getInvoiceLockedSatCancelMotive,
@@ -168,19 +170,21 @@ interface InvoiceCancelFormProps {
 }
 
 /**
- * Contenido del diálogo; se monta nuevo en cada apertura (`key`), así que la
- * motivo, el error y la factura mostrada arrancan desde el `target` de esa
+ * Contenido del diálogo; se monta nuevo en cada apertura (`key`), así que el
+ * motivo, los errores y la factura mostrada arrancan desde el `target` de esa
  * apertura. `shown` es lo que el usuario ve: pasa a la factura fresca si se
  * timbró, su cancelación quedó solicitada o su motivo SAT quedó fijo después
  * de abrir. `motivo` es el nombre del backend; el motivo SAT es otro
- * (`motivoSat`).
+ * (`motivoSat`). Los errores de `motivo` y `motivo_sat` (los de su validación
+ * y el `400` de `motivo`) van en `useFormFieldErrors`, como en
+ * `CreditNoteCancelDialog`: el del servidor gana y editar el campo quita los dos.
  */
 function InvoiceCancelForm({ target, isPending, onClose, onSubmit }: InvoiceCancelFormProps) {
   const [shown, setShown] = useState(target);
   const [motivo, setMotivo] = useState("");
-  const [motivoError, setMotivoError] = useState<string | null>(null);
   const [motivoSat, setMotivoSat] = useState<SatCancelMotive | null>(null);
-  const [motivoSatError, setMotivoSatError] = useState<string | null>(null);
+  const { getError, setClientFieldError, setServerFieldError, clearFieldErrors, clearServerErrors } =
+    useFormFieldErrors<"motivo" | "motivo_sat">();
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [reconfirmNotice, setReconfirmNotice] = useState<string | null>(null);
   const cfdiNotice = getInvoiceCancelCfdiNotice(shown);
@@ -195,11 +199,12 @@ function InvoiceCancelForm({ target, isPending, onClose, onSubmit }: InvoiceCanc
     event.preventDefault();
     const parsed = CancelReasonFormSchema.safeParse({ motivo });
     const missingMotivoSat = reachesSat && effectiveMotivoSat === null;
-    if (missingMotivoSat) setMotivoSatError(MOTIVO_SAT_REQUIRED_MESSAGE);
+    if (missingMotivoSat) setClientFieldError("motivo_sat", MOTIVO_SAT_REQUIRED_MESSAGE);
     if (!parsed.success) {
-      setMotivoError(parsed.error.issues[0]?.message ?? "Motivo inválido");
+      setClientFieldError("motivo", parsed.error.issues[0]?.message ?? "Motivo inválido");
     }
     if (!parsed.success || missingMotivoSat) return;
+    clearServerErrors();
     setSubmitError(null);
     setReconfirmNotice(null);
     onSubmit(
@@ -222,7 +227,7 @@ function InvoiceCancelForm({ target, isPending, onClose, onSubmit }: InvoiceCanc
           );
         },
         onError: setSubmitError,
-        onMotivoError: setMotivoError,
+        onMotivoError: (message) => setServerFieldError("motivo", message),
       },
     );
   };
@@ -248,10 +253,10 @@ function InvoiceCancelForm({ target, isPending, onClose, onSubmit }: InvoiceCanc
           value={motivoSat}
           lockedMotive={lockedMotivoSat}
           disabled={isPending}
-          error={motivoSatError}
+          error={getError("motivo_sat")?.message ?? null}
           onChange={(next) => {
             setMotivoSat(next);
-            setMotivoSatError(null);
+            clearFieldErrors("motivo_sat");
           }}
         />
       )}
@@ -265,16 +270,17 @@ function InvoiceCancelForm({ target, isPending, onClose, onSubmit }: InvoiceCanc
         value={motivo}
         maxLength={CANCEL_REASON_MAX}
         disabled={isPending}
-        error={motivoError ? { message: motivoError } : undefined}
+        error={getError("motivo")}
         onChange={(event) => {
           setMotivo(event.target.value);
-          if (motivoError) setMotivoError(null);
+          clearFieldErrors("motivo");
         }}
       />
       <p id={motivoHelpId} className="-mt-2 ml-1 text-xs text-slate-500 dark:text-slate-400">
         Queda como motivo de la cancelación; no se envía al SAT. Máximo {CANCEL_REASON_MAX} caracteres.
       </p>
-      <FormErrorBanner message={submitError} />
+      {/* Los pasos de una factura con documentos vigentes van como lista. */}
+      <FormErrorBanner message={invoiceCancelErrorContent(submitError)} />
       <div className="flex justify-end gap-3 pt-1">
         <FormCancelButton label="Volver" onClick={onClose} disabled={isPending} />
         <FormSubmitButton

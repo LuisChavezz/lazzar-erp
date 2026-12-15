@@ -166,11 +166,13 @@ test.describe("cuadre y responsable", () => {
   const cuadre = (total_cargos: string, total_abonos: string, cuadre_correcto: boolean) =>
     getPolizaCuadre({ total_cargos, total_abonos, cuadre_correcto });
 
+  // Desde nucleo-erp#1885 `cuadre_correcto` es exacto: un centavo ya no cuadra.
   test("lo decide el backend, salvo con los dos totales en cero", () => {
-    expect(cuadre("100.00", "99.99", true)).toBe("Cuadra");
+    expect(cuadre("100.00", "100.00", true)).toBe("Cuadra");
+    expect(cuadre("100.00", "99.99", false)).toBe("No cuadra");
     expect(cuadre("100.00", "90.00", false)).toBe("No cuadra");
     expect(cuadre("0.00", "0.00", true)).toBe("Sin importes");
-    expect(cuadre("0.00", "0.01", true)).toBe("Cuadra");
+    expect(cuadre("0.00", "0.01", false)).toBe("No cuadra");
     expect(cuadre("0.00", "5.00", false)).toBe("No cuadra");
   });
 

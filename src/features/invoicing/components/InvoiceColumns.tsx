@@ -44,7 +44,8 @@ import {
  * `InvoiceRowActionsProvider` (ver `useInvoiceListDocumentActions`), no por
  * las columnas. Abrir el menú no hace ninguna petición.
  *
- * "Enviar correo" pide el retrieve al activarse. Se oculta si el estatus no es
+ * "Enviar correo" pide el retrieve al activarse. Se oculta sin `E-FIN-FACTURAS`
+ * (`canSendInvoiceEmail`, como "Enviar CFDI"), si el estatus no es
  * enviable o si la fila trae `activo === false`; además, al activarse se
  * bloquea contra el retrieve fresco. En una factura timbrada se rotula como no
  * fiscal: el PDF del ERP que adjunta no es el CFDI (no lleva sello).
@@ -70,8 +71,16 @@ import {
  */
 const FolioCell = ({ invoice }: { invoice: InvoiceListRow }) => {
   const invoiceLabel = invoice.folio || `#${invoice.id}`;
-  const { onSendEmail, pendingIds, companyPending, canCancel, onCancel, canCancelCfdi, onCancelCfdi } =
-    useInvoiceRowActionsContext();
+  const {
+    canSendEmail,
+    onSendEmail,
+    pendingIds,
+    companyPending,
+    canCancel,
+    onCancel,
+    canCancelCfdi,
+    onCancelCfdi,
+  } = useInvoiceRowActionsContext();
   const pending = pendingIds.includes(invoice.id);
   const nonFiscalPdf = isInvoicePdfNonFiscal(invoice);
   const cancelBlockReason = getInvoiceCancelBlockReason(invoice);
@@ -89,7 +98,7 @@ const FolioCell = ({ invoice }: { invoice: InvoiceListRow }) => {
       onSelect: () => onSendEmail(invoice.id),
       // El adjunto es el PDF del ERP, con la empresa en el encabezado.
       disabled: pending || companyPending,
-      visible: invoice.activo !== false && isInvoiceSendable(invoice.estatus),
+      visible: canSendEmail && invoice.activo !== false && isInvoiceSendable(invoice.estatus),
     },
     {
       label: "Cancelar factura",

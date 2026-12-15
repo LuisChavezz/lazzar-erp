@@ -40,24 +40,23 @@ import { POLIZA_TIPOS, type Poliza } from "../interfaces/poliza.interface";
 const MONEY_MESSAGE = "Importe inválido (usa hasta 2 decimales)";
 
 /**
- * Tolerancia del cuadre, en CENTAVOS enteros.
+ * Tolerancia del cuadre, en CENTAVOS enteros: CERO, cargos iguales a abonos.
  *
- * Es la del backend, no una elección de esta capa: tanto
- * `PolizaService.validar_suma_cero` (`abs(cargos − abonos) > Decimal("0.01")` →
- * 400) como el campo calculado `cuadre_correcto`
- * (`abs(c − a) <= Decimal("0.01")`) usan un centavo. Exigir aquí una igualdad
- * EXACTA sería ser más estricto que la autoridad: bloquearía en la interfaz una
- * póliza con un centavo de diferencia que el backend contabilizaría sin
- * problema, y el usuario no tendría forma de saber por qué.
+ * Es la del backend, no una elección de esta capa: desde nucleo-erp#1885
+ * `PolizaService.validar_suma_cero` (tolerancia `Decimal("0.00")` por omisión →
+ * 400 con cualquier diferencia) y el campo calculado `cuadre_correcto`
+ * (`cargos == abonos`) exigen el cuadre al centavo. Con una tolerancia de un
+ * centavo la interfaz dejaba pasar una póliza que el backend rechaza
+ * (POL-000008: 100.00 contra 99.99, EC-1106).
  */
-export const CUADRE_TOLERANCIA_CENTAVOS = 1;
+export const CUADRE_TOLERANCIA_CENTAVOS = 0;
 
 /** Centavos enteros → string decimal de 2 posiciones ("116000" → "1160.00"). */
 export const centavosAMoneda = (cents: number): string => (cents / 100).toFixed(2);
 
 /**
  * ¿Cuadra la póliza? Espejo EXACTO de `PolizaService.validar_suma_cero` y del
- * campo calculado `cuadre_correcto`, incluida su tolerancia de un centavo
+ * campo calculado `cuadre_correcto`: cargos iguales a abonos, sin tolerancia
  * (ver `CUADRE_TOLERANCIA_CENTAVOS`).
  */
 export const estaCuadrada = (cargos: number, abonos: number): boolean =>
@@ -83,8 +82,8 @@ export const POLIZA_DESCUADRADA_MESSAGE =
  * formulario deriva de sus líneas: sin él, una póliza SIN MOVIMIENTOS pasa por
  * cuadrada y se puede contabilizar. No es hipotético —
  * `PolizaSerializer` declara `poliza_detalles` con `required=False` y
- * `get_cuadre_correcto` hace `abs((Sum(cargo) or 0) - (Sum(abono) or 0)) <= 0.01`,
- * que da `true` con cero asientos—, y `PolizaService.validar_suma_cero` tampoco
+ * `get_cuadre_correcto` compara `cargos == abonos` sobre sumas que valen 0 sin
+ * asientos, así que da `true` con cero asientos—, y `PolizaService.validar_suma_cero` tampoco
  * lo atrapa (0 == 0), así que el documento quedaría cerrado como Contabilizada
  * sin contener un solo asiento y ya no se podría eliminar.
  *

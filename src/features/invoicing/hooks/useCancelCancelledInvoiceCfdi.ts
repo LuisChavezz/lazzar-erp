@@ -22,6 +22,10 @@ import {
   cancelInvoiceMutationKey,
   postInvoiceCancel,
 } from "./useCancelInvoice";
+import {
+  invoiceCancelErrorToastOptions,
+  splitNumberedSteps,
+} from "../utils/invoiceCancelBlockedSteps";
 
 /**
  * Resultado de cancelar el CFDI de una factura ya `Cancelada`.
@@ -44,6 +48,10 @@ type CancelCancelledInvoiceCfdiResult =
 
 const labelOf = (invoice: { id: number; folio: string | null }) =>
   invoice.folio || `#${invoice.id}`;
+
+/** Mensaje de un fallo: el del precheck o el del backend, como `useCancelInvoice`. */
+const errorMessageOf = (error: unknown): string =>
+  cancelInvoiceMutationErrorMessage(error, CANCELLED_INVOICE_CFDI_CANCEL_UNCONFIRMED_MESSAGE);
 
 /** Lo que manda el diálogo. Los tres campos son obligatorios: omitir uno no compila. */
 interface CancelCancelledInvoiceCfdiVariables {
@@ -136,9 +144,8 @@ export const useCancelCancelledInvoiceCfdi = (invoiceId: number) => {
     },
     onError: (error) => {
       if (cancelInvoiceMotivoError(error)) return;
-      toast.error(
-        cancelInvoiceMutationErrorMessage(error, CANCELLED_INVOICE_CFDI_CANCEL_UNCONFIRMED_MESSAGE),
-      );
+      const message = errorMessageOf(error);
+      toast.error(message, invoiceCancelErrorToastOptions(message));
     },
     onSettled: (result) => {
       queryClient.invalidateQueries({ queryKey: ["invoices"] });
@@ -154,8 +161,11 @@ export const useCancelCancelledInvoiceCfdi = (invoiceId: number) => {
    * (consulta síncrona a la caché). `shownRequested`: si el diálogo mostraba
    * la cancelación ya solicitada; `motivoSat`: el motivo que va al SAT. `onDone` corre al terminar con cualquier
    * resultado salvo `needs-confirmation`, que en su lugar pasa la factura
-   * fresca a `onNeedsConfirmation`, y el `400` de `motivo`, que pasa su
-   * mensaje a `onMotivoError` (el diálogo sigue abierto).
+   * fresca a `onNeedsConfirmation`, el `400` de `motivo`, que pasa su
+   * mensaje a `onMotivoError`, y el rechazo con los pasos numerados de una
+   * factura con documentos vigentes (REP, cobros, notas), que pasa el mensaje
+   * a `onBlocked` para listarlos en el diálogo (en los dos el diálogo sigue
+   * abierto).
    */
   const cancelCfdi = (
     variables: CancelCancelledInvoiceCfdiVariables,
@@ -163,6 +173,7 @@ export const useCancelCancelledInvoiceCfdi = (invoiceId: number) => {
       onDone?: () => void;
       onNeedsConfirmation?: (invoice: Invoice) => void;
       onMotivoError?: (message: string) => void;
+      onBlocked?: (message: string) => void;
     } = {},
   ) => {
     if (!isIdle()) return;
@@ -175,7 +186,12 @@ export const useCancelCancelledInvoiceCfdi = (invoiceId: number) => {
             : options.onDone?.(),
         onError: (error) => {
           const motivoError = cancelInvoiceMotivoError(error);
-          if (motivoError) options.onMotivoError?.(motivoError);
+          if (motivoError) {
+            options.onMotivoError?.(motivoError);
+            return;
+          }
+          const message = errorMessageOf(error);
+          if (splitNumberedSteps(message)) options.onBlocked?.(message);
           else options.onDone?.();
         },
       },
