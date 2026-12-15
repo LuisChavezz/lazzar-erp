@@ -265,3 +265,23 @@ test("cancelar escribe el estatus en todas las variantes y conserva vendedor y m
   expect(client.getQueryData(BY_VENDEDOR)).toEqual([cancelled, row(2)]);
   expect(client.getQueryData(BY_CLIENTE)).toEqual([row(3)]);
 });
+
+test("cancelar escribe el estado del CFDI en las filas y en el detalle en caché (EC-927)", async () => {
+  const client = seededClient();
+  const detail = { ...row(1), estatus: "Cancelada", cfdi_uuid: "UUID-1", cfdi_cancelado: false, total: "116.00" };
+  client.setQueryData(DETAIL, detail);
+  await applyCreditNoteCancelResult(client, {
+    id: 1,
+    estatus: "Cancelada",
+    cfdi_cancelado: true,
+    cfdi_cancelacion_solicitada: false,
+    total: "0.00",
+  } as never);
+
+  expect(client.getQueryData(ALL)).toEqual([
+    { ...row(1), estatus: "Cancelada", cfdi_cancelado: true, cfdi_cancelacion_solicitada: false },
+    row(2),
+    row(3),
+  ]);
+  expect(client.getQueryData(DETAIL)).toEqual({ ...detail, cfdi_cancelado: true, cfdi_cancelacion_solicitada: false });
+});

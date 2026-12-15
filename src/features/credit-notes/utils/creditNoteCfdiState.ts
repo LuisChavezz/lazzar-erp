@@ -55,10 +55,12 @@ export const CREDIT_NOTE_CFDI_STATE_CONFIG: Record<CreditNoteCfdiState, StatusBa
     cls: "bg-fuchsia-50 text-fuchsia-700 dark:bg-fuchsia-500/10 dark:text-fuchsia-400",
     dot: "bg-fuchsia-500",
   },
+  // Naranja y no rojo: el estatus `Cancelada` de la misma fila ya usa rose, y
+  // rojo y rose se leen como el mismo tono.
   cancelado_sat: {
     label: "Cancelado ante el SAT",
-    cls: "bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-400",
-    dot: "bg-red-500",
+    cls: "bg-orange-50 text-orange-700 dark:bg-orange-500/10 dark:text-orange-400",
+    dot: "bg-orange-500",
   },
 };
 

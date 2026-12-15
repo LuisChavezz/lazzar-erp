@@ -1,7 +1,9 @@
-import type { PermissionContext } from "@/src/interfaces/permission-context.interface";
-import { hasPermission } from "@/src/utils/permissions";
-import { FINANCE_WRITE_PERMISSION } from "@/src/constants/financePermissions";
-import { getLockedSatCancelMotive, type SatCancelMotive } from "@/src/constants/satCancelMotives";
+import { financeWriteBlock, type FinanceWriteState } from "@/src/utils/financeWrite";
+import {
+  SAT_CANCEL_MOTIVE_LOCKED_SINCE_OPENED_MESSAGE,
+  getLockedSatCancelMotive,
+  type SatCancelMotive,
+} from "@/src/constants/satCancelMotives";
 import {
   isInvoiceCfdiCancellationRequested,
   isInvoiceCfdiCancelled,
@@ -147,6 +149,41 @@ export const getCreditNoteCancelCfdiNotice = (
     : CREDIT_NOTE_CANCEL_SAT_FIRST_MESSAGE;
 };
 
+/** Aviso de reconfirmación: la nota se timbró después de abrir el diálogo. */
+export const CREDIT_NOTE_STAMPED_SINCE_OPENED_MESSAGE =
+  "La nota se timbró después de abrir este diálogo. Revisa el aviso y confirma de nuevo.";
+
+/** Aviso de reconfirmación: la cancelación se solicitó después de abrir el diálogo. */
+export const CREDIT_NOTE_REQUESTED_SINCE_OPENED_MESSAGE =
+  "La cancelación del CFDI se solicitó después de abrir este diálogo. Revisa el aviso y confirma de nuevo.";
+
+/**
+ * Aviso de reconfirmación cuando el diálogo se abrió sin conocer el CFDI de la
+ * nota (solo `{ id, folio }`): no se puede decir qué cambió.
+ */
+export const CREDIT_NOTE_CFDI_STATE_UPDATED_MESSAGE =
+  "Se actualizó el estado del CFDI de la nota. Revisa el aviso y confirma de nuevo.";
+
+/**
+ * Qué decir cuando el precheck pide confirmar de nuevo, según lo que cambió
+ * entre la nota mostrada (`shown`) y la fresca: sin flags del CFDI en la
+ * mostrada, un aviso neutro; si no, el CFDI que ahora está vigente, la
+ * cancelación que ahora está solicitada o, si no, el motivo que quedó fijo.
+ */
+export const creditNoteCancelReconfirmNotice = (
+  shown: Pick<CreditNoteCfdiFlags, "cfdi_uuid" | "cfdi_cancelado" | "cfdi_cancelacion_solicitada">,
+  fresh: Pick<CreditNoteCfdiFlags, "cfdi_uuid" | "cfdi_cancelado" | "cfdi_cancelacion_solicitada">,
+): string => {
+  if (shown.cfdi_uuid === undefined) return CREDIT_NOTE_CFDI_STATE_UPDATED_MESSAGE;
+  if (!willCreditNoteCancelReachSat(shown) && willCreditNoteCancelReachSat(fresh)) {
+    return CREDIT_NOTE_STAMPED_SINCE_OPENED_MESSAGE;
+  }
+  if (!isCreditNoteCfdiCancellationRequested(shown) && isCreditNoteCfdiCancellationRequested(fresh)) {
+    return CREDIT_NOTE_REQUESTED_SINCE_OPENED_MESSAGE;
+  }
+  return SAT_CANCEL_MOTIVE_LOCKED_SINCE_OPENED_MESSAGE;
+};
+
 /**
  * Por qué el retrieve fresco ya no deja cancelar la nota (el precheck de
  * `useCancelNotaCredito` no hace el POST).
@@ -191,17 +228,22 @@ export const isCancelledCreditNoteCfdiCancellable = (
 ): boolean => isCancelledCreditNoteCfdiOffered(nota) && nota.cfdi_pendiente === false;
 
 /**
- * Motivo por el que "Cancelar CFDI ante el SAT" se muestra BLOQUEADO, o `null`.
- * Primero el permiso (`FINANCE_WRITE_PERMISSION`), luego el timbrado sin
- * confirmar. Solo tiene sentido si `isCancelledCreditNoteCfdiOffered`.
+ * ¿"Cancelar CFDI ante el SAT" se muestra BLOQUEADO, y por qué? Primero la
+ * escritura de Finanzas (`financeWriteBlock`: mientras la sesión carga se
+ * bloquea SIN motivo, para no decirle "No tienes permiso…" a quien sí lo
+ * tiene), luego el timbrado sin confirmar. Solo tiene sentido si
+ * `isCancelledCreditNoteCfdiOffered`.
  */
-export const getCancelledCreditNoteCfdiBlockReason = (
+export const getCancelledCreditNoteCfdiBlock = (
   nota: Pick<CreditNoteCfdiFlags, "cfdi_pendiente">,
-  user: PermissionContext | null | undefined,
+  write: FinanceWriteState,
   permissionReason: string,
-): string | null => {
-  if (!hasPermission(FINANCE_WRITE_PERMISSION, user)) return permissionReason;
-  return nota.cfdi_pendiente === true ? CREDIT_NOTE_CANCEL_BLOCKED_BY_PENDING_STAMP_MESSAGE : null;
+): { blocked: boolean; reason: string | null } => {
+  const writeBlock = financeWriteBlock(write, permissionReason);
+  if (writeBlock.disabled) return { blocked: true, reason: writeBlock.description ?? null };
+  return nota.cfdi_pendiente === true
+    ? { blocked: true, reason: CREDIT_NOTE_CANCEL_BLOCKED_BY_PENDING_STAMP_MESSAGE }
+    : { blocked: false, reason: null };
 };
 
 /**
@@ -227,13 +269,6 @@ export const CANCELLED_CREDIT_NOTE_CFDI_ALREADY_REQUESTED_MESSAGE =
 /** Corte sin respuesta al cancelar SOLO el CFDI: solo el CFDI pudo cambiar. */
 export const CANCELLED_CREDIT_NOTE_CFDI_CANCEL_UNCONFIRMED_MESSAGE =
   "No se pudo confirmar la cancelación del CFDI: el servidor no respondió a tiempo. Su CFDI pudo quedar cancelado ante el SAT; revisa el detalle de la nota antes de reintentar.";
-
-/** `isCancelledCreditNoteCfdiCancellable` + permiso. */
-export const canCancelCancelledCreditNoteCfdi = (
-  nota: Parameters<typeof isCancelledCreditNoteCfdiCancellable>[0],
-  user: PermissionContext | null | undefined,
-): boolean =>
-  hasPermission(FINANCE_WRITE_PERMISSION, user) && isCancelledCreditNoteCfdiCancellable(nota);
 
 // ── Estado del CFDI en el detalle ────────────────────────────────────────────
 

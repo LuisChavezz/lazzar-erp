@@ -1,5 +1,11 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { writeCancelledRow } from "@/src/features/finance-cancellation/utils/financeCancelAction";
+import { FINANCE_CANCELLED_FIELDS } from "@/src/features/finance-cancellation/utils/financeCancelAction";
+import {
+  mergeCachedRecord,
+  patchCachedRowById,
+  pickPresentFields,
+  resultRecordId,
+} from "@/src/utils/cachedRows";
 import { cancelacionPendienteMessage } from "@/src/utils/cancelacionPendienteMessage";
 import { drfFieldMessage } from "@/src/utils/firstDrfFieldMessage";
 import { PrecheckError } from "@/src/hooks/useMutationLock";
@@ -38,10 +44,34 @@ export const cancelNotaCreditoMotivoError = (error: unknown): string | undefined
   error instanceof PrecheckError ? undefined : drfFieldMessage(error, "motivo");
 
 /**
- * Lo que una cancelación escribe en las filas antes de releer (EC-927): el
- * estatus y quién, cuándo y por qué, en cada variante del listado. Nunca
- * importes ni el resto de la respuesta: la fila conserva vendedor y moneda, que
- * la respuesta de `cancelar/` no trae.
+ * Los campos de estado que escribe una cancelación (EC-927): el estatus, quién,
+ * cuándo y por qué (`FINANCE_CANCELLED_FIELDS`) y el estado de la cancelación
+ * del CFDI ante el SAT (nucleo-erp#1885).
  */
-export const applyCreditNoteCancelResult = (queryClient: QueryClient, result: NotaCredito) =>
-  writeCancelledRow(queryClient, ["credit-notes"], result);
+const CREDIT_NOTE_CANCEL_STATUS_FIELDS = [
+  ...FINANCE_CANCELLED_FIELDS,
+  "cfdi_cancelado",
+  "cfdi_cancelacion_solicitada",
+  "cfdi_cancelacion_motivo",
+  "cfdi_cancelacion_en_curso_desde",
+] as const;
+
+/**
+ * Lo que una cancelación (de la nota o solo de su CFDI) escribe antes de releer
+ * (EC-927): sus campos de estado, en cada variante del listado y en el detalle
+ * en caché, para que un refetch fallido no deje ofreciendo la acción otra vez.
+ * Nunca importes ni el resto de la respuesta: la fila conserva vendedor y
+ * moneda, que la respuesta de `cancelar/` no trae. Best-effort: no lanza.
+ */
+export const applyCreditNoteCancelResult = async (queryClient: QueryClient, result: NotaCredito) => {
+  const values = pickPresentFields<Record<(typeof CREDIT_NOTE_CANCEL_STATUS_FIELDS)[number], unknown>>(
+    result,
+    CREDIT_NOTE_CANCEL_STATUS_FIELDS,
+  );
+  const id = resultRecordId(result);
+  if (id === null || Object.keys(values).length === 0) return;
+  await Promise.all([
+    patchCachedRowById<object>(queryClient, ["credit-notes"], id, (row) => ({ ...row, ...values })),
+    mergeCachedRecord(queryClient, ["credit-note-detail", id], id, values),
+  ]);
+};

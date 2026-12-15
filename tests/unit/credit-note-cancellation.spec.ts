@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { FINANCE_WRITE_PERMISSION } from "@/src/constants/financePermissions";
+import { SAT_CANCEL_MOTIVE_LOCKED_SINCE_OPENED_MESSAGE } from "@/src/constants/satCancelMotives";
 import type { NotaCredito } from "@/src/features/credit-notes/interfaces/credit-note.interface";
 import {
   CREDIT_NOTE_CANCEL_ALREADY_REQUESTED_MESSAGE,
@@ -7,11 +7,14 @@ import {
   CREDIT_NOTE_CANCEL_SAT_FIRST_MESSAGE,
   CREDIT_NOTE_CFDI_CANCELLATION_REQUESTED_LABEL,
   CREDIT_NOTE_CFDI_CANCELLED_LABEL,
+  CREDIT_NOTE_CFDI_STATE_UPDATED_MESSAGE,
   CREDIT_NOTE_CFDI_VALID_LABEL,
-  canCancelCancelledCreditNoteCfdi,
+  CREDIT_NOTE_REQUESTED_SINCE_OPENED_MESSAGE,
+  CREDIT_NOTE_STAMPED_SINCE_OPENED_MESSAGE,
   cancelledCreditNoteCfdiNotCancellableMessage,
+  creditNoteCancelReconfirmNotice,
   creditNoteNotCancellableMessage,
-  getCancelledCreditNoteCfdiBlockReason,
+  getCancelledCreditNoteCfdiBlock,
   getCreditNoteCancelCfdiNotice,
   getCreditNoteCfdiCancellationStatus,
   getCreditNoteLockedSatCancelMotive,
@@ -66,8 +69,9 @@ const nota = (overrides: Partial<NotaCredito> = {}): NotaCredito => ({
   ...overrides,
 });
 
-const withWrite = { role: "user", permissions: [FINANCE_WRITE_PERMISSION] };
-const readOnly = { role: "user", permissions: [] as string[] };
+const canWrite = { canWrite: true, isSessionLoading: false };
+const readOnly = { canWrite: false, isSessionLoading: false };
+const loading = { canWrite: false, isSessionLoading: true };
 
 test.describe("Cancelar nota", () => {
   test("una nota timbrada ya NO se bloquea; el timbrado pendiente sí", () => {
@@ -213,6 +217,29 @@ test.describe("reconfirmar con la nota fresca", () => {
   });
 });
 
+test.describe("aviso al reconfirmar", () => {
+  test("abierto sin conocer el CFDI: aviso neutro, no «se timbró»", () => {
+    expect(
+      creditNoteCancelReconfirmNotice({}, nota({ cfdi_uuid: UUID, cfdi_cancelacion_solicitada: true })),
+    ).toBe(CREDIT_NOTE_CFDI_STATE_UPDATED_MESSAGE);
+  });
+
+  test("dice lo que cambió entre la nota mostrada y la fresca", () => {
+    expect(creditNoteCancelReconfirmNotice(nota(), nota({ cfdi_uuid: UUID }))).toBe(
+      CREDIT_NOTE_STAMPED_SINCE_OPENED_MESSAGE,
+    );
+    expect(
+      creditNoteCancelReconfirmNotice(nota({ cfdi_uuid: UUID }), nota({ cfdi_uuid: UUID, cfdi_cancelacion_solicitada: true })),
+    ).toBe(CREDIT_NOTE_REQUESTED_SINCE_OPENED_MESSAGE);
+    expect(
+      creditNoteCancelReconfirmNotice(
+        nota({ cfdi_uuid: UUID }),
+        nota({ cfdi_uuid: UUID, cfdi_cancelacion_en_curso_desde: "2026-12-15T10:00:00Z" }),
+      ),
+    ).toBe(SAT_CANCEL_MOTIVE_LOCKED_SINCE_OPENED_MESSAGE);
+  });
+});
+
 test.describe("Cancelar CFDI ante el SAT de una nota ya cancelada", () => {
   const cancelled = (overrides: Partial<NotaCredito> = {}) =>
     nota({ estatus: "Cancelada", cfdi_uuid: UUID, ...overrides });
@@ -236,16 +263,28 @@ test.describe("Cancelar CFDI ante el SAT de una nota ya cancelada", () => {
     const pending = cancelled({ cfdi_pendiente: true });
     expect(isCancelledCreditNoteCfdiOffered(pending)).toBe(true);
     expect(isCancelledCreditNoteCfdiCancellable(pending)).toBe(false);
-    expect(getCancelledCreditNoteCfdiBlockReason(pending, withWrite, "sin permiso")).toBe(
-      CREDIT_NOTE_CANCEL_BLOCKED_BY_PENDING_STAMP_MESSAGE,
-    );
+    expect(getCancelledCreditNoteCfdiBlock(pending, canWrite, "sin permiso")).toEqual({
+      blocked: true,
+      reason: CREDIT_NOTE_CANCEL_BLOCKED_BY_PENDING_STAMP_MESSAGE,
+    });
   });
 
   test("sin E-FIN-FACTURAS: bloqueada con el motivo del permiso", () => {
-    expect(getCancelledCreditNoteCfdiBlockReason(cancelled(), readOnly, "sin permiso")).toBe("sin permiso");
-    expect(getCancelledCreditNoteCfdiBlockReason(cancelled(), withWrite, "sin permiso")).toBeNull();
-    expect(canCancelCancelledCreditNoteCfdi(cancelled(), readOnly)).toBe(false);
-    expect(canCancelCancelledCreditNoteCfdi(cancelled(), withWrite)).toBe(true);
+    expect(getCancelledCreditNoteCfdiBlock(cancelled(), readOnly, "sin permiso")).toEqual({
+      blocked: true,
+      reason: "sin permiso",
+    });
+    expect(getCancelledCreditNoteCfdiBlock(cancelled(), canWrite, "sin permiso")).toEqual({
+      blocked: false,
+      reason: null,
+    });
+  });
+
+  test("con la sesión cargando: bloqueada SIN el motivo del permiso", () => {
+    expect(getCancelledCreditNoteCfdiBlock(cancelled(), loading, "sin permiso")).toEqual({
+      blocked: true,
+      reason: null,
+    });
   });
 
   test("por qué el precheck no manda el POST", () => {

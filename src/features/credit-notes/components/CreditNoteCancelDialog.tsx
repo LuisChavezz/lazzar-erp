@@ -7,16 +7,15 @@ import { FormTextarea } from "@/src/components/FormTextarea";
 import { FormCancelButton, FormSubmitButton } from "@/src/components/FormButtons";
 import { FormErrorBanner } from "@/src/components/FormErrorBanner";
 import { SatCancelMotiveSelect } from "@/src/components/SatCancelMotiveSelect";
-import {
-  SAT_CANCEL_MOTIVE_LOCKED_SINCE_OPENED_MESSAGE,
-  type SatCancelMotive,
-} from "@/src/constants/satCancelMotives";
+import type { SatCancelMotive } from "@/src/constants/satCancelMotives";
+import { useFormFieldErrors } from "@/src/hooks/useFormFieldErrors";
 import { useDialogSession } from "@/src/hooks/useDialogSession";
 import { CANCEL_REASON_MAX } from "@/src/features/document-cancellation/constants/documentCancellation";
 import { CancelReasonFormSchema } from "@/src/features/document-cancellation/schemas/cancel-reason.schema";
 import type { NotaCredito } from "../interfaces/credit-note.interface";
 import { useCancelNotaCredito } from "../hooks/useCancelNotaCredito";
 import {
+  creditNoteCancelReconfirmNotice,
   getCreditNoteCancelCfdiNotice,
   isCreditNoteCfdiCancellationRequested,
   resolveCreditNoteCancelMotivoSat,
@@ -111,14 +110,6 @@ export function CreditNoteCancelDialog({ nota, open, onOpenChange }: CreditNoteC
   );
 }
 
-/** Aviso cuando el precheck encontró la nota timbrada después de abrir el diálogo. */
-const STAMPED_SINCE_OPENED_MESSAGE =
-  "La nota se timbró después de abrir este diálogo. Revisa el aviso y confirma de nuevo.";
-
-/** Aviso cuando el precheck encontró la cancelación solicitada después de abrir el diálogo. */
-const REQUESTED_SINCE_OPENED_MESSAGE =
-  "La cancelación del CFDI se solicitó después de abrir este diálogo. Revisa el aviso y confirma de nuevo.";
-
 /** Validación del selector al confirmar sin motivo. */
 const MOTIVO_SAT_REQUIRED_MESSAGE = "Elige el motivo de cancelación ante el SAT.";
 
@@ -145,14 +136,16 @@ interface CreditNoteCancelFormProps {
 /**
  * Contenido del diálogo; se monta nuevo en cada apertura (`key`). `shown` es lo
  * que el usuario ve: pasa a la nota fresca si se timbró, su cancelación quedó
- * solicitada o su motivo SAT quedó fijo después de abrir.
+ * solicitada o su motivo SAT quedó fijo después de abrir. Los errores de
+ * `motivo` y `motivo_sat` (los de su validación y el `400` de `motivo`) van en
+ * `useFormFieldErrors`: el del servidor gana y editar el campo quita los dos.
  */
 function CreditNoteCancelForm({ target, isPending, onClose, onSubmit }: CreditNoteCancelFormProps) {
   const [shown, setShown] = useState<CreditNoteCancelTarget>(target);
   const [motivo, setMotivo] = useState("");
-  const [motivoError, setMotivoError] = useState<string | null>(null);
   const [motivoSat, setMotivoSat] = useState<SatCancelMotive | null>(null);
-  const [motivoSatError, setMotivoSatError] = useState<string | null>(null);
+  const { getError, setClientFieldError, setServerFieldError, clearFieldErrors, clearServerErrors } =
+    useFormFieldErrors<"motivo" | "motivo_sat">();
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [reconfirmNotice, setReconfirmNotice] = useState<string | null>(null);
   const cfdiNotice = getCreditNoteCancelCfdiNotice(shown);
@@ -169,9 +162,12 @@ function CreditNoteCancelForm({ target, isPending, onClose, onSubmit }: CreditNo
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const parsed = CancelReasonFormSchema.safeParse({ motivo });
-    if (missingMotivoSat) setMotivoSatError(MOTIVO_SAT_REQUIRED_MESSAGE);
-    if (!parsed.success) setMotivoError(parsed.error.issues[0]?.message ?? "Motivo inválido");
+    if (missingMotivoSat) setClientFieldError("motivo_sat", MOTIVO_SAT_REQUIRED_MESSAGE);
+    if (!parsed.success) {
+      setClientFieldError("motivo", parsed.error.issues[0]?.message ?? "Motivo inválido");
+    }
     if (!parsed.success || missingMotivoSat) return;
+    clearServerErrors();
     setSubmitError(null);
     setReconfirmNotice(null);
     onSubmit(
@@ -184,18 +180,11 @@ function CreditNoteCancelForm({ target, isPending, onClose, onSubmit }: CreditNo
       },
       {
         onNeedsConfirmation: (fresh) => {
-          // Lo que cambió: el CFDI vigente, la solicitud o, si no, el motivo fijo.
-          setReconfirmNotice(
-            !reachesSat
-              ? STAMPED_SINCE_OPENED_MESSAGE
-              : !cancellationRequested && isCreditNoteCfdiCancellationRequested(fresh)
-                ? REQUESTED_SINCE_OPENED_MESSAGE
-                : SAT_CANCEL_MOTIVE_LOCKED_SINCE_OPENED_MESSAGE,
-          );
+          setReconfirmNotice(creditNoteCancelReconfirmNotice(shown, fresh));
           setShown(fresh);
         },
         onError: setSubmitError,
-        onMotivoError: setMotivoError,
+        onMotivoError: (message) => setServerFieldError("motivo", message),
       },
     );
   };
@@ -221,10 +210,10 @@ function CreditNoteCancelForm({ target, isPending, onClose, onSubmit }: CreditNo
           value={motivoSat}
           lockedMotive={lockedMotivoSat}
           disabled={isPending}
-          error={motivoSatError}
+          error={getError("motivo_sat")?.message ?? null}
           onChange={(next) => {
             setMotivoSat(next);
-            setMotivoSatError(null);
+            clearFieldErrors("motivo_sat");
           }}
         />
       )}
@@ -238,10 +227,10 @@ function CreditNoteCancelForm({ target, isPending, onClose, onSubmit }: CreditNo
         value={motivo}
         maxLength={CANCEL_REASON_MAX}
         disabled={isPending}
-        error={motivoError ? { message: motivoError } : undefined}
+        error={getError("motivo")}
         onChange={(event) => {
           setMotivo(event.target.value);
-          if (motivoError) setMotivoError(null);
+          clearFieldErrors("motivo");
         }}
       />
       <p id={motivoHelpId} className="-mt-2 ml-1 text-xs text-slate-500 dark:text-slate-400">

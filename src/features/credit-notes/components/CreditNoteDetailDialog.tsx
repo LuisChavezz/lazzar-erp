@@ -44,7 +44,7 @@ import {
 import { getCreditNoteBreakdownBlockReason } from "../utils/creditNoteBreakdown";
 import {
   CANCEL_CANCELLED_CREDIT_NOTE_CFDI_LABEL,
-  getCancelledCreditNoteCfdiBlockReason,
+  getCancelledCreditNoteCfdiBlock,
   getCreditNoteCfdiCancellationStatus,
   isCancelledCreditNoteCfdiOffered,
 } from "../utils/creditNoteCancellation";
@@ -219,7 +219,7 @@ function CreditNoteCfdiSection({
   nota: NotaCredito;
   invoice: RelatedInvoiceStampState;
 }) {
-  const { data: session } = useSession();
+  const { data: session, status: sessionStatus } = useSession();
   const canStamp = canStampCreditNote(nota, session?.user);
   // Una nota anterior a nucleo-erp#1549 que no cuadra no se timbra (`timbrar/`
   // responde 400): se dice por qué y cómo salir, antes que el estado de la factura.
@@ -231,9 +231,12 @@ function CreditNoteCfdiSection({
   const stampNoteId = `credit-note-${nota.id}-stamp-note`;
   const cancellationStatus = getCreditNoteCfdiCancellationStatus(nota);
   const cancelCfdiOffered = isCancelledCreditNoteCfdiOffered(nota);
-  const cancelCfdiBlockReason = cancelCfdiOffered
-    ? getCancelledCreditNoteCfdiBlockReason(nota, session?.user, CREDIT_NOTE_WRITE_PERMISSION_REASON)
-    : null;
+  const cancelCfdiBlock = getCancelledCreditNoteCfdiBlock(
+    nota,
+    getFinanceWriteState(session?.user, sessionStatus),
+    CREDIT_NOTE_WRITE_PERMISSION_REASON,
+  );
+  const cancelCfdiBlockReason = cancelCfdiOffered ? cancelCfdiBlock.reason : null;
   const cancelCfdiNoteId = `credit-note-${nota.id}-cancel-cfdi-note`;
 
   // Sin timbre, sin pendiente y sin acción no hay nada que mostrar, pero la
@@ -265,7 +268,7 @@ function CreditNoteCfdiSection({
                 <span
                   className={
                     cancellationStatus.tone === "cancelled"
-                      ? "text-red-600 dark:text-red-400 font-medium"
+                      ? "text-orange-600 dark:text-orange-400 font-medium"
                       : cancellationStatus.tone === "pending"
                         ? "text-fuchsia-600 dark:text-fuchsia-400 font-medium"
                         : "text-amber-600 dark:text-amber-400 font-medium"
@@ -313,7 +316,8 @@ function CreditNoteCfdiSection({
         />
         <DocumentActionWithDialog
           offered={cancelCfdiOffered}
-          blockedNoteId={cancelCfdiBlockReason ? cancelCfdiNoteId : undefined}
+          // Bloqueado también mientras la sesión carga, sin nota que lo describa.
+          blockedNoteId={cancelCfdiBlock.blocked ? cancelCfdiNoteId : undefined}
           icon={BanIcon}
           label={CANCEL_CANCELLED_CREDIT_NOTE_CFDI_LABEL}
           className="text-rose-600! dark:text-rose-400!"

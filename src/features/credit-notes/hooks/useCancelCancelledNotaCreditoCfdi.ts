@@ -17,6 +17,7 @@ import {
 } from "../utils/creditNoteCancellation";
 import { cancelNotaCreditoErrorMessage } from "../utils/creditNoteErrors";
 import {
+  applyCreditNoteCancelResult,
   cancelNotaCreditoMotivoError,
   cancelNotaCreditoMutationKey,
   postNotaCreditoCancel,
@@ -99,7 +100,7 @@ export const useCancelCancelledNotaCreditoCfdi = (notaId: number) => {
       const posted = await postNotaCreditoCancel({ id: notaId, motivo, motivoSat });
       return posted.outcome === "requested" ? posted : { outcome: "done", nota: posted.nota };
     },
-    onSuccess: (result) => {
+    onSuccess: async (result) => {
       if (result.outcome === "requested") {
         toastWarning(result.message);
         return;
@@ -112,6 +113,8 @@ export const useCancelCancelledNotaCreditoCfdi = (notaId: number) => {
         return;
       }
       if (outcome === "needs-confirmation") return;
+      // EC-927: el estado del CFDI se escribe antes de releer.
+      await applyCreditNoteCancelResult(queryClient, nota);
       if (isCreditNoteCfdiCancelled(nota)) {
         toast.success(`CFDI de la nota ${labelOf(nota)} cancelado ante el SAT.`);
       } else {
