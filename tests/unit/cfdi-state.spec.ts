@@ -99,4 +99,32 @@ test.describe("estado del CFDI de una nota de crédito", () => {
     expect(getCreditNoteCfdiState({ cfdi_uuid: UUID, cfdi_pendiente: true })).toBe("timbrada");
     expect(getCreditNoteCfdiStateLabel({ cfdi_uuid: UUID })).toBe("Timbrada");
   });
+
+  test("con UUID: cancelado ante el SAT o cancelación solicitada (nucleo-erp#1885)", () => {
+    expect(getCreditNoteCfdiState({ cfdi_uuid: UUID, cfdi_cancelado: true })).toBe("cancelado_sat");
+    expect(getCreditNoteCfdiStateLabel({ cfdi_uuid: UUID, cfdi_cancelado: true })).toBe(
+      "Cancelado ante el SAT",
+    );
+    expect(getCreditNoteCfdiState({ cfdi_uuid: UUID, cfdi_cancelacion_solicitada: true })).toBe(
+      "cancelacion_solicitada",
+    );
+    expect(
+      getCreditNoteCfdiState({ cfdi_uuid: UUID, cfdi_cancelado: true, cfdi_cancelacion_solicitada: true }),
+    ).toBe("cancelado_sat");
+    // Sin UUID los flags de cancelación no cuentan.
+    expect(getCreditNoteCfdiState({ cfdi_uuid: null, cfdi_cancelado: true })).toBe("sin_timbrar");
+  });
+
+  test("mismos estados y rótulos que la factura", () => {
+    for (const flags of [
+      { cfdi_uuid: null, cfdi_pendiente: true },
+      { cfdi_uuid: null },
+      { cfdi_uuid: UUID, cfdi_cancelado: true },
+      { cfdi_uuid: UUID, cfdi_cancelacion_solicitada: true },
+      { cfdi_uuid: UUID },
+    ]) {
+      expect(getCreditNoteCfdiState(flags)).toBe(getInvoiceCfdiState(flags));
+      expect(getCreditNoteCfdiStateLabel(flags)).toBe(getInvoiceCfdiStateLabel(flags));
+    }
+  });
 });
