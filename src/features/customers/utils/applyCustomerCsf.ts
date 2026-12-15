@@ -9,8 +9,9 @@ import type { CsfRegimenFiscal, CustomerCsfDatos } from "../interfaces/customer-
  *   valor vacío, `null` o ausente nunca borra lo que ya hay.
  * - Nunca toca teléfono ni uso de CFDI. `nombre` y `correo` solo se llenan en
  *   el alta y solo si siguen vacíos.
- * - En la edición el RFC no se cambia: una constancia de otro RFC se rechaza
- *   sin tocar nada.
+ * - En la edición el RFC de referencia es el que el formulario tiene AHORA:
+ *   una constancia de otro RFC se rechaza sin tocar nada; si el formulario no
+ *   tiene RFC, se acepta y el RFC se toma de la constancia.
  * - El régimen se preselecciona solo si la constancia trae exactamente uno
  *   vigente y está en el catálogo del ERP; con varios elige el usuario; sin
  *   ninguno elegible se deja el valor actual.
@@ -85,7 +86,7 @@ export type CsfRegimenOutcome =
   | { kind: "manual"; options: CsfRegimenOption[] };
 
 export type CsfApplyResult =
-  | { kind: "rfc-mismatch"; csfRfc: string; customerRfc: string }
+  | { kind: "rfc-mismatch"; csfRfc: string; formRfc: string }
   | {
       kind: "applied";
       values: CustomerFormValues;
@@ -96,11 +97,9 @@ export type CsfApplyResult =
 
 export interface ApplyCustomerCsfParams {
   mode: CsfApplyMode;
-  /** Valores actuales del formulario. */
+  /** Valores actuales del formulario; su `rfc` es la referencia en la edición. */
   current: CustomerFormValues;
   datos: CustomerCsfDatos;
-  /** RFC GUARDADO del cliente en edición; en el alta no se usa. */
-  customerRfc?: string;
   /** Ids del catálogo de regímenes que el formulario puede seleccionar. */
   catalogRegimenIds: ReadonlySet<number>;
 }
@@ -137,12 +136,12 @@ export const applyCustomerCsf = ({
   mode,
   current,
   datos,
-  customerRfc,
   catalogRegimenIds,
 }: ApplyCustomerCsfParams): CsfApplyResult => {
   const csfRfc = normalizeRfc(datos.rfc);
-  if (mode === "edit" && csfRfc !== normalizeRfc(customerRfc)) {
-    return { kind: "rfc-mismatch", csfRfc, customerRfc: normalizeRfc(customerRfc) };
+  const formRfc = normalizeRfc(current.rfc);
+  if (mode === "edit" && formRfc && csfRfc !== formRfc) {
+    return { kind: "rfc-mismatch", csfRfc, formRfc };
   }
 
   const values: CustomerFormValues = { ...current };
@@ -153,8 +152,9 @@ export const applyCustomerCsf = ({
     changedFields.push(field);
   };
 
+  // Edición sin RFC en el formulario: el de la constancia (igual que el alta).
+  if (mode === "create" || !formRfc) setText("rfc", csfRfc || null);
   if (mode === "create") {
-    setText("rfc", csfRfc || null);
     if (!(current.nombre ?? "").trim()) setText("nombre", csfText(datos.nombre, true));
     if (!(current.correo ?? "").trim()) setText("correo", csfText(datos.correo, false));
   }

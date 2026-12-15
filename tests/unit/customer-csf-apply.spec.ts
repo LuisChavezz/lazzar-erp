@@ -187,7 +187,7 @@ test.describe("applyCustomerCsf: campos", () => {
   test("en la edición no toca RFC, nombre ni correo aunque estén vacíos", () => {
     const current = { ...EMPTY, rfc: "AAA010101AAA", nombre: "", correo: "" };
     const r = applied(
-      applyCustomerCsf({ mode: "edit", current, datos: datos(), customerRfc: "AAA010101AAA", catalogRegimenIds: CATALOG }),
+      applyCustomerCsf({ mode: "edit", current, datos: datos(), catalogRegimenIds: CATALOG }),
     );
     expect(r.values.nombre).toBe("");
     expect(r.values.correo).toBe("");
@@ -199,25 +199,41 @@ test.describe("applyCustomerCsf: campos", () => {
 test.describe("applyCustomerCsf: RFC en la edición", () => {
   test("otro RFC se rechaza sin prellenar", () => {
     const current = { ...EMPTY, rfc: "BBB010101BBB" };
-    const r = applyCustomerCsf({
-      mode: "edit",
-      current,
-      datos: datos(),
-      customerRfc: "BBB010101BBB",
-      catalogRegimenIds: CATALOG,
-    });
-    expect(r).toEqual({ kind: "rfc-mismatch", csfRfc: "AAA010101AAA", customerRfc: "BBB010101BBB" });
+    const r = applyCustomerCsf({ mode: "edit", current, datos: datos(), catalogRegimenIds: CATALOG });
+    expect(r).toEqual({ kind: "rfc-mismatch", csfRfc: "AAA010101AAA", formRfc: "BBB010101BBB" });
   });
 
-  test("compara contra el RFC guardado, sin espacios ni minúsculas", () => {
-    const r = applyCustomerCsf({
-      mode: "edit",
-      current: EMPTY,
-      datos: datos({ rfc: "aaa010101aaa " }),
-      customerRfc: " AAA010101AAA",
-      catalogRegimenIds: CATALOG,
-    });
-    expect(r.kind).toBe("applied");
+  test("el usuario cambió el RFC en el formulario: la constancia del RFC anterior se rechaza", () => {
+    // Cliente guardado con AAA…; el formulario ya dice BBB… y se carga la constancia de AAA….
+    const current = { ...EMPTY, rfc: "BBB010101BBB", colonia: "SIN TOCAR" };
+    const r = applyCustomerCsf({ mode: "edit", current, datos: datos({ rfc: "AAA010101AAA" }), catalogRegimenIds: CATALOG });
+    expect(r).toEqual({ kind: "rfc-mismatch", csfRfc: "AAA010101AAA", formRfc: "BBB010101BBB" });
+  });
+
+  test("el RFC del formulario coincide (sin espacios ni minúsculas): se acepta sin tocar el RFC", () => {
+    const r = applied(
+      applyCustomerCsf({
+        mode: "edit",
+        current: { ...EMPTY, rfc: " aaa010101aaa" },
+        datos: datos({ rfc: "AAA010101AAA " }),
+        catalogRegimenIds: CATALOG,
+      }),
+    );
+    expect(r.values.rfc).toBe(" aaa010101aaa");
+    expect(r.changedFields).not.toContain("rfc");
+    expect(r.values.razon_social).toBe("EMPRESA FICTICIA");
+  });
+
+  test("cliente sin RFC: se acepta y el RFC se toma de la constancia", () => {
+    const r = applied(
+      applyCustomerCsf({ mode: "edit", current: { ...EMPTY, rfc: "  " }, datos: datos(), catalogRegimenIds: CATALOG }),
+    );
+    expect(r.values.rfc).toBe("AAA010101AAA");
+    expect(r.changedFields).toContain("rfc");
+    expect(r.values.colonia).toBe("CENTRO");
+    // Nombre y correo siguen siendo solo del alta.
+    expect(r.changedFields).not.toContain("nombre");
+    expect(r.changedFields).not.toContain("correo");
   });
 });
 
@@ -272,7 +288,6 @@ test.describe("applyCustomerCsf: régimen", () => {
         mode: "edit",
         current,
         datos: datos({ sat_regimen_fiscal: null, sat_regimen_fiscal_codigo: "", regimenes_fiscales: [] }),
-        customerRfc: "AAA010101AAA",
         catalogRegimenIds: CATALOG,
       }),
     );

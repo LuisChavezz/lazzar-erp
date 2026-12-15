@@ -20,13 +20,11 @@ export type CustomerCsfNotice =
       /** Solo en el alta: el RFC de la constancia ya existe. */
       duplicate: { rfc: string; existingCustomerId: number | null } | null;
     }
-  | { kind: "rfc-mismatch"; fileName: string; csfRfc: string; customerRfc: string }
+  | { kind: "rfc-mismatch"; fileName: string; csfRfc: string; formRfc: string }
   | { kind: "error"; message: string };
 
 interface UseCustomerCsfImportParams {
   mode: CsfApplyMode;
-  /** RFC guardado del cliente en edición. */
-  customerRfc?: string;
   catalogRegimenIds: ReadonlySet<number>;
   /** Valores del formulario AL LLEGAR la respuesta (no al elegir el archivo). */
   getValues: () => CustomerFormValues;
@@ -42,7 +40,6 @@ interface UseCustomerCsfImportParams {
  */
 export function useCustomerCsfImport({
   mode,
-  customerRfc,
   catalogRegimenIds,
   getValues,
   applyValues,
@@ -77,11 +74,10 @@ export function useCustomerCsfImport({
       mode,
       current: getValues(),
       datos: response.datos,
-      customerRfc,
       catalogRegimenIds,
     });
     if (result.kind === "rfc-mismatch") {
-      setNotice({ kind: "rfc-mismatch", fileName: file.name, csfRfc: result.csfRfc, customerRfc: result.customerRfc });
+      setNotice({ kind: "rfc-mismatch", fileName: file.name, csfRfc: result.csfRfc, formRfc: result.formRfc });
       return;
     }
 

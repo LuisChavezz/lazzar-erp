@@ -71,7 +71,7 @@ export function CustomerCsfPanel({ notice, isReading, onFile }: CustomerCsfPanel
 
       {notice?.kind === "rfc-mismatch" ? (
         <FormErrorBanner
-          message={`La constancia "${notice.fileName}" es del RFC ${notice.csfRfc} y este cliente tiene el RFC ${notice.customerRfc || "vacío"}. No se aplicó ningún dato.`}
+          message={`La constancia "${notice.fileName}" es del RFC ${notice.csfRfc} y el formulario tiene el RFC ${notice.formRfc}. No se aplicó ningún dato.`}
         />
       ) : null}
 

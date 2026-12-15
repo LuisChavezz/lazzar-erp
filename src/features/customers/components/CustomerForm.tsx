@@ -180,7 +180,6 @@ export default function CustomerForm({
   // Constancia de Situación Fiscal (EC-1113): prellena los campos fiscales.
   const csf = useCustomerCsfImport({
     mode: isEditing ? "edit" : "create",
-    customerRfc: customerToEdit?.rfc,
     catalogRegimenIds: new Set(regimenesFiscales.map((item) => item.id_sat_regimen_fiscal)),
     getValues: () => form.state.values,
     applyValues: (values, changedFields) => {
@@ -188,7 +187,7 @@ export default function CustomerForm({
         form.setFieldValue(field, values[field] as never);
         clearFieldErrors(field);
       }
-      // Un RFC nuevo (solo en el alta) suelta la verificación anterior y se
+      // Un RFC nuevo (alta, o edición sin RFC) suelta la verificación anterior y se
       // verifica solo, igual que si el usuario lo hubiera tecleado y verificado.
       if (changedFields.includes("rfc")) {
         handleResetRfcValidation();
