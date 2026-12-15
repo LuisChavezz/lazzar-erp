@@ -3,11 +3,10 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import { textOrDash } from "@/src/components/DetailDialogPrimitives";
 import {
-  CategoryHeaderFilter,
   ColorHeaderFilter,
   SizeHeaderFilter,
 } from "@/src/features/products/components/CatalogHeaderFilters";
-import { formatShortCalendarDate } from "@/src/utils/formatDate";
+import { DigitalStockProximaEntrada } from "./DigitalStockProximaEntrada";
 import type { StockDigitalFila } from "../interfaces/digital-stock.interface";
 import {
   EXISTENCIA_ALM00_LABEL,
@@ -119,12 +118,12 @@ export const getDigitalStockColumns = ({
   {
     id: "categoria",
     accessorFn: (row) => row.categoria_nombre ?? "",
-    header: ({ column }) => <CategoryHeaderFilter column={column} title="Categoría" />,
-    // El encabezado (rótulo + filtro) cabe justo con relleno compacto.
+    // Sin filtro en el encabezado: el tipo (categoría) se elige en la barra de
+    // filtros, compartida por las dos vistas.
+    header: "Categoría",
     size: 112,
     meta: {
       label: "Categoría",
-      serverFilter: "categoria",
       hideOnMobile: true,
       compactPadding: true,
     },
@@ -194,13 +193,13 @@ export const getDigitalStockColumns = ({
     size: 90,
     meta: { label: "Próxima entrada", hideOnMobile: true, compactPadding: true },
     cell: ({ row }) => {
-      const fecha = row.original.proxima_entrada;
-      return fecha ? (
-        <span className="whitespace-nowrap text-slate-700 dark:text-slate-200">
-          {formatShortCalendarDate(fecha)}
+      const { proxima_entrada: fecha, proxima_entrada_folio: folio, proxima_entrada_tipo: tipo } = row.original;
+      return fecha || folio ? (
+        <span className="text-slate-700 dark:text-slate-200">
+          <DigitalStockProximaEntrada fecha={fecha} folio={folio ?? null} tipo={tipo ?? null} />
         </span>
       ) : (
-        <span className="whitespace-nowrap text-slate-400 dark:text-slate-500">Sin fecha</span>
+        <span className="text-slate-400 dark:text-slate-500">—</span>
       );
     },
   },

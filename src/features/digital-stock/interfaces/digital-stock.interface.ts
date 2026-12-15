@@ -28,6 +28,30 @@ export interface StockDigitalTotales {
   disponible_digital: number;
   /** `YYYY-MM-DD`; `null` si ninguna OP/OC abierta tiene fecha estimada. */
   proxima_entrada: string | null;
+  /**
+   * Folio (OP/OC) de la próxima entrada: la de fecha más cercana; el mismo día,
+   * producción primero. Llega aunque ninguna tenga fecha (`proxima_entrada`
+   * `null`); sin entradas, `null`. Opcionales hasta que el backend lo publique.
+   */
+  proxima_entrada_folio?: string | null;
+  proxima_entrada_tipo?: StockDigitalEntradaTipo | null;
+}
+
+/** De dónde viene una entrada: orden de producción u orden de compra. */
+export type StockDigitalEntradaTipo = "produccion" | "compra";
+
+/**
+ * Una orden abierta que traerá piezas del SKU. Solo con `?agrupar=producto`.
+ * `id` es el de la OP o la OC según `tipo`. `"corte"` está anunciado por el
+ * backend (pre-órdenes) pero aún no llega: se pinta si aparece.
+ */
+export interface StockDigitalEntrada {
+  tipo: StockDigitalEntradaTipo | "corte";
+  id: number;
+  folio: string | null;
+  /** `YYYY-MM-DD`, o `null` si la orden no tiene fecha estimada. */
+  fecha_entrega_estimada: string | null;
+  pendiente: number;
 }
 
 /** Fila del listado: un SKU (variante de catálogo). */
@@ -46,6 +70,14 @@ export interface StockDigitalFila extends StockDigitalTotales {
   talla: string | null;
   /** `variante.activo && producto.activo`. En el listado por defecto siempre `true`. */
   activo: boolean;
+  /**
+   * Órdenes abiertas que traen piezas, en el orden de la próxima entrada (la
+   * primera es `proxima_entrada`). Solo con `?agrupar=producto`; sin entradas,
+   * `[]`. Una orden con dos renglones del mismo SKU es una sola entrada, y los
+   * `pendiente` suman `en_produccion + en_compra`. Opcional hasta que el backend
+   * lo publique.
+   */
+  entradas?: StockDigitalEntrada[];
 }
 
 /** Existencia de un ALM-00 (uno por sucursal): `almacen` es el CÓDIGO. */

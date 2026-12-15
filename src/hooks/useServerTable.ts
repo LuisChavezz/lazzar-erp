@@ -53,8 +53,14 @@ interface UseServerTableOptions<
    * las páginas y filtros con `invalidateQueries({ queryKey })`.
    */
   queryKey: QueryKey;
-  /** La acción de `services/actions.ts`: recibe los parámetros ya validados. */
-  queryFn: (params: ServerTableRequest) => Promise<TResponse>;
+  /**
+   * La acción de `services/actions.ts`: recibe los parámetros ya validados y el
+   * contexto de TanStack Query. Leer `context.signal` y pasarlo a la petición
+   * cancela la consulta que quedó vieja (p. ej. una búsqueda que se siguió
+   * tecleando). Solo léelo si lo pasas: leerlo hace que TanStack descarte la
+   * respuesta si la lista se desmonta antes de que llegue.
+   */
+  queryFn: (params: ServerTableRequest, context: { readonly signal: AbortSignal }) => Promise<TResponse>;
   /** Convención de paginación del endpoint (`serverListAdapters.ts`). */
   adapter: ServerListAdapter<TResponse, TRow>;
   /** Único por lista — ver `useHasLoadedQuery`. */
@@ -455,9 +461,11 @@ export function useServerTable<
   const query = useGuardedQuery<TResponse | PageGone>(
     {
       queryKey: listKey,
-      queryFn: async () => {
+      // El contexto entero y no `{ signal }`: desestructurarlo leería la señal
+      // en todas las listas, aunque no la usen.
+      queryFn: async (context) => {
         try {
-          return await queryFn(request);
+          return await queryFn(request, context);
         } catch (error) {
           // Solo en un REFETCH (ya había datos de esta misma consulta): en la
           // carga inicial el error sigue su camino y la tabla lo muestra.
@@ -548,8 +556,11 @@ export function useServerTable<
   const fetchAllRows = () => {
     const currentQuery = new URLSearchParams(window.location.search);
     const current = readServerTableState(definition, (key) => currentQuery.get(key));
+    // La exportación no es una consulta de TanStack: una señal propia que
+    // nadie cancela.
+    const exportContext = { signal: new AbortController().signal };
     return fetchAllServerListRows({
-      queryFn,
+      queryFn: (params) => queryFn(params, exportContext),
       adapter,
       criteria: toServerTableCriteria(definition, current),
     });
