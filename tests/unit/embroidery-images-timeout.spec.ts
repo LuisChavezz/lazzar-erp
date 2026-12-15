@@ -11,6 +11,7 @@ import {
   uploadEmbroideryImage,
 } from "@/src/features/quotes/services/ngrok.actions";
 import { isRequestTimeoutError, REQUEST_TIMEOUT_MESSAGE } from "@/src/utils/requestTimeout";
+import { isNonJsonResponseError } from "@/src/utils/assertJsonResponse";
 import {
   embroideryGalleryErrorMessage,
   GALLERY_INLINE_ERROR_FALLBACK,
@@ -164,4 +165,51 @@ test.describe("mensaje del fallo de la galería en línea y en el toast (EC-1104
       "No se pudieron cargar las imágenes del servidor.",
     );
   });
+});
+
+/** Servidor que responde a todo con una página HTML y 200 (la intersticial de ngrok). */
+const withHtmlServer = async (run: (baseURL: string) => Promise<void>) => {
+  const server = http.createServer((_req, res) => {
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    res.end("<!DOCTYPE html><html><body>ngrok</body></html>");
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    await run(`http://127.0.0.1:${(server.address() as AddressInfo).port}`);
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+};
+
+test("ngrok_api rechaza una página HTML con 200 en vez de entregarla como datos", async () => {
+  const ngrokApi = loadNgrokApi();
+  const previousEnv = { base: process.env.NEXT_PUBLIC_NGROK_BASE_URL, token: process.env.NGROK_API_TOKEN };
+  try {
+    await withHtmlServer(async (baseURL) => {
+      process.env.NEXT_PUBLIC_NGROK_BASE_URL = baseURL;
+      process.env.NGROK_API_TOKEN = "token-de-prueba";
+      const failure = await ngrokApi.get("/api/vendedor/imagenes", { adapter: "http" }).catch((error: unknown) => error);
+      expect(isNonJsonResponseError(failure)).toBe(true);
+    });
+  } finally {
+    if (previousEnv.base === undefined) delete process.env.NEXT_PUBLIC_NGROK_BASE_URL;
+    else process.env.NEXT_PUBLIC_NGROK_BASE_URL = previousEnv.base;
+    if (previousEnv.token === undefined) delete process.env.NGROK_API_TOKEN;
+    else process.env.NGROK_API_TOKEN = previousEnv.token;
+  }
+});
+
+test("el cliente del navegador rechaza una página HTML con 200 y la galería cae a su mensaje", async () => {
+  const previous = { baseURL: embroideryImagesClient.defaults.baseURL, adapter: embroideryImagesClient.defaults.adapter };
+  try {
+    await withHtmlServer(async (baseURL) => {
+      Object.assign(embroideryImagesClient.defaults, { baseURL, adapter: "http" });
+      await expect(fetchEmbroideryImages()).rejects.toThrow("No se pudieron cargar las imágenes del servidor.");
+      const upload = embroideryImagesClient.post("/api/embroidery-images/upload", {}).catch((error: unknown) => error);
+      expect(isNonJsonResponseError(await upload)).toBe(true);
+    });
+  } finally {
+    Object.assign(embroideryImagesClient.defaults, previous);
+  }
 });

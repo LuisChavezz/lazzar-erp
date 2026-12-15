@@ -10,6 +10,7 @@
 import axios from "axios";
 import { DEFAULT_REQUEST_TIMEOUT_MS, SLOW_REQUEST_TIMEOUT_MS } from "@/src/constants/httpTimeouts";
 import { isRequestTimeoutError, REQUEST_TIMEOUT_MESSAGE } from "@/src/utils/requestTimeout";
+import { assertJsonResponse } from "@/src/utils/assertJsonResponse";
 
 /**
  * Cliente de los Route Handlers de `/api/embroidery-images` (mismo origen de
@@ -22,6 +23,10 @@ export const embroideryImagesClient = axios.create({
   timeout: DEFAULT_REQUEST_TIMEOUT_MS,
   transitional: { clarifyTimeoutError: true },
 });
+
+/* Los Route Handlers siempre responden JSON; una página HTML con 200 (p. ej. la
+ * de Next si la ruta falla al compilar) se rechaza como en `v1_api` (EC-1104). */
+embroideryImagesClient.interceptors.response.use(assertJsonResponse);
 
 /**
  * Mensaje del Route Handler, el de tiempo agotado si la petición venció su

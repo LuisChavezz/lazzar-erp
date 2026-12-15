@@ -1,6 +1,7 @@
 import "server-only";
 import axios from "axios";
 import { DEFAULT_REQUEST_TIMEOUT_MS } from "@/src/constants/httpTimeouts";
+import { assertJsonResponse } from "@/src/utils/assertJsonResponse";
 
 /**
  * Cliente axios para el servidor de archivos interno expuesto vía túnel ngrok.
@@ -58,5 +59,11 @@ ngrok_api.interceptors.request.use((config) => {
 
   return config;
 });
+
+/* Las dos rutas del servidor de archivos responden JSON. Una página HTML del
+ * túnel con 200 (la intersticial o una de error de ngrok) se rechaza como en
+ * `v1_api` (EC-1104), y el Route Handler responde 502 en vez de reenviar un
+ * string como si fuera la galería. */
+ngrok_api.interceptors.response.use(assertJsonResponse);
 
 export { ngrok_api };
