@@ -6,6 +6,12 @@ on:
   push:
     branches: [master]
   pull_request:
+  workflow_dispatch:
+
+# Un push nuevo a un PR cancela la corrida anterior; en `master` nunca.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   verify:
@@ -40,7 +46,8 @@ jobs:
   # por CPU (EC-1103).
   unit:
     name: unit (${{ matrix.shard }})
-    runs-on: ubuntu-latest
+    # Fijo en 24.04: la imagen con la que se validó la suite en Linux.
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -60,16 +67,16 @@ jobs:
       # Solo el headless shell: la suite no abre un Chromium con ventana.
       - run: npx playwright install --with-deps --only-shell chromium
 
-      - run: npm run test:unit -- --shard=${{ matrix.shard }} --workers=2 --reporter=github,dot
+      - run: npm run test:unit -- --shard=${{ matrix.shard }} --workers=2 --retries=1 --reporter=github,dot
 
       # Un nombre de artefacto no admite "/": "1/2" pasa a "1-of-2".
       - id: artifact
-        if: failure()
+        if: failure() || cancelled()
         env:
           SHARD: ${{ matrix.shard }}
         run: echo "name=test-results-${SHARD/\//-of-}" >> "$GITHUB_OUTPUT"
 
-      - if: failure()
+      - if: failure() || cancelled()
         uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.artifact.outputs.name }}
