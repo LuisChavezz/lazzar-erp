@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { deviceKey, errorToText } from "../utils/browserPrintDevice";
 import { detectBrowserPrintDevices } from "../utils/detectBrowserPrintDevices";
 
 /**
@@ -77,27 +78,8 @@ export interface UseBrowserPrintDevicesResult {
   handleSdkError: () => void;
 }
 
-/** Clave estable de un equipo: el `uid` cuando existe, el nombre si no. */
-function deviceKey(device: BrowserPrintDevice): string {
-  return device.uid ?? device.name ?? "";
-}
-
 export function deviceLabel(device: BrowserPrintDevice): string {
   return device.name ?? device.uid ?? "Impresora Zebra";
-}
-
-/** Normaliza el "detalle" que entregan los callbacks de error del SDK (que es
- *  `xhr.response`, casi siempre `""`) a algo mostrable, o `null` si no aporta
- *  nada. Compartido por la detección y por el envío. */
-export function errorToText(detail: unknown): string | null {
-  if (typeof detail === "string") return detail.trim() || null;
-  if (detail == null) return null;
-  try {
-    const text = JSON.stringify(detail);
-    return text && text !== "{}" ? text : null;
-  } catch {
-    return String(detail);
-  }
 }
 
 export function useBrowserPrintDevices(): UseBrowserPrintDevicesResult {
@@ -185,4 +167,4 @@ export function useBrowserPrintDevices(): UseBrowserPrintDevicesResult {
   };
 }
 
-export { deviceKey };
+export { deviceKey, errorToText };

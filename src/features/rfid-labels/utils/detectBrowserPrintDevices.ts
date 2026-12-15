@@ -1,4 +1,4 @@
-import { deviceKey } from "../hooks/useBrowserPrintDevices";
+import { deviceKey } from "./browserPrintDevice";
 
 /**
  * Espera máxima de la detección (EC-1104). El SDK no pone timeout ni garantiza

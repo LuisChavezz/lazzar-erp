@@ -1,4 +1,4 @@
-import { errorToText } from "../hooks/useBrowserPrintDevices";
+import { errorToText } from "./browserPrintDevice";
 
 /** Resultado de intentar enviar UN ZPL a la impresora. */
 export type SendZplResult =
