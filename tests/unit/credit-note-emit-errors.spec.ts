@@ -177,10 +177,18 @@ test.describe("getCreateFailureOutcome (alta)", () => {
     expect(outcome?.message).toContain(FACTURA_CANCELADA);
   });
 
-  test("cfdi sin nota_credito deja el envío pendiente (lost)", () => {
-    const outcome = getCreateFailureOutcome(parseNotaCreditoError(stampFailure()), emitida);
-    expect(outcome?.kind).toBe("lost");
-    expect(outcome?.message).toContain("«Reintentar envío»");
+  test("cfdi sin nota_credito es validación: no guardó nada, sin desenlace especial", () => {
+    const parsed = parseNotaCreditoError(stampFailure());
+    expect(getCreateFailureOutcome(parsed, emitida)).toBeNull();
+    // El motivo del backend, tal cual.
+    expect(parsed.formError).toBe("No se puede timbrar la nota. La factura F-1 no está timbrada.");
+    expect(parsed.messages).toEqual(["No se puede timbrar la nota. La factura F-1 no está timbrada."]);
+  });
+
+  test("un borrador sin respuesta sigue dejando el envío pendiente", () => {
+    expect(
+      getCreateFailureOutcome(parseNotaCreditoError(httpError(504, "")), { estatus: "Borrador", folio: null }),
+    ).toEqual({ kind: "lost", message: null });
   });
 
   test("un estatus que un alta no produce deja el envío pendiente", () => {

@@ -54,11 +54,11 @@ interface CreditNoteFormProps {
 
 /**
  * Qué pasa si se emite sobre una factura sin timbrar: en la empresa de
- * Facturama el backend lo rechaza con un `cfdi` sin `nota_credito`, que deja el
- * envío pendiente hasta «Reintentar envío» (EC-1110).
+ * Facturama el backend lo rechaza con un `cfdi` sin `nota_credito` y no guarda
+ * nada (EC-1110).
  */
 const UNSTAMPED_EMIT_CONSEQUENCE =
-  "En ese caso tendrás que reintentar el envío antes de poder corregirla: guárdala como borrador y emítela cuando la factura esté timbrada.";
+  "En ese caso no se registrará: guárdala como borrador y emítela cuando la factura esté timbrada.";
 
 /** Id del aviso del envío pendiente, para `aria-describedby` de lo que bloquea. */
 const PENDING_NOTE_ID = "nota-credito-sin-respuesta-note";
@@ -176,8 +176,8 @@ export default function CreditNoteForm({
       ? (emitPermissionBlock.description ?? null)
       : invoiceGate.emitBlockReason);
   // Aviso (no bloqueo) de factura sin timbrar: en la empresa de Facturama el
-  // backend rechazaría la emisión con un `cfdi` sin `nota_credito`, que deja
-  // este formulario bloqueado (decisión de EC-639); fuera de ella procede.
+  // backend rechazaría la emisión con un `cfdi` sin `nota_credito` (no guarda
+  // nada: el formulario sigue editable, EC-1110); fuera de ella procede.
   const emitDisabled =
     draftBlockReason !== null || emitPermissionBlock.disabled || emitBlockReason !== null;
   // Si emitir se bloquea con la confirmación abierta, se cierra (ajuste de

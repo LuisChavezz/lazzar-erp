@@ -385,8 +385,11 @@ const notaLabel = (meta: NotaCreditoSentMeta, id: number) => meta.folio?.trim() 
  * (nucleo-erp #848); es la única puerta a `cancelled`, `pending` y `emitted`.
  * Con `Emitida`, `actual` es la nota FRESCA (el `400` no trae `cfdi_uuid` ni
  * `cfdi_pendiente`): `null` si no se pudo consultar, y entonces es `lost`.
- * Un `cfdi` sin `nota_credito` —o con un estatus que un alta no produce— es
- * `lost`: no se afirma qué quedó. Un `409` en un alta `Emitida` también: puede
+ * Un `nota_credito` con un estatus que un alta no produce es `lost`: no se
+ * afirma qué quedó. Un `cfdi` SIN `nota_credito` (factura sin timbrar, datos
+ * fiscales) es un error de validación: el backend lo lanza dentro de la
+ * transacción del alta, así que no guardó la nota ni la clave (`null`, el
+ * motivo del backend tal cual). Un `409` en un alta `Emitida` es `lost`: puede
  * salir del timbrado o de la póliza, DESPUÉS de guardar la nota (el
  * `registro_duplicado` de un índice único, entre ellos). Un borrador no se
  * timbra: su `409` no deja nada.
@@ -416,9 +419,6 @@ export const getCreateFailureOutcome = (
       return kind === "unknown" ? { kind: "lost", message } : { kind, message };
     }
     return { kind: "lost", message: creditNoteStampFailedMessage("alta", detail) };
-  }
-  if (parsed.stampFailed) {
-    return { kind: "lost", message: creditNoteStampFailedMessage("alta", stampFailureDetail(parsed)) };
   }
   if (payload.estatus === "Emitida" && parsed.conflict) {
     return { kind: "lost", message: CREDIT_NOTE_CREATE_UNCONFIRMED_MESSAGE };
