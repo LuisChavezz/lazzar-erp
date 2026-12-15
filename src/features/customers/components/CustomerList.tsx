@@ -11,6 +11,7 @@ import { MainDialog } from "@/src/components/MainDialog";
 import { Button } from "@/src/components/Button";
 import { ExportCsvIcon, ExportPdfIcon, PlusIcon } from "@/src/components/Icons";
 import CustomerForm from "./CustomerForm";
+import { CustomerEditForm } from "./CustomerEditForm";
 import CustomerAddressForm from "./CustomerAddressForm";
 import { CustomerAddressList } from "./CustomerAddressList";
 import { CustomerListQueryContext, getCustomerColumns } from "./CustomerColumns";
@@ -283,11 +284,22 @@ export const CustomerList = () => {
                 ) : undefined
               }
             >
-              <CustomerForm
-                customerToEdit={customerToEdit}
-                showCreditFields={canEditCredit}
-                onSuccess={() => handleDialogOpenChange(false)}
-              />
+              {customerToEdit ? (
+                // La edición se siembra con el detalle leído al abrir, no con
+                // esta fila, que puede llevar minutos en caché (EC-1118).
+                <CustomerEditForm
+                  key={customerToEdit.id}
+                  customerId={String(customerToEdit.id)}
+                  showCreditFields={canEditCredit}
+                  onSuccess={() => handleDialogOpenChange(false)}
+                  onCancel={() => handleDialogOpenChange(false)}
+                />
+              ) : (
+                <CustomerForm
+                  showCreditFields={canEditCredit}
+                  onSuccess={() => handleDialogOpenChange(false)}
+                />
+              )}
             </MainDialog>
           </div>
         }

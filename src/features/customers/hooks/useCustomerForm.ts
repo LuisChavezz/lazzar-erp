@@ -4,7 +4,6 @@ import { useForm } from "@tanstack/react-form";
 import { useFormSubmitLock } from "@/src/hooks/useFormSubmitLock";
 import { useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
-import { normalizeCapturedDecimal } from "@/src/utils/decimal";
 import { scrollToFirstValidationError } from "@/src/utils/scrollToFirstValidationError";
 import {
   CustomerFormFields,
@@ -16,7 +15,12 @@ import { Customer, CustomerCreate } from "../interfaces/customer.interface";
 import { useCreateCustomer } from "./useCreateCustomer";
 import { useUpdateCustomer } from "./useUpdateCustomer";
 import { getCustomerFormFields } from "./customerErrorMessages";
-import { customerFiscalExtrasPayload } from "../utils/customerFiscalExtras";
+import {
+  buildCustomerUpdatePayload,
+  customerToFormValues,
+  normalizeRfc,
+  toCustomerWriteFields,
+} from "../utils/customerWritePayload";
 import { useSessionCompany } from "@/src/features/workspace/hooks/useSessionCompany";
 import { useSatInfo } from "../../sat/hooks/useSatInfo";
 import { getSessionCompanyBlockMessage } from "@/src/features/workspace/utils/sessionCompanyMessages";
@@ -24,6 +28,11 @@ import { getSessionCompanyBlockMessage } from "@/src/features/workspace/utils/se
 interface UseCustomerFormParams {
   onSuccess?: () => void;
   onCreated?: (customer: Customer) => void;
+  /**
+   * Cliente a editar, LEÍDO EN ESTA APERTURA (`GET /terceros/clientes/{id}/`,
+   * ver `CustomerEditForm`): es la base contra la que se calcula qué cambió.
+   * Nunca una fila del listado, que puede llevar minutos en caché.
+   */
   customerToEdit?: Customer | null;
   invalidateOrderOnboarding?: boolean;
   isRfcVerified?: boolean;
@@ -56,19 +65,6 @@ const normalizeOptionalCustomerFields = (
   ...values,
   telefono: values.telefono ?? "",
   correo: values.correo ?? "",
-});
-
-/** RFC como lo captura y lo guarda el backend: sin espacios y en mayúsculas. */
-export const normalizeRfc = (value: string) => value.trim().toUpperCase();
-
-type CreditPayload = Pick<CustomerCreate, "dias_credito" | "limite_credito">;
-
-// Vacío equivale a 0 en ambos campos.
-const toCreditPayload = (
-  values: Pick<CustomerFormValues, "dias_credito" | "limite_credito">
-): Required<CreditPayload> => ({
-  dias_credito: Number(values.dias_credito || 0),
-  limite_credito: normalizeCapturedDecimal(values.limite_credito) || "0",
 });
 
 // Estado base del formulario para modo creación.
@@ -113,7 +109,7 @@ export function useCustomerForm({
   // Marca de SALIDA del candado de envío (`useFormSubmitLock`): tras un
   // guardado correcto quien monta el formulario cierra su diálogo, pero el
   // formulario sigue montado durante la animación de salida; con ella, ningún
-  // envío en ese hueco repite el POST/PUT.
+  // envío en ese hueco repite el POST/PATCH.
   const leavingRef = useRef(false);
 
   const [clientErrors, setClientErrors] = useState<Partial<Record<CustomerFormField, string>>>({});
@@ -125,39 +121,19 @@ export function useCustomerForm({
   const regimenesFiscales = useMemo(() => satInfo?.regimenes_fiscales ?? [], [satInfo]);
   const usosCfdi = useMemo(() => satInfo?.usos_cfdi ?? [], [satInfo]);
 
-  // Valores de edición derivados del cliente recibido por props.
-  // Se normalizan catálogos SAT para evitar seleccionar IDs inexistentes.
-  const editValues = useMemo<CustomerFormValues>(() => {
-    if (!customerToEdit) {
-      return emptyValues;
-    }
-
-    const hasRegimen = regimenesFiscales.some(
-      (item) => item.id_sat_regimen_fiscal === customerToEdit.sat_regimen_fiscal
-    );
-    const hasUsoCfdi = usosCfdi.some((item) => item.id_sat_uso_cfdi === customerToEdit.sat_uso_cfdi);
-
-    return {
-      razon_social: customerToEdit.razon_social,
-      nombre: customerToEdit.nombre,
-      telefono: customerToEdit.telefono,
-      correo: customerToEdit.correo,
-      rfc: customerToEdit.rfc,
-      direccion_fiscal: customerToEdit.direccion_fiscal,
-      colonia: customerToEdit.colonia,
-      codigo_postal: customerToEdit.codigo_postal,
-      ciudad: customerToEdit.ciudad,
-      estado: customerToEdit.estado,
-      numero_exterior: customerToEdit.numero_exterior ?? "",
-      numero_interior: customerToEdit.numero_interior ?? "",
-      delegacion: customerToEdit.delegacion ?? "",
-      curp: customerToEdit.curp ?? "",
-      sat_regimen_fiscal: hasRegimen ? customerToEdit.sat_regimen_fiscal : 0,
-      sat_uso_cfdi: hasUsoCfdi ? customerToEdit.sat_uso_cfdi : 0,
-      dias_credito: String(customerToEdit.dias_credito),
-      limite_credito: customerToEdit.limite_credito,
-    };
-  }, [customerToEdit, regimenesFiscales, usosCfdi]);
+  // Valores con que se abre la edición: el cliente leído en esta apertura, con
+  // los catálogos SAT normalizados para no seleccionar ids inexistentes. Son
+  // también la base del PATCH (`buildCustomerUpdatePayload`).
+  const editValues = useMemo<CustomerFormValues>(
+    () =>
+      customerToEdit
+        ? customerToFormValues(customerToEdit, {
+            regimenes: new Set(regimenesFiscales.map((item) => item.id_sat_regimen_fiscal)),
+            usosCfdi: new Set(usosCfdi.map((item) => item.id_sat_uso_cfdi)),
+          })
+        : emptyValues,
+    [customerToEdit, regimenesFiscales, usosCfdi]
+  );
 
   // Adaptador de errores del backend (hooks de mutación) hacia estado local de errores.
   const setHookError = (field: CustomerFormField, message: string) => {
@@ -265,49 +241,15 @@ export function useCustomerForm({
         return;
       }
 
-      // El crédito y los campos opcionales del domicilio fiscal se arman
-      // aparte: `rest` no lleva ninguno.
-      const {
-        dias_credito,
-        limite_credito,
-        numero_exterior,
-        numero_interior,
-        delegacion,
-        curp,
-        ...rest
-      } = normalizedValues;
-      const fiscalExtras = { numero_exterior, numero_interior, delegacion, curp };
-      const credit = toCreditPayload({ dias_credito, limite_credito });
-
       if (isEditing && customerToEdit) {
-        // Solo se manda el campo de crédito que el usuario CAMBIÓ: omitido, el
-        // PUT conserva lo guardado. La fila del listado con la que se hidrató
-        // el formulario puede llevar minutos en caché, y reenviarla revertiría
-        // un cambio de crédito hecho por otro usuario.
-        const changedCredit: CreditPayload = {};
-        if (includeCredit && credit.dias_credito !== customerToEdit.dias_credito) {
-          changedCredit.dias_credito = credit.dias_credito;
-        }
-        if (
-          includeCredit &&
-          Number(credit.limite_credito) !== Number(customerToEdit.limite_credito)
-        ) {
-          changedCredit.limite_credito = credit.limite_credito;
-        }
-
-        const updatePayload: CustomerCreate = {
-          empresa: customerToEdit.empresa ?? sessionCompany.companyId,
-          ...rest,
-          ...customerFiscalExtrasPayload(fiscalExtras, customerToEdit),
-          ...changedCredit,
-        };
+        // PATCH con solo lo que cambió respecto a como se abrió el formulario:
+        // lo que otra persona guardó mientras tanto en los demás campos se
+        // conserva. Sin cambios va `{}` (ver `buildCustomerUpdatePayload`).
+        const changes = buildCustomerUpdatePayload(normalizedValues, editValues, { includeCredit });
 
         let updatedCustomer: Customer;
         try {
-          updatedCustomer = await updateCustomer({
-            id: Number(customerToEdit.id),
-            ...updatePayload,
-          });
+          updatedCustomer = await updateCustomer({ id: Number(customerToEdit.id), changes });
         } catch {
           // `useUpdateCustomer` ya avisó (toast, errores por campo y banner).
           return;
@@ -323,11 +265,11 @@ export function useCustomerForm({
         return;
       }
 
+      const { dias_credito, limite_credito, ...rest } = toCustomerWriteFields(normalizedValues);
       const createPayload: CustomerCreate = {
         empresa: sessionCompany.companyId,
         ...rest,
-        ...customerFiscalExtrasPayload(fiscalExtras),
-        ...(includeCredit ? credit : {}),
+        ...(includeCredit ? { dias_credito, limite_credito } : {}),
       };
 
       let createdCustomer: Customer;
@@ -359,7 +301,7 @@ export function useCustomerForm({
   });
 
   // Candado del envío (EC-753): se toma de forma SÍNCRONA antes de validar,
-  // así un Enter + clic (o dos clics en el mismo tick) mandan un solo POST/PUT.
+  // así un Enter + clic (o dos clics en el mismo tick) mandan un solo POST/PATCH.
   // `isPending` de la mutación llega un render tarde y solo sirve para pintar.
   const { handleFormSubmit, isSubmitLocked, isFormSubmitting } = useFormSubmitLock(form, {
     leavingRef,

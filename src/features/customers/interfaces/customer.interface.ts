@@ -27,11 +27,7 @@ export interface Customer {
   codigo_postal: string;
   ciudad: string;
   estado: string;
-  /**
-   * Domicilio fiscal y CURP (EC-1113). Opcionales: una fila de otra lectura
-   * puede no traerlos, y el PUT de la edición los omite entonces para no
-   * borrar lo guardado (`customerFiscalExtrasPayload`).
-   */
+  /** Domicilio fiscal y CURP (EC-1113). Opcionales: una fila de otra lectura puede no traerlos. */
   numero_exterior?: string | null;
   numero_interior?: string | null;
   /** Municipio o demarcación territorial. */
@@ -66,7 +62,7 @@ export interface Customer {
 /**
  * Fila del LISTADO de clientes (`GET /terceros/clientes/`, con o sin `limit`):
  * `Customer` más `fecha_ultima_compra` (EC-853), que el backend anota SOLO en
- * listado y detalle. Alta y edición (`POST`/`PUT`) responden `Customer` sin
+ * listado y detalle. Alta y edición (`POST`/`PATCH`) responden `Customer` sin
  * ella, así que nunca se arma una fila a partir de la respuesta de un guardado:
  * las mutaciones invalidan `["customers"]` y la fila se relee.
  */
@@ -142,7 +138,7 @@ export interface CarteraMoneda {
 
 /**
  * Bloque de solo lectura que `GET /terceros/clientes/{id}/` agrega al
- * `ClienteSerializer`. NO viene en el listado ni en la respuesta del PUT.
+ * `ClienteSerializer`. NO viene en el listado ni en la respuesta del PATCH.
  */
 export interface ResumenComercial {
   /** Pedidos activos del cliente, INCLUIDOS los cancelados. */
@@ -200,18 +196,22 @@ export interface CustomerCreate {
   estado: string;
   sat_regimen_fiscal: RegimenFiscal["id_sat_regimen_fiscal"];
   sat_uso_cfdi: UsoCfdi["id_sat_uso_cfdi"];
-  /** Vacío = `null`. Omitidos en el PUT, el backend conserva lo guardado. */
+  /** Vacío = `null`. */
   numero_exterior?: string | null;
   numero_interior?: string | null;
   delegacion?: string | null;
   curp?: string | null;
-  /**
-   * Opcionales en POST y PUT: omitidos, el alta usa 0 y la edición CONSERVA el
-   * valor guardado. Por eso la edición solo los manda si el usuario los cambió.
-   */
+  /** Opcionales: omitidos, el alta usa 0. */
   dias_credito?: number;
   limite_credito?: string;
 }
+
+/**
+ * Cuerpo de `PATCH /terceros/clientes/{id}/` (EC-1118): solo los campos que el
+ * usuario cambió (ver `buildCustomerUpdatePayload`); lo omitido conserva lo
+ * guardado. Sin `empresa`, que el backend no deja cambiar.
+ */
+export type CustomerUpdate = Partial<Omit<CustomerCreate, "empresa">>;
 
 /** Parámetros de `GET /terceros/clientes/verificar-rfc/`. */
 export interface VerifyCustomerRfcParams {

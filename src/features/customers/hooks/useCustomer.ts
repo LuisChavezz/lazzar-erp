@@ -38,19 +38,38 @@ import { findCustomerInListPages } from "../utils/customerList";
  * `isValidId` es la ÚNICA validación del id: con un id inválido la query queda
  * deshabilitada (y `isPending` para siempre), así que la vista debe resolverlo
  * antes de mirar el estado de carga.
+ *
+ * `refetchOnMount: "always"` (opcional) relee al montar aunque el detalle esté
+ * en caché y vigente: la edición (`CustomerEditForm`) lo usa y espera esa
+ * lectura (`isFetchedAfterMount`) antes de sembrar el formulario.
  */
-export const useCustomer = (customerId: string) => {
+export const useCustomer = (
+  customerId: string,
+  { refetchOnMount }: { refetchOnMount?: "always" } = {},
+) => {
   const queryClient = useQueryClient();
   const numericId = parsePositiveId(customerId);
   const isValidId = numericId !== null;
   const customerKey = String(numericId);
 
-  const { data, isPlaceholderData, isInitialError, isDefinitiveError, error } =
+  const {
+    data,
+    dataUpdatedAt,
+    errorUpdatedAt,
+    isFetching,
+    isFetchedAfterMount,
+    isPlaceholderData,
+    isInitialError,
+    isDefinitiveError,
+    error,
+    refetch,
+  } =
     useGuardedQuery<CustomerDetail>(
       {
         queryKey: ["customer", customerKey],
         queryFn: () => getCustomer(numericId as number),
         enabled: isValidId,
+        ...(refetchOnMount ? { refetchOnMount } : {}),
         retry: retryUnlessClientError,
         placeholderData: () =>
           queryClient
@@ -67,10 +86,15 @@ export const useCustomer = (customerId: string) => {
 
   return {
     data,
+    dataUpdatedAt,
+    errorUpdatedAt,
+    isFetching,
+    isFetchedAfterMount,
     isPlaceholderData,
     isNotFound: isDefinitiveError,
     isInitialError,
     error,
     isValidId,
+    refetch,
   };
 };

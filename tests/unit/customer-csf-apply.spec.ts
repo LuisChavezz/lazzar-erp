@@ -1,6 +1,5 @@
 import { expect, test } from "@playwright/test";
 import { applyCustomerCsf, csfRegimenHintMessage } from "@/src/features/customers/utils/applyCustomerCsf";
-import { customerFiscalExtrasPayload } from "@/src/features/customers/utils/customerFiscalExtras";
 import { validateCustomerCsfFile } from "@/src/features/customers/constants/customerCsf";
 import type { CustomerFormValues } from "@/src/features/customers/schemas/customer.schema";
 import type {
@@ -335,33 +334,6 @@ test.describe("csfRegimenHintMessage", () => {
     expect(csfRegimenHintMessage(choose, 7)).toBe("La constancia trae 2 regímenes vigentes: elige uno.");
     expect(csfRegimenHintMessage({ kind: "preselected", regimen: R601 }, 1)).toBeNull();
     expect(csfRegimenHintMessage(null, 0)).toBeNull();
-  });
-});
-
-test.describe("customerFiscalExtrasPayload", () => {
-  const values = { numero_exterior: " 10 ", numero_interior: "", delegacion: "CENTRO", curp: "" };
-
-  test("el alta manda el texto o null", () => {
-    expect(customerFiscalExtrasPayload(values)).toEqual({
-      numero_exterior: "10",
-      numero_interior: null,
-      delegacion: "CENTRO",
-      curp: null,
-    });
-  });
-
-  test("la edición omite lo que la lectura no traía y quedó vacío", () => {
-    expect(customerFiscalExtrasPayload(values, { numero_exterior: "9", delegacion: null })).toEqual({
-      numero_exterior: "10",
-      delegacion: "CENTRO",
-    });
-  });
-
-  test("la edición sí borra lo que el usuario vació", () => {
-    expect(customerFiscalExtrasPayload(values, { numero_interior: "4", curp: "AAAA000101HDFAAA09" })).toMatchObject({
-      numero_interior: null,
-      curp: null,
-    });
   });
 });
 
