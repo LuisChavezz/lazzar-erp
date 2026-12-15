@@ -14,6 +14,7 @@ import {
   FormSubmitButton,
 } from "@/src/components/FormButtons";
 import { Button } from "@/src/components/Button";
+import { PendingCreateNotice } from "@/src/components/PendingCreateNotice";
 import { FormSection } from "@/src/components/FormSection";
 import { COMPACT_FIELD_CLS } from "@/src/constants/formStyles";
 import { InfoIcon, PlusIcon, RejectIcon, DeleteIcon } from "@/src/components/Icons";
@@ -25,6 +26,7 @@ import {
   sumTotalesDeLineasEnCentavos,
 } from "../schemas/credit-note.schema";
 import { useCreditNoteForm } from "../hooks/useCreditNoteForm";
+import type { NotaCreditoPendingCreate } from "../hooks/useCreateNotaCredito";
 import { financeWriteBlock, getFinanceWriteState } from "@/src/utils/financeWrite";
 import { InvoiceLinesSelectorDialog } from "./InvoiceLinesSelectorDialog";
 import {
@@ -44,7 +46,20 @@ interface CreditNoteFormProps {
   onSuccess: () => void;
   /** Candado del envío, del diálogo (ver `useCreditNoteForm`). */
   submitLockRef: RefObject<boolean>;
+  /** El alta pendiente de la lista (`useNotaCreditoPendingCreate`, EC-1110). */
+  pendingCreate: NotaCreditoPendingCreate;
 }
+
+/**
+ * Qué pasa si se emite sobre una factura sin timbrar: en la empresa de
+ * Facturama el backend lo rechaza con un `cfdi` sin `nota_credito`, que deja el
+ * envío pendiente hasta «Reintentar envío» (EC-1110).
+ */
+const UNSTAMPED_EMIT_CONSEQUENCE =
+  "En ese caso tendrás que reintentar el envío antes de poder corregirla: guárdala como borrador y emítela cuando la factura esté timbrada.";
+
+/** Id del aviso del envío pendiente, para `aria-describedby` de lo que bloquea. */
+const PENDING_NOTE_ID = "nota-credito-sin-respuesta-note";
 
 /**
  * Campos numéricos de una línea, para pintarlos sin repetir el mismo bloque.
@@ -60,7 +75,8 @@ const LINE_MONEY_FIELDS = [
 
 /**
  * Paleta del banner del backend: rojo para un error que no dejó nada registrado
- * (descartable) y ámbar cuando la nota pudo quedar registrada (fijo).
+ * (descartable) y ámbar mientras la nota pudo quedar registrada y el envío
+ * sigue pendiente (fijo).
  */
 const BANNER_TONES = {
   error: {
@@ -85,11 +101,12 @@ export default function CreditNoteForm({
   onBack,
   onSuccess,
   submitLockRef,
+  pendingCreate,
 }: CreditNoteFormProps) {
   const {
     form,
     isPending,
-    isSubmissionLocked,
+    isBlocked,
     lineKeys,
     serverBanner,
     dismissBanner,
@@ -98,9 +115,10 @@ export default function CreditNoteForm({
     addLines,
     removeLine,
     submitAs,
+    retryPendingCreate,
     handleFormSubmit,
     handleReset,
-  } = useCreditNoteForm({ cuenta, onSuccess, submitLockRef });
+  } = useCreditNoteForm({ cuenta, onSuccess, submitLockRef, pendingCreate });
 
   const [isLinesPickerOpen, setIsLinesPickerOpen] = useState(false);
 
@@ -166,7 +184,7 @@ export default function CreditNoteForm({
   // el desglose de conceptos cuadra con la nota, no para imponerlo.
   const sumaLineas = centavosAMoneda(sumTotalesDeLineasEnCentavos(lines));
 
-  const bannerTone = BANNER_TONES[isSubmissionLocked ? "aviso" : "error"];
+  const bannerTone = BANNER_TONES[isBlocked ? "aviso" : "error"];
 
   return (
     <>
@@ -180,15 +198,14 @@ export default function CreditNoteForm({
         }}
         className="w-full"
       >
-        {/* Bloqueado cuando la nota pudo quedar registrada: todo queda de solo
-            lectura y la salida es el "Cerrar" del diálogo (ver `isSubmissionLocked`). */}
-        <fieldset disabled={isPending || isSubmissionLocked} className="space-y-6">
-          {/* Banner del error del backend. Un error de validación no dejó nada
-              registrado (el guardado es atómico), y un rechazo de Facturama
-              con la nota reportada `Cancelada` tampoco movió el saldo: rojo y
-              descartable. Un fallo del timbrado sin `nota_credito`, sin
-              confirmación o un 409 al emitir pudo dejar la nota, y entonces el
-              aviso es ámbar y no se descarta. */}
+        {/* Banner del error del backend y aviso del envío pendiente, FUERA del
+            `fieldset`: «Reintentar envío» sigue activo con el formulario
+            bloqueado. Un error de validación no dejó nada registrado (el
+            guardado es atómico), y un rechazo de Facturama con la nota
+            `Cancelada` tampoco movió el saldo: rojo y descartable. Mientras el
+            envío sigue pendiente (la nota pudo quedar registrada) el banner es
+            ámbar y no se descarta. */}
+        <div className="space-y-3 mb-6 empty:hidden">
           {serverBanner && (
             <div
               role="alert"
@@ -196,7 +213,7 @@ export default function CreditNoteForm({
             >
               <InfoIcon className={`w-5 h-5 shrink-0 mt-0.5 ${bannerTone.icon}`} aria-hidden="true" />
               <p className={`flex-1 text-sm ${bannerTone.text}`}>{serverBanner}</p>
-              {!isSubmissionLocked && (
+              {!isBlocked && (
                 <button
                   type="button"
                   onClick={dismissBanner}
@@ -208,6 +225,21 @@ export default function CreditNoteForm({
               )}
             </div>
           )}
+          {isBlocked && (
+            <PendingCreateNotice
+              id={PENDING_NOTE_ID}
+              documento="nota de crédito"
+              isRetrying={pendingCreate.isRetrying}
+              lastAttempt={pendingCreate.lastAttempt}
+              hint={pendingCreate.hint}
+              onRetry={retryPendingCreate}
+            />
+          )}
+        </div>
+
+        {/* Con el envío pendiente todo queda de solo lectura: «Reintentar envío»
+            manda lo mismo que ya viajó, y capturar otra nota podría duplicarla. */}
+        <fieldset disabled={isPending || isBlocked} className="space-y-6">
 
           {/* ── Factura a acreditar (elegida en el Paso 1) ─────────────── */}
           <FormSection title="Factura a acreditar">
@@ -530,81 +562,87 @@ export default function CreditNoteForm({
             </div>
           </FormSection>
 
-          {isSubmissionLocked ? (
-            <p className="text-sm text-slate-500 dark:text-slate-400 text-right">
-              Este formulario ya no puede enviarse. Ciérralo y revisa el listado.
+          {/* El alta con "Emitir nota" no pasa por una confirmación: el aviso del
+              timbrado va visible junto a los botones, descrito por "Emitir nota". */}
+          {emitBlockReason ? (
+            <p
+              id="credit-note-emit-block-reason"
+              role="status"
+              className="mb-3 text-xs font-medium text-amber-700 dark:text-amber-400 text-right"
+            >
+              {emitBlockReason}
             </p>
           ) : (
             <>
-              {/* El alta con "Emitir nota" no pasa por una confirmación: el aviso del
-                  timbrado va visible junto a los botones, descrito por "Emitir nota". */}
-              {emitBlockReason ? (
+              <p
+                id="credit-note-emit-stamp-warning"
+                className="mb-3 text-xs text-amber-600 dark:text-amber-400 text-right"
+              >
+                {CREDIT_NOTE_EMIT_STAMP_WARNING}
+              </p>
+              {unstampedWarning && (
                 <p
-                  id="credit-note-emit-block-reason"
+                  id="credit-note-emit-unstamped-warning"
                   role="status"
                   className="mb-3 text-xs font-medium text-amber-700 dark:text-amber-400 text-right"
                 >
-                  {emitBlockReason}
+                  {`${unstampedWarning} ${UNSTAMPED_EMIT_CONSEQUENCE}`}
                 </p>
-              ) : (
-                <>
-                  <p
-                    id="credit-note-emit-stamp-warning"
-                    className="mb-3 text-xs text-amber-600 dark:text-amber-400 text-right"
-                  >
-                    {CREDIT_NOTE_EMIT_STAMP_WARNING}
-                  </p>
-                  {unstampedWarning && (
-                    <p
-                      id="credit-note-emit-unstamped-warning"
-                      role="status"
-                      className="mb-3 text-xs font-medium text-amber-700 dark:text-amber-400 text-right"
-                    >
-                      {`${unstampedWarning} En ese caso este formulario quedará bloqueado: guárdala como borrador y emítela cuando la factura esté timbrada.`}
-                    </p>
-                  )}
-                </>
               )}
-              <div className="flex flex-wrap items-center justify-end gap-3">
-                <FormSecondaryButton label="Regresar" onClick={onBack} disabled={isPending} />
-                <FormCancelButton onClick={handleReset} disabled={isPending} />
-                {/* Dos salidas explícitas. Guardar como borrador NO toca la cuenta
-                    por cobrar; emitir aplica el crédito de inmediato. El `fieldset`
-                    de arriba deshabilita ambos mientras hay un envío en vuelo, así
-                    que la etiqueta de pendiente solo hace falta en el que se pulsó. */}
-                <FormSubmitButton
-                  type="button"
-                  onClick={() => submitAs("Borrador")}
-                  disabled={draftBlockReason !== null}
-                  aria-describedby={draftBlockReason ? "credit-note-emit-block-reason" : undefined}
-                  isPending={isPending && estatusIntent === "Borrador"}
-                  loadingLabel="Guardando..."
-                  className="bg-slate-600! hover:bg-slate-700! focus:ring-slate-500!"
-                >
-                  Guardar borrador
-                </FormSubmitButton>
-                <FormSubmitButton
-                  type="button"
-                  onClick={() => submitAs("Emitida")}
-                  disabled={emitDisabled}
-                  aria-describedby={
-                    emitBlockReason
-                      ? "credit-note-emit-block-reason"
-                      : emitDisabled
-                        ? undefined
-                        : unstampedWarning
-                          ? "credit-note-emit-stamp-warning credit-note-emit-unstamped-warning"
-                          : "credit-note-emit-stamp-warning"
-                  }
-                  isPending={isPending && estatusIntent === "Emitida"}
-                  loadingLabel="Emitiendo..."
-                  className="bg-amber-600! hover:bg-amber-700! focus:ring-amber-500!"
-                >
-                  Emitir nota
-                </FormSubmitButton>
-              </div>
             </>
           )}
+          <div className="flex flex-wrap items-center justify-end gap-3">
+            <FormSecondaryButton
+              label="Regresar"
+              onClick={onBack}
+              disabled={isPending}
+              aria-describedby={isBlocked ? PENDING_NOTE_ID : undefined}
+            />
+            <FormCancelButton onClick={handleReset} disabled={isPending} />
+            {/* Dos salidas explícitas. Guardar como borrador NO toca la cuenta
+                por cobrar; emitir aplica el crédito de inmediato. El `fieldset`
+                de arriba deshabilita ambos
+                mientras hay un envío en vuelo o pendiente, así que la etiqueta
+                de pendiente solo hace falta en el que se pulsó. */}
+            <FormSubmitButton
+              type="button"
+              onClick={() => submitAs("Borrador")}
+              disabled={draftBlockReason !== null}
+              aria-describedby={
+                isBlocked
+                  ? PENDING_NOTE_ID
+                  : draftBlockReason
+                    ? "credit-note-emit-block-reason"
+                    : undefined
+              }
+              isPending={isPending && estatusIntent === "Borrador"}
+              loadingLabel="Guardando..."
+              className="bg-slate-600! hover:bg-slate-700! focus:ring-slate-500!"
+            >
+              Guardar borrador
+            </FormSubmitButton>
+            <FormSubmitButton
+              type="button"
+              onClick={() => submitAs("Emitida")}
+              disabled={emitDisabled}
+              aria-describedby={
+                isBlocked
+                  ? PENDING_NOTE_ID
+                  : emitBlockReason
+                    ? "credit-note-emit-block-reason"
+                    : emitDisabled
+                      ? undefined
+                      : unstampedWarning
+                        ? "credit-note-emit-stamp-warning credit-note-emit-unstamped-warning"
+                        : "credit-note-emit-stamp-warning"
+              }
+              isPending={isPending && estatusIntent === "Emitida"}
+              loadingLabel="Emitiendo..."
+              className="bg-amber-600! hover:bg-amber-700! focus:ring-amber-500!"
+            >
+              Emitir nota
+            </FormSubmitButton>
+          </div>
         </fieldset>
       </form>
 

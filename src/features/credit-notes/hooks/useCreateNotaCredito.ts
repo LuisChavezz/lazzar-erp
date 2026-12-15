@@ -1,8 +1,10 @@
 import { type QueryClient, useMutation, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
-import { AxiosError } from "axios";
+import { AxiosError, AxiosHeaders } from "axios";
 import { firstDrfMessage } from "@/src/utils/firstDrfMessage";
 import { readableTextBody } from "@/src/utils/requestFailureMessage";
+import { usePendingCreate, type CreateSubmission, type PendingCreate } from "@/src/hooks/usePendingCreate";
+import { pendingCreateUnconfirmedMessage, type PendingRetryOutcome } from "@/src/utils/pendingCreateOutcome";
 import { createNotaCredito } from "../services/actions";
 import type {
   CreateNotaCreditoPayload,
@@ -10,9 +12,12 @@ import type {
 } from "../interfaces/credit-note.interface";
 import {
   CREDIT_NOTE_CREATE_UNCONFIRMED_MESSAGE,
+  CREDIT_NOTE_REJECTED_REPLAY_MESSAGE,
+  CreditNoteCreateRejectedError,
   creditNoteCreateRevertedMessage,
   creditNoteRevertCause,
   creditNoteStampFailedMessage,
+  creditNoteStampPendingMessage,
   describeEmittedNotaCredito,
   type EmittedNotaCreditoState,
   isUnconfirmedFailure,
@@ -66,8 +71,6 @@ export interface ParsedNotaCreditoError {
   messages: string[];
 }
 
-const UNCONFIRMED_MESSAGE =
-  "No se pudo confirmar el resultado: el servidor no respondió a tiempo. Revisa el listado antes de reintentar; si la nota iba a emitirse, pudo emitirse y timbrarse.";
 
 const HEADER_FIELDS: NotaCreditoHeaderErrorField[] = [
   "factura",
@@ -135,9 +138,11 @@ export function parseNotaCreditoError(
   // página de error de la plataforma— y nunca se muestra. Emitir guarda la nota
   // y luego timbra, así que tampoco se puede decir que no se guardó nada.
   if (isUnconfirmedFailure(error)) {
+    // El envío queda pendiente de «Reintentar envío», con la misma clave (EC-1110).
+    const message = pendingCreateUnconfirmedMessage(error, "nota de crédito");
     result.unconfirmed = true;
-    result.formError = UNCONFIRMED_MESSAGE;
-    result.messages.push(UNCONFIRMED_MESSAGE);
+    result.formError = message;
+    result.messages.push(message);
     return result;
   }
 
@@ -334,13 +339,17 @@ export const stampFailureDetail = (parsed: ParsedNotaCreditoError): string =>
 
 /**
  * Qué hace el formulario con un alta fallida que NO es un simple error de
- * validación:
+ * validación (EC-1110: el alta viaja con `Idempotency-Key`, `usePendingCreate`):
  *
- * - `locked`: la nota PUDO quedar registrada y no se sabe cómo. El formulario se
- *   bloquea: reenviarlo podría crear otra nota y rebajar el saldo dos veces.
+ * - `lost`: la nota PUDO quedar registrada y no se sabe cómo. El envío queda
+ *   pendiente (`markLost`): el formulario se bloquea hasta «Reintentar envío»,
+ *   que reenvía los mismos bytes con la misma clave y nunca registra otra nota.
+ *   `message`: el aviso del banner, o `null` si basta el del envío pendiente
+ *   (sin respuesta del servidor).
  * - `cancelled`: el backend reporta la nota `Cancelada` (Facturama rechazó el
- *   timbrado, o #751), con el saldo restituido. El formulario se desbloquea con
- *   lo capturado para corregir y reenviar (crea una nota nueva).
+ *   timbrado, o #751), con el saldo restituido. El envío se suelta (`clear`) y
+ *   el formulario sigue editable para corregir y reenviar: el siguiente envío
+ *   lleva una clave NUEVA y registra una nota nueva.
  * - `pending`: el backend reporta la nota `Emitida` y su nota fresca tiene el
  *   timbrado pendiente. El alta sí ocurrió: el formulario se cierra.
  * - `emitted`: el backend reporta la nota `Emitida` y su nota fresca ya está
@@ -348,33 +357,44 @@ export const stampFailureDetail = (parsed: ParsedNotaCreditoError): string =>
  *   alta sí ocurrió: el formulario se cierra, con el estado real en el aviso.
  */
 export type CreateFailureOutcome =
-  | { kind: "locked"; message: string }
+  | { kind: "lost"; message: string | null }
   | { kind: "cancelled"; message: string }
   | { kind: "pending"; message: string }
   | { kind: "emitted"; message: string };
 
+/** Lo que el alta pendiente necesita del envío para nombrar la nota. */
+export type NotaCreditoSentMeta = Pick<CreateNotaCreditoPayload, "estatus" | "folio">;
+
+/** Cómo se nombra la nota en los avisos: su folio capturado o su id. */
+const notaLabel = (meta: NotaCreditoSentMeta, id: number) => meta.folio?.trim() || `#${id}`;
+
 /**
  * Desenlace de un alta fallida (ver `CreateFailureOutcome`), o `null` si el
- * error prueba que no se guardó nada.
+ * error prueba que no se guardó nada: el envío se suelta y el siguiente lleva
+ * una clave nueva.
  *
+ * Sin respuesta legible (red, timeout, 5xx) es `lost` con cualquier estatus:
+ * con la clave, «Reintentar envío» resuelve qué quedó sin duplicar nada.
  * `nota_credito` dice en qué quedó la nota, venga con `cfdi` o con otra llave
  * (nucleo-erp #848); es la única puerta a `cancelled`, `pending` y `emitted`.
  * Con `Emitida`, `actual` es la nota FRESCA (el `400` no trae `cfdi_uuid` ni
- * `cfdi_pendiente`): `null` si no se pudo consultar, y entonces queda `locked`.
- * Un `cfdi` sin `nota_credito` —o con un estatus que un alta no produce— queda
- * `locked`: no se sabe qué quedó. Sin confirmación (sin respuesta, timeout,
- * 5xx) o un `409` también quedan `locked`, solo en un alta `Emitida`: un
- * borrador repetido no mueve ningún saldo.
+ * `cfdi_pendiente`): `null` si no se pudo consultar, y entonces es `lost`.
+ * Un `cfdi` sin `nota_credito` —o con un estatus que un alta no produce— es
+ * `lost`: no se afirma qué quedó. Un `409` en un alta `Emitida` también: puede
+ * salir del timbrado o de la póliza, DESPUÉS de guardar la nota (el
+ * `registro_duplicado` de un índice único, entre ellos). Un borrador no se
+ * timbra: su `409` no deja nada.
  */
 export const getCreateFailureOutcome = (
   parsed: ParsedNotaCreditoError,
-  payload: Pick<CreateNotaCreditoPayload, "estatus" | "folio">,
+  payload: NotaCreditoSentMeta,
   actual: EmittedNotaCreditoState | null = null,
 ): CreateFailureOutcome | null => {
+  if (parsed.unconfirmed) return { kind: "lost", message: null };
   const nota = payload.estatus === "Emitida" ? parsed.notaCredito : undefined;
   if (nota) {
     const detail = stampFailureDetail(parsed);
-    const label = payload.folio?.trim() || `#${nota.id}`;
+    const label = notaLabel(payload, nota.id);
     if (nota.estatus === "Cancelada") {
       return {
         kind: "cancelled",
@@ -387,15 +407,15 @@ export const getCreateFailureOutcome = (
     }
     if (nota.estatus === "Emitida") {
       const { kind, message } = describeEmittedNotaCredito("alta", label, detail, actual);
-      return { kind: kind === "unknown" ? "locked" : kind, message };
+      return kind === "unknown" ? { kind: "lost", message } : { kind, message };
     }
-    return { kind: "locked", message: creditNoteStampFailedMessage("alta", detail) };
+    return { kind: "lost", message: creditNoteStampFailedMessage("alta", detail) };
   }
   if (parsed.stampFailed) {
-    return { kind: "locked", message: creditNoteStampFailedMessage("alta", stampFailureDetail(parsed)) };
+    return { kind: "lost", message: creditNoteStampFailedMessage("alta", stampFailureDetail(parsed)) };
   }
-  if (payload.estatus === "Emitida" && (parsed.unconfirmed || parsed.conflict)) {
-    return { kind: "locked", message: CREDIT_NOTE_CREATE_UNCONFIRMED_MESSAGE };
+  if (payload.estatus === "Emitida" && parsed.conflict) {
+    return { kind: "lost", message: CREDIT_NOTE_CREATE_UNCONFIRMED_MESSAGE };
   }
   return null;
 };
@@ -431,14 +451,79 @@ export const readEmittedNota = async (
   }
 };
 
+/**
+ * El envío del alta, del primer intento y de «Reintentar envío» (EC-1110). Un
+ * `201` con la nota `Cancelada` solo llega en un reenvío tras un rechazo de
+ * Facturama (el backend guarda la clave con `201` antes de timbrar): se lanza
+ * como `CreditNoteCreateRejectedError` para que lo que quedó se decida por el
+ * `estatus` de la nota, igual que su `400`, y no por el código HTTP.
+ */
+export const sendNotaCredito = async (submission: CreateSubmission): Promise<NotaCredito> => {
+  const nota = await createNotaCredito(submission);
+  if (nota.estatus === "Cancelada") throw new CreditNoteCreateRejectedError(nota);
+  return nota;
+};
+
 /** Id del toast de un alta fallida con desenlace (`getCreateFailureOutcome`). */
 const CREATE_FAILURE_TOAST_ID = "crear-nota-credito-timbrado";
+
+/**
+ * Lo que se dice de una nota que el alta (o su reenvío) dejó registrada, según
+ * su estado ACTUAL: un borrador, una emitida timbrada o sin CFDI, o una emitida
+ * con el timbrado pendiente (se concilia desde su detalle).
+ */
+const announceNotaCreditoCreated = (nota: NotaCredito) => {
+  // Tras corregir un rechazo (`cancelled`) el reenvío exitoso retira el aviso
+  // largo del intento anterior, que si no seguiría en pantalla.
+  toast.dismiss(CREATE_FAILURE_TOAST_ID);
+  if (nota.estatus !== "Emitida") {
+    toast.success("Borrador de nota de crédito guardado");
+    return;
+  }
+  if (nota.cfdi_pendiente === true && !nota.cfdi_uuid) {
+    toast.error(creditNoteStampPendingMessage(nota.folio?.trim() || `#${nota.id}`), {
+      id: CREATE_FAILURE_TOAST_ID,
+      duration: STAMP_FAILED_TOAST_DURATION_MS,
+    });
+    return;
+  }
+  toast.success("Nota de crédito emitida correctamente");
+};
+
+/** Lo que el alta pudo mover, según lo enviado (ver `useCreateNotaCredito`). */
+const refreshNotaCreditoEffects = (
+  queryClient: QueryClient,
+  meta: NotaCreditoSentMeta | null,
+  freshDetailId?: number,
+) =>
+  invalidateCreditNoteQueries(
+    queryClient,
+    meta?.estatus === "Borrador" ? "document" : "balances",
+    freshDetailId,
+  );
+
+/**
+ * Lo que recibe la mutación: el envío (clave y cuerpo ya serializado, de
+ * `useNotaCreditoPendingCreate`) y el estatus y el folio enviados, para nombrar
+ * la nota y decidir qué releer.
+ */
+export interface CreateNotaCreditoVariables {
+  submission: CreateSubmission;
+  meta: NotaCreditoSentMeta;
+}
+
+/**
+ * Llave del alta: con ella en vuelo el asistente no se cierra
+ * (`StepWizardDialog`). La comparte «Reintentar envío».
+ */
+export const createNotaCreditoMutationKey = ["create-nota-credito"] as const;
 
 /**
  * Mutación de alta de nota de crédito. `onServerError` recibe el error ya
  * normalizado para que el formulario lo reparta entre el banner, los campos de
  * cabecera y las líneas, junto con el desenlace de `getCreateFailureOutcome`
- * cuando no es un simple error de validación.
+ * cuando no es un simple error de validación. El formulario decide con él qué
+ * hacer con el envío pendiente (`markLost` o `clear`).
  *
  * Refresca en `onSettled` (`invalidateCreditNoteQueries`) según lo enviado: una
  * nota EMITIDA baja el saldo de la cuenta por cobrar de su factura y puede
@@ -452,12 +537,6 @@ const CREATE_FAILURE_TOAST_ID = "crear-nota-credito-timbrado";
  * dentro de la misma transacción que aplica la nota, así que esos rechazos no
  * dejan nada guardado y llegan como errores de validación.
  */
-/**
- * Llave del alta: con ella en vuelo el asistente no se cierra
- * (`StepWizardDialog`).
- */
-export const createNotaCreditoMutationKey = ["create-nota-credito"] as const;
-
 export const useCreateNotaCredito = (
   onServerError?: (
     parsed: ParsedNotaCreditoError,
@@ -468,30 +547,29 @@ export const useCreateNotaCredito = (
 
   return useMutation({
     mutationKey: createNotaCreditoMutationKey,
-    mutationFn: createNotaCredito,
-    onSuccess: (nota) => {
-      // Tras corregir un rechazo (`cancelled`) el reenvío exitoso retira el aviso
-      // largo del intento anterior, que si no seguiría en pantalla.
-      toast.dismiss(CREATE_FAILURE_TOAST_ID);
-      toast.success(
-        nota.estatus === "Emitida"
-          ? "Nota de crédito emitida correctamente"
-          : "Borrador de nota de crédito guardado",
-      );
-    },
+    mutationFn: ({ submission }: CreateNotaCreditoVariables) => sendNotaCredito(submission),
+    onSuccess: announceNotaCreditoCreated,
     // Asíncrono: si el backend reporta la nota `Emitida`, su timbre se lee de la
     // nota FRESCA antes de decidir (`readEmittedNota`). TanStack espera la
     // promesa, así que `mutateAsync` no se resuelve hasta que el formulario ya
     // recibió el desenlace.
-    onError: async (error, payload) => {
+    onError: async (error, { meta }) => {
+      // Un `201` con la nota `Cancelada` (`sendNotaCredito`): el rechazo, sin su
+      // motivo. No llega en un primer envío, pero se trata igual que su `400`.
+      if (error instanceof CreditNoteCreateRejectedError) {
+        const outcome: CreateFailureOutcome = { kind: "cancelled", message: CREDIT_NOTE_REJECTED_REPLAY_MESSAGE };
+        onServerError?.({ fieldErrors: {}, lineErrors: {}, messages: [] }, outcome);
+        toast.error(outcome.message, { id: CREATE_FAILURE_TOAST_ID, duration: STAMP_FAILED_TOAST_DURATION_MS });
+        return;
+      }
       const parsed = parseNotaCreditoError(error);
-      const reported = payload.estatus === "Emitida" ? parsed.notaCredito : undefined;
+      const reported = meta.estatus === "Emitida" ? parsed.notaCredito : undefined;
       const actual =
         reported?.estatus === "Emitida" ? await readEmittedNota(queryClient, reported.id, error) : null;
-      const outcome = getCreateFailureOutcome(parsed, payload, actual);
+      const outcome = getCreateFailureOutcome(parsed, meta, actual);
       onServerError?.(parsed, outcome);
 
-      if (outcome) {
+      if (outcome?.message) {
         // Con `pending` y `emitted` el formulario se cierra y el toast es el
         // único aviso; todos traen el motivo largo del backend, así que duran lo
         // suficiente para leerlo.
@@ -509,11 +587,107 @@ export const useCreateNotaCredito = (
     },
     // También ante un error: un alta emitida guarda la nota antes de timbrarla,
     // así que un fallo del timbrado (o un timeout) pudo dejarla en el listado.
-    onSettled: (_nota, error, payload) =>
-      invalidateCreditNoteQueries(
-        queryClient,
-        payload.estatus === "Emitida" ? "balances" : "document",
-        freshlyReadNotaId(error),
-      ),
+    onSettled: (_nota, error, { meta }) =>
+      refreshNotaCreditoEffects(queryClient, meta, freshlyReadNotaId(error)),
   });
 };
+
+/** El `X-Error-Code` de la respuesta, tal cual (o `undefined`). */
+const errorCodeOf = (error: AxiosError): string | undefined => {
+  const raw = AxiosHeaders.from(
+    (error.response?.headers ?? {}) as ConstructorParameters<typeof AxiosHeaders>[0],
+  ).get("x-error-code");
+  return typeof raw === "string" ? raw.trim() : undefined;
+};
+
+/**
+ * Clasifica el error de «Reintentar envío» de una nota (EC-1110, la opción
+ * `classifyRetryError` de `usePendingCreate`) ANTES que la regla común, porque
+ * aquí un error puede llegar con la nota YA registrada. Decide por el `estatus`
+ * de la nota, nunca por el código HTTP:
+ *
+ * - `201` con la nota `Cancelada` (`CreditNoteCreateRejectedError`) o `400` con
+ *   `nota_credito` `Cancelada`: Facturama la rechazó y el saldo no cambió.
+ *   `failed`: el envío se suelta y el formulario sigue editable para corregir y
+ *   emitir una nota nueva (con otra clave). El texto lo pone `onFailed`.
+ * - `400` con `nota_credito` `Emitida`: la nota existe. Se relee FRESCA
+ *   (`readEmittedNota`) y se describe (`describeEmittedNotaCredito`): `resolved`,
+ *   el alta se cierra. Si no se pudo releer, `pending`: sigue el envío pendiente.
+ * - `400` con `nota_credito` en otro estatus: `pending`, no se afirma nada.
+ * - `409 registro_duplicado` de un alta `Emitida`: `pending`. En notas puede
+ *   salir de la póliza o del timbre DESPUÉS de guardar la nota, así que no
+ *   prueba que no se guardó nada (la regla común lo da por `failed`).
+ *
+ * Todo lo demás (los `400` sin `nota_credito`, los otros `409`, la red) sigue la
+ * regla común (`undefined`).
+ */
+export const classifyNotaCreditoRetryError = async (
+  queryClient: QueryClient,
+  error: unknown,
+  meta: NotaCreditoSentMeta,
+): Promise<PendingRetryOutcome | undefined> => {
+  if (error instanceof CreditNoteCreateRejectedError) return { kind: "failed" };
+  if (!(error instanceof AxiosError) || !error.response) return undefined;
+  if (meta.estatus !== "Emitida") return undefined;
+  const parsed = parseNotaCreditoError(error);
+  const nota = parsed.notaCredito;
+  if (nota) {
+    if (nota.estatus === "Cancelada") return { kind: "failed" };
+    const label = notaLabel(meta, nota.id);
+    const detail = stampFailureDetail(parsed);
+    if (nota.estatus === "Emitida") {
+      const actual = await readEmittedNota(queryClient, nota.id, error);
+      const { kind, message } = describeEmittedNotaCredito("alta", label, detail, actual);
+      if (kind === "unknown") return { kind: "pending", message };
+      return { kind: "resolved", message, duration: STAMP_FAILED_TOAST_DURATION_MS };
+    }
+    return { kind: "pending", message: creditNoteStampFailedMessage("alta", detail) };
+  }
+  if (error.response.status === 409 && errorCodeOf(error) === "registro_duplicado") {
+    return { kind: "pending", message: CREDIT_NOTE_CREATE_UNCONFIRMED_MESSAGE };
+  }
+  return undefined;
+};
+
+/**
+ * Texto de un rechazo definitivo del reenvío: el de la nota rechazada
+ * (`Cancelada`), con el motivo del `cfdi` cuando el `400` lo trae, o el error de
+ * validación tal cual.
+ */
+export const notaCreditoRetryFailureMessage = (error: unknown, meta: NotaCreditoSentMeta): string => {
+  if (error instanceof CreditNoteCreateRejectedError) return CREDIT_NOTE_REJECTED_REPLAY_MESSAGE;
+  const parsed = parseNotaCreditoError(error);
+  const outcome = getCreateFailureOutcome(parsed, meta);
+  if (outcome?.kind === "cancelled") return outcome.message;
+  return parsed.messages.length > 0
+    ? parsed.messages.join("\n")
+    : parsed.formError ?? "Error al registrar la nota de crédito";
+};
+
+/**
+ * El alta de nota de crédito PENDIENTE (EC-1110, `usePendingCreate`): vive en
+ * `CreditNoteList`, fuera del diálogo, así que cerrar y volver a abrir no la
+ * borra. «Reintentar envío» reenvía el mismo cuerpo con la misma clave; su
+ * error se clasifica primero con `classifyNotaCreditoRetryError`. Si la nota
+ * quedó registrada (o se resolvió), `onDone` cierra el diálogo.
+ */
+export const useNotaCreditoPendingCreate = ({ onDone }: { onDone?: () => void } = {}) => {
+  const queryClient = useQueryClient();
+  return usePendingCreate<NotaCredito, NotaCreditoSentMeta>({
+    mutationKey: createNotaCreditoMutationKey,
+    documento: "nota de crédito",
+    send: sendNotaCredito,
+    // Sin saber qué se envió: todo lo que una nota emitida mueve.
+    refresh: () => refreshNotaCreditoEffects(queryClient, null),
+    onCreated: announceNotaCreditoCreated,
+    onFailed: (error, meta) =>
+      toast.error(notaCreditoRetryFailureMessage(error, meta), {
+        id: CREATE_FAILURE_TOAST_ID,
+        duration: STAMP_FAILED_TOAST_DURATION_MS,
+      }),
+    classifyRetryError: (error, meta) => classifyNotaCreditoRetryError(queryClient, error, meta),
+    onDone,
+  });
+};
+
+export type NotaCreditoPendingCreate = PendingCreate<NotaCredito, NotaCreditoSentMeta>;

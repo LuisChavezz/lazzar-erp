@@ -96,7 +96,9 @@ export const readStampFailedNota = (value: unknown): StampFailedNota | undefined
  * afirma nada: se pide revisar el listado.
  */
 const STAMP_FAILED_UNKNOWN_COPY = {
-  alta: "Falló el timbrado y no se pudo confirmar si la nota quedó registrada. Revisa el listado antes de capturarla de nuevo.",
+  // En el alta el envío queda pendiente (EC-1110): «Reintentar envío» lleva la
+  // misma `Idempotency-Key` y no la registra dos veces.
+  alta: "Falló el timbrado y no se pudo confirmar si la nota quedó registrada. Usa «Reintentar envío»: no la registra dos veces.",
   emision:
     "Falló el timbrado y no se pudo confirmar en qué estado quedó la nota. Revisa el listado antes de volver a intentarlo.",
 } as const;
@@ -216,10 +218,11 @@ export const describeEmittedNotaCredito = (
  * Emisión que Facturama no confirmó: la nota quedó `Emitida` y aplicada con el
  * timbrado pendiente (`cfdi_pendiente`, confirmado en la nota fresca).
  * `timbrar/` la rechaza mientras siga así, así que no se ofrece reintentar: se
- * concilia desde su detalle (EC-709).
+ * concilia desde su detalle (EC-709). Sin `detail` (el `201` de un reenvío con
+ * la nota aún pendiente, EC-1110: no trae el motivo) no se agrega "Motivo:".
  */
-export const creditNoteStampPendingMessage = (label: string, detail: string): string =>
-  `La nota ${label} se emitió y descontó su total del saldo por cobrar, pero Facturama no confirmó el timbrado: quedó pendiente de confirmación. No vuelvas a emitirla: ábrela desde el listado de notas de crédito y usa "Conciliar con Facturama" en su detalle. Motivo: ${detail}`;
+export const creditNoteStampPendingMessage = (label: string, detail?: string): string =>
+  `La nota ${label} se emitió y descontó su total del saldo por cobrar, pero Facturama no confirmó el timbrado: quedó pendiente de confirmación. No vuelvas a emitirla: ábrela desde el listado de notas de crédito y usa "Conciliar con Facturama" en su detalle.${detail ? ` Motivo: ${detail}` : ""}`;
 
 /**
  * Duración del toast de un timbrado fallido al emitir: el mensaje ronda los 300
@@ -231,10 +234,35 @@ export const STAMP_FAILED_TOAST_DURATION_MS = 20_000;
 /**
  * Alta `Emitida` sin confirmación del backend (sin respuesta, timeout, 5xx) o
  * con un `409` de concurrencia, que también puede salir del timbrado, DESPUÉS
- * de guardar. No se afirma qué quedó registrado.
+ * de guardar. No se afirma qué quedó registrado: el envío queda pendiente de
+ * «Reintentar envío» con la misma `Idempotency-Key` (EC-1110).
  */
 export const CREDIT_NOTE_CREATE_UNCONFIRMED_MESSAGE =
-  "No se pudo confirmar el resultado de la emisión: la nota pudo quedar registrada. Revisa el listado antes de capturarla de nuevo.";
+  "No se pudo confirmar el resultado de la emisión: la nota pudo quedar registrada. Usa «Reintentar envío»: no la registra dos veces.";
+
+/**
+ * Reenvío del alta (EC-1110) que encontró la nota `Cancelada` sin el motivo: el
+ * `201` del reenvío trae la nota en su estado actual, no el `cfdi` del rechazo
+ * (el motivo solo llega en la respuesta del primer envío). La nota no movió el
+ * saldo y el siguiente envío registra una nota nueva.
+ */
+export const CREDIT_NOTE_REJECTED_REPLAY_MESSAGE =
+  "Facturama rechazó el timbrado; el saldo no cambió. Corrige y vuelve a emitir.";
+
+/**
+ * El alta respondió `201` con la nota `Cancelada` (EC-1110). Solo pasa en un
+ * reenvío con la misma `Idempotency-Key` tras un rechazo de Facturama: el
+ * backend guarda la clave con `201` antes de timbrar y el reenvío responde la
+ * nota como está. El envío la convierte en este error para que la nota se lea
+ * por su `estatus` y no por el código HTTP: igual que el `400` del rechazo, el
+ * formulario sigue editable y el siguiente envío lleva una clave nueva.
+ */
+export class CreditNoteCreateRejectedError extends Error {
+  constructor(readonly nota: NotaCredito) {
+    super(CREDIT_NOTE_REJECTED_REPLAY_MESSAGE);
+    this.name = "CreditNoteCreateRejectedError";
+  }
+}
 
 /** Salida de una nota emitida cuyo desglose no cuadra: sus importes ya no se editan (#615). */
 export const CREDIT_NOTE_STAMP_BREAKDOWN_FIX = "Cancela la nota y emite una nueva.";

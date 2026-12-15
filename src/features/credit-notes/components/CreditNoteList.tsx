@@ -35,6 +35,7 @@ import { useRowActionLock } from "@/src/hooks/useRowActionLock";
 import { usePendingRecordIds } from "@/src/hooks/usePendingRecordIds";
 import { useCreditNoteDialogNota } from "../hooks/useCreditNoteDialogNota";
 import { useNotasCredito } from "../hooks/useNotasCredito";
+import { useNotaCreditoPendingCreate } from "../hooks/useCreateNotaCredito";
 import {
   emitirNotaCreditoMutationKey,
   useEmitirNotaCredito,
@@ -112,6 +113,9 @@ export default function CreditNoteList() {
   const { mutateAsync: deleteNotaAsync } = useDeleteNotaCredito();
 
   const [isFormOpen, setIsFormOpen] = useState(false);
+  // El alta pendiente (EC-1110) vive aquí, fuera del diálogo: cerrarlo y volver
+  // a abrirlo no pierde su `Idempotency-Key` ni su cuerpo.
+  const pendingCreate = useNotaCreditoPendingCreate({ onDone: () => setIsFormOpen(false) });
   // Estado de TODOS los diálogos en la vista, no en la celda de acciones: una
   // celda se desmonta al ordenar, filtrar o paginar, y las tres mutaciones
   // cambian el `estatus` —que es justo el filtro de la tabla—, así que con el
@@ -432,7 +436,11 @@ export default function CreditNoteList() {
                 onPdf={() => void exportPdf()}
               />
               {canWrite && (
-                <CreditNoteCreateDialog open={isFormOpen} onOpenChange={setIsFormOpen} />
+                <CreditNoteCreateDialog
+                  open={isFormOpen}
+                  onOpenChange={setIsFormOpen}
+                  pendingCreate={pendingCreate}
+                />
               )}
             </div>
           }

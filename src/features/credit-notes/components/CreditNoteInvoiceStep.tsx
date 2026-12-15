@@ -22,6 +22,11 @@ interface CreditNoteInvoiceStepProps {
   onSelect: (cuenta: CuentaPorCobrar | null) => void;
   /** Avanza con la fila VIGENTE de la elegida (`deriveDocumentSelection`). */
   onContinue: (cuenta: CuentaPorCobrar) => void;
+  /**
+   * Id del aviso del alta pendiente (EC-1110): con un envío sin respuesta no se
+   * avanza a capturar otra nota, y "Continuar" lo nombra como su motivo.
+   */
+  blockedBy?: string;
 }
 
 /**
@@ -46,7 +51,7 @@ interface CreditNoteInvoiceStepProps {
  * decide si se puede continuar (`canContinueFromInvoiceStep`). El Paso 2 la
  * vuelve a usar para decidir si se emite.
  */
-export function CreditNoteInvoiceStep({ selected, onSelect, onContinue }: CreditNoteInvoiceStepProps) {
+export function CreditNoteInvoiceStep({ selected, onSelect, onContinue, blockedBy }: CreditNoteInvoiceStepProps) {
   const {
     cuentas,
     isLoading,
@@ -150,9 +155,10 @@ export function CreditNoteInvoiceStep({ selected, onSelect, onContinue }: Credit
         </p>
         <Button
           variant="primary"
-          disabled={!canContinue}
+          disabled={!canContinue || blockedBy !== undefined}
+          aria-describedby={blockedBy}
           onClick={() => {
-            if (current && canContinue) onContinue(current);
+            if (current && canContinue && blockedBy === undefined) onContinue(current);
           }}
         >
           Continuar
