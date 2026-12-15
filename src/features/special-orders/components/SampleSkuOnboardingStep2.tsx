@@ -15,6 +15,7 @@ import { sanitizeDecimalInput } from "@/src/utils/decimal";
 import { formatQuantityValue } from "@/src/utils/formatCurrency";
 import type { SampleSkuOnboardingForm } from "../hooks/useSampleSkuOnboardingForm";
 import { CATALOG_ALTA_DEVIATION, catalogAltaDeviates } from "../utils/catalogAlta";
+import { SampleMaterialSizeConsumption } from "./SampleMaterialSizeConsumption";
 
 /** Mismo ámbar que el aviso de "SKU incompletos" de la tarjeta. */
 const CATALOG_WARNING_TEXT = "text-amber-700 dark:text-amber-400";
@@ -33,7 +34,9 @@ interface SampleSkuOnboardingStep2Props {
  * Una FILA por material (se captura de corrido con Tab): `cantidad` (por
  * pieza), `unidad` (fija si el material ya la trae), `desperdicio` (%) y
  * `obligatorio`. Lo capturado aquí se envía UNA vez y el backend lo
- * replica en la lista de materiales de cada talla, por eso el resumen final
+ * replica en la lista de materiales de cada talla; un material que gasta
+ * distinto según la talla (la tela de una 6XG) marca "Varía por talla" y
+ * corrige solo esas (`SampleMaterialSizeConsumption`). Por eso el resumen final
  * dice cuántos SKU se van a crear y cuál será el de cada talla
  * (`getSampleSkuPreview`). Si el alta fallaría con seguridad por un color sin
  * código, se avisa y no se deja enviar.
@@ -69,6 +72,7 @@ export function SampleSkuOnboardingStep2({
   const activeUnits = units.filter((unit) => unit.activo);
   // El backend crea un SKU por cada talla con cantidad (> 0): son las filas de la vista previa.
   const totalSkus = skuPreview.rows.length;
+  const pendingTallas = skuPreview.rows.map((row) => row.talla);
 
   return (
     <form onSubmit={handleFormSubmit} className="flex flex-col gap-5">
@@ -230,6 +234,42 @@ export function SampleSkuOnboardingStep2({
                         </label>
                       )}
                     </form.Field>
+
+                    {/* El campo de arreglo solo se repinta cuando cambia el número de
+                        renglones: el pie se suscribe a los valores de SU renglón. */}
+                    <form.Subscribe selector={(state) => state.values.materia_prima_detalle[index]}>
+                      {(row) =>
+                        row && (
+                          <SampleMaterialSizeConsumption
+                            materialName={name}
+                            material={row}
+                            tallas={pendingTallas}
+                            unitLabel={
+                              fixedUnitId && row.unidad === fixedUnitId
+                                ? (fixedUnitLabel ?? "")
+                                : (unitById.get(row.unidad)?.clave ?? "")
+                            }
+                            disabled={isSubmitting}
+                            getTallaError={(tallaId) =>
+                              getError(`materia_prima_detalle.${index}.cantidad_por_talla.${tallaId}`)?.message
+                            }
+                            stripError={getError(`materia_prima_detalle.${index}.cantidad_por_talla`)?.message}
+                            onToggle={(checked) => {
+                              form.setFieldValue(`materia_prima_detalle[${index}].varia_por_talla`, checked);
+                              clearError(`materia_prima_detalle.${index}`);
+                            }}
+                            onChangeOverrides={(next) => {
+                              form.setFieldValue(`materia_prima_detalle[${index}].cantidad_por_talla`, next);
+                              clearError(`materia_prima_detalle.${index}`);
+                              clearError(`materia_prima_detalle.${index}.cantidad_por_talla`);
+                              for (const talla of pendingTallas) {
+                                clearError(`materia_prima_detalle.${index}.cantidad_por_talla.${talla.id}`);
+                              }
+                            }}
+                          />
+                        )
+                      }
+                    </form.Subscribe>
                   </div>
                 );
               })
@@ -237,7 +277,8 @@ export function SampleSkuOnboardingStep2({
           </form.Field>
         </div>
         <p className="border-t border-slate-200 dark:border-white/10 px-4 py-2 text-[11px] text-slate-500 dark:text-slate-400">
-          Cantidad por pieza, en la unidad de inventario del material.
+          Cantidad por pieza, en la unidad de inventario del material. Si una talla gasta
+          distinto, marca &quot;Varía por talla&quot;.
         </p>
       </div>
 
@@ -319,8 +360,8 @@ export function SampleSkuOnboardingStep2({
           ))}
         </ul>
         <p className="text-sky-800/80 dark:text-sky-200/80">
-          Los mismos materiales se copian a la lista de materiales de cada SKU. Un SKU ya generado no
-          se vuelve a generar.
+          Los materiales se copian a la lista de materiales de cada SKU, con el consumo de su talla.
+          Un SKU ya generado no se vuelve a generar.
         </p>
       </div>
 

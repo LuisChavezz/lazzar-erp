@@ -20,6 +20,8 @@ import {
   getDefaultAltaCatalogo,
   resolveAltaCatalogo,
 } from "../utils/catalogAlta";
+import { isPendingTalla } from "../utils/lineSkuStatus";
+import { buildSampleMaterialPayload } from "../utils/sampleMaterialConsumption";
 import { type ChosenSampleColor, getSampleSkuPreview } from "../utils/sampleSkuPreview";
 import { useCreateSampleSkuOnboarding } from "./useCreateSampleSkuOnboarding";
 
@@ -35,7 +37,7 @@ interface UseSampleSkuOnboardingFormParams {
   onColorRejected: () => void;
 }
 
-/** Defaults del backend: desperdicio 0, obligatorio `true`. */
+/** Defaults del backend: desperdicio 0, obligatorio `true`; igual en todas las tallas. */
 const newMaterialRow = (
   componente: number,
   unidad: number | null,
@@ -46,6 +48,8 @@ const newMaterialRow = (
   unidad: unidad ?? 0,
   desperdicio: "0",
   obligatorio: true,
+  varia_por_talla: false,
+  cantidad_por_talla: {},
 });
 
 /**
@@ -109,7 +113,10 @@ export function useSampleSkuOnboardingForm({
       alta_catalogo: initialAltaCatalogo,
     } as SampleSkuOnboardingFormValues,
     onSubmit: async ({ value }) => {
-      const parsed = buildSampleSkuOnboardingSchema(requiresColor).safeParse(value);
+      // Las tallas que el alta genera AHORA (un refetch pudo cambiar cuáles).
+      const pendingTallas = line.tallas.filter(isPendingTalla);
+      const tallaIds = pendingTallas.map((talla) => talla.id);
+      const parsed = buildSampleSkuOnboardingSchema(requiresColor, pendingTallas).safeParse(value);
 
       if (!parsed.success) {
         const nextErrors: Record<string, string> = {};
@@ -138,7 +145,10 @@ export function useSampleSkuOnboardingForm({
       const payload: SampleSkuOnboardingPayload = {
         pedido_detalle_id: line.id,
         ...(requiresColor ? { color: parsed.data.color } : {}),
-        materia_prima_detalle: parsed.data.materia_prima_detalle,
+        // `cantidad_por_talla` solo con ajustes, y solo de las tallas que se generan.
+        materia_prima_detalle: parsed.data.materia_prima_detalle.map((material) =>
+          buildSampleMaterialPayload(material, tallaIds),
+        ),
         // Solo `true`, y con el estado de la línea AHORA: un refetch pudo dejarla
         // sin categoría después de marcar la casilla.
         ...(resolveAltaCatalogo(getCatalogAltaState(line), parsed.data.alta_catalogo)

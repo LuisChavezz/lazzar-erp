@@ -17,7 +17,7 @@ export const SAMPLE_SKU_ONBOARDING_FORBIDDEN_MESSAGE =
 const FIELD_ERRORS_TOAST = "Revisa los campos marcados.";
 
 /** Campos de un material que tienen input propio en el Paso 2. */
-const MATERIAL_INPUT_FIELDS = ["cantidad", "unidad", "desperdicio", "obligatorio"];
+const MATERIAL_INPUT_FIELDS = ["cantidad", "unidad", "desperdicio", "obligatorio", "cantidad_por_talla"];
 
 /**
  * Error del alta normalizado para el asistente.

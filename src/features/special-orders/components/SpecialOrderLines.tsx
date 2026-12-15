@@ -79,6 +79,8 @@ interface SpecialOrderLinesProps {
   onGenerateSkus: (line: SpecialOrderLine) => void;
   /** Abre la confirmación del alta en catálogo de la línea. La tiene la página. */
   onAltaCatalogo: (line: SpecialOrderLine) => void;
+  /** Abre el consumo por talla de una línea con SKU. El diálogo lo tiene la página. */
+  onConsumoPorTalla: (line: SpecialOrderLine) => void;
 }
 
 /**
@@ -227,6 +229,7 @@ export function SpecialOrderLines({
   canGenerateSkus,
   onGenerateSkus,
   onAltaCatalogo,
+  onConsumoPorTalla,
 }: SpecialOrderLinesProps) {
   if (detalles.length === 0) {
     return <EmptyLines>Este pedido no tiene líneas de muestra.</EmptyLines>;
@@ -313,6 +316,14 @@ export function SpecialOrderLines({
                 canGenerateSkus={canGenerateSkus}
                 onGenerateSkus={onGenerateSkus}
               />
+            )}
+            {/* Ver o corregir el consumo del BOM de cada talla: en cuanto
+                alguna talla tiene SKU. Leerlo pide lo mismo que este detalle;
+                quién puede corregirlo lo decide el diálogo. */}
+            {line.tallas.some((talla) => talla.sku_produccion) && (
+              <Button variant="secondary" rounded="full" onClick={() => onConsumoPorTalla(line)}>
+                Consumo por talla
+              </Button>
             )}
             <CatalogAltaButton
               pedidoId={pedidoId}
