@@ -17,6 +17,9 @@ import { sanitizeDecimalInput } from "@/src/utils/decimal";
 import { Customer } from "../interfaces/customer.interface";
 import { normalizeRfc, useCustomerForm } from "../hooks/useCustomerForm";
 import { useVerifyRfc } from "../hooks/useVerifyRfc";
+import { useCustomerCsfImport } from "../hooks/useCustomerCsfImport";
+import { CustomerCsfPanel } from "./CustomerCsfPanel";
+import { CsfRegimenHint } from "./CsfRegimenHint";
 import { getFacturamaFormWarning } from "../utils/facturamaVerification";
 import {
   RFC_ACCEPTED_WITHOUT_FORMAT_MESSAGE,
@@ -106,6 +109,7 @@ export default function CustomerForm({
   // El RFC decide qué CP admite el input (el extranjero captura texto libre).
   const currentRfc = useStore(form.store, (state) => state.values.rfc);
   const currentCorreo = useStore(form.store, (state) => state.values.correo ?? "");
+  const currentRegimen = useStore(form.store, (state) => state.values.sat_regimen_fiscal);
 
   // Al editar lo dice el propio cliente: `facturama_verificado` es `null` solo si
   // SU empresa no usa Facturama (una fila sin el campo no dice nada). En el alta,
@@ -173,6 +177,29 @@ export default function CustomerForm({
     }
   };
 
+  // Constancia de Situación Fiscal (EC-1113): prellena los campos fiscales.
+  const csf = useCustomerCsfImport({
+    mode: isEditing ? "edit" : "create",
+    customerRfc: customerToEdit?.rfc,
+    catalogRegimenIds: new Set(regimenesFiscales.map((item) => item.id_sat_regimen_fiscal)),
+    getValues: () => form.state.values,
+    applyValues: (values, changedFields) => {
+      for (const field of changedFields) {
+        form.setFieldValue(field, values[field] as never);
+        clearFieldErrors(field);
+      }
+      // Un RFC nuevo (solo en el alta) suelta la verificación anterior y se
+      // verifica solo, igual que si el usuario lo hubiera tecleado y verificado.
+      if (changedFields.includes("rfc")) {
+        handleResetRfcValidation();
+        void handleVerifyRfc(normalizeRfc(values.rfc));
+      }
+      if (changedFields.includes("rfc") || changedFields.includes("codigo_postal")) {
+        revalidateCodigoPostal();
+      }
+    },
+  });
+
   if (isSatInfoLoading) {
     return (
       <div className="w-full pt-2">
@@ -188,7 +215,9 @@ export default function CustomerForm({
       onSubmit={handleFormSubmit}
       className="w-full"
     >
-      <fieldset disabled={isPending} className="space-y-5 group-disabled:opacity-50">
+      <fieldset disabled={isPending || csf.isReading} className="space-y-5 group-disabled:opacity-50">
+        <CustomerCsfPanel notice={csf.notice} isReading={csf.isReading} onFile={csf.importFile} />
+
         <FormSection title="Información General" description="Datos principales del cliente">
           <div className={SECTION_GRID_CLS}>
               {/* Cada form.Field conecta un input visual con el estado interno de TanStack Form. */}
@@ -361,34 +390,44 @@ export default function CustomerForm({
               </form.Field>
               <form.Field name="sat_regimen_fiscal">
                 {(field) => (
-                  <FormSelect
-                    name={field.name}
-                    className={COMPACT_FIELD_CLS}
-                    value={String(field.state.value)}
-                    onChange={(event) => {
-                      field.handleChange(Number(event.target.value));
-                      clearFieldErrors("sat_regimen_fiscal");
-                    }}
-                    onBlur={() => {
-                      field.handleBlur();
-                      validateField("sat_regimen_fiscal", field.state.value);
-                    }}
-                    label="Régimen Fiscal"
-                    error={getError("sat_regimen_fiscal")}
-                  >
-                    <option value={0} disabled>
-                      Seleccionar...
-                    </option>
-                    {regimenesFiscales.map((item) => (
-                      <option
-                        key={item.id_sat_regimen_fiscal}
-                        value={item.id_sat_regimen_fiscal}
-                        className="bg-white dark:bg-zinc-900 text-slate-900 dark:text-white"
-                      >
-                        {item.codigo} - {item.descripcion}
+                  <div className="space-y-2">
+                    <FormSelect
+                      name={field.name}
+                      className={COMPACT_FIELD_CLS}
+                      value={String(field.state.value)}
+                      onChange={(event) => {
+                        field.handleChange(Number(event.target.value));
+                        clearFieldErrors("sat_regimen_fiscal");
+                      }}
+                      onBlur={() => {
+                        field.handleBlur();
+                        validateField("sat_regimen_fiscal", field.state.value);
+                      }}
+                      label="Régimen Fiscal"
+                      error={getError("sat_regimen_fiscal")}
+                    >
+                      <option value={0} disabled>
+                        Seleccionar...
                       </option>
-                    ))}
-                  </FormSelect>
+                      {regimenesFiscales.map((item) => (
+                        <option
+                          key={item.id_sat_regimen_fiscal}
+                          value={item.id_sat_regimen_fiscal}
+                          className="bg-white dark:bg-zinc-900 text-slate-900 dark:text-white"
+                        >
+                          {item.codigo} - {item.descripcion}
+                        </option>
+                      ))}
+                    </FormSelect>
+                    <CsfRegimenHint
+                      outcome={csf.regimen}
+                      selectedId={currentRegimen}
+                      onPick={(id) => {
+                        field.handleChange(id);
+                        clearFieldErrors("sat_regimen_fiscal");
+                      }}
+                    />
+                  </div>
                 )}
               </form.Field>
               <form.Field name="sat_uso_cfdi">
@@ -703,6 +742,7 @@ export default function CustomerForm({
               onClick={() => {
                 handleReset();
                 handleResetRfcValidation();
+                csf.clear();
               }}
               disabled={isPending}
             />
