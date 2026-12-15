@@ -8,7 +8,8 @@ import { SERVER_ERROR_MESSAGE, requestFailureMessage } from "./requestFailureMes
  * Desde EC-1082 también surtido (picking), embarque (packing), traspaso y
  * factura (onboarding), las altas que nucleo-erp#1814 hizo idempotentes; desde
  * EC-1098, las de Compras de nucleo-erp#1879: orden de compra (onboarding y
- * desde necesidades), recepción y factura de proveedor.
+ * desde necesidades), recepción y factura de proveedor; desde EC-1110, la nota
+ * de crédito de nucleo-erp#1885.
  */
 export type PendingCreateDocument =
   | "pago"
@@ -19,7 +20,8 @@ export type PendingCreateDocument =
   | "factura"
   | "orden de compra"
   | "recepción"
-  | "factura de proveedor";
+  | "factura de proveedor"
+  | "nota de crédito";
 
 /** Las palabras que concuerdan con el documento: "el pago" / "la factura". */
 interface DocumentWords {
@@ -57,12 +59,13 @@ const FEMININE: DocumentWords = {
   el_pronombre: "ella",
 };
 
-/** Los documentos en femenino: "la factura", "la orden de compra", "la recepción". */
+/** Los documentos en femenino: "la factura", "la orden de compra", "la recepción", "la nota de crédito". */
 const FEMININE_DOCUMENTS: ReadonlySet<PendingCreateDocument> = new Set([
   "factura",
   "orden de compra",
   "recepción",
   "factura de proveedor",
+  "nota de crédito",
 ]);
 
 export const wordsFor = (documento: PendingCreateDocument): DocumentWords =>
@@ -165,13 +168,15 @@ type IdempotentCreateErrorCode =
   | "operacion_concurrente"
   | "idempotency_conflict"
   | "idempotency_key_invalid"
-  | "idempotency_mismatch";
+  | "idempotency_mismatch"
+  | "registro_duplicado";
 
 const ERROR_CODES: readonly IdempotentCreateErrorCode[] = [
   "operacion_concurrente",
   "idempotency_conflict",
   "idempotency_key_invalid",
   "idempotency_mismatch",
+  "registro_duplicado",
 ];
 
 /** El `X-Error-Code` de la respuesta si es uno conocido; `undefined` si falta o es otro. */
@@ -225,7 +230,10 @@ const conflictText = (data: unknown): string | undefined => {
  * - `idempotency_mismatch` (400): la clave ya registró un documento con otros
  *   datos; resuelto;
  * - `idempotency_key_invalid` (400): la clave no es un UUID; el backend no guardó
- *   nada: `failed`.
+ *   nada: `failed`;
+ * - `registro_duplicado` (409): un índice único chocó dentro del alta, que se
+ *   revirtió con su clave: `failed`, con el texto del backend (EC-1110). Antes
+ *   caía en el respaldo por texto con el mismo resultado.
  *
  * Sin el encabezado (o con un código desconocido) se conserva la clasificación
  * anterior por el texto, para no liberar un alta que sigue en curso:
@@ -261,6 +269,7 @@ export function classifyPendingRetryError(
     case "idempotency_mismatch":
       return { kind: "resolved", message: idempotencyKeyText(data) ?? pendingCreateMismatchMessage(documento) };
     case "idempotency_key_invalid":
+    case "registro_duplicado":
       return { kind: "failed" };
     case undefined:
       break;
