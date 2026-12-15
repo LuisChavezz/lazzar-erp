@@ -132,7 +132,11 @@ export const getSpecialOrderColumns = ({
           { label: "Ver detalle", icon: ViewIcon, onSelect: () => onViewDetail(info.row.original.id) },
         ]}
         status={
-          isAtrasadoActivo(info.row.original) ? (
+          info.row.original.activo === false ? (
+            <span className="inline-flex rounded-full bg-red-50 dark:bg-red-500/10 px-2 py-0.5 text-[11px] font-semibold text-red-700 dark:text-red-300">
+              Cancelado
+            </span>
+          ) : isAtrasadoActivo(info.row.original) ? (
             <AtrasadoBadge horas={info.row.original.horas_en_produccion} />
           ) : undefined
         }

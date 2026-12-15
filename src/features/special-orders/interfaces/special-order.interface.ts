@@ -249,6 +249,15 @@ export interface SampleSkuOnboardingMaterial {
   /** Porcentaje con 2 posiciones. */
   desperdicio: string;
   obligatorio: boolean;
+  /**
+   * Consumo por pieza de las tallas que difieren de `cantidad`, por
+   * `tallas[].id` (2 decimales; `"0"` = el material no va en esa talla). Las
+   * que no vienen usan `cantidad`. Se omite cuando el material es igual en
+   * todas las tallas. nucleo-erp#1893: un id ajeno o una cantidad inválida
+   * responde 400 en `materia_prima_detalle.N.cantidad_por_talla`, y una talla
+   * con todos sus consumos en 0, 400 en `materia_prima_detalle` (la lista).
+   */
+  cantidad_por_talla?: Record<string, string>;
 }
 
 /**
@@ -305,4 +314,51 @@ export interface SampleProductionVariant {
  */
 export interface NextCatalogProductCode {
   codigo: string;
+}
+
+/**
+ * Talla en `GET /produccion/pedidos-especiales/{id}/consumo-por-talla/`
+ * (nucleo-erp#1894): TODAS las de la línea, por id.
+ */
+export interface ConsumoPorTallaTalla {
+  /** El mismo `tallas[].id` del detalle del pedido especial. */
+  id: number;
+  talla_nombre: string;
+  cantidad: number;
+  sku_produccion: string | null;
+  /** OP no canceladas ni dadas de baja en las que ya está la talla. */
+  op_folios: string[];
+  /** Tiene SKU con BOM activo y no está en ninguna OP: su consumo se puede cambiar. */
+  editable: boolean;
+}
+
+/** Un material de la línea, con su consumo por pieza en cada talla con BOM. */
+export interface ConsumoPorTallaMaterial {
+  componente: number;
+  componente_nombre: string | null;
+  unidad: number;
+  unidad_clave: string | null;
+  /** `null` si cambia entre tallas. */
+  desperdicio: string | null;
+  /**
+   * Todas las tallas con BOM, por `tallas[].id`; `"0.00"` = el material no va
+   * en esa talla. Una talla sin BOM no viene.
+   */
+  cantidad_por_talla: Record<string, string>;
+}
+
+/** Matriz material × talla de una línea con SKU (`GET` y respuesta del `PATCH`). */
+export interface ConsumoPorTalla {
+  pedido_detalle_id: number;
+  tallas: ConsumoPorTallaTalla[];
+  materia_prima_detalle: ConsumoPorTallaMaterial[];
+}
+
+/**
+ * Cuerpo del `PATCH`: por material, solo las tallas que cambian. `"0"` quita el
+ * material de esa talla; un valor > 0 en una talla que no lo tenía lo agrega.
+ */
+export interface ConsumoPorTallaPatchPayload {
+  pedido_detalle_id: number;
+  materia_prima_detalle: { componente: number; cantidad_por_talla: Record<string, string> }[];
 }

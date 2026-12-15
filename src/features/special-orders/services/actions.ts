@@ -1,5 +1,7 @@
 import { v1_api } from "@/src/api/v1.api";
 import type {
+  ConsumoPorTalla,
+  ConsumoPorTallaPatchPayload,
   NextCatalogProductCode,
   SampleProductionVariant,
   SampleSkuOnboardingPayload,
@@ -124,6 +126,41 @@ export const getNextCatalogProductCode = async (
   const response = await v1_api.get<NextCatalogProductCode>(
     "/catalogo/producto/siguiente-codigo/",
     { params: { categoria_producto: categoriaProductoId } },
+  );
+  return response.data;
+};
+
+/**
+ * Matriz material × talla de UNA línea que ya tiene SKU
+ * (`GET /produccion/pedidos-especiales/{id}/consumo-por-talla/?pedido_detalle_id=`,
+ * nucleo-erp#1894). Lee el BOM vigente de cada talla. Mismos códigos de lectura
+ * que el detalle; una línea que no es especial de ese pedido responde `400` en
+ * `pedido_detalle_id`.
+ */
+export const getConsumoPorTalla = async (
+  pedidoId: number,
+  pedidoDetalleId: number,
+): Promise<ConsumoPorTalla> => {
+  const response = await v1_api.get<ConsumoPorTalla>(
+    `/produccion/pedidos-especiales/${pedidoId}/consumo-por-talla/`,
+    { params: { pedido_detalle_id: pedidoDetalleId } },
+  );
+  return response.data;
+};
+
+/**
+ * Corrige el consumo por talla de una línea con SKU (`PATCH` del mismo
+ * endpoint). Responde `200` con la matriz ya corregida y recalcula la
+ * pre-orden. Con cualquier error no cambia nada. Mismo gate que el alta
+ * (Producción, admin de empresa o superusuario): si no, `400 {"permiso"}`.
+ */
+export const patchConsumoPorTalla = async (
+  pedidoId: number,
+  payload: ConsumoPorTallaPatchPayload,
+): Promise<ConsumoPorTalla> => {
+  const response = await v1_api.patch<ConsumoPorTalla>(
+    `/produccion/pedidos-especiales/${pedidoId}/consumo-por-talla/`,
+    payload,
   );
   return response.data;
 };

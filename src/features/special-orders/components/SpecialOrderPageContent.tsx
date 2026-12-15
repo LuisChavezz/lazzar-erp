@@ -18,12 +18,13 @@ import {
 } from "@/src/features/orders/components/OrderSheetPrimitives";
 import { formatQuantityValue } from "@/src/utils/formatCurrency";
 import { EntregaCell } from "./SpecialOrderPriorityCells";
-import { getPedidoClasificacionLabel } from "@/src/features/orders/constants/pedidoStatus";
+import { getPedidoClasificacionLabel, isPedidoTerminal } from "@/src/features/orders/constants/pedidoStatus";
 import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
 import { hasPermission } from "@/src/utils/permissions";
 import { useSpecialOrderDetail } from "../hooks/useSpecialOrderDetail";
 import { canActOnSpecialOrderLines } from "../utils/lineActions";
 import { CatalogAltaConfirmDialog } from "./CatalogAltaConfirmDialog";
+import { ConsumoPorTallaDialog } from "./ConsumoPorTallaDialog";
 import { SampleSkuOnboardingDialog } from "./SampleSkuOnboardingDialog";
 import { SpecialOrderLines } from "./SpecialOrderLines";
 import { SpecialOrderSummary } from "./SpecialOrderSummary";
@@ -83,6 +84,14 @@ export function SpecialOrderPageContent({ orderId }: SpecialOrderPageContentProp
   const [catalogAlta, setCatalogAlta] = useState<{ lineId: number | null; open: boolean }>({
     lineId: null,
     open: false,
+  });
+
+  // Consumo por talla: mismo criterio que el alta (id + `open` + `session`
+  // para arrancar limpio en cada apertura).
+  const [consumo, setConsumo] = useState<{ lineId: number | null; open: boolean; session: number }>({
+    lineId: null,
+    open: false,
+    session: 0,
   });
 
   const BackLink = (
@@ -199,6 +208,18 @@ export function SpecialOrderPageContent({ orderId }: SpecialOrderPageContentProp
         title={`Líneas de muestra (${totalLineas})`}
         subtitle="Toca una línea para ver sus tallas. Las que ya tienen todos sus SKU aparecen cerradas."
       >
+        {isPedidoTerminal(data.estatus) && (
+          <div
+            role="status"
+            className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300"
+          >
+            <p className="font-semibold">Pedido cancelado</p>
+            <p className="text-xs mt-0.5">
+              Ya no se pueden generar SKU ni dar de alta en catálogo. Si se canceló por error,
+              pide que lo reactiven para continuar.
+            </p>
+          </div>
+        )}
         <SpecialOrderLines
           pedidoId={data.id}
           detalles={data.detalles}
@@ -207,6 +228,9 @@ export function SpecialOrderPageContent({ orderId }: SpecialOrderPageContentProp
             setOnboarding((prev) => ({ lineId: line.id, open: true, session: prev.session + 1 }))
           }
           onAltaCatalogo={(line) => setCatalogAlta({ lineId: line.id, open: true })}
+          onConsumoPorTalla={(line) =>
+            setConsumo((prev) => ({ lineId: line.id, open: true, session: prev.session + 1 }))
+          }
         />
       </SheetSection>
 
@@ -236,6 +260,16 @@ export function SpecialOrderPageContent({ orderId }: SpecialOrderPageContentProp
         line={data.detalles.find((line) => line.id === onboarding.lineId) ?? null}
         onClose={() => setOnboarding((prev) => ({ ...prev, open: false }))}
         onClosed={() => setOnboarding((prev) => (prev.open ? prev : { ...prev, lineId: null }))}
+      />
+
+      <ConsumoPorTallaDialog
+        key={`consumo-${consumo.session}`}
+        pedidoId={data.id}
+        open={consumo.open}
+        line={data.detalles.find((line) => line.id === consumo.lineId) ?? null}
+        canEdit={canActOnSpecialOrderLines(canGenerateSkus, data.estatus)}
+        onClose={() => setConsumo((prev) => ({ ...prev, open: false }))}
+        onClosed={() => setConsumo((prev) => (prev.open ? prev : { ...prev, lineId: null }))}
       />
 
       <CatalogAltaConfirmDialog

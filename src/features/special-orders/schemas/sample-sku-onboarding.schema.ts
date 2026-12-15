@@ -1,5 +1,11 @@
 import { z } from "zod";
 import { stripTrailingDecimalPoint } from "@/src/utils/decimal";
+import type { SpecialOrderTalla } from "../interfaces/special-order.interface";
+import {
+  appliesToNoTalla,
+  tallasWithoutMaterials,
+  tallasWithoutMaterialsMessage,
+} from "../utils/sampleMaterialConsumption";
 
 /**
  * Validación del alta de SKU de producción + lista de materiales de una línea
@@ -45,6 +51,22 @@ const cantidadSchema = z
   )
   .transform((value) => Number(value).toFixed(2));
 
+/**
+ * Consumo de UNA talla (ajuste sobre el base). Vacío = sin ajuste (usa el
+ * base); `0` sí vale: el material no va en esa talla. Normalizado sin
+ * redondear: la comparación con el base y el formato final los hace
+ * `buildSampleMaterialPayload`.
+ */
+const cantidadTallaSchema = z
+  .string()
+  .transform(normalizeDecimal)
+  .pipe(
+    z
+      .string()
+      .refine((value) => value === "" || DECIMAL_2_PLACES.test(value), DECIMAL_FORMAT_MESSAGE)
+      .refine((value) => value === "" || Number(value) <= MAX_CANTIDAD, "La cantidad es demasiado grande"),
+  );
+
 /** Vacío equivale a 0: es el default del backend y el campo es opcional. */
 const desperdicioSchema = z
   .string()
@@ -59,32 +81,60 @@ const desperdicioSchema = z
 
 /**
  * Renglón de material. `unidad` usa `0` como centinela de "sin seleccionar"
- * (mismo criterio que `bom.schema.ts`).
+ * (mismo criterio que `bom.schema.ts`). `cantidad` es el consumo por pieza de
+ * todas las tallas; con `varia_por_talla`, `cantidad_por_talla` guarda solo
+ * los ajustes, por `tallas[].id` (ver `sampleMaterialConsumption`).
  */
-export const SampleSkuOnboardingMaterialSchema = z.object({
-  componente: z.number().int().positive("El material es requerido"),
-  cantidad: cantidadSchema,
-  unidad: z.number().int().positive("La unidad es requerida"),
-  desperdicio: desperdicioSchema,
-  obligatorio: z.boolean(),
-});
+const buildMaterialSchema = (tallaIds: readonly number[]) =>
+  z
+    .object({
+      componente: z.number().int().positive("El material es requerido"),
+      cantidad: cantidadSchema,
+      unidad: z.number().int().positive("La unidad es requerida"),
+      desperdicio: desperdicioSchema,
+      obligatorio: z.boolean(),
+      varia_por_talla: z.boolean(),
+      cantidad_por_talla: z.record(z.string(), cantidadTallaSchema),
+    })
+    .superRefine((material, ctx) => {
+      if (appliesToNoTalla(material, tallaIds)) {
+        ctx.addIssue({
+          code: "custom",
+          message: "Este material no va en ninguna talla: quítalo de la lista.",
+          path: [],
+        });
+      }
+    });
 
 /**
  * `color` solo es obligatorio cuando la línea no tiene color (`requiresColor`);
  * si ya lo tiene, el valor del formulario se ignora y no viaja en el cuerpo.
  * `0` es el centinela de "sin seleccionar".
  */
-export const buildSampleSkuOnboardingSchema = (requiresColor: boolean) =>
-  z.object({
+export const buildSampleSkuOnboardingSchema = (
+  requiresColor: boolean,
+  /** Tallas que el alta genera (`isPendingTalla`). */
+  tallas: readonly Pick<SpecialOrderTalla, "id" | "talla_nombre">[] = [],
+) => {
+  const tallaIds = tallas.map((talla) => talla.id);
+  return z.object({
     color: requiresColor
       ? z.number().int().positive("Selecciona el color de la línea")
       : z.number(),
     materia_prima_detalle: z
-      .array(SampleSkuOnboardingMaterialSchema)
-      .min(1, "Selecciona al menos un material"),
+      .array(buildMaterialSchema(tallaIds))
+      .min(1, "Selecciona al menos un material")
+      .superRefine((materials, ctx) => {
+        // El mismo rechazo que el backend (nucleo-erp#1893), antes de enviar. Un
+        // material en 0 en todas ya tiene su aviso (más concreto) en su renglón.
+        if (materials.some((material) => appliesToNoTalla(material, tallaIds))) return;
+        const message = tallasWithoutMaterialsMessage(tallasWithoutMaterials(materials, tallas));
+        if (message) ctx.addIssue({ code: "custom", message, path: [] });
+      }),
     /** "Dar de alta en catálogo". Solo viaja cuando es `true` y el alta lo admite. */
     alta_catalogo: z.boolean(),
   });
+};
 
 type SampleSkuOnboardingSchema = ReturnType<typeof buildSampleSkuOnboardingSchema>;
 
