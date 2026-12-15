@@ -6,6 +6,7 @@ import { api } from "@/src/api/api";
 import { v1_api } from "@/src/api/v1.api";
 import { DEFAULT_REQUEST_TIMEOUT_MS } from "@/src/constants/httpTimeouts";
 import { isActionOutcomeUnknown } from "@/src/utils/actionOutcome";
+import { defaultQueryRetry } from "@/src/utils/defaultQueryRetry";
 import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
 import { officialCfdiErrorMessage } from "@/src/utils/officialCfdiFile";
 import { isRequestTimeoutError, REQUEST_TIMEOUT_MESSAGE } from "@/src/utils/requestTimeout";
@@ -121,4 +122,31 @@ test("una petición de v1_api que vence su tope rechaza con ETIMEDOUT y respeta 
   } finally {
     Object.assign(v1_api.defaults, previous);
   }
+});
+
+/** Rechazo de un `fetch` cortado por `AbortSignal.timeout` (EC-1104). */
+const fetchTimeout = () => new DOMException("The operation was aborted due to timeout", "TimeoutError");
+/** Rechazo de un `fetch` cortado por un `AbortController` (desmontaje): no es un timeout. */
+const fetchAbort = () => new DOMException("This operation was aborted", "AbortError");
+
+test("isRequestTimeoutError reconoce el TimeoutError de un fetch y descarta su AbortError", () => {
+  expect(isRequestTimeoutError(fetchTimeout())).toBe(true);
+  expect(isRequestTimeoutError(fetchAbort())).toBe(false);
+  // Solo un DOMException: un Error cualquiera con ese nombre no cuenta.
+  expect(isRequestTimeoutError(Object.assign(new Error("x"), { name: "TimeoutError" }))).toBe(false);
+});
+
+test("el TimeoutError real de AbortSignal.timeout (y combinado con AbortSignal.any) cuenta como timeout", async () => {
+  const alone = AbortSignal.timeout(10);
+  const combined = AbortSignal.any([new AbortController().signal, AbortSignal.timeout(10)]);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(isRequestTimeoutError(alone.reason)).toBe(true);
+  expect(isRequestTimeoutError(combined.reason)).toBe(true);
+});
+
+test("un fetch que vence su tope muestra el mensaje de timeout y no se reintenta", () => {
+  expect(extractErrorMessage(fetchTimeout(), "No se pudo preparar el correo.")).toBe(REQUEST_TIMEOUT_MESSAGE);
+  expect(defaultQueryRetry(0, fetchTimeout())).toBe(false);
+  // Un aborto conserva su comportamiento: mensaje propio del error y reintento.
+  expect(defaultQueryRetry(0, fetchAbort())).toBe(true);
 });

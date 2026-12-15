@@ -1,5 +1,11 @@
 import { expect, test } from "@playwright/test";
-import { persistSessionEmpresa } from "@/src/features/auth/utils/persistSessionEmpresa";
+import {
+  persistSessionEmpresa,
+  readPersistedSessionEmpresa,
+} from "@/src/features/auth/utils/persistSessionEmpresa";
+import { DEFAULT_REQUEST_TIMEOUT_MS } from "@/src/constants/httpTimeouts";
+import { isRequestTimeoutError } from "@/src/utils/requestTimeout";
+import { hangingFetch, shortenAbortTimeouts } from "./support/hangingFetch";
 
 /**
  * EC-842: un GET de sesión tardío puede revertir la cookie tras `update()`;
@@ -73,5 +79,41 @@ test.describe("persistSessionEmpresa", () => {
     });
     expect(ok).toBe(false);
     expect(reads).toBe(0);
+  });
+});
+
+test.describe("readPersistedSessionEmpresa (EC-1104)", () => {
+  test("lleva el tope por defecto y una lectura colgada rechaza con TimeoutError", async () => {
+    const originalFetch = globalThis.fetch;
+    const timeouts = shortenAbortTimeouts();
+    globalThis.fetch = hangingFetch as typeof fetch;
+    try {
+      const failure = await readPersistedSessionEmpresa().catch((error: unknown) => error);
+      expect(isRequestTimeoutError(failure)).toBe(true);
+      expect(timeouts.requested).toEqual([DEFAULT_REQUEST_TIMEOUT_MS]);
+    } finally {
+      globalThis.fetch = originalFetch;
+      timeouts.restore();
+    }
+  });
+
+  test("la lectura colgada deja la sincronización fallida (persistSessionEmpresa rechaza)", async () => {
+    const originalFetch = globalThis.fetch;
+    const timeouts = shortenAbortTimeouts();
+    globalThis.fetch = hangingFetch as typeof fetch;
+    try {
+      const session = fakeSession(1);
+      await expect(
+        persistSessionEmpresa({
+          empresa: 2,
+          update: session.update,
+          readPersisted: readPersistedSessionEmpresa,
+          wait: noWait,
+        }),
+      ).rejects.toMatchObject({ name: "TimeoutError" });
+    } finally {
+      globalThis.fetch = originalFetch;
+      timeouts.restore();
+    }
   });
 });

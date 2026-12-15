@@ -4,6 +4,11 @@ import {
   createSendEmailFlow,
 } from "@/src/features/google/utils/sendEmailFlow";
 import { isSameSnapshot } from "@/src/utils/sameSnapshot";
+import { renderEmailContent } from "@/src/features/google/utils/emailSend.utils";
+import { DEFAULT_REQUEST_TIMEOUT_MS } from "@/src/constants/httpTimeouts";
+import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
+import { isRequestTimeoutError, REQUEST_TIMEOUT_MESSAGE } from "@/src/utils/requestTimeout";
+import { hangingFetch, shortenAbortTimeouts } from "./support/hangingFetch";
 
 /**
  * Pruebas unitarias de EC-700: la orquestación de "preparar → confirmar →
@@ -198,4 +203,57 @@ test("isSameSnapshot distingue null, ausencia, arreglos y tipos", () => {
   expect(isSameSnapshot({ 0: "a" }, ["a"])).toBe(false);
   expect(isSameSnapshot("1", 1)).toBe(false);
   expect(isSameSnapshot({ n: { m: [1, { x: "y" }] } }, { n: { m: [1, { x: "y" }] } })).toBe(true);
+});
+
+test.describe("renderEmailContent (EC-1104)", () => {
+  test("lleva el tope por defecto y un render colgado termina en el mensaje de tiempo agotado", async () => {
+    const originalFetch = globalThis.fetch;
+    const timeouts = shortenAbortTimeouts();
+    globalThis.fetch = hangingFetch as typeof fetch;
+    try {
+      const failure = await renderEmailContent("/api/quotes/1/send-email", { quote: {} }).catch(
+        (error: unknown) => error,
+      );
+      expect(isRequestTimeoutError(failure)).toBe(true);
+      expect(extractErrorMessage(failure, "No se pudo preparar el correo.")).toBe(REQUEST_TIMEOUT_MESSAGE);
+      expect(timeouts.requested).toEqual([DEFAULT_REQUEST_TIMEOUT_MS]);
+    } finally {
+      globalThis.fetch = originalFetch;
+      timeouts.restore();
+    }
+  });
+
+  test("el tope que vence a media lectura del cuerpo también es un timeout", async () => {
+    const originalFetch = globalThis.fetch;
+    const timeouts = shortenAbortTimeouts();
+    globalThis.fetch = (async (_input: unknown, init?: RequestInit) => {
+      const signal = init?.signal;
+      // Encabezados a tiempo; el cuerpo nunca termina y se corta con la señal.
+      const body = new ReadableStream({
+        start(controller) {
+          signal?.addEventListener("abort", () => controller.error(signal.reason), { once: true });
+        },
+      });
+      return new Response(body, { status: 200, headers: { "Content-Type": "application/json" } });
+    }) as typeof fetch;
+    try {
+      const failure = await renderEmailContent("/api/invoices/1/send-email", {}).catch((error: unknown) => error);
+      expect(isRequestTimeoutError(failure)).toBe(true);
+    } finally {
+      globalThis.fetch = originalFetch;
+      timeouts.restore();
+    }
+  });
+
+  test("un cuerpo ilegible sigue cayendo al mensaje genérico", async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async () => new Response("<html></html>", { status: 502 })) as typeof fetch;
+    try {
+      await expect(renderEmailContent("/api/quotes/1/send-email", {})).rejects.toThrow(
+        "No se pudo renderizar el correo.",
+      );
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
 });
