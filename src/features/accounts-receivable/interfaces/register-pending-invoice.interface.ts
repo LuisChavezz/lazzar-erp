@@ -72,7 +72,11 @@ export interface RegisterPendingInvoicePoliza {
  */
 export interface RegisterPendingInvoiceResponse {
   factura: RegisterPendingInvoiceFactura;
-  cuenta_por_cobrar: RegisterPendingInvoiceCuentaPorCobrar;
+  /**
+   * `null` solo si la fila de la CxC ya no existe cuando llega un reenvío (en el
+   * alta siempre viene). Hoy ningún lector la usa.
+   */
+  cuenta_por_cobrar: RegisterPendingInvoiceCuentaPorCobrar | null;
   /**
    * `null` cuando la empresa no contabiliza (en el alta y en el reenvío).
    * Opcional: un backend anterior a nucleo-erp#1885 no la manda.
