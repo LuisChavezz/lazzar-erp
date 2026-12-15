@@ -9,14 +9,17 @@ import { useCustomers } from "@/src/features/customers/hooks/useCustomers";
 import { useCurrencies } from "@/src/features/currency/hooks/useCurrencies";
 import { findLocalCurrencyId } from "@/src/features/currency/utils/currencyLookup";
 import { useLateFieldDefault } from "@/src/hooks/useLateFieldDefault";
+import { isCreateOutcomeUnknown } from "@/src/utils/actionOutcome";
 import {
   RegisterPendingInvoiceSchema,
   type RegisterPendingInvoiceFormValues,
 } from "../schemas/register-pending-invoice.schema";
 import type { RegisterPendingInvoiceBody } from "../interfaces/register-pending-invoice.interface";
 import {
+  registerPendingInvoiceErrorText,
   useRegisterPendingInvoice,
   type RegisterPendingInvoiceField,
+  type RegisterPendingInvoicePendingCreate,
 } from "./useRegisterPendingInvoice";
 
 type SelectOption = { value: number; label: string };
@@ -50,11 +53,21 @@ const DEFAULT_VALUES: RegisterPendingInvoiceFormValues = {
  * asíncrona de TanStack Form, que retrasa la mutación) y se suelta cuando el
  * envío termina, también si la validación falla. Con él se ignoran el segundo
  * clic o Enter y el cierre del diálogo (Cerrar, X, Esc).
+ *
+ * `pendingCreate` guarda la `Idempotency-Key` y el cuerpo exacto del envío
+ * (EC-1110): sin respuesta, el formulario se bloquea hasta «Reintentar envío»,
+ * que manda los mismos bytes con la misma clave y no registra otra factura.
  */
 export function useRegisterPendingInvoiceForm({
   onSuccess,
   submitLockRef,
-}: { onSuccess?: () => void; submitLockRef: RefObject<boolean> }) {
+  pendingCreate,
+}: {
+  onSuccess?: () => void;
+  submitLockRef: RefObject<boolean>;
+  /** El alta pendiente del diálogo (`useRegisterPendingInvoicePendingCreate`). */
+  pendingCreate: RegisterPendingInvoicePendingCreate;
+}) {
   // ─── Catálogos (reutilizados tal cual de sus módulos) ────────────────────
   const {
     customers,
@@ -154,6 +167,8 @@ export function useRegisterPendingInvoiceForm({
   const form = useForm({
     defaultValues: DEFAULT_VALUES,
     onSubmit: async ({ value }) => {
+      // Con un envío pendiente no sale otro: el botón ya está deshabilitado.
+      if (pendingCreate.isBlocked) return;
       // Los errores del `400` anterior ya no aplican a este envío.
       clearServerErrors();
       // `parsed` trae los montos normalizados (p. ej. descuento "" → "0.00").
@@ -184,13 +199,21 @@ export function useRegisterPendingInvoiceForm({
           ...(observaciones ? { observaciones } : {}),
         };
 
-        await registerInvoice(body);
-
+        // La clave y el cuerpo se fijan AQUÍ, una sola vez: «Reintentar envío»
+        // manda exactamente los mismos bytes.
+        const submission = pendingCreate.begin(body, null);
+        if (!submission) return;
+        await registerInvoice(submission);
+        pendingCreate.clear();
         form.reset(resetValues());
         clearAllErrors();
         onSuccess?.();
-      } catch {
+      } catch (error) {
         // Los errores de campo/toast ya se manejaron en `onError` de la mutación.
+        // Sin respuesta, el envío queda pendiente; cualquier otro error no
+        // consumió la clave y el siguiente envío lleva una nueva.
+        if (isCreateOutcomeUnknown(error)) pendingCreate.markLost();
+        else pendingCreate.clear();
       }
     },
   });
@@ -210,11 +233,12 @@ export function useRegisterPendingInvoiceForm({
   const handleFormSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     event.stopPropagation();
+    if (pendingCreate.isBlocked) return;
     void runWithSubmitLock(submitLockRef, () => form.handleSubmit());
   };
 
   const handleReset = () => {
-    if (submitLockRef.current) return;
+    if (submitLockRef.current || pendingCreate.isBlocked) return;
     form.reset(resetValues());
     clearAllErrors();
   };
@@ -231,5 +255,16 @@ export function useRegisterPendingInvoiceForm({
     clearFieldErrors,
     handleFormSubmit,
     handleReset,
+    isBlocked: pendingCreate.isBlocked,
+    /**
+     * «Reintentar envío» desde el formulario: un `400` definitivo del reenvío se
+     * reparte en los campos, como en el alta.
+     */
+    retryPendingCreate: () =>
+      void pendingCreate.retry({
+        onFailed: (error) => {
+          registerPendingInvoiceErrorText(error, setServerFieldError);
+        },
+      }),
   };
 }

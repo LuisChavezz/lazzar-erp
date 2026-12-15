@@ -55,8 +55,27 @@ export interface RegisterPendingInvoiceCuentaPorCobrar {
   fecha_vencimiento: string | null;
 }
 
-/** Respuesta 201 completa del endpoint. */
+/** Póliza generada junto con la factura (nucleo-erp#1885). */
+export interface RegisterPendingInvoicePoliza {
+  id: number;
+  folio: string | null;
+  tipo: string;
+  estatus: string;
+  /** Número de líneas de la póliza. */
+  detalles: number;
+}
+
+/**
+ * Respuesta 201 completa del endpoint, también la de un reenvío con la misma
+ * `Idempotency-Key` (EC-1110), que trae el estado ACTUAL: la factura puede
+ * venir ya cancelada.
+ */
 export interface RegisterPendingInvoiceResponse {
   factura: RegisterPendingInvoiceFactura;
   cuenta_por_cobrar: RegisterPendingInvoiceCuentaPorCobrar;
+  /**
+   * `null` cuando la empresa no contabiliza (en el alta y en el reenvío).
+   * Opcional: un backend anterior a nucleo-erp#1885 no la manda.
+   */
+  poliza?: RegisterPendingInvoicePoliza | null;
 }

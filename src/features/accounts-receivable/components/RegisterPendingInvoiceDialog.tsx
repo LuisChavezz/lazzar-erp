@@ -27,23 +27,33 @@ import { FormSelect } from "@/src/components/FormSelect";
 import { FormTextarea } from "@/src/components/FormTextarea";
 import { FormCancelButton, FormSubmitButton } from "@/src/components/FormButtons";
 import { FormSection } from "@/src/components/FormSection";
+import { PendingCreateNotice } from "@/src/components/PendingCreateNotice";
 import { COMPACT_FIELD_CLS } from "@/src/constants/formStyles";
 import { DIALOG_WIDTH_SECTIONED_FORM } from "@/src/constants/dialogWidths";
 import { formatCurrency } from "@/src/utils/formatCurrency";
 import { sanitizeDecimalInput } from "@/src/utils/decimal";
 import { requiresTipoCambio } from "@/src/utils/tipoCambio";
 import { useRegisterPendingInvoiceForm } from "../hooks/useRegisterPendingInvoiceForm";
-import { registerPendingInvoiceMutationKey } from "../hooks/useRegisterPendingInvoice";
+import {
+  registerPendingInvoiceMutationKey,
+  useRegisterPendingInvoicePendingCreate,
+  type RegisterPendingInvoicePendingCreate,
+} from "../hooks/useRegisterPendingInvoice";
 import { MONEY_REGEX, toCents } from "../schemas/register-pending-invoice.schema";
 import type { PedidoListItem } from "@/src/features/orders/interfaces/order.interface";
 import { CxcPedidoPicker } from "./CxcPedidoPicker";
 
+/** Id del aviso del envío pendiente, para `aria-describedby` de lo que bloquea. */
+const PENDING_NOTE_ID = "cxc-pendiente-sin-respuesta-note";
+
 function RegisterPendingInvoiceForm({
   onClose,
   submitLockRef,
+  pendingCreate,
 }: {
   onClose: () => void;
   submitLockRef: RefObject<boolean>;
+  pendingCreate: RegisterPendingInvoicePendingCreate;
 }) {
   const {
     form,
@@ -57,7 +67,9 @@ function RegisterPendingInvoiceForm({
     clearFieldErrors,
     handleFormSubmit,
     handleReset,
-  } = useRegisterPendingInvoiceForm({ onSuccess: onClose, submitLockRef });
+    isBlocked,
+    retryPendingCreate,
+  } = useRegisterPendingInvoiceForm({ onSuccess: onClose, submitLockRef, pendingCreate });
 
   // Suscripciones reactivas para el filtro de pedidos y el total esperado.
   const clienteValue = useStore(form.store, (s) => s.values.cliente);
@@ -209,7 +221,9 @@ function RegisterPendingInvoiceForm({
 
   return (
     <form onSubmit={handleFormSubmit} className="w-full">
-      <fieldset disabled={isPending} className="space-y-5">
+      {/* Con el envío sin respuesta todo queda de solo lectura: «Reintentar
+          envío» manda lo mismo que ya viajó (EC-1110). */}
+      <fieldset disabled={isPending || isBlocked} className="space-y-5">
         <FormSection title="Cliente y moneda" description="Filtran los pedidos que se pueden ligar">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-3">
             <form.Field name="cliente">
@@ -517,19 +531,37 @@ function RegisterPendingInvoiceForm({
         </FormSection>
       </fieldset>
 
+      {isBlocked && (
+        <div className="pt-5">
+          <PendingCreateNotice
+            id={PENDING_NOTE_ID}
+            documento="factura"
+            isRetrying={pendingCreate.isRetrying}
+            lastAttempt={pendingCreate.lastAttempt}
+            hint={pendingCreate.hint}
+            onRetry={retryPendingCreate}
+          />
+        </div>
+      )}
+
       {/* ── Acciones ───────────────────────────────────────────────────── */}
       <div className="flex items-center justify-end gap-3 pt-5">
         <FormCancelButton
           onClick={() => {
             // Mismo candado que `handleReset`: durante un envío no se limpia nada.
-            if (submitLockRef.current) return;
+            if (submitLockRef.current || isBlocked) return;
             handleReset();
             setSelectedPedido(null);
             setPedidoSinImportes(false);
           }}
-          disabled={isPending}
+          disabled={isPending || isBlocked}
         />
-        <FormSubmitButton isPending={isPending} loadingLabel="Creando cuenta por cobrar...">
+        <FormSubmitButton
+          isPending={isPending}
+          disabled={isBlocked}
+          aria-describedby={isBlocked ? PENDING_NOTE_ID : undefined}
+          loadingLabel="Creando cuenta por cobrar..."
+        >
           Crear cuenta por cobrar
         </FormSubmitButton>
       </div>
@@ -552,6 +584,9 @@ export const RegisterPendingInvoiceDialog = () => {
   // escondería su resultado. Se lee en el handler, no en render. La mutación en
   // vuelo (`isMutating`) cubre además un remontaje del diálogo.
   const submitLockRef = useRef(false);
+  // El alta pendiente (EC-1110) vive aquí, fuera del contenido del diálogo, que
+  // se desmonta al cerrar: este componente es el botón y sigue montado.
+  const pendingCreate = useRegisterPendingInvoicePendingCreate({ onDone: () => setIsOpen(false) });
 
   const handleOpenChange = (next: boolean) => {
     const registering =
@@ -581,7 +616,11 @@ export const RegisterPendingInvoiceDialog = () => {
       }
     >
       {isOpen && (
-        <RegisterPendingInvoiceForm onClose={() => setIsOpen(false)} submitLockRef={submitLockRef} />
+        <RegisterPendingInvoiceForm
+          onClose={() => setIsOpen(false)}
+          submitLockRef={submitLockRef}
+          pendingCreate={pendingCreate}
+        />
       )}
     </MainDialog>
   );
