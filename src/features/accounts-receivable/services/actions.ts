@@ -1,13 +1,11 @@
 import { v1_api } from "@/src/api/v1.api";
+import type { CreateSubmission } from "@/src/hooks/usePendingCreate";
 import type {
   CuentaPorCobrarList,
   CuentaPorCobrarQueryParams,
 } from "../interfaces/accounts-receivable.interface";
 import type { CuentaPorCobrarDetail } from "../interfaces/accounts-receivable-detail.interface";
-import type {
-  RegisterPendingInvoiceBody,
-  RegisterPendingInvoiceResponse,
-} from "../interfaces/register-pending-invoice.interface";
+import type { RegisterPendingInvoiceResponse } from "../interfaces/register-pending-invoice.interface";
 
 /**
  * Lista las cuentas por cobrar desde `GET /finanzas/cuentas-por-cobrar/`. El
@@ -47,13 +45,20 @@ export const getCuentaPorCobrarDetail = async (
  * Registra manualmente una factura pendiente por cobrar. El backend crea la
  * factura y su cuenta por cobrar asociada, devolviendo ambas (201). El error se
  * deja propagar tal cual para que el hook mapee los errores de campo del `400`.
+ *
+ * Viaja con `Idempotency-Key` y el cuerpo YA SERIALIZADO
+ * (`RegisterPendingInvoiceBody` en JSON, ver `usePendingCreate`, EC-1110): un
+ * reenvío lleva exactamente los mismos bytes y responde la factura ya
+ * registrada, en su estado actual, sin crear otra.
  */
-export const registerPendingInvoice = async (
-  body: RegisterPendingInvoiceBody,
-): Promise<RegisterPendingInvoiceResponse> => {
+export const registerPendingInvoice = async ({
+  key,
+  body,
+}: CreateSubmission): Promise<RegisterPendingInvoiceResponse> => {
   const { data } = await v1_api.post<RegisterPendingInvoiceResponse>(
     "/finanzas/facturas/registrar-pendiente-cobro/",
     body,
+    { headers: { "Idempotency-Key": key } },
   );
   return data;
 };

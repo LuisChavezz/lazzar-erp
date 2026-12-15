@@ -14,9 +14,14 @@ import {
 } from "../schemas/credit-note.schema";
 import { buildNotaCreditoPayload } from "../utils/buildNotaCreditoPayload";
 import { runWithSubmitLock } from "@/src/utils/actionLocks";
+import { CreditNoteCreateRejectedError } from "../utils/creditNoteErrors";
 import {
+  getCreateFailureOutcome,
+  parseNotaCreditoError,
   useCreateNotaCredito,
   type CreateFailureOutcome,
+  type NotaCreditoPendingCreate,
+  type NotaCreditoSentMeta,
   type ParsedNotaCreditoError,
 } from "./useCreateNotaCredito";
 
@@ -57,11 +62,18 @@ const lineFromInvoiceDetail = (
 });
 
 /**
- * `submitLockRef` es el ÚNICO candado del envío y es del diálogo: se toma de
- * forma SÍNCRONA al enviar (`runWithSubmitLock`), antes de la validación
- * asíncrona de TanStack Form, y se suelta cuando el alta termina, también si la
+ * `submitLockRef` es el candado del CLIC y es del diálogo: se toma de forma
+ * SÍNCRONA al enviar (`runWithSubmitLock`), antes de la validación asíncrona
+ * de TanStack Form, y se suelta cuando el alta termina, también si la
  * validación falla. Con él se ignoran el segundo clic o Enter, el reinicio del
  * formulario y el cierre del diálogo (Cerrar, X, Esc) a media petición.
+ *
+ * `pendingCreate` es el candado del DOCUMENTO (EC-1110, `usePendingCreate`):
+ * la `Idempotency-Key` y el cuerpo exacto del envío, en la lista. Si el alta
+ * pudo registrar la nota sin saberse cómo (`lost`), el envío queda pendiente y
+ * el formulario bloqueado hasta «Reintentar envío», que manda los mismos bytes
+ * con la misma clave; ningún otro envío sale mientras tanto. Con cualquier otra
+ * respuesta definitiva se suelta, y el siguiente envío lleva una clave nueva.
  *
  * `cuenta` es la cuenta por cobrar elegida en el Paso 1 del asistente: siembra
  * la factura, el cliente, la moneda y el saldo. El formulario se monta al entrar
@@ -72,30 +84,23 @@ export function useCreditNoteForm({
   cuenta,
   onSuccess,
   submitLockRef,
+  pendingCreate,
 }: {
   cuenta: NotaCreditoFacturaSeed;
   onSuccess?: () => void;
   submitLockRef: RefObject<boolean>;
+  /**
+   * El alta pendiente de la LISTA (`useNotaCreditoPendingCreate`): vive fuera
+   * del diálogo, así que ni regresar al Paso 1 ni cerrar y volver a abrir la
+   * borran.
+   */
+  pendingCreate: NotaCreditoPendingCreate;
 }) {
   // ── Estado de UI ─────────────────────────────────────────────────────────
   // Errores indexados por ruta ("total", "nota_credito_detalles.0.cantidad").
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [serverBanner, setServerBanner] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  /**
-   * Un alta `Emitida` falló de forma que la nota pudo quedar registrada sin
-   * saberse cómo (`locked` en `getCreateFailureOutcome`: `cfdi` sin
-   * `nota_credito`, una nota `Emitida` cuyo timbre no se pudo consultar, sin
-   * confirmación o `409`). Una nota que el backend reporta `Cancelada` NO
-   * bloquea: el saldo se restituyó y reenviar crea una nota nueva, que es lo
-   * que se quiere.
-   * Bloquea el formulario para siempre: reenviar lo mismo
-   * crearía OTRA nota y volvería a rebajar el saldo de la cuenta por cobrar. El
-   * formulario sigue a la vista para cotejarlo con el listado, y la única salida
-   * es cerrar el diálogo, que lo desmonta (`CreditNoteList` lo monta solo
-   * mientras está abierto): una nota nueva arranca de un formulario limpio.
-   */
-  const [isSubmissionLocked, setIsSubmissionLocked] = useState(false);
 
   // Claves estables por línea, para que borrar una línea intermedia no reutilice
   // el estado local de otra. Arranca vacío: las líneas las siembra el selector.
@@ -142,10 +147,8 @@ export function useCreditNoteForm({
   };
 
   // ── Reparto del error del backend ────────────────────────────────────────
-  const handleServerError = (
-    parsed: ParsedNotaCreditoError,
-    outcome: CreateFailureOutcome | null,
-  ) => {
+  /** Errores de campo y de línea del backend, en sus rutas. */
+  const applyFieldErrors = (parsed: ParsedNotaCreditoError) => {
     const next: Record<string, string> = {};
 
     (Object.keys(parsed.fieldErrors) as (keyof typeof parsed.fieldErrors)[]).forEach(
@@ -162,23 +165,46 @@ export function useCreditNoteForm({
     });
 
     setErrors((prev) => ({ ...prev, ...next }));
+    return Object.keys(next).length > 0;
+  };
 
-    const hasFieldOrLine =
-      Object.keys(parsed.fieldErrors).length > 0 ||
-      Object.keys(parsed.lineErrors).length > 0;
+  /**
+   * Error de validación (`total`, `factura`, campos) y guardado atómico: se le
+   * dice al usuario explícitamente que NADA quedó registrado, para que no
+   * busque una nota a medias ni reintente creyendo que duplicará algo. Cuando la
+   * nota iba a emitirse, eso incluye el saldo de la cuenta por cobrar, que
+   * tampoco se movió.
+   */
+  const showNothingRegistered = (parsed: ParsedNotaCreditoError) => {
+    const hasFieldOrLine = applyFieldErrors(parsed);
     const detail =
       parsed.formError ??
       (hasFieldOrLine ? "Revisa los campos marcados." : "Intenta de nuevo.");
-    // La nota pudo quedar guardada sin saberse cómo: no se dice qué quedó, se
-    // pide revisar el listado y se bloquea el reenvío.
-    if (outcome?.kind === "locked") {
+    setServerBanner(`No se registró ninguna nota de crédito. ${detail}`);
+  };
+
+  /** Lo que el formulario hace con el desenlace del PRIMER envío. */
+  const handleServerError = (
+    parsed: ParsedNotaCreditoError,
+    outcome: CreateFailureOutcome | null,
+  ) => {
+    // La nota pudo quedar guardada sin saberse cómo: el envío queda pendiente
+    // (`markLost`) y el formulario bloqueado hasta «Reintentar envío», que lo
+    // resuelve con la misma clave. Sin respuesta, el aviso del envío pendiente
+    // lo explica solo (`message: null`).
+    if (outcome?.kind === "lost") {
+      applyFieldErrors(parsed);
       setServerBanner(outcome.message);
-      setIsSubmissionLocked(true);
+      pendingCreate.markLost();
       return;
     }
+    // Cualquier otro desenlace es definitivo: el siguiente envío lleva una
+    // clave nueva.
+    pendingCreate.clear();
     // Facturama rechazó y la nota quedó `Cancelada` con el saldo restituido: se
-    // conserva lo capturado para corregirlo y volver a emitir.
+    // conserva lo capturado para corregirlo y volver a emitir (nota nueva).
     if (outcome?.kind === "cancelled") {
+      applyFieldErrors(parsed);
       setServerBanner(outcome.message);
       return;
     }
@@ -191,18 +217,27 @@ export function useCreditNoteForm({
       onSuccess?.();
       return;
     }
-    // Sin confirmación del backend al guardar un BORRADOR: el mensaje ya pide
-    // revisar el listado, y un borrador repetido no mueve ningún saldo.
-    if (parsed.unconfirmed) {
-      setServerBanner(detail);
+    showNothingRegistered(parsed);
+  };
+
+  /**
+   * Un rechazo definitivo de «Reintentar envío» con el formulario montado (el
+   * envío ya se soltó): la nota rechazada (`Cancelada`) con su aviso, o el error
+   * de validación repartido en los campos.
+   */
+  const handleRetryFailure = (error: unknown, meta: NotaCreditoSentMeta) => {
+    if (error instanceof CreditNoteCreateRejectedError) {
+      setServerBanner(error.message);
       return;
     }
-    // Error de validación (`total`, `factura`, campos) y guardado atómico: se le
-    // dice al usuario explícitamente que NADA quedó registrado, para que no
-    // busque una nota a medias ni reintente creyendo que duplicará algo. Cuando
-    // la nota iba a emitirse, eso incluye el saldo de la cuenta por cobrar, que
-    // tampoco se movió.
-    setServerBanner(`No se registró ninguna nota de crédito. ${detail}`);
+    const parsed = parseNotaCreditoError(error);
+    const outcome = getCreateFailureOutcome(parsed, meta);
+    if (outcome?.kind === "cancelled") {
+      applyFieldErrors(parsed);
+      setServerBanner(outcome.message);
+      return;
+    }
+    showNothingRegistered(parsed);
   };
 
   const { mutateAsync: createNotaMutation, isPending: isCreating } =
@@ -217,7 +252,7 @@ export function useCreditNoteForm({
     onSubmit: async ({ value }) => {
       // El `fieldset` bloqueado ya deshabilita los botones; esto cubre cualquier
       // otro disparo del envío.
-      if (isSubmissionLocked) return;
+      if (pendingCreate.isBlocked) return;
       setServerBanner(null);
 
       const parsed = NotaCreditoFormSchema.safeParse(value);
@@ -233,11 +268,18 @@ export function useCreditNoteForm({
       setErrors({});
 
       // El reenvío concurrente lo impide el candado del envío (`submitLockRef`),
-      // tomado antes de validar.
+      // tomado antes de validar. La clave y el cuerpo se fijan AQUÍ, una sola
+      // vez: «Reintentar envío» manda exactamente los mismos bytes. Con un
+      // envío pendiente no sale otro (`begin` devuelve `null`).
+      const payload = buildNotaCreditoPayload(parsed.data);
+      const meta: NotaCreditoSentMeta = { estatus: payload.estatus, folio: payload.folio };
+      const submission = pendingCreate.begin(payload, meta);
+      if (!submission) return;
       setIsSubmitting(true);
 
       try {
-        await createNotaMutation(buildNotaCreditoPayload(parsed.data));
+        await createNotaMutation({ submission, meta });
+        pendingCreate.clear();
         // Valores frescos en cada limpieza: reusar un objeto memoizado haría que
         // una sola instancia de `nota_credito_detalles` respaldara el montaje
         // inicial y todos los `reset`, y bastaría una escritura en sitio del
@@ -250,9 +292,10 @@ export function useCreditNoteForm({
         onSuccess?.();
       } catch {
         // El error ya se repartió en `handleServerError` (banner + errores por
-        // campo/línea) y el toast salió desde la mutación. Se captura aquí a
-        // propósito: sin este `catch`, el rechazo de `mutateAsync` escaparía por
-        // el `void form.handleSubmit()` como unhandled rejection.
+        // campo/línea, y `markLost` o `clear` del envío) y el toast salió desde
+        // la mutación. Se captura aquí a propósito: sin este `catch`, el rechazo
+        // de `mutateAsync` escaparía por el `void form.handleSubmit()` como
+        // unhandled rejection.
       } finally {
         setIsSubmitting(false);
       }
@@ -299,10 +342,30 @@ export function useCreditNoteForm({
    */
   const submitAs = (estatus: NotaCreditoFormValues["estatus"]) => {
     // Con un envío en curso no se toca ni el estatus: la etiqueta de pendiente
-    // sigue en el botón que se pulsó.
-    if (submitLockRef.current) return;
+    // sigue en el botón que se pulsó. Con uno pendiente, no sale otro.
+    if (submitLockRef.current || pendingCreate.isBlocked) return;
     form.setFieldValue("estatus", estatus);
     void runWithSubmitLock(submitLockRef, () => form.handleSubmit());
+  };
+
+  /**
+   * Valida lo capturado como si se enviara con `estatus`, sin enviarlo: antes
+   * de pedir la confirmación de "Emitir nota", para no confirmar una nota que el
+   * esquema va a rechazar. Pinta los errores, como el envío.
+   */
+  const validateAs = (estatus: NotaCreditoFormValues["estatus"]): boolean => {
+    if (submitLockRef.current || pendingCreate.isBlocked) return false;
+    form.setFieldValue("estatus", estatus);
+    setServerBanner(null);
+    const parsed = NotaCreditoFormSchema.safeParse(form.state.values);
+    if (parsed.success) return true;
+    const nextErrors: Record<string, string> = {};
+    parsed.error.issues.forEach((issue) => {
+      const key = issue.path.join(".");
+      if (!nextErrors[key]) nextErrors[key] = issue.message;
+    });
+    setErrors(nextErrors);
+    return false;
   };
 
   /**
@@ -318,7 +381,7 @@ export function useCreditNoteForm({
   };
 
   const handleReset = () => {
-    if (submitLockRef.current) return;
+    if (submitLockRef.current || pendingCreate.isBlocked) return;
     form.reset(createNotaCreditoForm(cuenta));
     setLineKeys([]);
     setErrors({});
@@ -328,7 +391,7 @@ export function useCreditNoteForm({
   return {
     form,
     isPending,
-    isSubmissionLocked,
+    isBlocked: pendingCreate.isBlocked,
     lineKeys,
     serverBanner,
     dismissBanner: () => setServerBanner(null),
@@ -337,6 +400,12 @@ export function useCreditNoteForm({
     addLines,
     removeLine,
     submitAs,
+    validateAs,
+    /**
+     * «Reintentar envío» desde este paso: un rechazo definitivo del reenvío se
+     * reparte en el formulario (`handleRetryFailure`).
+     */
+    retryPendingCreate: () => void pendingCreate.retry({ onFailed: handleRetryFailure }),
     handleFormSubmit,
     handleReset,
   };

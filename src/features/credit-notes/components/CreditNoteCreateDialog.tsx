@@ -13,7 +13,11 @@ import {
   CREDIT_NOTE_WIZARD_STEP_LABELS,
   type CreditNoteWizardStep,
 } from "../constants/creditNoteWizard";
-import { createNotaCreditoMutationKey } from "../hooks/useCreateNotaCredito";
+import { PendingCreateNotice } from "@/src/components/PendingCreateNotice";
+import {
+  createNotaCreditoMutationKey,
+  type NotaCreditoPendingCreate,
+} from "../hooks/useCreateNotaCredito";
 import { CreditNoteDialogDescription } from "./CreditNoteDialogDescription";
 import { CreditNoteInvoiceStep } from "./CreditNoteInvoiceStep";
 import CreditNoteForm from "./CreditNoteForm";
@@ -21,7 +25,15 @@ import CreditNoteForm from "./CreditNoteForm";
 interface CreditNoteCreateDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /**
+   * El alta pendiente de la lista (`useNotaCreditoPendingCreate`, EC-1110):
+   * cerrar y volver a abrir el diálogo no pierde su `Idempotency-Key`.
+   */
+  pendingCreate: NotaCreditoPendingCreate;
 }
+
+/** Id del aviso del envío pendiente en el Paso 1. */
+const PENDING_NOTE_ID = "nota-credito-pendiente-paso-1";
 
 /**
  * Alta de nota de crédito como asistente de dos pasos, en el formato del alta
@@ -32,9 +44,11 @@ interface CreditNoteCreateDialogProps {
  *
  * Regresar al Paso 1 desmonta el 2 y descarta lo capturado; la factura elegida
  * se conserva y queda fija arriba del selector. Mientras el alta viaja el
- * diálogo no se cierra (candado del envío y mutación en vuelo).
+ * diálogo no se cierra (candado del envío y mutación en vuelo). Si el alta se
+ * quedó sin respuesta, el diálogo sí se cierra: el envío pendiente vive en la
+ * lista y al reabrir el Paso 1 lo muestra con «Reintentar envío».
  */
-export function CreditNoteCreateDialog({ open, onOpenChange }: CreditNoteCreateDialogProps) {
+export function CreditNoteCreateDialog({ open, onOpenChange, pendingCreate }: CreditNoteCreateDialogProps) {
   return (
     <StepWizardDialog
       title={
@@ -63,7 +77,11 @@ export function CreditNoteCreateDialog({ open, onOpenChange }: CreditNoteCreateD
       }
     >
       {(wizard) => (
-        <CreditNoteCreateWizard {...wizard} onCreated={() => onOpenChange(false)} />
+        <CreditNoteCreateWizard
+          {...wizard}
+          pendingCreate={pendingCreate}
+          onCreated={() => onOpenChange(false)}
+        />
       )}
     </StepWizardDialog>
   );
@@ -73,11 +91,13 @@ export function CreditNoteCreateWizard({
   currentStep,
   goToStep,
   submitLockRef,
+  pendingCreate,
   onCreated,
 }: {
   currentStep: CreditNoteWizardStep;
   goToStep: (step: CreditNoteWizardStep) => void;
   submitLockRef: RefObject<boolean>;
+  pendingCreate: NotaCreditoPendingCreate;
   onCreated: () => void;
 }) {
   // La cuenta elegida: al regresar al Paso 1 sigue marcada. Al continuar se
@@ -91,17 +111,35 @@ export function CreditNoteCreateWizard({
         onBack={() => goToStep("step-1")}
         onSuccess={onCreated}
         submitLockRef={submitLockRef}
+        pendingCreate={pendingCreate}
       />
     );
   }
+  // Con un alta sin respuesta no se avanza: el aviso y «Reintentar envío» salen
+  // ya en el Paso 1 (al reabrir el diálogo, el asistente arranca aquí).
+  const blocked = pendingCreate.isBlocked;
   return (
-    <CreditNoteInvoiceStep
-      selected={cuenta}
-      onSelect={setCuenta}
-      onContinue={(vigente) => {
-        setCuenta(vigente);
-        goToStep("step-2");
-      }}
-    />
+    <div className="flex flex-col gap-4">
+      {blocked && (
+        <PendingCreateNotice
+          id={PENDING_NOTE_ID}
+          documento="nota de crédito"
+          isRetrying={pendingCreate.isRetrying}
+          lastAttempt={pendingCreate.lastAttempt}
+          hint={pendingCreate.hint}
+          onRetry={() => void pendingCreate.retry()}
+        />
+      )}
+      <CreditNoteInvoiceStep
+        selected={cuenta}
+        onSelect={setCuenta}
+        onContinue={(vigente) => {
+          if (pendingCreate.isBlocked) return;
+          setCuenta(vigente);
+          goToStep("step-2");
+        }}
+        blockedBy={blocked ? PENDING_NOTE_ID : undefined}
+      />
+    </div>
   );
 }

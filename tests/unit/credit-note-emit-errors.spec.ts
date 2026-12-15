@@ -160,9 +160,9 @@ test.describe("getCreateFailureOutcome (alta)", () => {
     expect(outcome?.message).toContain(POLIZA);
   });
 
-  test("nota Emitida cuyo timbre no se pudo consultar queda bloqueada (locked)", () => {
+  test("nota Emitida cuyo timbre no se pudo consultar deja el envío pendiente (lost)", () => {
     const outcome = getCreateFailureOutcome(parseNotaCreditoError(polizaTrasTimbre()), emitida, null);
-    expect(outcome?.kind).toBe("locked");
+    expect(outcome?.kind).toBe("lost");
     expect(outcome?.message).toContain("no la captures de nuevo");
   });
 
@@ -177,26 +177,43 @@ test.describe("getCreateFailureOutcome (alta)", () => {
     expect(outcome?.message).toContain(FACTURA_CANCELADA);
   });
 
-  test("cfdi sin nota_credito queda bloqueado (locked)", () => {
-    const outcome = getCreateFailureOutcome(parseNotaCreditoError(stampFailure()), emitida);
-    expect(outcome?.kind).toBe("locked");
+  test("cfdi sin nota_credito es validación: no guardó nada, sin desenlace especial", () => {
+    const parsed = parseNotaCreditoError(stampFailure());
+    expect(getCreateFailureOutcome(parsed, emitida)).toBeNull();
+    // El motivo del backend, tal cual.
+    expect(parsed.formError).toBe("No se puede timbrar la nota. La factura F-1 no está timbrada.");
+    expect(parsed.messages).toEqual(["No se puede timbrar la nota. La factura F-1 no está timbrada."]);
   });
 
-  test("un estatus que un alta no produce queda bloqueado", () => {
+  test("un borrador sin respuesta sigue dejando el envío pendiente", () => {
+    expect(
+      getCreateFailureOutcome(parseNotaCreditoError(httpError(504, "")), { estatus: "Borrador", folio: null }),
+    ).toEqual({ kind: "lost", message: null });
+  });
+
+  test("un estatus que un alta no produce deja el envío pendiente", () => {
     const outcome = getCreateFailureOutcome(
       parseNotaCreditoError(stampFailure({ id: "15", estatus: "Borrador" })),
       emitida,
     );
-    expect(outcome?.kind).toBe("locked");
+    expect(outcome?.kind).toBe("lost");
   });
 
-  test("sin confirmación o 409 en un alta Emitida queda bloqueado", () => {
-    expect(getCreateFailureOutcome(parseNotaCreditoError(httpError(504, "")), emitida)?.kind).toBe(
-      "locked",
-    );
+  test("sin confirmación o 409 en un alta Emitida deja el envío pendiente", () => {
+    // Sin respuesta, el aviso del envío pendiente basta: sin banner propio.
+    expect(getCreateFailureOutcome(parseNotaCreditoError(httpError(504, "")), emitida)).toEqual({
+      kind: "lost",
+      message: null,
+    });
     expect(
       getCreateFailureOutcome(parseNotaCreditoError(httpError(409, { detail: "x" })), emitida)?.kind,
-    ).toBe("locked");
+    ).toBe("lost");
+  });
+
+  test("con la clave, un borrador sin respuesta también queda pendiente; su 409 no", () => {
+    const borrador = { estatus: "Borrador" as const, folio: null };
+    expect(getCreateFailureOutcome(parseNotaCreditoError(httpError(504, "")), borrador)?.kind).toBe("lost");
+    expect(getCreateFailureOutcome(parseNotaCreditoError(httpError(409, ["x"])), borrador)).toBeNull();
   });
 
   test("un 400 de validación o un 403 no tienen desenlace especial", () => {

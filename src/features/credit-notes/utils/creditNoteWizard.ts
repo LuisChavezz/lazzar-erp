@@ -21,3 +21,18 @@ export const canContinueFromInvoiceStep = ({
   draftBlockReason: string | null;
 }): boolean =>
   cuenta !== null && !listError && selectionBlockReason === null && draftBlockReason === null;
+
+/**
+ * La confirmación de "Emitir nota" del alta (EC-1110) solo sigue en pie mientras
+ * emitir esté permitido: si `emitDisabled` cambia con ella abierta (una nueva
+ * lectura de la factura la cancela o le deja el timbrado pendiente, o la sesión
+ * pierde el permiso), se cierra y su "Emitir nota" ya no envía.
+ */
+export const isEmitConfirmationValid = ({
+  requested,
+  emitDisabled,
+}: {
+  /** El usuario la abrió (y no la ha cerrado). */
+  requested: boolean;
+  emitDisabled: boolean;
+}): boolean => requested && !emitDisabled;

@@ -1,8 +1,8 @@
 import { v1_api } from "@/src/api/v1.api";
 import { SLOW_REQUEST_TIMEOUT_MS } from "@/src/constants/httpTimeouts";
 import type { SatCancelMotive } from "@/src/constants/satCancelMotives";
+import type { CreateSubmission } from "@/src/hooks/usePendingCreate";
 import type {
-  CreateNotaCreditoPayload,
   EmitirNotaCreditoPayload,
   NotaCredito,
   NotaCreditoCfdiReconcileResponse,
@@ -66,15 +66,20 @@ export const getNotaCredito = async (id: number): Promise<NotaCredito> => {
  * timbrado pendiente si no confirmó). Exige `E-FIN-FACTURAS` en la empresa de
  * Facturama (`403` sin guardar nada). Tope lento (`SLOW_REQUEST_TIMEOUT_MS`):
  * un alta `Emitida` espera el timbrado de Facturama.
+ *
+ * Viaja con `Idempotency-Key` y el cuerpo YA SERIALIZADO
+ * (`CreateNotaCreditoPayload` en JSON, ver `usePendingCreate`, EC-1110): un
+ * reenvío lleva exactamente los mismos bytes y no registra otra nota
+ * (nucleo-erp#1885). El backend guarda la clave con `201` ANTES de timbrar, así
+ * que el reenvío de un alta que respondió `400` (rechazo de Facturama, timbrado
+ * sin confirmar) responde `201` con la nota en su estado ACTUAL: lo que quedó se
+ * lee de `estatus`, `cfdi_uuid` y `cfdi_pendiente`, nunca del código HTTP.
  */
-export const createNotaCredito = async (
-  payload: CreateNotaCreditoPayload,
-): Promise<NotaCredito> => {
-  const { data } = await v1_api.post<NotaCredito>(
-    "/finanzas/notas-credito/",
-    payload,
-    { timeout: SLOW_REQUEST_TIMEOUT_MS },
-  );
+export const createNotaCredito = async ({ key, body }: CreateSubmission): Promise<NotaCredito> => {
+  const { data } = await v1_api.post<NotaCredito>("/finanzas/notas-credito/", body, {
+    headers: { "Idempotency-Key": key },
+    timeout: SLOW_REQUEST_TIMEOUT_MS,
+  });
   return data;
 };
 

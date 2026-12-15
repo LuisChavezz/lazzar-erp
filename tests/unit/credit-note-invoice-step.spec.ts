@@ -63,7 +63,11 @@ const HARNESS = `
   function App() {
     var step = React.useState("step-1");
     var lock = React.useRef(false);
-    return h(Wizard, { currentStep: step[0], goToStep: step[1], submitLockRef: lock, onCreated: function () {} });
+    // Sin alta pendiente (EC-1110): el Paso 1 avanza como siempre.
+    var pendingCreate = { isBlocked: false, isRetrying: false, lastAttempt: null, hint: null,
+      retry: function () { return Promise.resolve("pending"); } };
+    return h(Wizard, { currentStep: step[0], goToStep: step[1], submitLockRef: lock,
+      pendingCreate: pendingCreate, onCreated: function () {} });
   }
   ReactDOMClient.createRoot(document.getElementById("root")).render(h(Theme, null, h(App)));
 `;
