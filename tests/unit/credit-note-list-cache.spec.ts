@@ -7,7 +7,7 @@ import toast, { useToasterStore } from "react-hot-toast";
 import { v1_api } from "@/src/api/v1.api";
 import { deleteNotaCreditoMutationOptions } from "@/src/features/credit-notes/hooks/useDeleteNotaCredito";
 import { reconcileNotaCreditoCfdiMutationOptions } from "@/src/features/credit-notes/hooks/useReconcileNotaCreditoCfdi";
-import { creditNoteCancelDialogContent } from "@/src/features/credit-notes/utils/creditNoteCancelAction";
+import { applyCreditNoteCancelResult } from "@/src/features/credit-notes/utils/creditNoteCancelAction";
 
 /**
  * EC-1003: el listado de notas de crédito lleva sus filtros en la llave, así que
@@ -251,9 +251,8 @@ test("conciliar escribe solo estatus y CFDI en el detalle, sin tocar las listas"
 
 test("cancelar escribe el estatus en todas las variantes y conserva vendedor y moneda", async () => {
   const client = seededClient();
-  const { action } = creditNoteCancelDialogContent(client, { id: 1, folio: "NC-1" });
   // La respuesta de `cancelar/` no trae vendedor ni moneda, y otro total no debe pisar el de la fila.
-  await action.applyResult?.(client, {
+  await applyCreditNoteCancelResult(client, {
     id: 1,
     folio: "NC-1",
     estatus: "Cancelada",

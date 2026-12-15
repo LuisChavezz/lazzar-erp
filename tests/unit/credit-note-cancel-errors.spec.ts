@@ -22,8 +22,11 @@ const httpError = (status: number, data: unknown): AxiosError => {
 
 const PENDIENTE =
   "Hay un timbrado sin confirmar: usa conciliar-cfdi/ para traer el timbre de Facturama o liberarlo.";
+// Texto de `cancelar_nota_credito` desde nucleo-erp#1885.
 const TIMBRADA =
-  "La nota tiene CFDI de egreso timbrado; cancélalo en Facturama antes de cancelarla aquí.";
+  "La nota tiene su CFDI de egreso vigente ante el SAT: se cancela primero ante el SAT (indica el motivo SAT 02 o 03).";
+const MOTIVO_SAT_FIJO =
+  "La cancelación ya se solicitó ante el SAT con motivo 02 (Comprobante emitido con errores sin relación); reintenta con el mismo motivo.";
 const FALLBACK = "Error al cancelar la nota de crédito";
 
 test("cfdi como lista (forma de DRF) llega completo, sin el genérico", () => {
@@ -90,4 +93,20 @@ test("sin respuesta o con 5xx no se afirma que falló: pudo cancelarse", () => {
   expect(cancelNotaCreditoErrorMessage(httpError(500, { cfdi: [TIMBRADA] }))).toBe(
     CREDIT_NOTE_CANCEL_UNCONFIRMED_MESSAGE,
   );
+});
+
+test("motivo_sat (nucleo-erp#1885) llega tal cual, después de cfdi y antes de estatus", () => {
+  expect(cancelNotaCreditoErrorMessage(httpError(400, { motivo_sat: [MOTIVO_SAT_FIJO] }))).toBe(MOTIVO_SAT_FIJO);
+  expect(
+    cancelNotaCreditoErrorMessage(httpError(400, { estatus: ["otro"], motivo_sat: MOTIVO_SAT_FIJO })),
+  ).toBe(MOTIVO_SAT_FIJO);
+  expect(
+    cancelNotaCreditoErrorMessage(httpError(400, { motivo_sat: [MOTIVO_SAT_FIJO], cfdi: [TIMBRADA] })),
+  ).toBe(TIMBRADA);
+});
+
+test("el aviso sin confirmar lo elige quien llama (cancelar solo el CFDI)", () => {
+  const timeout = new AxiosError("timeout", AxiosError.ETIMEDOUT, { headers: new AxiosHeaders() });
+  expect(cancelNotaCreditoErrorMessage(timeout, "solo el CFDI")).toBe("solo el CFDI");
+  expect(cancelNotaCreditoErrorMessage(httpError(400, { cfdi: [TIMBRADA] }), "solo el CFDI")).toBe(TIMBRADA);
 });

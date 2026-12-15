@@ -16,7 +16,8 @@ import { cancelInvoiceMotivoError } from "@/src/features/invoicing/hooks/useCanc
 import { canCancelCobroRep } from "@/src/features/collections/utils/cobroRepCancellation";
 import { canOfferCobroCancel } from "@/src/features/collections/utils/cobroCancellation";
 import { cobroCancelDialogContent } from "@/src/features/collections/utils/cobroCancelAction";
-import { classifyCreditNoteCancelError } from "@/src/features/credit-notes/utils/creditNoteCancelAction";
+import { cancelNotaCreditoMotivoError } from "@/src/features/credit-notes/utils/creditNoteCancelAction";
+import { cancelNotaCreditoErrorMessage } from "@/src/features/credit-notes/utils/creditNoteErrors";
 import { supplierInvoiceRemoval } from "@/src/features/supplier-invoices/utils/supplierInvoiceCancelAction";
 import { canCancelMovimiento, isManualMovimiento } from "@/src/features/bank-accounts/utils/movimientoCancelAction";
 import { v1_api } from "@/src/api/v1.api";
@@ -155,11 +156,17 @@ test.describe("el motivo viaja en cada petición", () => {
   });
 
   test("NC: el motivo va en el BODY, nunca en la URL (`?motivo=` es su filtro y da 404)", async () => {
-    const sent = await capture(() => cancelarNotaCredito(9, "Devolución anulada"));
+    const sent = await capture(() => cancelarNotaCredito({ id: 9, motivo: "Devolución anulada", motivoSat: null }));
     expect(sent.url).toBe("/finanzas/notas-credito/9/cancelar/");
     expect(sent.url).not.toContain("?");
     expect(sent.params).toBeUndefined();
     expect(sent.data).toEqual({ motivo: "Devolución anulada" });
+  });
+
+  test("NC timbrada: motivo_sat junto al motivo (nucleo-erp#1885)", async () => {
+    const sent = await capture(() => cancelarNotaCredito({ id: 9, motivo: "Se emitió de más", motivoSat: "03" }));
+    expect(sent.url).toBe("/finanzas/notas-credito/9/cancelar/");
+    expect(sent.data).toEqual({ motivo: "Se emitió de más", motivo_sat: "03" });
   });
 
   test("cobro, póliza, pago, factura de proveedor, conciliación y movimiento: POST cancelar/ con { motivo }", async () => {
@@ -236,9 +243,9 @@ test.describe("errores de una cancelación de Finanzas", () => {
       message: "Cancela el REP primero.",
     });
     expect(action.mutationKey).toEqual(["cancel-cobro", 1]);
-    const cfdi = "La nota tiene CFDI de egreso timbrado; cancélalo en Facturama antes de cancelarla aquí.";
-    expect(classifyCreditNoteCancelError(httpError(400, { cfdi: [cfdi] }))).toEqual({ kind: "blocked", message: cfdi });
-    expect(classifyCreditNoteCancelError(httpError(400, MOTIVO_400)).kind).toBe("motivo");
+    const cfdi = "Facturama no canceló el CFDI de egreso: rechazado.";
+    expect(cancelNotaCreditoErrorMessage(httpError(400, { cfdi: [cfdi] }))).toBe(cfdi);
+    expect(cancelNotaCreditoMotivoError(httpError(400, MOTIVO_400))).toBeDefined();
   });
 });
 

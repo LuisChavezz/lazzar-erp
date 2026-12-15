@@ -17,7 +17,7 @@ import {
 } from "@/src/components/DetailDialogPrimitives";
 import { Button } from "@/src/components/Button";
 import { FormErrorBanner } from "@/src/components/FormErrorBanner";
-import { CheckCircleIcon, NotaCreditoIcon, ShieldCheckIcon, SyncIcon } from "@/src/components/Icons";
+import { BanIcon, CheckCircleIcon, NotaCreditoIcon, ShieldCheckIcon, SyncIcon } from "@/src/components/Icons";
 import { useSession } from "next-auth/react";
 import { financeWriteBlock, getFinanceWriteState } from "@/src/utils/financeWrite";
 import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
@@ -33,6 +33,7 @@ import type { NotaCredito } from "../interfaces/credit-note.interface";
 import {
   CREDIT_NOTE_EMIT_PERMISSION_REASON,
   CREDIT_NOTE_STAMP_PENDING_LABEL,
+  CREDIT_NOTE_WRITE_PERMISSION_REASON,
   creditNoteStampPendingHint,
   canReconcileCreditNoteCfdi,
   canStampCreditNote,
@@ -41,7 +42,14 @@ import {
   type RelatedInvoiceStampState,
 } from "../utils/creditNoteStamping";
 import { getCreditNoteBreakdownBlockReason } from "../utils/creditNoteBreakdown";
+import {
+  CANCEL_CANCELLED_CREDIT_NOTE_CFDI_LABEL,
+  getCancelledCreditNoteCfdiBlockReason,
+  getCreditNoteCfdiCancellationStatus,
+  isCancelledCreditNoteCfdiOffered,
+} from "../utils/creditNoteCancellation";
 import { CreditNoteStampDialog } from "./CreditNoteStampDialog";
+import { CancelledCreditNoteCfdiCancelDialog } from "./CancelledCreditNoteCfdiCancelDialog";
 import { CreditNoteCfdiReconcileDialog } from "./CreditNoteCfdiReconcileDialog";
 import { CreditNoteDialogDescription } from "./CreditNoteDialogDescription";
 import { CreditNotePdfActions } from "./CreditNotePdfActions";
@@ -198,6 +206,11 @@ function CreditNoteEmitPanel({
  *   cancelada (`getCreditNoteStampBlockReason`).
  * - "Conciliar con Facturama" solo con `E-FIN-FACTURAS` y el timbrado
  *   pendiente (`canReconcileCreditNoteCfdi`, EC-709), en el lugar de "Timbrar".
+ * - Con CFDI, el estado de su cancelación ante el SAT (nucleo-erp#1885):
+ *   cancelado, solicitada y pendiente de aceptar, o vigente en una nota ya
+ *   cancelada (`getCreditNoteCfdiCancellationStatus`). En ese último caso,
+ *   "Cancelar CFDI ante el SAT" (`isCancelledCreditNoteCfdiOffered`): bloqueado
+ *   y descrito por su nota sin `E-FIN-FACTURAS` o con el timbrado pendiente.
  */
 function CreditNoteCfdiSection({
   nota,
@@ -216,6 +229,12 @@ function CreditNoteCfdiSection({
   const pending = !nota.cfdi_uuid && isCreditNoteStampPending(nota);
   const canReconcile = canReconcileCreditNoteCfdi(nota, session?.user);
   const stampNoteId = `credit-note-${nota.id}-stamp-note`;
+  const cancellationStatus = getCreditNoteCfdiCancellationStatus(nota);
+  const cancelCfdiOffered = isCancelledCreditNoteCfdiOffered(nota);
+  const cancelCfdiBlockReason = cancelCfdiOffered
+    ? getCancelledCreditNoteCfdiBlockReason(nota, session?.user, CREDIT_NOTE_WRITE_PERMISSION_REASON)
+    : null;
+  const cancelCfdiNoteId = `credit-note-${nota.id}-cancel-cfdi-note`;
 
   // Sin timbre, sin pendiente y sin acción no hay nada que mostrar, pero la
   // sección NO se desmonta: se oculta. Así `DocumentActionWithDialog` sigue
@@ -241,6 +260,26 @@ function CreditNoteCfdiSection({
             <InfoField label="Fecha de timbrado">
               {formatShortDateTime(nota.cfdi_fecha_timbrado)}
             </InfoField>
+            {cancellationStatus && (
+              <InfoField label="Estado ante el SAT">
+                <span
+                  className={
+                    cancellationStatus.tone === "cancelled"
+                      ? "text-red-600 dark:text-red-400 font-medium"
+                      : cancellationStatus.tone === "pending"
+                        ? "text-fuchsia-600 dark:text-fuchsia-400 font-medium"
+                        : "text-amber-600 dark:text-amber-400 font-medium"
+                  }
+                >
+                  {cancellationStatus.label}
+                </span>
+                {cancellationStatus.hint && (
+                  <span className="block text-[11px] font-normal text-slate-500 dark:text-slate-400">
+                    {cancellationStatus.hint}
+                  </span>
+                )}
+              </InfoField>
+            )}
           </>
         ) : pending ? (
           <InfoField label="Estado del CFDI">
@@ -272,9 +311,22 @@ function CreditNoteCfdiSection({
           label="Conciliar con Facturama"
           renderDialog={(dialog) => <CreditNoteCfdiReconcileDialog nota={nota} {...dialog} />}
         />
+        <DocumentActionWithDialog
+          offered={cancelCfdiOffered}
+          blockedNoteId={cancelCfdiBlockReason ? cancelCfdiNoteId : undefined}
+          icon={BanIcon}
+          label={CANCEL_CANCELLED_CREDIT_NOTE_CFDI_LABEL}
+          className="text-rose-600! dark:text-rose-400!"
+          renderDialog={(dialog) => <CancelledCreditNoteCfdiCancelDialog nota={nota} {...dialog} />}
+        />
         {stampBlockReason && (
           <p id={stampNoteId} className="text-xs text-slate-500 dark:text-slate-400 max-w-xs sm:text-right">
             {stampBlockReason}
+          </p>
+        )}
+        {cancelCfdiBlockReason && (
+          <p id={cancelCfdiNoteId} className="text-xs text-slate-500 dark:text-slate-400 max-w-xs sm:text-right">
+            {cancelCfdiBlockReason}
           </p>
         )}
       </div>
