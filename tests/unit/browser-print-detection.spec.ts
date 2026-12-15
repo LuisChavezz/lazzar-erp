@@ -95,3 +95,28 @@ test("un error del SDK termina antes del tope con su detalle", async () => {
   const result = await detectBrowserPrintDevices(fakeSdk({ kind: "error", detail: "" }, { kind: "silent" }), 60_000);
   expect(result).toEqual({ status: "no-detectado", devices: [], failure: { detail: "", timedOut: false } });
 });
+
+test("un SDK que lanza al detectar termina como no-detectado, sin rechazar", async () => {
+  const throwing = {
+    getDefaultDevice: () => {
+      throw new TypeError("BrowserPrint a medio cargar");
+    },
+    getLocalDevices: () => {},
+  } as unknown as BrowserPrintApi;
+  const result = await detectBrowserPrintDevices(throwing, 60_000);
+  expect(result.status).toBe("no-detectado");
+  expect(result.failure?.timedOut).toBe(false);
+  expect(result.failure?.detail).toBeInstanceOf(TypeError);
+});
+
+test("si getLocalDevices lanza, se conserva la predeterminada que ya respondió", async () => {
+  const sdk = {
+    getDefaultDevice: (_type: string, success: (d: BrowserPrintDevice | null) => void) => success(zebra("A")),
+    getLocalDevices: () => {
+      throw new TypeError("BrowserPrint a medio cargar");
+    },
+  } as unknown as BrowserPrintApi;
+  const result = await detectBrowserPrintDevices(sdk, 60_000);
+  expect(result.status).toBe("detectado");
+  expect(result.devices.map((d) => d.uid)).toEqual(["A"]);
+});

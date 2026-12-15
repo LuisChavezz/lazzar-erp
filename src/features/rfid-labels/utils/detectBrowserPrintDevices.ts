@@ -21,7 +21,7 @@ export interface DetectDevicesResult {
 
 /**
  * Detecta las impresoras (`getDefaultDevice` → `getLocalDevices`) y resuelve
- * (nunca rechaza) con el desenlace. Gana el PRIMERO en llegar —el final de la
+ * (nunca rechaza, ni aunque el SDK lance) con el desenlace. Gana el PRIMERO en llegar —el final de la
  * cadena, un error o el watchdog— y los callbacks tardíos del SDK se ignoran.
  *
  * Ante un error o el tope: si `getDefaultDevice` sí respondió con un equipo, el
@@ -59,26 +59,36 @@ export function detectBrowserPrintDevices(
 
     const timer = setTimeout(() => fail(DETECT_DEVICES_TIMEOUT_DETAIL, true), timeoutMs);
 
-    sdk.getDefaultDevice(
-      "printer",
-      (defaultDevice) => {
-        if (settled) return;
-        addDevice(defaultDevice);
+    // Un SDK a medio cargar puede lanzar en vez de llamar a sus callbacks: se
+    // resuelve por el mismo camino de fallo, nunca como una promesa rechazada.
+    try {
+      sdk.getDefaultDevice(
+        "printer",
+        (defaultDevice) => {
+          if (settled) return;
+          addDevice(defaultDevice);
 
-        sdk.getLocalDevices(
-          (deviceList) => {
-            if (settled) return;
-            (deviceList ?? []).forEach(addDevice);
-            settle({
-              status: found.length > 0 ? "detectado" : "sin-impresoras",
-              devices: [...found],
-            });
-          },
-          (detail) => fail(detail, false),
-          "printer",
-        );
-      },
-      (detail) => fail(detail, false),
-    );
+          try {
+            sdk.getLocalDevices(
+              (deviceList) => {
+                if (settled) return;
+                (deviceList ?? []).forEach(addDevice);
+                settle({
+                  status: found.length > 0 ? "detectado" : "sin-impresoras",
+                  devices: [...found],
+                });
+              },
+              (detail) => fail(detail, false),
+              "printer",
+            );
+          } catch (error) {
+            fail(error, false);
+          }
+        },
+        (detail) => fail(detail, false),
+      );
+    } catch (error) {
+      fail(error, false);
+    }
   });
 }

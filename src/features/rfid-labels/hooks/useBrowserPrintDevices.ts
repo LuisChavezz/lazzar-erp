@@ -127,6 +127,15 @@ export function useBrowserPrintDevices(): UseBrowserPrintDevicesResult {
       setSelectedKey(result.devices.length > 0 ? deviceKey(result.devices[0]) : null);
       setStatus(result.status);
       setErrorDetail(result.failure ? errorToText(result.failure.detail) : null);
+    }).catch((error: unknown) => {
+      // Red de seguridad: la detección no rechaza, pero una detección que
+      // falló nunca debe dejar el estado en "detectando".
+      if (!aliveRef.current || attempt !== detectionAttemptRef.current) return;
+      console.error("[BrowserPrint] detección fallida", error);
+      setDevices([]);
+      setSelectedKey(null);
+      setStatus("no-detectado");
+      setErrorDetail(errorToText(error instanceof Error ? error.message : error));
     });
   };
 
