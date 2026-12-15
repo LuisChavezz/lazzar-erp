@@ -1,4 +1,5 @@
 import { AxiosError } from "axios";
+import { isNonJsonResponseError } from "@/src/utils/assertJsonResponse";
 import { PrecheckError } from "@/src/hooks/useMutationLock";
 import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
 import { forbiddenDetailMessage, isForbiddenError } from "@/src/utils/drfWriteErrors";
@@ -12,10 +13,12 @@ import type { NotaCredito, NotaCreditoEstatus } from "../interfaces/credit-note.
  * Facturama: en estos casos el CFDI pudo generarse aunque la respuesta se
  * perdiera, así que no se puede decir "no se guardó nada". El cuerpo de estas
  * respuestas no es del backend (p. ej. la página de error de Vercel) y nunca
- * se muestra.
+ * se muestra. Un 200 que no es JSON (`isNonJsonResponseError`, EC-1104) tampoco
+ * confirma nada.
  */
 export const isUnconfirmedFailure = (error: unknown): boolean =>
-  error instanceof AxiosError && (!error.response || error.response.status >= 500);
+  error instanceof AxiosError &&
+  (!error.response || error.response.status >= 500 || isNonJsonResponseError(error));
 
 /**
  * ¿Es un rechazo esperado? El precheck que detuvo la acción o un 4xx del

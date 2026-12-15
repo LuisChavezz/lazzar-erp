@@ -71,7 +71,12 @@ export function PickingView() {
   return (
     <div className="flex flex-col space-y-6">
       <div className="shrink-0">
-        <PickingStats resumen={resumen.data} isFiltered={table.hasActiveCriteria} />
+        <PickingStats
+          resumen={resumen.data}
+          isFiltered={table.hasActiveCriteria}
+          isError={resumen.isInitialError}
+          onRetry={() => void resumen.refetch()}
+        />
       </div>
 
       {/* Alto FIJO: en una laptop la tabla no se encoge por los KPIs; la página

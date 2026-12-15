@@ -1,5 +1,6 @@
 import { isAxiosError } from "axios";
 import { isRequestTimeoutError } from "./requestTimeout";
+import { isNonJsonResponseError } from "./assertJsonResponse";
 import { firstNonBlankDrfMessage } from "./firstDrfMessage";
 import { looksLikeHtml } from "./drfWriteErrors";
 import { readableTextBody } from "./requestFailureMessage";
@@ -15,11 +16,14 @@ const GATEWAY_STATUSES = new Set([502, 503, 504]);
  * lectura (el CFDI oficial, `officialCfdiErrorMessage`) solo dice que el
  * archivo no llegó. Regla única para ambos (EC-859). El timeout se reconoce con
  * `isRequestTimeoutError` (`ETIMEDOUT` desde EC-939); un `ECONNABORTED` del
- * navegador tampoco trae respuesta, así que sigue contando.
+ * navegador tampoco trae respuesta, así que sigue contando. Una respuesta
+ * exitosa que no es JSON (`isNonJsonResponseError`, EC-1104) también: la página
+ * de un proxy con 200 no dice si el backend aplicó la acción.
  */
 export const isActionOutcomeUnknown = (error: unknown): boolean => {
   if (!isAxiosError(error)) return false;
   if (isRequestTimeoutError(error)) return true;
+  if (isNonJsonResponseError(error)) return true;
   if (!error.response) return true;
   return GATEWAY_STATUSES.has(error.response.status);
 };

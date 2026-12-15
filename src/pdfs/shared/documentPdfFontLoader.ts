@@ -21,6 +21,8 @@
  * usa: `documentPdfFonts` registra los archivos por ruta de disco al importar.
  */
 
+import { DEFAULT_REQUEST_TIMEOUT_MS } from "@/src/constants/httpTimeouts";
+
 /** Familia del texto de la base; los estilos la usan con `fontWeight` normal o `"bold"`. */
 export const DOCUMENT_PDF_FONT_FAMILY = "Arimo";
 
@@ -111,13 +113,23 @@ const isFontFile = (bytes: Uint8Array): boolean => {
 };
 
 interface FontLoaderDeps {
-  fetch: (url: string) => Promise<Response>;
+  fetch: (url: string, init?: RequestInit) => Promise<Response>;
   createObjectURL: (blob: Blob) => string;
+  /** Tope de cada archivo; `DEFAULT_REQUEST_TIMEOUT_MS` si no se indica. */
+  timeoutMs?: number;
 }
 
+/**
+ * Cada archivo lleva un tope (EC-1104), que cubre también la lectura del
+ * cuerpo: sin él, una descarga colgada dejaba colgada toda descarga de PDF. Al
+ * vencer falla como cualquier otro error de red (`PdfFontLoadError`, con el
+ * `TimeoutError` como `cause`).
+ */
 const downloadFont = async (deps: FontLoaderDeps, url: string): Promise<Blob> => {
   try {
-    const response = await deps.fetch(url);
+    const response = await deps.fetch(url, {
+      signal: AbortSignal.timeout(deps.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS),
+    });
     if (!response.ok) throw new PdfFontLoadError(`La fuente ${url} respondió ${response.status}`);
     const blob = await response.blob();
     if (!isFontFile(new Uint8Array(await blob.slice(0, 4).arrayBuffer()))) {
@@ -196,6 +208,6 @@ export function createDocumentPdfFontLoader(
  * al llamar (no al importar) para que el módulo se pueda importar en Node.
  */
 export const documentPdfFontLoader = createDocumentPdfFontLoader({
-  fetch: (url) => fetch(url),
+  fetch: (url, init) => fetch(url, init),
   createObjectURL: (blob) => URL.createObjectURL(blob),
 });

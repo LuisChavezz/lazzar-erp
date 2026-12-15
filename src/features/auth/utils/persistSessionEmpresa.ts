@@ -11,6 +11,8 @@
  * Los intentos están acotados: si no se confirma, devuelve `false`.
  */
 
+import { DEFAULT_REQUEST_TIMEOUT_MS } from "@/src/constants/httpTimeouts";
+
 /** Pausas (ms) antes de cada comprobación; una reaplicación por cada una que falle. */
 export const PERSIST_CONFIRM_DELAYS_MS = [300, 1000] as const;
 
@@ -49,9 +51,17 @@ export async function persistSessionEmpresa({
   return false;
 }
 
-/** Empresa de la sesión persistida, leída sin caché de `/api/auth/session`. */
+/**
+ * Empresa de la sesión persistida, leída sin caché de `/api/auth/session`.
+ * Tope de `DEFAULT_REQUEST_TIMEOUT_MS` (EC-1104): al vencer rechaza con un
+ * `DOMException` `TimeoutError`, igual que un fallo de red, y quien llama lo
+ * trata como una sincronización fallida.
+ */
 export const readPersistedSessionEmpresa = async (): Promise<number | null | undefined> => {
-  const response = await fetch("/api/auth/session", { cache: "no-store" });
+  const response = await fetch("/api/auth/session", {
+    cache: "no-store",
+    signal: AbortSignal.timeout(DEFAULT_REQUEST_TIMEOUT_MS),
+  });
   if (!response.ok) return undefined;
   const session = (await response.json()) as { user?: { empresa?: number | null } } | null;
   return session?.user?.empresa;

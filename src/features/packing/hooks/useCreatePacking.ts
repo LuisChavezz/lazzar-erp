@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { AxiosError } from "axios";
+import { isNonJsonResponseError } from "@/src/utils/assertJsonResponse";
 import { looksLikeHtml } from "@/src/utils/drfWriteErrors";
 import { firstDrfMessage } from "@/src/utils/firstDrfMessage";
 import { drfLineMessages, readDrfLineErrors } from "@/src/utils/drfLineErrors";
@@ -133,10 +134,12 @@ export interface ParsedPackingError {
  * ¿El backend pudo guardar el embarque aunque la petición fallara? Sin respuesta
  * (red o tiempo) o con cualquier 5xx. Es más amplio que `unconfirmed`, que solo
  * decide el mensaje: un 5xx con JSON conserva el suyo, pero tampoco confirma
- * que no se haya guardado.
+ * que no se haya guardado. Un 200 que no es JSON (`isNonJsonResponseError`,
+ * EC-1104) tampoco lo confirma.
  */
 export const mayHaveSavedPacking = (error: unknown): boolean =>
-  error instanceof AxiosError && (!error.response || error.response.status >= 500);
+  error instanceof AxiosError &&
+  (!error.response || error.response.status >= 500 || isNonJsonResponseError(error));
 
 /**
  * Normaliza el error de `POST /wms/packings/`. Maneja las DOS formas del

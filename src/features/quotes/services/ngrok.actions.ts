@@ -8,10 +8,34 @@
  * URL del túnel para estas operaciones.
  */
 import axios from "axios";
+import { DEFAULT_REQUEST_TIMEOUT_MS, SLOW_REQUEST_TIMEOUT_MS } from "@/src/constants/httpTimeouts";
+import { isRequestTimeoutError, REQUEST_TIMEOUT_MESSAGE } from "@/src/utils/requestTimeout";
+import { assertJsonResponse } from "@/src/utils/assertJsonResponse";
 
-/** Mensaje del Route Handler, o un fallback si la respuesta no lo trae. */
+/**
+ * Cliente de los Route Handlers de `/api/embroidery-images` (mismo origen de
+ * Next, por eso no usa `v1_api`). Lleva el mismo tope que `v1_api` (EC-939,
+ * EC-1104); la subida pasa `SLOW_REQUEST_TIMEOUT_MS` por llamada, igual que el
+ * Route Handler hacia el túnel. `clarifyTimeoutError`: el timeout llega como
+ * `ETIMEDOUT` (`isRequestTimeoutError`).
+ */
+export const embroideryImagesClient = axios.create({
+  timeout: DEFAULT_REQUEST_TIMEOUT_MS,
+  transitional: { clarifyTimeoutError: true },
+});
+
+/* Los Route Handlers siempre responden JSON; una página HTML con 200 (p. ej. la
+ * de Next si la ruta falla al compilar) se rechaza como en `v1_api` (EC-1104). */
+embroideryImagesClient.interceptors.response.use(assertJsonResponse);
+
+/**
+ * Mensaje del Route Handler, el de tiempo agotado si la petición venció su
+ * tope, o un fallback si la respuesta no lo trae.
+ */
 const getRouteHandlerError = (error: unknown, fallback: string) => {
   if (axios.isAxiosError(error)) {
+    if (isRequestTimeoutError(error)) return REQUEST_TIMEOUT_MESSAGE;
+
     const data = error.response?.data;
 
     if (
@@ -80,7 +104,7 @@ export interface NgrokImagesResponse {
  */
 export const fetchEmbroideryImages = async (): Promise<NgrokImagesResponse> => {
   try {
-    const { data } = await axios.get<NgrokImagesResponse>("/api/embroidery-images");
+    const { data } = await embroideryImagesClient.get<NgrokImagesResponse>("/api/embroidery-images");
     return data;
   } catch (error) {
     const message = getRouteHandlerError(
@@ -114,9 +138,10 @@ export const uploadEmbroideryImage = async (
 
   try {
     // Axios detecta automáticamente el Content-Type y el boundary al recibir FormData.
-    const { data } = await axios.post<NgrokUploadResponse>(
+    const { data } = await embroideryImagesClient.post<NgrokUploadResponse>(
       "/api/embroidery-images/upload",
       formData,
+      { timeout: SLOW_REQUEST_TIMEOUT_MS },
     );
 
     return data;

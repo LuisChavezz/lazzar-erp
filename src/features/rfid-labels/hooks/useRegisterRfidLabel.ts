@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { AxiosError } from "axios";
+import { isNonJsonResponseError } from "@/src/utils/assertJsonResponse";
 import { firstDrfMessage } from "@/src/utils/firstDrfMessage";
 import { readableTextBody, requestFailureMessage } from "@/src/utils/requestFailureMessage";
 import { registrarRfidLabelImpresion } from "../services/actions";
@@ -104,10 +105,12 @@ export const RFID_REGISTER_UNCERTAIN_NOTE =
  * respondió 5xx —un proxy puede devolver 502/504 después de que la vista
  * terminó—. Un 4xx es un rechazo definitivo: `store_impresion` corre en una
  * transacción y la validación ocurre antes de escribir, así que no persistió
- * nada. Un error que no es de Axios se trata como incierto por precaución.
+ * nada. Un error que no es de Axios se trata como incierto por precaución, igual
+ * que un 200 que no es JSON (`isNonJsonResponseError`, EC-1104).
  */
 export function isUncertainRegisterOutcome(error: unknown): boolean {
   if (!(error instanceof AxiosError)) return true;
+  if (isNonJsonResponseError(error)) return true;
   const status = error.response?.status;
   return status === undefined || status >= 500;
 }

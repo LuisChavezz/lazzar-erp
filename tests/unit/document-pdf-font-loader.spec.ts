@@ -8,6 +8,9 @@ import {
   PdfFontLoadError,
   type PdfFontRegistry,
 } from "@/src/pdfs/shared/documentPdfFontLoader";
+import { DEFAULT_REQUEST_TIMEOUT_MS } from "@/src/constants/httpTimeouts";
+import { isRequestTimeoutError } from "@/src/utils/requestTimeout";
+import { hangingFetch, shortenAbortTimeouts } from "./support/hangingFetch";
 
 /**
  * EC-942: las fuentes de los PDFs (Arimo y, desde EC-958, su respaldo de
@@ -235,4 +238,42 @@ test("el reintento tras un fallo también lo comparten las llamadas simultáneas
 
   expect(requested).toHaveLength(6);
   expect(registrations).toHaveLength(2);
+});
+
+test("cada archivo lleva el tope por defecto y uno colgado falla como fuente, y la descarga falla (EC-1104)", async () => {
+  const signals: (AbortSignal | null | undefined)[] = [];
+  const timeouts = shortenAbortTimeouts();
+  const loader = createDocumentPdfFontLoader({
+    fetch: (url, init) => {
+      signals.push(init?.signal);
+      return url.endsWith("Arimo-Bold.ttf") ? hangingFetch(url, init) : Promise.resolve(fontResponse(url));
+    },
+    createObjectURL: () => "blob:test/x",
+  });
+  try {
+    const failure = await loader.download().catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(PdfFontLoadError);
+    expect(isRequestTimeoutError((failure as Error).cause)).toBe(true);
+    expect(signals).toHaveLength(3);
+    expect(signals.every((signal) => signal instanceof AbortSignal)).toBe(true);
+    expect(timeouts.requested).toEqual([
+      DEFAULT_REQUEST_TIMEOUT_MS,
+      DEFAULT_REQUEST_TIMEOUT_MS,
+      DEFAULT_REQUEST_TIMEOUT_MS,
+    ]);
+  } finally {
+    timeouts.restore();
+  }
+});
+
+test("el tope se puede inyectar (timeoutMs) y el siguiente intento vuelve a descargar", async () => {
+  let hang = true;
+  const loader = createDocumentPdfFontLoader({
+    fetch: (url, init) => (hang ? hangingFetch(url, init) : Promise.resolve(fontResponse(url))),
+    createObjectURL: () => "blob:test/x",
+    timeoutMs: 30,
+  });
+  await expect(loader.download()).rejects.toBeInstanceOf(PdfFontLoadError);
+  hang = false;
+  await expect(loader.download()).resolves.toHaveLength(3);
 });

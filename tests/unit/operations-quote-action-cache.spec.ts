@@ -200,7 +200,7 @@ test.describe("mutaciones de Ventas invalidan Mesa de Control (EC-1043)", () => 
       data: { id: 900 },
       status: 200,
       statusText: "OK",
-      headers: {},
+      headers: { "content-type": "application/json" },
       config,
     });
   });

@@ -2,6 +2,7 @@
 
 import { InventariosIcon, RouteIcon } from "@/src/components/Icons";
 import { KpiCard, type KpiItem } from "@/src/components/KpiGrid";
+import { ErrorDisplay } from "@/src/components/ui/ErrorDisplay";
 import { destinoTone } from "../constants/pickingDestinoTone";
 import type { PickingsResumen } from "../interfaces/picking.interface";
 import { getProgramacionDestinoLabel } from "../utils/pickingDestino";
@@ -12,9 +13,31 @@ const miles = (n: number) => n.toLocaleString("es-MX", { maximumFractionDigits: 
  * KPIs de surtidos desde `GET /wms/pickings/resumen/`: el backend cuenta TODO
  * el conjunto con los filtros vigentes (no solo la página), sin cancelados, y
  * "hoy" es su día de México. `resumen` `undefined` = cargando: se muestran
- * guiones, nunca ceros que parezcan datos.
+ * guiones, nunca ceros que parezcan datos. Si la carga inicial falló
+ * (`isError`, el `isInitialError` de la consulta) se muestra el error con
+ * "Reintentar" en lugar de quedarse en "Cargando…" (EC-1104).
  */
-export function PickingStats({ resumen, isFiltered }: { resumen: PickingsResumen | undefined; isFiltered: boolean }) {
+export function PickingStats({
+  resumen,
+  isFiltered,
+  isError = false,
+  onRetry,
+}: {
+  resumen: PickingsResumen | undefined;
+  isFiltered: boolean;
+  isError?: boolean;
+  onRetry?: () => void;
+}) {
+  if (isError) {
+    return (
+      <ErrorDisplay
+        title="Error al cargar los indicadores"
+        message="No se pudieron cargar los indicadores de surtido."
+        onRetry={onRetry}
+      />
+    );
+  }
+
   const r = resumen;
   const destinos = (r?.piezas_por_destino ?? []).filter((d) => d.piezas > 0);
   const total = destinos.reduce((acc, d) => acc + d.piezas, 0);

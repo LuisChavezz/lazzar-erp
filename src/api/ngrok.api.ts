@@ -1,5 +1,7 @@
 import "server-only";
 import axios from "axios";
+import { DEFAULT_REQUEST_TIMEOUT_MS } from "@/src/constants/httpTimeouts";
+import { assertJsonResponse } from "@/src/utils/assertJsonResponse";
 
 /**
  * Cliente axios para el servidor de archivos interno expuesto vía túnel ngrok.
@@ -30,12 +32,19 @@ const getNgrokConfig = () => {
   return { baseURL, token };
 };
 
+/* Mismo tope que `v1_api` (EC-939, EC-1104): sin él, un túnel que acepta la
+ * conexión y no responde dejaba al Route Handler esperando hasta el límite de
+ * la función. La subida pasa `SLOW_REQUEST_TIMEOUT_MS` por llamada.
+ * `clarifyTimeoutError` hace que el timeout llegue como `ETIMEDOUT`
+ * (`isRequestTimeoutError`). */
 const ngrok_api = axios.create({
   headers: {
     // Omite la pantalla de advertencia del free tier de ngrok.
     "ngrok-skip-browser-warning": "true",
   },
   proxy: false,
+  timeout: DEFAULT_REQUEST_TIMEOUT_MS,
+  transitional: { clarifyTimeoutError: true },
 });
 
 /* Configuración perezosa: resolver las variables por petición hace que una
@@ -50,5 +59,11 @@ ngrok_api.interceptors.request.use((config) => {
 
   return config;
 });
+
+/* Las dos rutas del servidor de archivos responden JSON. Una página HTML del
+ * túnel con 200 (la intersticial o una de error de ngrok) se rechaza como en
+ * `v1_api` (EC-1104), y el Route Handler responde 502 en vez de reenviar un
+ * string como si fuera la galería. */
+ngrok_api.interceptors.response.use(assertJsonResponse);
 
 export { ngrok_api };

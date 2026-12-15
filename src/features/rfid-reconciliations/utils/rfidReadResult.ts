@@ -1,4 +1,5 @@
 import { AxiosError } from "axios";
+import { isNonJsonResponseError } from "@/src/utils/assertJsonResponse";
 import { drfFieldMessage, firstDrfFieldMessage } from "@/src/utils/firstDrfFieldMessage";
 import { firstDrfMessage } from "@/src/utils/firstDrfMessage";
 import { forbiddenDetailMessage, isForbiddenError, isNotFoundError } from "@/src/utils/drfWriteErrors";
@@ -161,7 +162,8 @@ export const classifyBatchError = (error: unknown, batchSize: number): RfidReadB
   }
   if (error instanceof AxiosError) {
     const status = error.response?.status;
-    if (status === undefined || status >= 500) {
+    // Un 200 que no es JSON (EC-1104) tampoco dice qué guardó: como un 5xx.
+    if (status === undefined || status >= 500 || isNonJsonResponseError(error)) {
       return { kind: "retry", message: extractErrorMessage(error, "El servidor no respondió.") };
     }
     if (status === 400) {

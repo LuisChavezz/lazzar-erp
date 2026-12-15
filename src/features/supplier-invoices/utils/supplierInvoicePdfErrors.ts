@@ -1,4 +1,5 @@
 import { AxiosError } from "axios";
+import { isNonJsonResponseError } from "@/src/utils/assertJsonResponse";
 import { firstDrfMessage } from "@/src/utils/firstDrfMessage";
 import { isRequestTimeoutError, REQUEST_TIMEOUT_MESSAGE } from "@/src/utils/requestTimeout";
 import { MAX_SUPPLIER_INVOICE_PDF_LABEL } from "../constants/supplierInvoicePdf";
@@ -47,7 +48,8 @@ export const uploadPdfErrorMessage = (error: unknown): string => {
     return `No se pudo enviar el archivo. Es posible que supere el tamaño permitido (${MAX_SUPPLIER_INVOICE_PDF_LABEL}) o que se haya perdido la conexión. Intenta de nuevo.`;
   }
   if (status === 404) return NOT_FOUND_MESSAGE;
-  if (status !== undefined && status >= 500) {
+  // Un 200 que no es JSON (EC-1104) no trae un mensaje del backend: como un 5xx.
+  if ((status !== undefined && status >= 500) || isNonJsonResponseError(error)) {
     return "El servidor no pudo guardar el PDF. Intenta de nuevo en unos momentos.";
   }
   return drfClientErrorMessage(error, "archivo", fallback);

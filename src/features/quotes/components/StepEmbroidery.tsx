@@ -16,6 +16,10 @@ import {
 } from "../constants/embroideryPositions";
 import type { EmbroiderySpecBooleanField, EmbroiderySpecErrorsById, EmbroiderySpecForm } from "../types";
 import { useFetchEmbroideryImages } from "../hooks/useFetchEmbroideryImages";
+import {
+  embroideryGalleryErrorMessage,
+  GALLERY_TOAST_ERROR_FALLBACK,
+} from "../constants/embroideryGalleryErrors";
 import { admitsCode, type LocationRule } from "../utils/processCompatibility";
 import { EmbroideryImageSelector } from "./EmbroideryImageSelector";
 
@@ -125,6 +129,7 @@ export const StepEmbroidery = memo(function StepEmbroidery({
     data: galleryData,
     hasLoaded: hasLoadedGallery,
     isInitialError: isGalleryError,
+    error: galleryError,
     refetch: refetchGallery,
   } = useFetchEmbroideryImages(email);
   // Sin respuesta todavía y sin fallo inicial (antes, el `isPending` de TanStack).
@@ -135,11 +140,11 @@ export const StepEmbroidery = memo(function StepEmbroidery({
   // el hook: `isInitialError` nunca es `true` con datos, así que no se duplican.
   useEffect(() => {
     if (isGalleryError) {
-      toast.error("No se pudieron cargar las imágenes del servidor.", {
+      toast.error(embroideryGalleryErrorMessage(galleryError, GALLERY_TOAST_ERROR_FALLBACK), {
         id: "embroidery-images-initial-error",
       });
     }
-  }, [isGalleryError]);
+  }, [isGalleryError, galleryError]);
 
   const galleryImages = galleryData?.imagenes ?? [];
 
@@ -507,6 +512,7 @@ export const StepEmbroidery = memo(function StepEmbroidery({
                         galleryImages={galleryImages}
                         isFetchingGallery={isFetchingGallery}
                         isGalleryError={isGalleryError}
+                        galleryError={galleryError}
                         onRetryGallery={refetchGallery}
                         onImageUploaded={(url) => handleImageUploaded(spec.id, url)}
                         onImageFromGallery={(url) => onUpdateSpec(spec.id, "imagen", url)}

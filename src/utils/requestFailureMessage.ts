@@ -1,6 +1,7 @@
 import { isAxiosError } from "axios";
 import { looksLikeHtml } from "./drfWriteErrors";
 import { REQUEST_TIMEOUT_MESSAGE, isRequestTimeoutError } from "./requestTimeout";
+import { isNonJsonResponseError } from "./assertJsonResponse";
 
 /** La petición no llegó al servidor o su respuesta no llegó (red caída, CORS por un corte). */
 export const NETWORK_ERROR_MESSAGE = "No se pudo conectar con el servidor. Revisa tu conexión e intenta de nuevo.";
@@ -21,8 +22,11 @@ export const readableTextBody = (data: unknown): string | undefined => {
 /**
  * El motivo, en español, de una petición que se quedó SIN respuesta legible:
  * timeout (`REQUEST_TIMEOUT_MESSAGE`), sin respuesta (`NETWORK_ERROR_MESSAGE`)
- * o un 5xx sin JSON ni texto legible (`SERVER_ERROR_MESSAGE`). Nunca devuelve
- * el texto crudo de axios ("Network Error", "timeout of 30000ms exceeded").
+ * o un 5xx sin JSON ni texto legible (`SERVER_ERROR_MESSAGE`). Una respuesta
+ * exitosa que no es JSON (`isNonJsonResponseError`, EC-1104) cuenta como esa
+ * última: su cuerpo (una página de un proxy) no es un mensaje del backend.
+ * Nunca devuelve el texto crudo de axios ("Network Error", "timeout of 30000ms
+ * exceeded").
  *
  * `undefined` cuando el backend sí respondió algo que se puede mostrar (un
  * `400`/`403`/`409` con su mensaje, que se muestra tal cual) o el error no es
@@ -31,6 +35,7 @@ export const readableTextBody = (data: unknown): string | undefined => {
 export const requestFailureMessage = (error: unknown): string | undefined => {
   if (!isAxiosError(error)) return undefined;
   if (isRequestTimeoutError(error)) return REQUEST_TIMEOUT_MESSAGE;
+  if (isNonJsonResponseError(error)) return SERVER_ERROR_MESSAGE;
   const response = error.response;
   if (!response) return NETWORK_ERROR_MESSAGE;
   if (response.status >= 500) {

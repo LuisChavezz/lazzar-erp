@@ -6,9 +6,10 @@ import { api } from "@/src/api/api";
 import { v1_api } from "@/src/api/v1.api";
 import { DEFAULT_REQUEST_TIMEOUT_MS } from "@/src/constants/httpTimeouts";
 import { isActionOutcomeUnknown } from "@/src/utils/actionOutcome";
+import { defaultQueryRetry } from "@/src/utils/defaultQueryRetry";
 import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
 import { officialCfdiErrorMessage } from "@/src/utils/officialCfdiFile";
-import { isRequestTimeoutError, REQUEST_TIMEOUT_MESSAGE } from "@/src/utils/requestTimeout";
+import { isRequestTimeoutError, REQUEST_TIMEOUT_MESSAGE, withTimeoutSignal } from "@/src/utils/requestTimeout";
 
 /**
  * EC-939: `v1_api` y `api` llevan un tope de tiempo por defecto y
@@ -121,4 +122,96 @@ test("una petición de v1_api que vence su tope rechaza con ETIMEDOUT y respeta 
   } finally {
     Object.assign(v1_api.defaults, previous);
   }
+});
+
+/** Rechazo de un `fetch` cortado por `AbortSignal.timeout` (EC-1104). */
+const fetchTimeout = () => new DOMException("The operation was aborted due to timeout", "TimeoutError");
+/** Rechazo de un `fetch` cortado por un `AbortController` (desmontaje): no es un timeout. */
+const fetchAbort = () => new DOMException("This operation was aborted", "AbortError");
+
+test("isRequestTimeoutError reconoce el TimeoutError de un fetch y descarta su AbortError", () => {
+  expect(isRequestTimeoutError(fetchTimeout())).toBe(true);
+  expect(isRequestTimeoutError(fetchAbort())).toBe(false);
+  // Solo un DOMException: un Error cualquiera con ese nombre no cuenta.
+  expect(isRequestTimeoutError(Object.assign(new Error("x"), { name: "TimeoutError" }))).toBe(false);
+});
+
+test("el TimeoutError real de AbortSignal.timeout (y combinado con AbortSignal.any) cuenta como timeout", async () => {
+  const alone = AbortSignal.timeout(10);
+  const combined = AbortSignal.any([new AbortController().signal, AbortSignal.timeout(10)]);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(isRequestTimeoutError(alone.reason)).toBe(true);
+  expect(isRequestTimeoutError(combined.reason)).toBe(true);
+});
+
+test("un fetch que vence su tope muestra el mensaje de timeout y no se reintenta", () => {
+  expect(extractErrorMessage(fetchTimeout(), "No se pudo preparar el correo.")).toBe(REQUEST_TIMEOUT_MESSAGE);
+  expect(defaultQueryRetry(0, fetchTimeout())).toBe(false);
+  // Un aborto conserva su comportamiento: mensaje propio del error y reintento.
+  expect(defaultQueryRetry(0, fetchAbort())).toBe(true);
+});
+
+/** Quita `AbortSignal.any` mientras corre `run`, como en Safari 17.3 o Firefox 123. */
+const withoutAbortSignalAny = async (run: () => Promise<void>) => {
+  const original = AbortSignal.any;
+  // @ts-expect-error -- se simula un navegador sin `AbortSignal.any`.
+  delete AbortSignal.any;
+  try {
+    await run();
+  } finally {
+    AbortSignal.any = original;
+  }
+};
+
+test.describe("withTimeoutSignal (EC-1104)", () => {
+  for (const [label, wrap] of [
+    ["con AbortSignal.any nativo", (run: () => Promise<void>) => run()],
+    ["sin AbortSignal.any (respaldo)", withoutAbortSignalAny],
+  ] as const) {
+    test(`${label}: vence el tope con un TimeoutError`, async () => {
+      await wrap(async () => {
+        const { signal, cleanup } = withTimeoutSignal(new AbortController().signal, 20);
+        await new Promise((resolve) => setTimeout(resolve, 80));
+        expect(signal.aborted).toBe(true);
+        expect(isRequestTimeoutError(signal.reason)).toBe(true);
+        cleanup();
+      });
+    });
+
+    test(`${label}: la señal de quien llama aborta antes del tope y no es un timeout`, async () => {
+      await wrap(async () => {
+        const caller = new AbortController();
+        const { signal, cleanup } = withTimeoutSignal(caller.signal, 60_000);
+        caller.abort();
+        expect(signal.aborted).toBe(true);
+        expect(isRequestTimeoutError(signal.reason)).toBe(false);
+        cleanup();
+      });
+    });
+
+    test(`${label}: una señal ya abortada da una señal abortada`, async () => {
+      await wrap(async () => {
+        const caller = new AbortController();
+        caller.abort();
+        const { signal, cleanup } = withTimeoutSignal(caller.signal, 60_000);
+        expect(signal.aborted).toBe(true);
+        cleanup();
+      });
+    });
+  }
+
+  test("sin AbortSignal.any, cleanup suelta el temporizador: la señal ya no se aborta", async () => {
+    await withoutAbortSignalAny(async () => {
+      const { signal, cleanup } = withTimeoutSignal(new AbortController().signal, 20);
+      cleanup();
+      await new Promise((resolve) => setTimeout(resolve, 80));
+      expect(signal.aborted).toBe(false);
+    });
+  });
+
+  test("sin señal de quien llama es solo el tope", async () => {
+    const { signal } = withTimeoutSignal(undefined, 20);
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(isRequestTimeoutError(signal.reason)).toBe(true);
+  });
 });

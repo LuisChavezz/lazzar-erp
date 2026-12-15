@@ -2,6 +2,7 @@ import axios from "axios";
 import { NextResponse } from "next/server";
 import { ngrok_api } from "@/src/api/ngrok.api";
 import { requireAuthenticatedSession } from "@/src/lib/routeHandlers";
+import { isRequestTimeoutError, REQUEST_TIMEOUT_MESSAGE } from "@/src/utils/requestTimeout";
 import type { NgrokImagesResponse } from "@/src/features/quotes/services/ngrok.actions";
 
 export const runtime = "nodejs";
@@ -48,6 +49,11 @@ export async function GET() {
     return NextResponse.json(data);
   } catch (error) {
     console.error("Error al obtener las imagenes de bordado:", error);
+
+    // El túnel no respondió dentro del tope de `ngrok_api` (EC-1104).
+    if (isRequestTimeoutError(error)) {
+      return NextResponse.json({ error: REQUEST_TIMEOUT_MESSAGE }, { status: 504 });
+    }
 
     if (axios.isAxiosError(error)) {
       return NextResponse.json(

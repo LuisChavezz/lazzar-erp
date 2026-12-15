@@ -1,6 +1,7 @@
 import axios from "axios";
 import { removeApiVersion } from "../utils/removeApiVersion";
 import { DEFAULT_REQUEST_TIMEOUT_MS } from "@/src/constants/httpTimeouts";
+import { assertJsonResponse } from "@/src/utils/assertJsonResponse";
 
 /**
  * Cliente de autenticación (login, MFA, logout, refresh y el `authorize()` de
@@ -20,5 +21,12 @@ const api = axios.create({
   timeout: DEFAULT_REQUEST_TIMEOUT_MS,
   transitional: { clarifyTimeoutError: true },
 });
+
+/**
+ * Misma regla que `v1_api` (EC-1104): una respuesta exitosa que no es JSON
+ * (login, MFA, refresh o el `GET /auth/user/` de `authorize()`) rechaza con
+ * `ERR_BAD_RESPONSE` en vez de entregar un string como si fueran los datos.
+ */
+api.interceptors.response.use(assertJsonResponse);
 
 export { api };

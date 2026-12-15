@@ -3,6 +3,7 @@ import {
   NO_SESSION_RELOAD_WINDOW_MS,
   SESSION_RECOVERY_DELAYS_MS,
   classifySessionResponse,
+  probeSession,
   shouldReloadForNoSession,
 } from "@/src/features/auth/utils/sessionRecovery";
 import {
@@ -11,6 +12,8 @@ import {
 } from "@/src/utils/getSidebarItems";
 import { getRouteSectionsForSession } from "@/src/utils/routeSections";
 import { appRouteGroups } from "@/src/constants/appRoutes";
+import { DEFAULT_REQUEST_TIMEOUT_MS } from "@/src/constants/httpTimeouts";
+import { hangingFetch, shortenAbortTimeouts } from "./support/hangingFetch";
 
 /**
  * EC-767: recuperación de la sesión de NextAuth en el cliente y secciones del
@@ -108,5 +111,58 @@ test.describe("shouldReloadForNoSession", () => {
     expect(shouldReloadForNoSession(JSON.stringify({ url, at: now - NO_SESSION_RELOAD_WINDOW_MS - 1 }), url, now)).toBe(true);
     expect(shouldReloadForNoSession(JSON.stringify({ url: url + "?x=1", at: now }), url, now)).toBe(true);
     expect(shouldReloadForNoSession("{roto", url, now)).toBe(true);
+  });
+});
+
+test.describe("probeSession (EC-1104)", () => {
+  test("una consulta colgada da 'failed' al vencer el tope, que por defecto es el de siempre", async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = hangingFetch as typeof fetch;
+    try {
+      const started = Date.now();
+      await expect(probeSession(new AbortController().signal, 50)).resolves.toBe("failed");
+      expect(Date.now() - started).toBeLessThan(2_000);
+
+      const timeouts = shortenAbortTimeouts();
+      try {
+        await expect(probeSession(new AbortController().signal)).resolves.toBe("failed");
+        expect(timeouts.requested).toEqual([DEFAULT_REQUEST_TIMEOUT_MS]);
+      } finally {
+        timeouts.restore();
+      }
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  test("sin AbortSignal.any (Safari 17.3, Firefox 123) la consulta funciona y conserva el tope", async () => {
+    const originalFetch = globalThis.fetch;
+    const originalAny = AbortSignal.any;
+    // @ts-expect-error -- se simula un navegador sin `AbortSignal.any`.
+    delete AbortSignal.any;
+    try {
+      globalThis.fetch = (async () =>
+        new Response(JSON.stringify({}), { status: 200, headers: { "Content-Type": "application/json" } })) as typeof fetch;
+      await expect(probeSession(new AbortController().signal)).resolves.toBe("none");
+
+      globalThis.fetch = hangingFetch as typeof fetch;
+      await expect(probeSession(new AbortController().signal, 30)).resolves.toBe("failed");
+    } finally {
+      globalThis.fetch = originalFetch;
+      AbortSignal.any = originalAny;
+    }
+  });
+
+  test("el desmontaje (signal propia) sigue cortando la consulta antes del tope", async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = hangingFetch as typeof fetch;
+    try {
+      const controller = new AbortController();
+      const probe = probeSession(controller.signal, 60_000);
+      controller.abort();
+      await expect(probe).resolves.toBe("failed");
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });
