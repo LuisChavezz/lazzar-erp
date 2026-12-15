@@ -132,6 +132,28 @@ const regimenOutcome = (
   return { kind: "choose", options };
 };
 
+/**
+ * Texto del aviso de régimen bajo el select, o `null` si no hay aviso (sin
+ * constancia, o el régimen quedó preseleccionado). `selectedId` es el régimen
+ * del formulario: en captura manual, si ya hay uno, se dice que se conservó.
+ */
+export const csfRegimenHintMessage = (
+  outcome: CsfRegimenOutcome | null,
+  selectedId: number,
+): string | null => {
+  if (!outcome || outcome.kind === "preselected") return null;
+  if (outcome.kind === "choose") {
+    return `La constancia trae ${outcome.options.length} regímenes vigentes: elige uno.`;
+  }
+  const reason =
+    outcome.options.length > 0
+      ? "Ningún régimen vigente de la constancia está en el catálogo del ERP"
+      : "La constancia no trae un régimen vigente";
+  return selectedId
+    ? `${reason}: se conservó el régimen actual; puedes cambiarlo en la lista.`
+    : `${reason}: elígelo en la lista.`;
+};
+
 export const applyCustomerCsf = ({
   mode,
   current,

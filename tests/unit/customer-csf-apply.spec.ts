@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { applyCustomerCsf } from "@/src/features/customers/utils/applyCustomerCsf";
+import { applyCustomerCsf, csfRegimenHintMessage } from "@/src/features/customers/utils/applyCustomerCsf";
 import { customerFiscalExtrasPayload } from "@/src/features/customers/utils/customerFiscalExtras";
 import { validateCustomerCsfFile } from "@/src/features/customers/constants/customerCsf";
 import type { CustomerFormValues } from "@/src/features/customers/schemas/customer.schema";
@@ -308,6 +308,33 @@ test.describe("applyCustomerCsf: régimen", () => {
     const r = applied(applyCustomerCsf({ mode: "create", current, datos: datos(), catalogRegimenIds: CATALOG }));
     expect(r.regimen.kind).toBe("preselected");
     expect(r.changedFields).not.toContain("sat_regimen_fiscal");
+  });
+});
+
+test.describe("csfRegimenHintMessage", () => {
+  test("sin régimen seleccionado pide elegirlo", () => {
+    expect(csfRegimenHintMessage({ kind: "manual", options: [] }, 0)).toBe(
+      "La constancia no trae un régimen vigente: elígelo en la lista.",
+    );
+    expect(csfRegimenHintMessage({ kind: "manual", options: [{ regimen: UNKNOWN, selectable: false }] }, 0)).toBe(
+      "Ningún régimen vigente de la constancia está en el catálogo del ERP: elígelo en la lista.",
+    );
+  });
+
+  test("con un régimen ya seleccionado dice que se conservó", () => {
+    expect(csfRegimenHintMessage({ kind: "manual", options: [] }, 7)).toBe(
+      "La constancia no trae un régimen vigente: se conservó el régimen actual; puedes cambiarlo en la lista.",
+    );
+    expect(csfRegimenHintMessage({ kind: "manual", options: [{ regimen: UNKNOWN, selectable: false }] }, 7)).toMatch(
+      /se conservó el régimen actual/,
+    );
+  });
+
+  test("varios regímenes piden elegir uno; preseleccionado o sin constancia, sin aviso", () => {
+    const choose = { kind: "choose" as const, options: [{ regimen: R601, selectable: true }, { regimen: R612, selectable: true }] };
+    expect(csfRegimenHintMessage(choose, 7)).toBe("La constancia trae 2 regímenes vigentes: elige uno.");
+    expect(csfRegimenHintMessage({ kind: "preselected", regimen: R601 }, 1)).toBeNull();
+    expect(csfRegimenHintMessage(null, 0)).toBeNull();
   });
 });
 

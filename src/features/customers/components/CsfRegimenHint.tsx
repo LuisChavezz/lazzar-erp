@@ -1,6 +1,10 @@
 "use client";
 
-import type { CsfRegimenOption, CsfRegimenOutcome } from "../utils/applyCustomerCsf";
+import {
+  csfRegimenHintMessage,
+  type CsfRegimenOption,
+  type CsfRegimenOutcome,
+} from "../utils/applyCustomerCsf";
 
 interface CsfRegimenHintProps {
   outcome: CsfRegimenOutcome | null;
@@ -22,14 +26,8 @@ const optionLabel = ({ regimen }: CsfRegimenOption) =>
  * régimen seleccionado no pinta nada (ya figura en "Campos actualizados").
  */
 export function CsfRegimenHint({ outcome, selectedId, onPick }: CsfRegimenHintProps) {
-  if (!outcome || outcome.kind === "preselected") return null;
-
-  const message =
-    outcome.kind === "choose"
-      ? `La constancia trae ${outcome.options.length} regímenes vigentes: elige uno.`
-      : outcome.options.length > 0
-        ? "Ningún régimen vigente de la constancia está en el catálogo del ERP: elígelo en la lista."
-        : "La constancia no trae un régimen vigente: elígelo en la lista.";
+  const message = csfRegimenHintMessage(outcome, selectedId);
+  if (!outcome || outcome.kind === "preselected" || !message) return null;
 
   return (
     <div className="space-y-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 dark:border-amber-500/30 dark:bg-amber-500/10">
