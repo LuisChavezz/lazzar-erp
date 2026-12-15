@@ -49,10 +49,12 @@ export const INVOICE_CFDI_STATE_CONFIG: Record<InvoiceCfdiState, StatusBadgeConf
     cls: "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400",
     dot: "bg-emerald-500",
   },
+  // Lima y no gris: el estatus `Borrador` de la misma fila (y `Cancelada` en la
+  // fila de CxC, que usa este mapa) ya usa slate.
   sin_timbrar: {
     label: "Sin timbrar",
-    cls: "bg-slate-100 text-slate-600 dark:bg-slate-500/15 dark:text-slate-300",
-    dot: "bg-slate-400",
+    cls: "bg-lime-50 text-lime-700 dark:bg-lime-500/10 dark:text-lime-400",
+    dot: "bg-lime-500",
   },
   timbrado_pendiente: {
     label: "Timbrado pendiente",
@@ -64,10 +66,12 @@ export const INVOICE_CFDI_STATE_CONFIG: Record<InvoiceCfdiState, StatusBadgeConf
     cls: "bg-fuchsia-50 text-fuchsia-700 dark:bg-fuchsia-500/10 dark:text-fuchsia-400",
     dot: "bg-fuchsia-500",
   },
+  // Naranja y no rojo, como en notas de crédito (EC-1105): el estatus
+  // `Cancelada` de la misma fila ya usa rojo.
   cancelado_sat: {
     label: "Cancelado ante el SAT",
-    cls: "bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-400",
-    dot: "bg-red-500",
+    cls: "bg-orange-50 text-orange-700 dark:bg-orange-500/10 dark:text-orange-400",
+    dot: "bg-orange-500",
   },
 };
 
