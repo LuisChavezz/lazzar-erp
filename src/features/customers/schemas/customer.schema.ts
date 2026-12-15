@@ -26,6 +26,11 @@ const CustomerFormObject = z.object({
   codigo_postal: z.string().min(1, "Requerido"),
   ciudad: z.string().min(1, "Requerido"),
   estado: z.string().min(1, "Requerido"),
+  // Opcionales, con el `max_length` de `Cliente` en el backend (EC-1113).
+  numero_exterior: z.string().max(20, "Máximo 20 caracteres"),
+  numero_interior: z.string().max(20, "Máximo 20 caracteres"),
+  delegacion: z.string().max(120, "Máximo 120 caracteres"),
+  curp: z.string().max(18, "Máximo 18 caracteres"),
   sat_regimen_fiscal: z.number().int().min(1, "Requerido"),
   sat_uso_cfdi: z.number().int().min(1, "Requerido"),
   // Ambos se capturan como TEXTO (ver `CustomerForm`) y vacío equivale a 0. Los

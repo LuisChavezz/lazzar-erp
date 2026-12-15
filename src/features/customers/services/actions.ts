@@ -11,6 +11,8 @@ import {
 } from "../interfaces/customer.interface";
 import { CustomerAddress, CustomerAddressCreate } from "../interfaces/customer-address.interface";
 import type { CustomerKpis } from "../interfaces/customer-kpis.interface";
+import type { CustomerCsfImport } from "../interfaces/customer-csf.interface";
+import { SLOW_REQUEST_TIMEOUT_MS } from "@/src/constants/httpTimeouts";
 
 /**
  * Indicadores de clientes (`GET /terceros/clientes/kpis/`), calculados por el
@@ -63,6 +65,24 @@ export const updateCustomer = async (id: number, customer: CustomerCreate): Prom
   const response = await v1_api.put<Customer>(`/terceros/clientes/${id}/`, customer);
   return response.data;
 }
+
+/**
+ * Lee una Constancia de Situación Fiscal (PDF) para prellenar el formulario:
+ * `POST /terceros/clientes/importar-csf/`, multipart con el único campo
+ * `archivo`. No guarda nada. `postForm` y no `post`: con la cabecera JSON por
+ * defecto Axios serializaría el `FormData` y el archivo se perdería (mismo
+ * criterio que `uploadSupplierInvoicePdf`). Es una subida: tope lento.
+ */
+export const importCustomerCsf = async (file: File): Promise<CustomerCsfImport> => {
+  const formData = new FormData();
+  formData.append("archivo", file);
+  const { data } = await v1_api.postForm<CustomerCsfImport>(
+    "/terceros/clientes/importar-csf/",
+    formData,
+    { timeout: SLOW_REQUEST_TIMEOUT_MS },
+  );
+  return data;
+};
 
 /**
  * Verifica un RFC con la misma regla que el guardado del cliente. `cliente`

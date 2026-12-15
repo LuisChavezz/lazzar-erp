@@ -27,6 +27,16 @@ export interface Customer {
   codigo_postal: string;
   ciudad: string;
   estado: string;
+  /**
+   * Domicilio fiscal y CURP (EC-1113). Opcionales: una fila de otra lectura
+   * puede no traerlos, y el PUT de la edición los omite entonces para no
+   * borrar lo guardado (`customerFiscalExtrasPayload`).
+   */
+  numero_exterior?: string | null;
+  numero_interior?: string | null;
+  /** Municipio o demarcación territorial. */
+  delegacion?: string | null;
+  curp?: string | null;
   activo: boolean;
   sat_regimen_fiscal: RegimenFiscal["id_sat_regimen_fiscal"];
   sat_uso_cfdi: UsoCfdi["id_sat_uso_cfdi"];
@@ -190,6 +200,11 @@ export interface CustomerCreate {
   estado: string;
   sat_regimen_fiscal: RegimenFiscal["id_sat_regimen_fiscal"];
   sat_uso_cfdi: UsoCfdi["id_sat_uso_cfdi"];
+  /** Vacío = `null`. Omitidos en el PUT, el backend conserva lo guardado. */
+  numero_exterior?: string | null;
+  numero_interior?: string | null;
+  delegacion?: string | null;
+  curp?: string | null;
   /**
    * Opcionales en POST y PUT: omitidos, el alta usa 0 y la edición CONSERVA el
    * valor guardado. Por eso la edición solo los manda si el usuario los cambió.

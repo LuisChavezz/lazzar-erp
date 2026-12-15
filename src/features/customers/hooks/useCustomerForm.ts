@@ -16,6 +16,7 @@ import { Customer, CustomerCreate } from "../interfaces/customer.interface";
 import { useCreateCustomer } from "./useCreateCustomer";
 import { useUpdateCustomer } from "./useUpdateCustomer";
 import { getCustomerFormFields } from "./customerErrorMessages";
+import { customerFiscalExtrasPayload } from "../utils/customerFiscalExtras";
 import { useSessionCompany } from "@/src/features/workspace/hooks/useSessionCompany";
 import { useSatInfo } from "../../sat/hooks/useSatInfo";
 import { getSessionCompanyBlockMessage } from "@/src/features/workspace/utils/sessionCompanyMessages";
@@ -83,6 +84,10 @@ export const emptyValues: CustomerFormValues = {
   codigo_postal: "",
   ciudad: "",
   estado: "",
+  numero_exterior: "",
+  numero_interior: "",
+  delegacion: "",
+  curp: "",
   sat_regimen_fiscal: 0,
   sat_uso_cfdi: 0,
   // Vacíos y no "0"/"0.00": el placeholder ya muestra el cero y así no hay que
@@ -143,6 +148,10 @@ export function useCustomerForm({
       codigo_postal: customerToEdit.codigo_postal,
       ciudad: customerToEdit.ciudad,
       estado: customerToEdit.estado,
+      numero_exterior: customerToEdit.numero_exterior ?? "",
+      numero_interior: customerToEdit.numero_interior ?? "",
+      delegacion: customerToEdit.delegacion ?? "",
+      curp: customerToEdit.curp ?? "",
       sat_regimen_fiscal: hasRegimen ? customerToEdit.sat_regimen_fiscal : 0,
       sat_uso_cfdi: hasUsoCfdi ? customerToEdit.sat_uso_cfdi : 0,
       dias_credito: String(customerToEdit.dias_credito),
@@ -256,8 +265,18 @@ export function useCustomerForm({
         return;
       }
 
-      // El crédito se arma aparte: `rest` nunca lo lleva.
-      const { dias_credito, limite_credito, ...rest } = normalizedValues;
+      // El crédito y los campos opcionales del domicilio fiscal se arman
+      // aparte: `rest` no lleva ninguno.
+      const {
+        dias_credito,
+        limite_credito,
+        numero_exterior,
+        numero_interior,
+        delegacion,
+        curp,
+        ...rest
+      } = normalizedValues;
+      const fiscalExtras = { numero_exterior, numero_interior, delegacion, curp };
       const credit = toCreditPayload({ dias_credito, limite_credito });
 
       if (isEditing && customerToEdit) {
@@ -279,6 +298,7 @@ export function useCustomerForm({
         const updatePayload: CustomerCreate = {
           empresa: customerToEdit.empresa ?? sessionCompany.companyId,
           ...rest,
+          ...customerFiscalExtrasPayload(fiscalExtras, customerToEdit),
           ...changedCredit,
         };
 
@@ -306,6 +326,7 @@ export function useCustomerForm({
       const createPayload: CustomerCreate = {
         empresa: sessionCompany.companyId,
         ...rest,
+        ...customerFiscalExtrasPayload(fiscalExtras),
         ...(includeCredit ? credit : {}),
       };
 
