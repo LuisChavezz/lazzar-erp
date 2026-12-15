@@ -4,7 +4,12 @@ import {
   customerToFormValues,
   toCustomerWriteFields,
 } from "@/src/features/customers/utils/customerWritePayload";
-import { customerEditReadState } from "@/src/features/customers/utils/customerEditRead";
+import {
+  CUSTOMER_EDIT_READ,
+  customerEditErrorMessage,
+  customerEditReadState,
+} from "@/src/features/customers/utils/customerEditRead";
+import { detailLoadErrorMessage } from "@/src/utils/detailLoadError";
 import { applyCustomerCsf } from "@/src/features/customers/utils/applyCustomerCsf";
 import type { Customer } from "@/src/features/customers/interfaces/customer.interface";
 import type { CustomerCsfDatos } from "@/src/features/customers/interfaces/customer-csf.interface";
@@ -163,6 +168,7 @@ test.describe("toCustomerWriteFields (alta)", () => {
 
 test.describe("customerEditReadState", () => {
   const base = {
+    isValidId: true,
     hasData: true,
     isPlaceholderData: false,
     isFetchedAfterMount: true,
@@ -192,5 +198,28 @@ test.describe("customerEditReadState", () => {
 
   test("404/403 es no disponible", () => {
     expect(customerEditReadState({ ...base, hasData: false, isNotFound: true })).toBe("not-found");
+  });
+
+  test("un id inválido es no disponible, no una carga sin fin", () => {
+    expect(
+      customerEditReadState({ ...base, isValidId: false, hasData: false, isFetchedAfterMount: false, dataUpdatedAt: 0 }),
+    ).toBe("not-found");
+  });
+});
+
+test.describe("lectura de la edición", () => {
+  test("relee al abrir y sin toast de relectura fallida", () => {
+    expect(CUSTOMER_EDIT_READ).toEqual({ refetchOnMount: "always", silent: true });
+  });
+
+  test("relectura fallida con detalle en caché (error null): invita a reintentar", () => {
+    expect(customerEditErrorMessage(null, 41)).toBe("No se pudo cargar el cliente #41. Intenta de nuevo.");
+  });
+
+  test("con el error de la carga inicial, el texto estándar de detalle", () => {
+    const error = new Error("boom");
+    expect(customerEditErrorMessage(error, 41)).toBe(
+      detailLoadErrorMessage(error, { subject: "el cliente", id: 41, forbiddenFallback: "No tienes acceso a este cliente." }),
+    );
   });
 });

@@ -39,13 +39,16 @@ import { findCustomerInListPages } from "../utils/customerList";
  * deshabilitada (y `isPending` para siempre), así que la vista debe resolverlo
  * antes de mirar el estado de carga.
  *
- * `refetchOnMount: "always"` (opcional) relee al montar aunque el detalle esté
- * en caché y vigente: la edición (`CustomerEditForm`) lo usa y espera esa
- * lectura (`isFetchedAfterMount`) antes de sembrar el formulario.
+ * Opciones de la edición (`CUSTOMER_EDIT_READ`, `CustomerEditForm`):
+ * `refetchOnMount: "always"` relee al montar aunque el detalle esté en caché y
+ * vigente (la edición espera esa lectura, `isFetchedAfterMount`, antes de
+ * sembrar el formulario); `silent` quita el toast de relectura fallida ("Mostrando
+ * datos anteriores"), porque la edición no muestra esos datos y pinta su propio
+ * error. Sin opciones, el hook se comporta como siempre.
  */
 export const useCustomer = (
   customerId: string,
-  { refetchOnMount }: { refetchOnMount?: "always" } = {},
+  { refetchOnMount, silent }: { refetchOnMount?: "always"; silent?: boolean } = {},
 ) => {
   const queryClient = useQueryClient();
   const numericId = parsePositiveId(customerId);
@@ -81,6 +84,7 @@ export const useCustomer = (
         toastId: "customer-detail-refetch-error",
         errorMessage: "No se pudo actualizar el cliente. Mostrando datos anteriores.",
         isDefinitiveError: isNotFoundOrForbiddenError,
+        silent,
       },
     );
 

@@ -4,10 +4,10 @@ import { useState } from "react";
 import { ErrorState } from "@/src/components/ErrorState";
 import { FormCancelButton, FormSecondaryButton } from "@/src/components/FormButtons";
 import { Loader } from "@/src/components/Loader";
-import { detailLoadErrorMessage, isRetryableLoadError } from "@/src/utils/detailLoadError";
+import { isRetryableLoadError } from "@/src/utils/detailLoadError";
 import type { CustomerDetail } from "../interfaces/customer.interface";
 import { useCustomer } from "../hooks/useCustomer";
-import { customerEditReadState } from "../utils/customerEditRead";
+import { CUSTOMER_EDIT_READ, customerEditErrorMessage, customerEditReadState } from "../utils/customerEditRead";
 import CustomerForm from "./CustomerForm";
 
 interface CustomerEditFormProps {
@@ -38,11 +38,13 @@ export function CustomerEditForm({ customerId, showCreditFields, onSuccess, onCa
     isPlaceholderData,
     isInitialError,
     isNotFound,
+    isValidId,
     refetch,
-  } = useCustomer(customerId, { refetchOnMount: "always" });
+  } = useCustomer(customerId, CUSTOMER_EDIT_READ);
   const [snapshot, setSnapshot] = useState<CustomerDetail | null>(null);
 
   const readState = customerEditReadState({
+    isValidId,
     hasData: data !== undefined,
     isPlaceholderData,
     isFetchedAfterMount,
@@ -72,11 +74,7 @@ export function CustomerEditForm({ customerId, showCreditFields, onSuccess, onCa
           message={
             notFound
               ? "El cliente no existe, se dio de baja o no tienes acceso a él."
-              : detailLoadErrorMessage(error, {
-                  subject: "el cliente",
-                  id: Number(customerId),
-                  forbiddenFallback: "No tienes acceso a este cliente.",
-                })
+              : customerEditErrorMessage(error, Number(customerId))
           }
         />
         <div className="flex justify-end gap-3">
