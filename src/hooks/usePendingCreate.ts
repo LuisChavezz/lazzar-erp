@@ -6,6 +6,7 @@ import {
   PENDING_RETRY_SERVER_ERROR_HINT,
   classifyPendingRetryError,
   type PendingCreateDocument,
+  type PendingRetryOutcome,
 } from "@/src/utils/pendingCreateOutcome";
 
 /** Un envío de alta: su `Idempotency-Key` y el cuerpo EXACTO que viajó. */
@@ -54,6 +55,18 @@ export interface PendingCreateConfig<T, M> {
    * que nada quede listo para reenviar los mismos datos con otra clave.
    */
   onDone?: () => void;
+  /**
+   * Opcional (EC-1110): clasifica el error del reenvío ANTES que la regla común
+   * (`classifyPendingRetryError`), para un módulo cuyo alta puede responder un
+   * error con el documento YA registrado (la nota de crédito: un `400` con
+   * `nota_credito`). Devolver `undefined` deja la regla común. Puede ser
+   * asíncrono (p. ej. releer el documento antes de decidir). Sin él, el reenvío
+   * se clasifica exactamente como antes.
+   */
+  classifyRetryError?: (
+    error: unknown,
+    meta: M,
+  ) => PendingRetryOutcome | undefined | Promise<PendingRetryOutcome | undefined>;
 }
 
 /** Opciones de un "Reintentar envío" disparado con el formulario montado. */
@@ -85,6 +98,7 @@ export function usePendingCreate<T, M>({
   onCreated,
   onFailed,
   onDone,
+  classifyRetryError,
 }: PendingCreateConfig<T, M>) {
   // El envío en curso o perdido; el ref se lee en los handlers (síncrono).
   const submissionRef = useRef<PendingSubmission<M> | null>(null);
@@ -116,8 +130,11 @@ export function usePendingCreate<T, M>({
     try {
       document = await mutateAsync({ key: submission.key, body: submission.body });
     } catch (error) {
+      // Sin `classifyRetryError` no hay ningún `await` aquí: el camino común es
+      // el de siempre, síncrono.
+      const custom = classifyRetryError ? await classifyRetryError(error, submission.meta) : undefined;
       retryingRef.current = false;
-      const outcome = classifyPendingRetryError(error, documento);
+      const outcome = custom ?? classifyPendingRetryError(error, documento);
       refresh();
       if (outcome.kind === "pending") {
         setLastAttempt(outcome.message);
@@ -127,7 +144,8 @@ export function usePendingCreate<T, M>({
       }
       reset();
       if (outcome.kind === "resolved") {
-        toast.error(outcome.message);
+        if (outcome.duration === undefined) toast.error(outcome.message);
+        else toast.error(outcome.message, { duration: outcome.duration });
         onDone?.();
         return "resolved";
       }

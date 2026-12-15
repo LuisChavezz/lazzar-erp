@@ -82,7 +82,12 @@ export type PendingRetryOutcome =
    * Respuesta definitiva y el documento SÍ se registró (aunque luego se
    * eliminara o ya no se vea): se libera el bloqueo y se cierra el alta.
    */
-  | { kind: "resolved"; message: string }
+  | {
+      kind: "resolved";
+      message: string;
+      /** Duración del toast (ms) para un texto largo; sin ella, la del `<Toaster>`. */
+      duration?: number;
+    }
   /**
    * Otro error definitivo (un `400` de validación, otro `409`): el backend no
    * guardó nada ni consumió la clave. Se libera y se muestra como el alta normal.
