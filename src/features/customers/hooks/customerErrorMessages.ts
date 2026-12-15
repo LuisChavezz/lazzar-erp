@@ -25,6 +25,10 @@ const BASE_FORM_FIELDS: readonly CustomerFormField[] = [
   "codigo_postal",
   "ciudad",
   "estado",
+  "numero_exterior",
+  "numero_interior",
+  "delegacion",
+  "curp",
 ];
 
 // Solo el formulario del módulo de clientes pinta la sección de Crédito.

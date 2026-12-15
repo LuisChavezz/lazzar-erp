@@ -423,6 +423,28 @@ export default function CustomerForm({
                   </FormSelect>
                 )}
               </form.Field>
+              <form.Field name="curp">
+                {(field) => (
+                  <FormInput
+                    name={field.name}
+                    className={COMPACT_FIELD_CLS}
+                    value={field.state.value}
+                    maxLength={18}
+                    onChange={(event) => {
+                      field.handleChange(event.target.value);
+                      clearFieldErrors("curp");
+                    }}
+                    onBlur={() => {
+                      field.handleBlur();
+                      validateField("curp", field.state.value);
+                    }}
+                    label="CURP"
+                    placeholder="CURP (opcional)"
+                    forceUppercase
+                    error={getError("curp")}
+                  />
+                )}
+              </form.Field>
               <form.Field name="direccion_fiscal">
                 {(field) => (
                   <FormInput
@@ -441,6 +463,50 @@ export default function CustomerForm({
                     placeholder="Dirección fiscal"
                     forceUppercase
                     error={getError("direccion_fiscal")}
+                  />
+                )}
+              </form.Field>
+              <form.Field name="numero_exterior">
+                {(field) => (
+                  <FormInput
+                    name={field.name}
+                    className={COMPACT_FIELD_CLS}
+                    value={field.state.value}
+                    maxLength={20}
+                    onChange={(event) => {
+                      field.handleChange(event.target.value);
+                      clearFieldErrors("numero_exterior");
+                    }}
+                    onBlur={() => {
+                      field.handleBlur();
+                      validateField("numero_exterior", field.state.value);
+                    }}
+                    label="Número exterior"
+                    placeholder="Núm. ext."
+                    forceUppercase
+                    error={getError("numero_exterior")}
+                  />
+                )}
+              </form.Field>
+              <form.Field name="numero_interior">
+                {(field) => (
+                  <FormInput
+                    name={field.name}
+                    className={COMPACT_FIELD_CLS}
+                    value={field.state.value}
+                    maxLength={20}
+                    onChange={(event) => {
+                      field.handleChange(event.target.value);
+                      clearFieldErrors("numero_interior");
+                    }}
+                    onBlur={() => {
+                      field.handleBlur();
+                      validateField("numero_interior", field.state.value);
+                    }}
+                    label="Número interior"
+                    placeholder="Núm. int. (opcional)"
+                    forceUppercase
+                    error={getError("numero_interior")}
                   />
                 )}
               </form.Field>
@@ -483,6 +549,28 @@ export default function CustomerForm({
                     label="Código Postal"
                     placeholder="C.P."
                     error={getError("codigo_postal")}
+                  />
+                )}
+              </form.Field>
+              <form.Field name="delegacion">
+                {(field) => (
+                  <FormInput
+                    name={field.name}
+                    className={COMPACT_FIELD_CLS}
+                    value={field.state.value}
+                    maxLength={120}
+                    onChange={(event) => {
+                      field.handleChange(event.target.value);
+                      clearFieldErrors("delegacion");
+                    }}
+                    onBlur={() => {
+                      field.handleBlur();
+                      validateField("delegacion", field.state.value);
+                    }}
+                    label="Municipio o delegación"
+                    placeholder="Municipio o delegación"
+                    forceUppercase
+                    error={getError("delegacion")}
                   />
                 )}
               </form.Field>
