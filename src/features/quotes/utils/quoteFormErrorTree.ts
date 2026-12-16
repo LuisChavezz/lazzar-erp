@@ -11,6 +11,7 @@
  */
 import type { FormFieldError } from "@/src/utils/getFieldError";
 import type { QuoteItem } from "../interfaces/quote.interface";
+import { resolveQuoteFormLinePricing } from "./quoteFormLinePricing";
 
 export type ErrorNode = {
   [key: string]: ErrorNode | FormFieldError | ErrorNode[] | undefined;
@@ -78,12 +79,17 @@ export const getPathValue = (source: unknown, path: string) => {
   return current;
 };
 
-/** Recalcula `importe` de una partida a partir de cantidad, precio y descuento. */
+/**
+ * Recalcula `importe` de una partida a partir de cantidad, precio y descuento.
+ * El bruto sale de `resolveQuoteFormLinePricing`: con precios por talla
+ * cargados (edición, EC-1128) es Σ cantidad × precio de cada talla; sin ellos,
+ * `cantidad × precio` como siempre.
+ */
 export const normalizeItem = (item: QuoteItem): QuoteItem => {
   const cantidad = Number(item.cantidad) || 0;
   const precio = Number(item.precio) || 0;
   const descuento = Number(item.descuento) || 0;
-  const amount = cantidad * precio;
+  const amount = resolveQuoteFormLinePricing({ ...item, cantidad, precio }).amount;
   const descuentoAmount = amount * (descuento / 100);
   const importe = Number((amount - descuentoAmount).toFixed(2));
   return { ...item, cantidad, precio, descuento, importe };

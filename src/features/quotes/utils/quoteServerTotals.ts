@@ -7,8 +7,8 @@
  * - `subtotal_talla = cantidad × (precio de la talla o, si es nulo, del renglón)`
  * - `subtotal_linea = Σ subtotal_talla`; `subtotal = Σ subtotal_linea` (bruto)
  * - `gran_total = (subtotal − descuento_global + servicios extra + flete +
- *   seguros) × (1 + iva/100)`; `importe_sin_iva` es esa base e `importe_iva`
- *   el IVA.
+ *   seguros + otros cargos) × (1 + iva/100)`; `importe_sin_iva` es esa base e
+ *   `importe_iva` el IVA.
  *
  * Aquí no se recalcula nada de eso: se leen los montos guardados. La única
  * excepción es el importe de un renglón viejo que trae `subtotal_linea` en 0
@@ -16,7 +16,7 @@
  */
 
 /** Centavos de un monto de la API (string o número); lo que no es número cuenta 0. */
-const toCents = (value: string | number | null | undefined): number => {
+export const toCents = (value: string | number | null | undefined): number => {
   const amount = Number(value);
   return Number.isFinite(amount) ? Math.round(amount * 100) : 0;
 };
@@ -105,6 +105,12 @@ export const getQuoteLinePriceRange = (detail: QuoteLineSource): QuoteLinePriceR
   return { min: Math.min(...prices) / 100, max: Math.max(...prices) / 100 };
 };
 
+/** Texto de un rango de precios: "menor – mayor", con el formateador de la vista. */
+export const formatQuotePriceRange = (
+  { min, max }: QuoteLinePriceRange,
+  formatMoney: (amount: number) => string,
+): string => `${formatMoney(min)} – ${formatMoney(max)}`;
+
 /**
  * Texto de la celda "Precio u." del PDF y del correo. Si todas las tallas
  * comparten precio, ese precio (el del renglón tal como llega, si es el mismo);
@@ -115,8 +121,9 @@ export const formatQuoteLinePrice = (
   detail: QuoteLineSource,
   formatMoney: (amount: string | number | null | undefined) => string,
 ): string => {
-  const { min, max } = getQuoteLinePriceRange(detail);
-  if (min !== max) return `${formatMoney(min)} – ${formatMoney(max)}`;
+  const range = getQuoteLinePriceRange(detail);
+  const { min, max } = range;
+  if (min !== max) return formatQuotePriceRange(range, formatMoney);
   return toCents(detail.precio_unitario) === Math.round(min * 100)
     ? formatMoney(detail.precio_unitario)
     : formatMoney(min);
@@ -137,6 +144,7 @@ export type QuoteTotalsRowKey =
   | "servicios_extras"
   | "flete"
   | "seguros"
+  | "ieps"
   | "otros_cargos"
   | "importe_sin_iva"
   | "importe_iva"
@@ -159,6 +167,7 @@ type QuoteTotalsSource = {
   descuento_global?: string;
   flete?: string;
   seguros?: string;
+  ieps?: string;
   envio?: string;
   programa_bordados?: string;
   bordado_pantalones_extras?: string;
@@ -172,14 +181,13 @@ type QuoteTotalsSource = {
 };
 
 /**
- * Cargos de cabecera sin regla en el servidor (`CARGOS_SIN_REGLA` de
- * nucleo-erp, salvo `ieps`): con alguno distinto de 0 el servidor conserva el
- * `gran_total` del cliente, y los formularios los suman a la base del IVA. Hoy
- * valen 0 en todas las cotizaciones (nucleo-erp#1838).
+ * Cargos de cabecera que el servidor suma a la base del IVA junto con `flete`,
+ * `seguros` y los servicios extra: `OTROS_CARGOS` de nucleo-erp (#1838, antes
+ * `CARGOS_SIN_REGLA`), que ya no conservan el `gran_total` del cliente.
  *
- * `ieps` NO va: es un importe, pero ningún formulario lo suma al `gran_total`
- * (Mesa de Control lo reenvía tal cual, sin sumarlo), así que tampoco está en
- * `importe_sin_iva` y sumarlo aquí descuadraría el desglose.
+ * `ieps` también es de `OTROS_CARGOS` y está en `importe_sin_iva`, pero no va
+ * aquí: es un impuesto y se pinta en su propio renglón "IEPS", no mezclado con
+ * los cargos de servicio.
  */
 const OTROS_CARGOS_KEYS = [
   "envio",
@@ -216,6 +224,7 @@ export const buildQuoteTotalsRows = (quote: QuoteTotalsSource): QuoteTotalsRow[]
     },
     toCents(quote.flete) > 0 && { key: "flete", label: "Flete", amount: quote.flete },
     toCents(quote.seguros) > 0 && { key: "seguros", label: "Seguros", amount: quote.seguros },
+    toCents(quote.ieps) !== 0 && { key: "ieps", label: "IEPS", amount: quote.ieps },
     toCents(otherCharges) !== 0 && { key: "otros_cargos", label: "Otros cargos", amount: otherCharges },
     { key: "importe_sin_iva", label: "Importe sin IVA", amount: quote.importe_sin_iva },
     {

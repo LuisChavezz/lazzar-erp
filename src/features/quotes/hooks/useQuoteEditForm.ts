@@ -70,6 +70,10 @@ import {
 } from "../utils/quoteEditLoadState";
 import { mapQuoteDetalleToItem } from "../utils/mapQuoteDetalleToItem";
 import { computeCarriedDiscountSubtotals } from "../utils/quoteFormSubtotals";
+import {
+  buildEditSizesPayload,
+  keepLoadedSizePricesForSameLine,
+} from "../utils/quoteFormLinePricing";
 import { buildMuestraDetalle } from "../utils/buildMuestraDetalle";
 import { scrollToFirstValidationError } from "../utils/scrollToFirstValidationError";
 import {
@@ -355,6 +359,21 @@ export function useQuoteEditForm(quoteId: number) {
   }
   const storedDescuentoGlobal = descuentoSnapshot ?? 0;
 
+  /**
+   * IEPS GUARDADO. El formulario no lo captura, pero una recompra lo copia del
+   * pedido: se arrastra igual que el descuento (de la misma lectura) y se
+   * reenvía como el MISMO string que devolvió el servidor. Mandarlo en "0.00"
+   * lo borraba en cada edición. Desde nucleo-erp#1838 el servidor lo suma a la
+   * base del IVA, así que también entra en el total que se pinta, el que se
+   * envía y la regla del anticipo.
+   */
+  const [iepsSnapshot, setIepsSnapshot] = useState<string | null>(null);
+  if (initialFormValues && iepsSnapshot === null) {
+    setIepsSnapshot(quoteData?.ieps || "0.00");
+  }
+  const storedIeps = iepsSnapshot ?? "0.00";
+  const iepsAmount = Number(storedIeps) || 0;
+
   // Redirige inmediatamente si la cotización no es editable para evitar acceso directo por URL.
   useEffect(() => {
     if (!shouldRedirectToQuotesList) return;
@@ -509,6 +528,7 @@ export function useQuoteEditForm(quoteId: number) {
       const extras =
         (parsed.data.flete ?? 0) +
         (parsed.data.seguros ?? 0) +
+        iepsAmount +
         servicioEnvio +
         programaBordados +
         bordadoPantalones +
@@ -578,18 +598,17 @@ export function useQuoteEditForm(quoteId: number) {
           : [];
         const llevaCorteManga = Boolean(item.lleva_corte_manga);
         const corteMangaConfig = llevaCorteManga ? { tipo: "1" } : null;
-        const tallas =
-          item.tallas?.map((t) => ({
-            talla: t.tallaId,
-            cantidad: Math.max(0, Number(t.cantidad) || 0),
-            lleva_bordado: llevaBordado,
-            bordado_config: bordadoConfig,
-            lleva_reflejante: llevaReflejante,
-            reflejante_config: reflejanteConfig,
-            lleva_corte_manga: llevaCorteManga,
-            corte_manga_config: corteMangaConfig,
-          })) ?? [];
-        const precio_unitario = String(Number(item.precio).toFixed(2));
+        const precioRenglon = String(Number(item.precio).toFixed(2));
+        // Precio EFECTIVO de cada talla, siempre (EC-1128).
+        const tallas = buildEditSizesPayload(item, {
+          lleva_bordado: llevaBordado,
+          bordado_config: bordadoConfig,
+          lleva_reflejante: llevaReflejante,
+          reflejante_config: reflejanteConfig,
+          lleva_corte_manga: llevaCorteManga,
+          corte_manga_config: corteMangaConfig,
+        });
+        const precio_unitario = precioRenglon;
 
         // `tipo` es SOLO DE FORMULARIO y no se copia al payload: se lee aquí
         // para decidir la forma de la partida y se queda fuera del objeto.
@@ -670,7 +689,7 @@ export function useQuoteEditForm(quoteId: number) {
           descuento_global: totals.descuentoTotal
             ? String(totals.descuentoTotal.toFixed(2))
             : "0.00",
-          ieps: "0.00",
+          ieps: storedIeps,
           iva: IVA_TASA_FIJA,
           gran_total: totals.granTotal ? String(totals.granTotal.toFixed(2)) : "0.00",
           activo: true,
@@ -860,6 +879,7 @@ export function useQuoteEditForm(quoteId: number) {
     const extras =
       nonNegativeAmount(values.flete) +
       nonNegativeAmount(values.seguros) +
+      iepsAmount +
       servicioEnvioTotal +
       programaBordadosTotal +
       bordadoPantalonesTotal +
@@ -895,6 +915,7 @@ export function useQuoteEditForm(quoteId: number) {
     values.servicioEnvioActivo,
     extraServices,
     storedDescuentoGlobal,
+    iepsAmount,
   ]);
 
   useRevalidateAnticipoOnTotalChange(crossRules, granTotal);
@@ -928,7 +949,10 @@ export function useQuoteEditForm(quoteId: number) {
   };
 
   const update = (index: number, item: QuoteItem) => {
-    const normalized = normalizeItem(item);
+    // Otra prenda (producto, color o nombre de muestra): los precios por talla
+    // cargados eran de la anterior y se descartan (EC-1128). Hoy solo «Asignar
+    // color» cambia la identidad de una partida en la edición.
+    const normalized = normalizeItem(keepLoadedSizePricesForSameLine(watchedItems[index], item));
     form.setFieldValue(
       "items",
       watchedItems.map((current: QuoteItem, itemIndex: number) =>
@@ -1341,5 +1365,6 @@ export function useQuoteEditForm(quoteId: number) {
     openSizesEdit,
     handleSizesEditSave,
     handleSizesEditOpenChange,
+    iepsAmount,
   };
 }

@@ -199,11 +199,20 @@ export function useEditSizesDialog({
       if (!isValid) return;
 
       const updatedSizes = sizesState.getItemSizes(selectedRow.id, effectiveSizes);
-      const tallas = updatedSizes.map((size) => ({
-        tallaId: size.id,
-        nombre: size.nombre,
-        cantidad: size.cantidad,
-      }));
+      // Una talla que ya estaba conserva el precio con que se cargó (por
+      // `tallaId`); una nueva no trae ninguno y cuesta lo del renglón (EC-1128).
+      const loadedPriceBySize = new Map(
+        (item.tallas ?? []).map((talla) => [talla.tallaId, talla.loadedPrice])
+      );
+      const tallas = updatedSizes.map((size) => {
+        const loadedPrice = loadedPriceBySize.get(size.id);
+        return {
+          tallaId: size.id,
+          nombre: size.nombre,
+          cantidad: size.cantidad,
+          ...(loadedPrice != null && { loadedPrice }),
+        };
+      });
       // Recalcular cantidad total para mantener coherencia con el sumatorio de tallas.
       const totalCantidad = tallas.reduce((sum, t) => sum + t.cantidad, 0);
 

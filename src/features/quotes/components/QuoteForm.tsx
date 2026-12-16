@@ -18,6 +18,8 @@ import { EditIcon, EmbarquesIcon, PedidosIcon, PlusIcon } from "@/src/components
 import { MainDialog } from "@/src/components/MainDialog";
 import { getFieldError } from "../../../utils/getFieldError";
 import { formatQuoteAmount } from "../utils/formatQuoteAmount";
+import { resolveQuoteFormLinePricing } from "../utils/quoteFormLinePricing";
+import { formatQuotePriceRange } from "../utils/quoteServerTotals";
 import { QuoteFormSubtotalRows } from "./QuoteFormSubtotalRows";
 import {
   admitsProcess,
@@ -109,6 +111,12 @@ const CLASIFICACION_OPTIONS = [
 // Props del formulario: resultado del hook más el label personalizable del botón principal
 export type QuoteFormContentProps = QuoteFormHookResult & {
   submitLabel?: string;
+  /**
+   * IEPS de la cabecera que se pinta en el resumen. Solo la edición de
+   * cotización lo pasa (el guardado, que ya entra en el total); el alta y Mesa
+   * de Control pintan 0, como siempre.
+   */
+  iepsAmount?: number;
   /**
    * Qué puede hacer el usuario en el flujo que renderiza este formulario. Lo
    * pasan los WRAPPERS (`QuoteForm`, `QuoteEditForm`,
@@ -255,6 +263,7 @@ export function QuoteFormContent({
   customerAddresses,
   handleSelectShippingAddress,
   submitLabel = "Guardar Cotización",
+  iepsAmount = 0,
   capabilities,
   removalBlockedReason,
   removalBlockedExtraServicesCount = 0,
@@ -1655,7 +1664,16 @@ export function QuoteFormContent({
                   const cantidad = Number(currentItem?.cantidad) || 0;
                   const precio = Number(currentItem?.precio) || 0;
                   const descuento = Number(currentItem?.descuento) || 0;
-                  const amount = cantidad * precio;
+                  // Mismo bruto que `normalizeItem` y los totales: con precios por
+                  // talla cargados (edición, EC-1128), Σ cantidad × precio de cada
+                  // talla; sin ellos, `cantidad × precio`.
+                  const linePricing = resolveQuoteFormLinePricing({
+                    cantidad,
+                    precio,
+                    loadedLinePrice: currentItem?.loadedLinePrice,
+                    tallas: currentItem?.tallas,
+                  });
+                  const amount = linePricing.amount;
                   const descuentoAmount = amount * (descuento / 100);
                   const calculatedImporte = Number((amount - descuentoAmount).toFixed(2));
 
@@ -1924,6 +1942,24 @@ export function QuoteFormContent({
                             <p className="text-[10px] text-rose-600 dark:text-rose-400 text-right">
                               {precioError.message}
                             </p>
+                          )}
+                          {/* Tallas con precio distinto del renglón (p. ej. una
+                              recompra): el precio del renglón solo no explica el
+                              importe. Un precio común se pinta solo; si no, el rango. */}
+                          {linePricing.sizePricesDifferFromLine && (
+                            <div className="text-[10px] text-right leading-tight space-y-0.5">
+                              <p className="text-slate-500 dark:text-slate-400 tabular-nums">
+                                Por talla:{" "}
+                                {linePricing.hasMixedPrices
+                                  ? formatQuotePriceRange(linePricing.range, (value) =>
+                                      formatQuoteAmount(value, monedaCodigo)
+                                    )
+                                  : formatQuoteAmount(linePricing.range.min, monedaCodigo)}
+                              </p>
+                              <p className="text-amber-700 dark:text-amber-400">
+                                Cambiar el precio lo aplica a todas las tallas.
+                              </p>
+                            </div>
                           )}
                         </div>
                       </td>
@@ -2339,7 +2375,7 @@ export function QuoteFormContent({
               <div className="flex justify-between items-center text-sm">
                 <span className="text-slate-500">IEPS</span>
                 <span className="font-medium font-mono text-slate-700 dark:text-slate-200">
-                  {formatQuoteAmount(0, monedaCodigo)}
+                  {formatQuoteAmount(iepsAmount, monedaCodigo)}
                 </span>
               </div>
               <div className="flex justify-between items-center text-sm">
