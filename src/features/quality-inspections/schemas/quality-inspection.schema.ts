@@ -41,6 +41,9 @@ import {
 
 const QUANTITY_FORMAT_MESSAGE = "Cantidad inválida (hasta 2 decimales)";
 
+export const AUDITORIA_EXTERNA_LINE_MESSAGE =
+  "Con auditoría externa este renglón debe ir liberado y sin cantidad rechazada.";
+
 /**
  * Un campo de cantidad VACÍO vale 0 (decisión de producto): el inspector no
  * tiene que teclear "0" cuando no hay nada que aprobar o rechazar. El payload
@@ -135,6 +138,7 @@ export const buildQualityInspectionSchema = (expectedLineIds: number[]) =>
     .object({
       inspector: z.number().int().positive("Selecciona al inspector"),
       observaciones: z.string(),
+      auditoria_externa: z.boolean(),
       lineas: z.array(QualityInspectionLineSchema).min(1, "La recepción no tiene renglones"),
     })
     .superRefine((values, ctx) => {
@@ -147,6 +151,21 @@ export const buildQualityInspectionSchema = (expectedLineIds: number[]) =>
           code: "custom",
           path: ["lineas"],
           message: "Debes inspeccionar todos los renglones de la recepción en un solo envío.",
+        });
+      }
+      // «Auditoría externa» (nucleo-erp#1908): todo liberado y nada rechazado.
+      // Con la casilla los renglones se llenan solos y quedan bloqueados, así
+      // que esto solo es una defensa (y el mismo mensaje del 400 del backend).
+      if (values.auditoria_externa) {
+        values.lineas.forEach((line, index) => {
+          const rechazada = toScaledUnits(emptyAsZero(line.cantidad_rechazada));
+          if (line.resultado !== "liberado" || rechazada !== 0) {
+            ctx.addIssue({
+              code: "custom",
+              path: ["lineas", index, "suma"],
+              message: AUDITORIA_EXTERNA_LINE_MESSAGE,
+            });
+          }
         });
       }
     });
@@ -163,5 +182,7 @@ export type QualityInspectionLineValues = {
 export type QualityInspectionFormValues = {
   inspector: number;
   observaciones: string;
+  /** Casilla «Auditoría externa»: los renglones van todos liberados y bloqueados. */
+  auditoria_externa: boolean;
   lineas: QualityInspectionLineValues[];
 };

@@ -1,6 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { resolveBack } from "@/src/features/orders/components/PedidoDetailContent";
 import { bundleForBrowser } from "./support/browserBundle";
+import { qualityPendingCreatedMessage } from "@/src/features/quality-inspections/hooks/useCreateQualityInspection";
+import type { CreateQualityInspectionResponse } from "@/src/features/quality-inspections/interfaces/quality-inspection.interface";
 
 /**
  * EC-995: qué pide Calidad y cuándo. Monta en Chromium la
@@ -45,7 +47,15 @@ const STUBS = {
     exports.getQualityInspectionsPage = function (params) { return window.__request("lista", params); };
     exports.getQualityInspectionsFiltros = function (params) { return window.__request("filtros", params); };
     exports.getQualityInspectionsResumen = function () { return window.__request("resumen"); };
-    exports.createQualityInspection = function () { return window.__request("alta"); };
+    exports.createQualityInspection = function (submission) {
+      window.__altas = (window.__altas || []).concat([{ key: submission.key, body: submission.body }]);
+      window.__altaPayload = JSON.parse(submission.body);
+      if (window.__lose && window.__lose.alta) {
+        window.__lose.alta -= 1;
+        return Promise.reject({ isAxiosError: true, message: "Network Error" });
+      }
+      return window.__request("alta");
+    };
     exports.revertQualityInspection = function () { return window.__request("revertir"); };
   `,
   "@/src/features/receipts/services/actions": `
@@ -640,4 +650,272 @@ test("los enlaces al pedido llevan la vista validada, y «Volver a Calidad» reg
   expect(await requests(page)).toContain(
     'lista {"estado":"aprobada","search":"RC","ordering":"-estado,-id","limit":50,"offset":0}',
   );
+});
+
+test.describe("«Auditoría externa» (EC-1122)", () => {
+  const alta = (page: Page) =>
+    page.evaluate(() => (window as unknown as { __altaPayload: unknown }).__altaPayload);
+  const lineValues = (page: Page) =>
+    page.getByRole("dialog").locator("li").evaluateAll((items) =>
+      items.map((item) =>
+        [...item.querySelectorAll<HTMLInputElement | HTMLSelectElement>("input, select")].map((el) => [
+          el.name.replace(/^lineas\[\d+\]\./, ""),
+          el.value,
+          el.disabled,
+        ]),
+      ),
+    );
+
+  test("marcar llena y bloquea los renglones; desmarcar devuelve lo capturado tal cual", async ({ page }) => {
+    await open(page);
+    await row(page, "RC-50").click();
+    const dialog = page.getByRole("dialog");
+    // Renglón 1: 2 aprobadas + 1 rechazada con motivo; renglón 2 rechazado; renglón 3 sin tocar.
+    await dialog.locator('input[name="lineas[0].cantidad_aprobada"]').fill("2");
+    await dialog.locator('input[name="lineas[0].motivo_rechazo"]').fill("ROTO");
+    await button(page, "Rechazar todo SKU-2").click();
+    await dialog.locator('input[name="lineas[1].motivo_rechazo"]').fill("MANCHA");
+    const before = await lineValues(page);
+    expect(before[0]).toEqual([
+      ["cantidad_aprobada", "2", false], ["cantidad_rechazada", "1", false], ["resultado", "liberado", false],
+      ["motivo_rechazo", "ROTO", false],
+    ]);
+
+    await dialog.locator('label[for="auditoria_externa"]').click();
+    await expect(dialog.locator("#auditoria_externa")).toBeChecked();
+    const locked = await lineValues(page);
+    for (const fields of locked) {
+      expect(fields).toEqual([
+        ["cantidad_aprobada", "3", true], ["cantidad_rechazada", "0", true], ["resultado", "liberado", true],
+      ]);
+    }
+    await expect(button(page, "Aprobar todo (liberado)")).toBeDisabled();
+    await expect(button(page, "Rechazar todo SKU-2")).toBeDisabled();
+    await expect(button(page, "Aprobar todo SKU-2")).toBeDisabled();
+
+    await dialog.locator('label[for="auditoria_externa"]').click();
+    await expect(dialog.locator("#auditoria_externa")).not.toBeChecked();
+    expect(await lineValues(page)).toEqual(before);
+    // El renglón que nadie tocó sigue sin errores a la vista.
+    await expect(dialog.locator("li").nth(2).getByRole("alert")).toHaveCount(0);
+  });
+
+  test("con la casilla se manda auditoria_externa y detalle liberado; sin ella, sin la llave", async ({ page }) => {
+    await open(page);
+    await row(page, "RC-50").click();
+    await page.getByRole("dialog").locator('label[for="auditoria_externa"]').click();
+    await page.getByLabel("Inspector").selectOption("5");
+    await button(page, "Registrar").last().click();
+    await expect.poll(() => alta(page)).toEqual({
+      recepcion: 50,
+      inspector: 5,
+      auditoria_externa: true,
+      detalle: [1, 2, 3].map((id) => ({
+        recepcion_detalle: id, cantidad_aprobada: "3.00", cantidad_rechazada: "0.00", resultado: "liberado",
+        motivo_rechazo: null,
+      })),
+    });
+
+    await row(page, "RC-51").click();
+    await button(page, "Aprobar todo (liberado)").click();
+    await page.getByLabel("Inspector").selectOption("5");
+    await button(page, "Registrar").last().click();
+    await expect.poll(() => alta(page)).toMatchObject({ recepcion: 51 });
+    expect(Object.keys((await alta(page)) as object)).toEqual(["recepcion", "inspector", "detalle"]);
+  });
+
+  test("el 400 de auditoría se ve bajo su renglón", async ({ page }) => {
+    const message =
+      "Con auditoría externa se acepta toda la mercancía: el renglón 2 debe ir liberado y sin cantidad rechazada. Quita la casilla para rechazar.";
+    await open(page);
+    await page.evaluate((detalle) => {
+      (window as unknown as HarnessWindow).__fail.alta = { detalle };
+    }, message);
+    await row(page, "RC-50").click();
+    await page.getByRole("dialog").locator('label[for="auditoria_externa"]').click();
+    await page.getByLabel("Inspector").selectOption("5");
+    await button(page, "Registrar").last().click();
+    await expect(page.getByRole("dialog").locator("li").nth(1).getByRole("alert")).toHaveText(message);
+  });
+
+  test("historial: badge junto al resultado y Sí/No en el detalle", async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => {
+      const harness = window as unknown as HarnessWindow & { __inspection: (id: number, extra: object) => never };
+      harness.__done = [
+        harness.__inspection(7, { auditoria_externa: true }),
+        // Sin el campo (backend anterior a nucleo-erp#1908): «No», como en la exportación.
+        harness.__inspection(8, {}),
+      ];
+    });
+    await tab(page, "Inspeccionadas").click();
+    await expect(row(page, "RC-48")).toBeVisible();
+    const badge = page.getByText("Auditoría externa", { exact: true });
+    await expect(badge).toHaveCount(1);
+    await expect(page.getByRole("row").filter({ has: badge })).toContainText("RC-47");
+
+    await row(page, "RC-47").click();
+    await expect(page.getByRole("dialog").getByText("Auditoría externa", { exact: true }).locator("..")).toContainText("Sí");
+    await page.keyboard.press("Escape");
+    await row(page, "RC-48").click();
+    await expect(page.getByRole("dialog").getByText("Auditoría externa", { exact: true }).locator("..")).toContainText("No");
+  });
+});
+
+test.describe("envío pendiente de la inspección (Idempotency-Key)", () => {
+  const altas = (page: Page) =>
+    page.evaluate(() => (window as unknown as { __altas?: { key: string; body: string }[] }).__altas ?? []);
+
+  test("sin respuesta: aviso en el diálogo, sigue al cerrar y abrir otra, y «Reintentar envío» reusa la clave", async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => {
+      (window as unknown as { __lose: Record<string, number> }).__lose = { alta: 1 };
+    });
+    await row(page, "RC-50").click();
+    await button(page, "Aprobar todo (liberado)").click();
+    await page.getByLabel("Inspector").selectOption("5");
+    await button(page, "Registrar").last().click();
+
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByText("Reintentar envío")).toBeVisible();
+    await expect(button(page, "Registrar inspección")).toBeDisabled();
+    await expect(button(page, "Registrar inspección")).toHaveAttribute("aria-describedby", "quality-pending-create-note");
+
+    // Cerrar y abrir OTRA recepción: sigue bloqueado y dice cuál está pendiente.
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await row(page, "RC-51").click();
+    await expect(page.getByRole("dialog")).toContainText("Envío pendiente: recepción RC-50");
+
+    // Desde el diálogo de OTRA recepción el reintento no lo cierra.
+    await page.getByRole("dialog").getByRole("button", { name: "Reintentar envío" }).click();
+    await expect(page.getByText("Reintentar envío")).toHaveCount(0);
+    await expect(page.getByRole("dialog")).toBeVisible();
+    const [first, retry] = await altas(page);
+    expect(retry).toEqual(first);
+    expect(first.key).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  });
+
+  test("cada envío nuevo lleva una clave nueva; un 400 suelta la clave", async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => {
+      (window as unknown as HarnessWindow).__fail.alta = { detalle: "El renglón 1 inspecciona más de lo recibido." };
+    });
+    await row(page, "RC-50").click();
+    await button(page, "Aprobar todo (liberado)").click();
+    await page.getByLabel("Inspector").selectOption("5");
+    await button(page, "Registrar").last().click();
+    await expect(page.getByRole("dialog").locator("li").first().getByRole("alert")).toContainText("inspecciona más");
+    await expect(page.getByRole("dialog").getByText("Reintentar envío")).toHaveCount(0);
+
+    await page.evaluate(() => {
+      delete (window as unknown as HarnessWindow).__fail.alta;
+    });
+    await button(page, "Registrar").last().click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    const [first, second] = await altas(page);
+    expect(second.key).not.toBe(first.key);
+    expect(second.body).toBe(first.body);
+  });
+});
+
+test.describe("envío pendiente: aviso, reintento y rechazos", () => {
+  const altas = (page: Page) =>
+    page.evaluate(() => (window as unknown as { __altas?: { key: string; body: string }[] }).__altas ?? []);
+  /** Abre `folio`, aprueba todo, elige inspector y registra con la respuesta perdida. */
+  const submitLost = async (page: Page, folio = "RC-50") => {
+    await page.evaluate(() => {
+      (window as unknown as { __lose: Record<string, number> }).__lose = { alta: 1 };
+    });
+    await row(page, folio).click();
+    await button(page, "Aprobar todo (liberado)").click();
+    await page.getByLabel("Inspector").selectOption("5");
+    await button(page, "Registrar").last().click();
+    await expect(page.getByRole("dialog").getByText("Reintentar envío")).toBeVisible();
+  };
+  const failNextAlta = (page: Page, data: unknown) =>
+    page.evaluate((body) => {
+      (window as unknown as HarnessWindow).__fail.alta = body;
+    }, data);
+
+  test("al cerrar el diálogo el aviso sigue sobre la tabla y su reintento no abre ni cierra nada", async ({ page }) => {
+    await open(page);
+    await submitLost(page);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    const notice = page.locator("#quality-pending-create-list-note");
+    await expect(notice).toContainText("Envío pendiente: recepción RC-50");
+
+    await button(page, "Reintentar envío").click();
+    await expect(page.getByText("Reintentar envío")).toHaveCount(0);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    const [first, retry] = await altas(page);
+    expect(retry).toEqual(first);
+  });
+
+  test("reintentar desde el diálogo de OTRA recepción lo deja abierto, con su captura y desbloqueado", async ({ page }) => {
+    await open(page);
+    await submitLost(page, "RC-50");
+    await page.keyboard.press("Escape");
+    await row(page, "RC-51").click();
+    const dialog = page.getByRole("dialog");
+    await button(page, "Aprobar todo (liberado)").click();
+    await page.getByLabel("Inspector").selectOption("5");
+    await expect(dialog).toContainText("Envío pendiente: recepción RC-50");
+    await expect(button(page, "Registrar inspección")).toBeDisabled();
+
+    await dialog.getByRole("button", { name: "Reintentar envío" }).click();
+    await expect(page.getByText("Reintentar envío")).toHaveCount(0);
+    await expect(dialog).toBeVisible();
+    await expect(dialog.locator('input[name="lineas[0].cantidad_aprobada"]')).toHaveValue("3");
+    await expect(dialog.getByLabel("Inspector")).toHaveValue("5");
+    await expect(button(page, "Registrar inspección")).toBeEnabled();
+  });
+
+  test("una respuesta perdida recarga la bandeja una sola vez", async ({ page }) => {
+    await open(page);
+    await expect(row(page, "RC-50")).toBeVisible();
+    await page.evaluate(() => {
+      (window as unknown as { __lose: Record<string, number> }).__lose = { alta: 1 };
+    });
+    await row(page, "RC-50").click();
+    await button(page, "Aprobar todo (liberado)").click();
+    await page.getByLabel("Inspector").selectOption("5");
+    await forgetRequests(page);
+    await button(page, "Registrar").last().click();
+    await expect(page.getByRole("dialog").getByText("Reintentar envío")).toBeVisible();
+    // Una vez cada una: la bandeja y el contador de «Inspeccionadas» (montado en su pestaña).
+    await expect.poll(() => requests(page)).toEqual(["onboarding", "resumen"]);
+    await page.waitForTimeout(300);
+    expect(await requests(page)).toEqual(["onboarding", "resumen"]);
+  });
+
+  test("un 400 al reintentar con el formulario de esa recepción se pinta bajo su renglón", async ({ page }) => {
+    await open(page);
+    await submitLost(page);
+    await failNextAlta(page, { detalle: "El renglón 2 inspecciona más de lo recibido." });
+    await button(page, "Reintentar envío").first().click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.locator("li").nth(1).getByRole("alert")).toHaveText("El renglón 2 inspecciona más de lo recibido.");
+    await expect(page.getByText("Reintentar envío")).toHaveCount(0);
+    await expect(button(page, "Registrar inspección")).toBeEnabled();
+  });
+
+  test("el 400 «no está en espera de calidad» al reintentar cierra el diálogo", async ({ page }) => {
+    await open(page);
+    await submitLost(page);
+    await failNextAlta(page, { estatus: "La recepción no está en espera de calidad." });
+    await button(page, "Reintentar envío").first().click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByText("Reintentar envío")).toHaveCount(0);
+  });
+
+  test("un reenvío que responde la inspección ya anulada no dice que la recepción quedó cerrada", () => {
+    const data = (estado: string) =>
+      ({ calidad_inspeccion: { recepcion_folio: "RC-50", estado }, movimiento_id: 1, movimiento_inventario_id: 1 }) as unknown as CreateQualityInspectionResponse;
+    expect(qualityPendingCreatedMessage(data("aprobada"))).toBe("Inspección registrada: RC-50 quedó cerrada");
+    expect(qualityPendingCreatedMessage(data("anulada"))).toBe(
+      "La inspección de RC-50 sí se registró, pero después se revirtió: la recepción volvió a En calidad.",
+    );
+  });
 });

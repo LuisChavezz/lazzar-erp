@@ -5,6 +5,7 @@ import { newIdempotencyKey } from "@/src/utils/idempotencyKey";
 import { postPurchaseOrder } from "@/src/features/purchase-orders/services/actions";
 import { createOcFromNeeds } from "@/src/features/purchase-needs/services/actions";
 import { createReceipt } from "@/src/features/receipts/services/actions";
+import { createQualityInspection } from "@/src/features/quality-inspections/services/actions";
 import { createSupplierInvoice } from "@/src/features/supplier-invoices/services/actions";
 import { parseSupplierInvoiceCreateError } from "@/src/features/supplier-invoices/hooks/useCreateSupplierInvoice";
 import { distributePurchaseOrderCreateError } from "@/src/features/purchase-orders/hooks/usePostPurchaseOrder";
@@ -144,6 +145,8 @@ test.describe("servicios de Compras: clave y cuerpo exactos, 200 y 201", () => {
     { name: "orden de compra", url: "/compras/ordenes/onboarding/", send: postPurchaseOrder, replay: 200 },
     { name: "OC desde necesidades", url: "/compras/ordenes/desde-necesidades/", send: createOcFromNeeds, replay: 201 },
     { name: "recepción", url: "/compras/recepciones/onboarding/", send: createReceipt, replay: 200 },
+    // EC-1122 (nucleo-erp#1850): la inspección de Calidad, como la recepción.
+    { name: "inspección de calidad", url: "/compras/calidad-inspecciones/onboarding/", send: createQualityInspection, replay: 200 },
     { name: "factura de proveedor", url: "/finanzas/facturas-proveedor/", send: createSupplierInvoice, replay: 201 },
   ];
 

@@ -94,6 +94,12 @@ export interface CreateQualityInspectionPayload {
   recepcion: number;
   inspector: number;
   observaciones?: string;
+  /**
+   * Casilla «Auditoría externa» (EC-1122, nucleo-erp#1908): se acepta toda la
+   * mercancía. Solo va cuando está marcada; `detalle` se manda igual, con cada
+   * renglón `liberado` y sin cantidad rechazada (si no, 400 en `detalle`).
+   */
+  auditoria_externa?: true;
   detalle: CreateQualityInspectionLine[];
 }
 
@@ -155,6 +161,12 @@ export interface QualityInspection {
    * listado y detalle; opcional por si un backend anterior no lo manda.
    */
   tiene_devolucion_pendiente?: boolean;
+  /**
+   * Se registró con la casilla «Auditoría externa» (nucleo-erp#1908): se aceptó
+   * toda la mercancía como `liberado`. Listado, detalle, alta y `revertir/`;
+   * opcional por si un backend anterior no lo manda. El backend no lo filtra.
+   */
+  auditoria_externa?: boolean;
 }
 
 /** `GET calidad-inspecciones/filtros/` (EC-1018): solo los valores presentes. */

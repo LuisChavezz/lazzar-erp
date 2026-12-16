@@ -1,27 +1,26 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
 import { useForm, useStore } from "@tanstack/react-form";
 import type { FormFieldError } from "@/src/utils/getFieldError";
-import { toSendableDecimal } from "@/src/utils/decimal";
 import { fieldNameFromIssuePath } from "@/src/utils/fieldNameFromIssuePath";
 import { scrollToFirstValidationError } from "@/src/utils/scrollToFirstValidationError";
 import { useMutationLock } from "@/src/hooks/useMutationLock";
 import {
   buildQualityInspectionSchema,
   type QualityInspectionFormValues,
+  type QualityInspectionLineValues,
 } from "../schemas/quality-inspection.schema";
 import {
   CREATE_QUALITY_INSPECTION_MUTATION_KEY,
   useCreateQualityInspection,
+  type QualityInspectionPendingCreate,
+  type QualityRetryTarget,
 } from "./useCreateQualityInspection";
-import { QUALITY_DECIMAL_PLACES } from "../utils/qualityQuantities";
-import type {
-  CreateQualityInspectionPayload,
-  QualityPendingReception,
-  QualityResultado,
-} from "../interfaces/quality-inspection.interface";
+import { buildQualityInspectionPayload } from "../utils/buildQualityInspectionPayload";
+import { applyAuditoriaExterna } from "../utils/qualityApproveAll";
+import type { QualityPendingReception } from "../interfaces/quality-inspection.interface";
 import type {
   ParsedQualityInspectionError,
   QualityLineErrorField,
@@ -32,6 +31,10 @@ interface UseQualityInspectionFormParams {
   onSuccess: () => void;
   /** La recepción dejó de estar pendiente (otra persona la inspeccionó). */
   onStale: () => void;
+  /** La inspección pendiente (`useQualityInspectionPendingCreate`), de la bandeja. */
+  pendingCreate: QualityInspectionPendingCreate;
+  /** Aquí se registra el formulario para el rechazo de «Reintentar envío». */
+  retryTargetRef?: { current: QualityRetryTarget | null };
 }
 
 const LINE_ERROR_FIELDS: QualityLineErrorField[] = [
@@ -47,26 +50,10 @@ type LineServerErrors =Record<number, Partial<Record<QualityLineErrorField, stri
 const toFieldError = (message: string | undefined): FormFieldError | undefined =>
   message ? ({ message } as FormFieldError) : undefined;
 
-function buildPayload(
-  receptionId: number,
-  value: QualityInspectionFormValues,
-): CreateQualityInspectionPayload {
-  const observaciones = value.observaciones.trim();
-  return {
-    recepcion: receptionId,
-    inspector: value.inspector,
-    ...(observaciones ? { observaciones } : {}),
-    detalle: value.lineas.map((line) => ({
-      recepcion_detalle: line.recepcion_detalle,
-      // El schema ya garantizó el formato: `toSendableDecimal` canoniza
-      // ("12." → "12.00") y devuelve null solo para el campo vacío, que vale 0.
-      cantidad_aprobada: toSendableDecimal(line.cantidad_aprobada, QUALITY_DECIMAL_PLACES) ?? "0.00",
-      cantidad_rechazada:
-        toSendableDecimal(line.cantidad_rechazada, QUALITY_DECIMAL_PLACES) ?? "0.00",
-      resultado: line.resultado as QualityResultado,
-      motivo_rechazo: line.motivo_rechazo.trim() || null,
-    })),
-  };
+/** Lo capturado al marcar «Auditoría externa», para devolverlo al desmarcarla. */
+interface AuditoriaSnapshot {
+  lineas: QualityInspectionLineValues[];
+  touched: ReadonlySet<string>;
 }
 
 /**
@@ -84,6 +71,8 @@ export function useQualityInspectionForm({
   reception,
   onSuccess,
   onStale,
+  pendingCreate,
+  retryTargetRef,
 }: UseQualityInspectionFormParams) {
   const formRef = useRef<HTMLFormElement | null>(null);
   const schema = buildQualityInspectionSchema(reception.detalle.map((line) => line.id));
@@ -92,6 +81,7 @@ export function useQualityInspectionForm({
   const [showAllErrors, setShowAllErrors] = useState(false);
   const [serverLineErrors, setServerLineErrors] = useState<LineServerErrors>({});
   const [serverInspectorError, setServerInspectorError] = useState<string | undefined>();
+  const auditoriaSnapshot = useRef<AuditoriaSnapshot | null>(null);
 
   const handleServerError = (parsed: ParsedQualityInspectionError) => {
     if (parsed.stale) {
@@ -102,14 +92,28 @@ export function useQualityInspectionForm({
     setServerInspectorError(parsed.inspectorError);
   };
 
+  // El envío pendiente se resuelve en los callbacks de la MUTACIÓN, no en los
+  // de `mutate()`: el éxito y el rechazo de una recepción ya inspeccionada
+  // cierran el diálogo, y con el formulario desmontado los de `mutate()` no
+  // corren (la clave quedaría tomada y bloquearía el siguiente envío).
+  // Respuesta definitiva: la clave se suelta y el siguiente envío lleva una nueva.
   const mutation = useCreateQualityInspection({
-    onSuccess,
-    onServerError: handleServerError,
+    onSuccess: () => {
+      pendingCreate.clear();
+      onSuccess();
+    },
+    onServerError: (parsed) => {
+      pendingCreate.clear();
+      handleServerError(parsed);
+    },
+    // Sin respuesta, la inspección pudo registrarse: queda pendiente.
+    onLost: () => pendingCreate.markLost(),
   });
 
   const defaultValues: QualityInspectionFormValues = {
     inspector: 0,
     observaciones: "",
+    auditoria_externa: false,
     lineas: reception.detalle.map((line) => ({
       recepcion_detalle: line.id,
       cantidad_recibida: line.cantidad_recibida,
@@ -148,13 +152,24 @@ export function useQualityInspectionForm({
     defaultValues,
     onSubmit: ({ value }) => {
       if (!submitLock.isIdle()) return;
+      // Con una inspección sin respuesta no se registra otra (el botón ya está bloqueado).
+      if (pendingCreate.isBlocked) return;
       // Defensa: el botón no se habilita con el form inválido.
       const parsed = schema.safeParse(value);
       if (!parsed.success) {
         revealErrors(parsed.error.issues.map((issue) => issue.path));
         return;
       }
-      mutation.mutate(buildPayload(reception.id, value));
+      const payload = buildQualityInspectionPayload(reception.id, value);
+      // La clave y el cuerpo se fijan AQUÍ, una sola vez: «Reintentar envío»
+      // manda exactamente los mismos bytes con la misma clave.
+      const submission = pendingCreate.begin(payload, {
+        payload,
+        source: reception.id,
+        folio: reception.folio,
+      });
+      if (!submission) return;
+      mutation.mutate({ submission, payload });
     },
   });
 
@@ -196,6 +211,35 @@ export function useQualityInspectionForm({
     }
   };
 
+  /**
+   * «Auditoría externa» (EC-1122). Al marcarla se guarda lo capturado y los
+   * renglones se llenan como «Aprobar todo (liberado)»; quedan bloqueados. Al
+   * desmarcarla vuelve exactamente lo que había (valores y renglones tocados).
+   */
+  const setAuditoriaExterna = (checked: boolean) => {
+    if (checked === values.auditoria_externa) return;
+    if (checked) {
+      auditoriaSnapshot.current = {
+        lineas: values.lineas.map((line) => ({ ...line })),
+        touched,
+      };
+      form.setFieldValue("lineas", applyAuditoriaExterna(values.lineas));
+      // Todos a la vista: un renglón que no se puede liberar (más de 2
+      // decimales) muestra su motivo aunque nadie lo haya tocado.
+      setTouched(new Set([...touched, ...values.lineas.map((_, index) => `lineas.${index}`)]));
+    } else {
+      const snapshot = auditoriaSnapshot.current;
+      auditoriaSnapshot.current = null;
+      if (snapshot) {
+        form.setFieldValue("lineas", snapshot.lineas);
+        setTouched(snapshot.touched);
+      }
+    }
+    form.setFieldValue("auditoria_externa", checked);
+    // Un 400 anterior hablaba de otros valores.
+    setServerLineErrors({});
+  };
+
   const markInspectorTouched = () => {
     markTouched("inspector");
     setServerInspectorError(undefined);
@@ -219,6 +263,16 @@ export function useQualityInspectionForm({
     return toFieldError(clientErrors.inspector);
   };
 
+  // El rechazo de «Reintentar envío» se reparte aquí, como el del alta, solo si
+  // es de esta misma recepción (`useQualityInspectionPendingCreate` compara `source`).
+  useEffect(() => {
+    if (!retryTargetRef) return;
+    retryTargetRef.current = { source: reception.id, apply: handleServerError };
+    return () => {
+      retryTargetRef.current = null;
+    };
+  });
+
   /** Error que no pertenece a ningún campo (renglones faltantes/sobrantes). */
   const formError = clientErrors.lineas;
 
@@ -240,7 +294,10 @@ export function useQualityInspectionForm({
     form,
     formRef,
     isValid: validation.success,
-    isPending: mutation.isPending,
+    isAuditoriaExterna: values.auditoria_externa,
+    setAuditoriaExterna,
+    isPending: mutation.isPending || pendingCreate.isRetrying,
+    isBlocked: pendingCreate.isBlocked,
     formError,
     pendingLineCount: invalidLineIndices.size,
     isInspectorMissing: clientErrors.inspector !== undefined,

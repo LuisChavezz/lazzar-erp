@@ -71,6 +71,8 @@ export interface QualityDoneRow {
   estado: string;
   aprobadas: number;
   rechazadas: number;
+  /** Casilla «Auditoría externa» del alta (nucleo-erp#1908); `false` si el backend no la manda. */
+  auditoria_externa: boolean;
 }
 
 export const toQualityDoneRow = (inspection: QualityInspection): QualityDoneRow => ({
@@ -91,6 +93,7 @@ export const toQualityDoneRow = (inspection: QualityInspection): QualityDoneRow 
       ? 0
       : inspection.detalles.reduce((acc, d) => acc + (Number(d.cantidad_aprobada) || 0), 0),
   rechazadas: inspection.detalles.reduce((acc, d) => acc + (Number(d.cantidad_rechazada) || 0), 0),
+  auditoria_externa: inspection.auditoria_externa === true,
 });
 
 const miles = (n: number) => n.toLocaleString("es-MX", { maximumFractionDigits: 2 });
@@ -253,6 +256,25 @@ export const getQualityPendingColumns = ({ onInspect }: { onInspect: (r: Quality
       ),
     }),
   ] as ColumnDef<QualityPendingRow>[];
+
+/**
+ * Inspección registrada con «Auditoría externa» (EC-1122): se aceptó todo como
+ * liberado. Violeta: en esta fila ya están fuchsia y purple (origen), emerald,
+ * amber, rose, slate y zinc (resultado) y amber (por devolver).
+ */
+export const AUDITORIA_EXTERNA_BADGE_CLS =
+  "bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-300";
+
+export function AuditoriaExternaBadge() {
+  return (
+    <span
+      className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium leading-none whitespace-nowrap ${AUDITORIA_EXTERNA_BADGE_CLS}`}
+      title="Auditoría externa: se aceptó toda la mercancía como liberada"
+    >
+      Auditoría externa
+    </span>
+  );
+}
 
 export const QUALITY_ESTADO_CFG: Record<string, StatusBadgeConfigEntry> = {
   aprobada: { cls: "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300", dot: "bg-emerald-500", label: "Aprobada" },
@@ -452,6 +474,7 @@ export const getQualityDoneColumns = ({ onOpen }: { onOpen: (i: QualityInspectio
       cell: ({ row }) => (
         <span className="inline-flex flex-col items-center gap-1">
           <StatusBadge status={row.original.estado} config={QUALITY_ESTADO_CFG} />
+          {row.original.auditoria_externa && <AuditoriaExternaBadge />}
           {/* EC-951: piezas rechazadas o en cuarentena aún sin devolver al proveedor;
               desde nucleo-erp#1879 también las rechazadas de un renglón liberado o en concesión. */}
           {row.original.inspection.tiene_devolucion_pendiente === true && (

@@ -2,10 +2,16 @@
 
 import { useStore } from "@tanstack/react-form";
 import { FormSelect } from "@/src/components/FormSelect";
+import { FormToggle } from "@/src/components/FormToggle";
 import { FormTextarea } from "@/src/components/FormTextarea";
 import { FormCancelButton, FormSubmitButton } from "@/src/components/FormButtons";
 import { sanitizeDecimalInput } from "@/src/utils/decimal";
 import { useQualityInspectionForm } from "../hooks/useQualityInspectionForm";
+import type {
+  QualityInspectionPendingCreate,
+  QualityRetryTarget,
+} from "../hooks/useCreateQualityInspection";
+import { QUALITY_PENDING_NOTE_ID } from "../constants/qualityPendingCreate";
 import { QUALITY_RESULTADO_OPTIONS } from "../constants/qualityResultado";
 import {
   formatQuantity,
@@ -14,6 +20,8 @@ import {
   toScaledUnits,
   unitsToQualityString,
 } from "../utils/qualityQuantities";
+import { approveLine, recibidaComoCalidad, sinCeros } from "../utils/qualityApproveAll";
+import { showsMotivoRechazo } from "../utils/buildQualityInspectionPayload";
 import type {
   QualityInspector,
   QualityPendingReception,
@@ -27,6 +35,10 @@ interface QualityInspectionFormProps {
   lineInfo: Map<number, QualityLineInfo>;
   /** `C-WMS-RECEPCIONES` (EC-947): sin él se puede revisar el formulario, pero no enviarlo. */
   canSubmit: boolean;
+  /** La inspección pendiente (`useQualityInspectionPendingCreate`), de la vista. */
+  pendingCreate: QualityInspectionPendingCreate;
+  /** Donde se registra este formulario para el rechazo de «Reintentar envío». */
+  retryTargetRef?: { current: QualityRetryTarget | null };
   onSuccess: () => void;
   onStale: () => void;
   onCancel: () => void;
@@ -39,17 +51,11 @@ export interface QualityLineInfo {
   color: string | null;
 }
 
-/** "12.00" → "12"; "12.50" → "12.5": se lee mejor y el schema lo acepta igual. */
-const sinCeros = (v: string) => (v.includes(".") ? v.replace(/0+$/, "").replace(/\.$/, "") : v) || "0";
-
-/** Recibida en el formato de Calidad (2 decimales), o `null` si no se puede repartir. */
-const recibidaComoCalidad = (recibida: string): string | null => {
-  const units = toScaledUnits(recibida);
-  return units !== null && isSplittableIntoQualitySteps(units) ? sinCeros(unitsToQualityString(units)) : null;
-};
-
 /** Tope de `inspectores` en el backend (`values(...)[:200]`, por nombre). */
 const BACKEND_INSPECTOR_LIMIT = 200;
+
+/** Por qué un control del renglón está deshabilitado con «Auditoría externa». */
+const LOCKED_TITLE = "Desmarca «Auditoría externa» para editar";
 
 const inspectorLabel =(inspector: QualityInspector) => {
   const nombre = [inspector.nombre, inspector.apellido_paterno].filter(Boolean).join(" ");
@@ -86,6 +92,8 @@ export function QualityInspectionForm({
   inspectores,
   lineInfo,
   canSubmit,
+  pendingCreate,
+  retryTargetRef,
   onSuccess,
   onStale,
   onCancel,
@@ -94,7 +102,10 @@ export function QualityInspectionForm({
     form,
     formRef,
     isValid,
+    isAuditoriaExterna,
+    setAuditoriaExterna,
     isPending,
+    isBlocked,
     formError,
     pendingLineCount,
     isInspectorMissing,
@@ -106,7 +117,7 @@ export function QualityInspectionForm({
     markInspectorTouched,
     handleFormSubmit,
     handleFormKeyDown,
-  } = useQualityInspectionForm({ reception, onSuccess, onStale });
+  } = useQualityInspectionForm({ reception, onSuccess, onStale, pendingCreate, retryTargetRef });
 
   // ── Atajos de captura ─────────────────────────────────────────────────
   // Lo normal es que todo venga bien: un clic aprueba todo y solo se ajusta
@@ -120,8 +131,9 @@ export function QualityInspectionForm({
     markLineTouched(index);
   };
   const aprobarRenglon = (index: number) => {
-    const total = recibidaComoCalidad(values.lineas[index]?.cantidad_recibida ?? "");
-    if (total !== null) setLinea(index, total, "0", "liberado");
+    const linea = values.lineas[index];
+    const aprobada = linea ? approveLine(linea) : null;
+    if (aprobada) setLinea(index, aprobada.cantidad_aprobada, aprobada.cantidad_rechazada, aprobada.resultado);
   };
   const rechazarRenglon = (index: number) => {
     const total = recibidaComoCalidad(values.lineas[index]?.cantidad_recibida ?? "");
@@ -194,6 +206,20 @@ export function QualityInspectionForm({
           </p>
         )}
 
+        {/* ── Auditoría externa (EC-1122) ───────────────────────────────── */}
+        <div>
+          <FormToggle
+            name="auditoria_externa"
+            description="Auditoría externa"
+            checked={isAuditoriaExterna}
+            onChange={(event) => setAuditoriaExterna(event.target.checked)}
+          />
+          <p className="mt-1 ml-1 text-xs text-slate-500 dark:text-slate-400">
+            La auditó alguien de fuera: se acepta como liberado todo lo recibido y no se puede rechazar
+            nada. Desmárcala para capturar renglón por renglón.
+          </p>
+        </div>
+
         {/* ── Renglones ─────────────────────────────────────────────────── */}
         <div>
           <div className="mb-2 flex flex-wrap items-end justify-between gap-2">
@@ -211,8 +237,9 @@ export function QualityInspectionForm({
             <button
               type="button"
               onClick={aprobarTodo}
-              disabled={isPending}
-              className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-sm shadow-emerald-600/30 hover:bg-emerald-700 active:scale-95 transition cursor-pointer disabled:opacity-50"
+              disabled={isPending || isAuditoriaExterna}
+              title={isAuditoriaExterna ? LOCKED_TITLE : undefined}
+              className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-sm shadow-emerald-600/30 hover:bg-emerald-700 active:scale-95 transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100"
             >
               <svg aria-hidden="true" viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="3">
                 <path d="m5 10 3.5 3.5L15 7" strokeLinecap="round" strokeLinejoin="round" />
@@ -221,7 +248,9 @@ export function QualityInspectionForm({
             </button>
           </div>
           <p className="text-[11px] text-slate-500 dark:text-slate-400 ml-1 mb-2">
-            Ajusta solo lo que traiga defecto: al escribir lo aprobado, el resto pasa a rechazado.
+            {isAuditoriaExterna
+              ? "Con auditoría externa los renglones van aprobados completos y no se editan."
+              : "Ajusta solo lo que traiga defecto: al escribir lo aprobado, el resto pasa a rechazado."}
           </p>
           <form.Field name="lineas" mode="array">
             {(arrayField) => (
@@ -232,7 +261,7 @@ export function QualityInspectionForm({
                   const sumaError = getLineError(index, "suma");
                   const rechazada = Number(line.cantidad_rechazada) || 0;
                   const listo = lineaLista(line);
-                  const mostrarMotivo = rechazada > 0 || line.resultado === "rechazo";
+                  const mostrarMotivo = showsMotivoRechazo(line);
                   return (
                     <li
                       key={line.recepcion_detalle}
@@ -289,6 +318,8 @@ export function QualityInspectionForm({
                                 inputMode="decimal"
                                 placeholder="0"
                                 value={field.state.value}
+                                disabled={isAuditoriaExterna}
+                                title={isAuditoriaExterna ? LOCKED_TITLE : undefined}
                                 aria-invalid={!!getLineError(index, "cantidad_aprobada") || undefined}
                                 onChange={(event) => {
                                   const v = sanitizeDecimalInput(event.target.value, QUALITY_DECIMAL_PLACES);
@@ -297,7 +328,7 @@ export function QualityInspectionForm({
                                   markLineTouched(index);
                                 }}
                                 onBlur={field.handleBlur}
-                                className="w-full rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-zinc-900 px-2 py-1 text-right text-sm font-semibold tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                                className="w-full rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-zinc-900 px-2 py-1 text-right text-sm font-semibold tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500 dark:disabled:bg-white/5"
                               />
                             </label>
                           )}
@@ -312,13 +343,15 @@ export function QualityInspectionForm({
                                 inputMode="decimal"
                                 placeholder="0"
                                 value={field.state.value}
+                                disabled={isAuditoriaExterna}
+                                title={isAuditoriaExterna ? LOCKED_TITLE : undefined}
                                 aria-invalid={!!getLineError(index, "cantidad_rechazada") || undefined}
                                 onChange={(event) => {
                                   field.handleChange(sanitizeDecimalInput(event.target.value, QUALITY_DECIMAL_PLACES));
                                   markLineTouched(index);
                                 }}
                                 onBlur={field.handleBlur}
-                                className="w-full rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-zinc-900 px-2 py-1 text-right text-sm font-semibold tabular-nums focus:outline-none focus:ring-2 focus:ring-rose-500"
+                                className="w-full rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-zinc-900 px-2 py-1 text-right text-sm font-semibold tabular-nums focus:outline-none focus:ring-2 focus:ring-rose-500 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500 dark:disabled:bg-white/5"
                               />
                             </label>
                           )}
@@ -331,13 +364,15 @@ export function QualityInspectionForm({
                               <select
                                 name={field.name}
                                 value={field.state.value}
+                                disabled={isAuditoriaExterna}
+                                title={isAuditoriaExterna ? LOCKED_TITLE : undefined}
                                 aria-invalid={!!getLineError(index, "resultado") || undefined}
                                 onChange={(event) => {
                                   field.handleChange(event.target.value as QualityResultado);
                                   markLineTouched(index);
                                 }}
                                 onBlur={field.handleBlur}
-                                className="w-full rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-zinc-900 px-2 py-1 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-sky-500 cursor-pointer"
+                                className="w-full rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-zinc-900 px-2 py-1 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-sky-500 cursor-pointer disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500 dark:disabled:bg-white/5"
                               >
                                 <option value="" disabled>
                                   Seleccionar…
@@ -356,10 +391,11 @@ export function QualityInspectionForm({
                         <div className="flex gap-1 self-end">
                           <button
                             type="button"
-                            title="Todo bien: aprobar lo recibido"
+                            title={isAuditoriaExterna ? LOCKED_TITLE : "Todo bien: aprobar lo recibido"}
                             aria-label={`Aprobar todo ${info?.sku ?? source?.producto_nombre ?? ""}`}
                             onClick={() => aprobarRenglon(index)}
-                            className="grid h-7 w-7 place-items-center rounded-full text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-500/10 cursor-pointer"
+                            disabled={isAuditoriaExterna}
+                            className="grid h-7 w-7 place-items-center rounded-full text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-500/10 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
                           >
                             <svg aria-hidden="true" viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.5">
                               <path d="m5 10 3.5 3.5L15 7" strokeLinecap="round" strokeLinejoin="round" />
@@ -367,10 +403,11 @@ export function QualityInspectionForm({
                           </button>
                           <button
                             type="button"
-                            title="Rechazar todo lo recibido"
+                            title={isAuditoriaExterna ? LOCKED_TITLE : "Rechazar todo lo recibido"}
                             aria-label={`Rechazar todo ${info?.sku ?? source?.producto_nombre ?? ""}`}
                             onClick={() => rechazarRenglon(index)}
-                            className="grid h-7 w-7 place-items-center rounded-full text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10 cursor-pointer"
+                            disabled={isAuditoriaExterna}
+                            className="grid h-7 w-7 place-items-center rounded-full text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
                           >
                             <svg aria-hidden="true" viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.5">
                               <path d="M5 5l10 10M15 5L5 15" strokeLinecap="round" />
@@ -465,7 +502,8 @@ export function QualityInspectionForm({
             <FormSubmitButton
               isPending={isPending}
               loadingLabel="Registrando..."
-              disabled={!isValid}
+              disabled={!isValid || isBlocked}
+              aria-describedby={isBlocked ? QUALITY_PENDING_NOTE_ID : undefined}
               title={isValid ? undefined : "Completa todos los renglones para registrar"}
             >
               Registrar inspección

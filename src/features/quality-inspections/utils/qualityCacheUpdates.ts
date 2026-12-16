@@ -74,6 +74,17 @@ export const refreshAfterQualityInspection = async (queryClient: QueryClient, ve
 };
 
 /**
+ * Un alta que se quedó sin respuesta, o lo que respondió su «Reintentar envío»
+ * (`usePendingCreate`): la inspección pudo registrarse. Se relee todo lo que
+ * mueve, con el historial y su contador (no se puede sumar a ciegas).
+ */
+export const refreshAfterPendingQualityInspection = (queryClient: QueryClient) => {
+  invalidateAffected(queryClient);
+  void queryClient.invalidateQueries({ queryKey: QUALITY_INSPECTIONS_KEY });
+  void invalidateStockQueries(queryClient);
+};
+
+/**
  * El alta falló porque la recepción ya no está pendiente (otra persona la
  * inspeccionó): sale de la bandeja y hay una inspección que el historial y su
  * contador no tienen.

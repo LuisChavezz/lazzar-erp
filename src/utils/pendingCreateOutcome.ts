@@ -21,7 +21,8 @@ export type PendingCreateDocument =
   | "orden de compra"
   | "recepción"
   | "factura de proveedor"
-  | "nota de crédito";
+  | "nota de crédito"
+  | "inspección";
 
 /** Las palabras que concuerdan con el documento: "el pago" / "la factura". */
 interface DocumentWords {
@@ -66,6 +67,7 @@ const FEMININE_DOCUMENTS: ReadonlySet<PendingCreateDocument> = new Set([
   "recepción",
   "factura de proveedor",
   "nota de crédito",
+  "inspección",
 ]);
 
 export const wordsFor = (documento: PendingCreateDocument): DocumentWords =>

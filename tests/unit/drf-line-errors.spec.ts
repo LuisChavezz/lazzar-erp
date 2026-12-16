@@ -279,6 +279,36 @@ test.describe("calidad: parseQualityInspectionError", () => {
     expect(parsed.lineErrors).toEqual({});
     expect(parsed.message).toBe(EMPTY);
   });
+
+  // EC-1122 (nucleo-erp#1908): el 400 de «Auditoría externa» es un string plano en `detalle`.
+  const AUDITORIA =
+    "Con auditoría externa se acepta toda la mercancía: el renglón 121 debe ir liberado y sin cantidad rechazada. Quita la casilla para rechazar.";
+
+  test("auditoría externa: el 400 va al toast tal cual y bajo el renglón de su pk", () => {
+    const parsed = parseQualityInspectionError(
+      http400({ detalle: AUDITORIA }),
+      { ...payload, auditoria_externa: true },
+      FALLBACK,
+    );
+    expect(parsed.message).toBe(AUDITORIA);
+    expect(parsed.lineErrors).toEqual({ 121: { suma: AUDITORIA } });
+    expect(parsed.stale).toBe(false);
+  });
+
+  test("sin `detalle` en el envío (o no es lista) no lanza ni atribuye a renglones", () => {
+    for (const detalle of [undefined, null, "x", {}]) {
+      const sent = { recepcion: 1, inspector: 2, auditoria_externa: true, detalle } as unknown as CreateQualityInspectionPayload;
+      const plain = parseQualityInspectionError(http400({ detalle: AUDITORIA }), sent, FALLBACK);
+      expect(plain.message).toBe(AUDITORIA);
+      expect(plain.lineErrors).toEqual({});
+      const indexed = parseQualityInspectionError(
+        http400({ detalle: { "0": { resultado: [REQUIRED] } } }),
+        sent,
+        FALLBACK,
+      );
+      expect(indexed.lineErrors).toEqual({});
+    }
+  });
 });
 
 test.describe("WMS: picking, packing y despacho", () => {

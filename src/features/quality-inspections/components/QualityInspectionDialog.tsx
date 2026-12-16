@@ -11,7 +11,13 @@ import { ShieldCheckIcon } from "@/src/components/Icons";
 import { useReceiptDetail } from "@/src/features/receipts/hooks/useReceiptDetail";
 import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
 import { formatLocalDate } from "@/src/utils/formatDate";
-import { CREATE_QUALITY_INSPECTION_MUTATION_KEY } from "../hooks/useCreateQualityInspection";
+import { PendingCreateNotice } from "@/src/components/PendingCreateNotice";
+import {
+  CREATE_QUALITY_INSPECTION_MUTATION_KEY,
+  type QualityInspectionPendingCreate,
+  type QualityRetryTarget,
+} from "../hooks/useCreateQualityInspection";
+import { QUALITY_PENDING_NOTE_ID } from "../constants/qualityPendingCreate";
 import { QUALITY_TIPO_ORIGEN_CFG } from "../constants/qualityResultado";
 import { QualityInspectionForm } from "./QualityInspectionForm";
 import type {
@@ -25,6 +31,10 @@ interface QualityInspectionDialogProps {
   inspectores: QualityInspector[];
   canSubmit: boolean;
   onClose: () => void;
+  /** La inspección pendiente (`useQualityInspectionPendingCreate`), de la vista. */
+  pendingCreate: QualityInspectionPendingCreate;
+  /** Donde se registra el formulario para el rechazo de «Reintentar envío». */
+  retryTargetRef?: { current: QualityRetryTarget | null };
 }
 
 /**
@@ -43,6 +53,8 @@ export function QualityInspectionDialog({
   inspectores,
   canSubmit,
   onClose,
+  pendingCreate,
+  retryTargetRef,
 }: QualityInspectionDialogProps) {
   const {
     data: detail,
@@ -104,6 +116,32 @@ export function QualityInspectionDialog({
             cerrada. Se inspeccionan todos los renglones en un solo envío y no se puede repetir.
           </p>
 
+          {/* Con una inspección sin respuesta no se registra otra: el aviso y
+              «Reintentar envío», como en la recepción (EC-1098). Si es de otra
+              recepción, dice cuál. */}
+          {pendingCreate.isBlocked && (
+            <PendingCreateNotice
+              id={QUALITY_PENDING_NOTE_ID}
+              documento="inspección"
+              isRetrying={pendingCreate.isRetrying}
+              lastAttempt={pendingCreate.lastAttempt}
+              hint={pendingCreate.hint}
+              summary={
+                pendingCreate.pendingMeta && pendingCreate.pendingMeta.source !== reception.id
+                  ? `recepción ${pendingCreate.pendingMeta.folio}`
+                  : null
+              }
+              onRetry={() => {
+                // Solo se cierra si el envío pendiente es de ESTA recepción; el
+                // de otra deja el diálogo abierto con su captura, ya desbloqueado.
+                const ownPending = pendingCreate.pendingMeta?.source === reception.id;
+                void pendingCreate.retry().then((outcome) => {
+                  if (ownPending && (outcome === "created" || outcome === "resolved")) onClose();
+                });
+              }}
+            />
+          )}
+
           {isLoading && <Loader title="Cargando detalle de la recepción..." className="py-10" />}
 
           {isError && (
@@ -140,6 +178,8 @@ export function QualityInspectionDialog({
                 )
               }
               canSubmit={canSubmit}
+              pendingCreate={pendingCreate}
+              retryTargetRef={retryTargetRef}
               onSuccess={onClose}
               onStale={onClose}
               onCancel={onClose}

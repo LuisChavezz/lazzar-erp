@@ -36,6 +36,13 @@ import {
 } from "./QualityInspectionColumns";
 import { QualityFilterMemoryProvider } from "./QualityFilterMemory";
 import { QualityInspectionDialog } from "./QualityInspectionDialog";
+import { PendingCreateNotice } from "@/src/components/PendingCreateNotice";
+import { QUALITY_PENDING_LIST_NOTE_ID } from "../constants/qualityPendingCreate";
+import {
+  useQualityInspectionPendingCreate,
+  type QualityInspectionPendingCreate,
+  type QualityRetryTarget,
+} from "../hooks/useCreateQualityInspection";
 import { QualityInspectionResultDialog } from "./QualityInspectionResultDialog";
 import { isQualityInspectionRevertible } from "../utils/qualityRevertAction";
 import { QUALITY_DONE_EXPORT_COLUMNS, QUALITY_PENDING_EXPORT_COLUMNS } from "../utils/qualityExport";
@@ -62,6 +69,14 @@ export function QualityInspectionView() {
   const tab = parseQualityTab(searchParams.get(QUALITY_TAB_PARAM));
   const onboarding = useQualityInspectionOnboarding();
   const resumen = useQualityInspectionsResumen();
+
+  // La recepción que se inspecciona (el diálogo de "Por inspeccionar").
+  const [selected, setSelected] = useState<QualityPendingReception | null>(null);
+  // La inspección sin respuesta vive aquí y no en el diálogo (ni en la pestaña),
+  // que se desmontan: cerrar, cambiar de pestaña y volver no la borran, como la
+  // recepción (EC-1098). El formulario montado se registra en `retryTargetRef`.
+  const retryTargetRef = useRef<QualityRetryTarget | null>(null);
+  const pendingCreate = useQualityInspectionPendingCreate({ retryTargetRef });
 
   // Conserva el estado de la tabla. Compara contra el valor CRUDO de la URL: un
   // `?tab=` inválido se lee como "Por inspeccionar", y elegirla lo quita.
@@ -102,14 +117,33 @@ export function QualityInspectionView() {
         ]}
       />
       <QualityFilterMemoryProvider>
-        {tab === "pendientes" ? <PendingTab /> : <DoneTab />}
+        {tab === "pendientes" ? (
+          <PendingTab
+            selected={selected}
+            onSelect={setSelected}
+            pendingCreate={pendingCreate}
+            retryTargetRef={retryTargetRef}
+          />
+        ) : (
+          <DoneTab />
+        )}
       </QualityFilterMemoryProvider>
     </div>
   );
 }
 
 /** "Por inspeccionar": las recepciones En calidad del onboarding. */
-function PendingTab() {
+function PendingTab({
+  selected,
+  onSelect: setSelected,
+  pendingCreate,
+  retryTargetRef,
+}: {
+  selected: QualityPendingReception | null;
+  onSelect: (reception: QualityPendingReception | null) => void;
+  pendingCreate: QualityInspectionPendingCreate;
+  retryTargetRef: { current: QualityRetryTarget | null };
+}) {
   const queryClient = useQueryClient();
   const { data, isLoading, isInitialError, error, refetch, isFetching } = useQualityInspectionOnboarding();
   const recepciones = data?.recepciones_pendientes ?? [];
@@ -121,7 +155,7 @@ function PendingTab() {
   const canSubmit = hasPermission("C-WMS-RECEPCIONES", session?.user);
 
   // El diálogo va aquí, no en la celda: la fila sale de la lista al registrar.
-  const [selected, setSelected] = useState<QualityPendingReception | null>(null);
+  // La selección vive en la vista, con la inspección pendiente.
 
   const rows: QualityPendingRow[] = recepciones.map((r) => {
     const pedidos = qualityPedidos(r);
@@ -172,6 +206,20 @@ function PendingTab() {
 
   return (
     <>
+      {/* También sobre la tabla (a diferencia de la recepción): el diálogo de
+          Calidad se cierra solo y, si la inspección sí se registró, su fila
+          sale de la bandeja. Desde aquí el reintento no cierra nada. */}
+      {pendingCreate.isBlocked && (
+        <PendingCreateNotice
+          id={QUALITY_PENDING_LIST_NOTE_ID}
+          documento="inspección"
+          isRetrying={pendingCreate.isRetrying}
+          lastAttempt={pendingCreate.lastAttempt}
+          hint={pendingCreate.hint}
+          summary={pendingCreate.pendingMeta ? `recepción ${pendingCreate.pendingMeta.folio}` : null}
+          onRetry={() => void pendingCreate.retry()}
+        />
+      )}
       {recepciones.length >= BACKEND_PENDING_LIMIT && (
         <p className="text-xs text-amber-700 dark:text-amber-400">
           Se muestran las {BACKEND_PENDING_LIMIT} recepciones más recientes en espera de calidad;
@@ -209,6 +257,8 @@ function PendingTab() {
         inspectores={data?.inspectores ?? []}
         canSubmit={canSubmit}
         onClose={() => setSelected(null)}
+        pendingCreate={pendingCreate}
+        retryTargetRef={retryTargetRef}
       />
     </>
   );
