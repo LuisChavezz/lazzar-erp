@@ -155,3 +155,27 @@ export const withoutLoadedSizePrices = <T extends PricedLine>(line: T): T => {
  */
 export const keepLoadedSizePricesForSameLine = <T extends IdentityLine>(previous: T | undefined, next: T): T =>
   previous && hasLineIdentityChanged(previous, next) ? withoutLoadedSizePrices(next) : next;
+
+type PayloadSize = { tallaId: number; cantidad: Amount; loadedPrice?: number | null };
+
+/**
+ * Tallas del payload de la EDICIÓN: `talla`, `cantidad`, el precio EFECTIVO de
+ * cada una como `precio_unitario` (siempre, nunca `null`: omitirlo dejaría que
+ * el servidor lo dedujera por su llave y guardara otro) y la configuración
+ * común de la partida. El precio se resuelve sobre el MISMO arreglo que se
+ * recorre, así que va alineado con `tallas` aunque llegue reordenado o filtrado.
+ */
+export const buildEditSizesPayload = <Config extends object>(
+  line: PricedLine & { tallas?: readonly PayloadSize[] | null },
+  config: Config,
+): ({ talla: number; cantidad: number; precio_unitario: string } & Config)[] => {
+  const tallas: readonly PayloadSize[] = line.tallas ?? [];
+  const { sizePricesToSend } = resolveQuoteFormLinePricing({ ...line, tallas });
+  return tallas.map((size, index) => ({
+    talla: size.tallaId,
+    cantidad: Math.max(0, Number(size.cantidad) || 0),
+    precio_unitario:
+      sizePricesToSend[index] ?? (toCents(Number(line.precio) || 0) / 100).toFixed(2),
+    ...config,
+  }));
+};

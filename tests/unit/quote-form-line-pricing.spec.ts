@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import {
+  buildEditSizesPayload,
   keepLoadedSizePricesForSameLine,
   resolveQuoteFormLinePricing,
   type PricedLine,
@@ -232,5 +233,65 @@ test.describe("mapQuoteDetalleToItem con precios por talla", () => {
     expect(mapped.loadedLinePrice).toBe(10);
     expect(mapped.tallas?.map((t) => t.loadedPrice)).toEqual([12, 15, null]);
     expect(mapped.importe).toBe(47);
+  });
+});
+
+test.describe("buildEditSizesPayload", () => {
+  const config = { lleva_bordado: false, corte_manga_config: null };
+  const payloadLine = (precio: number, tallas: { tallaId: number; cantidad: number; loadedPrice?: number | null }[]) => ({
+    cantidad: tallas.reduce((sum, size) => sum + size.cantidad, 0),
+    precio,
+    loadedLinePrice: 100,
+    tallas,
+  });
+
+  test("cada talla lleva su precio efectivo, alineado con `tallas`, y la configuración", () => {
+    const sizes = buildEditSizesPayload(
+      payloadLine(100, [
+        { tallaId: 2, cantidad: 2, loadedPrice: 120 },
+        { tallaId: 3, cantidad: 1 },
+        { tallaId: 4, cantidad: 3, loadedPrice: null },
+      ]),
+      config,
+    );
+    expect(sizes).toEqual([
+      { talla: 2, cantidad: 2, precio_unitario: "120.00", ...config },
+      { talla: 3, cantidad: 1, precio_unitario: "100.00", ...config },
+      { talla: 4, cantidad: 3, precio_unitario: "100.00", ...config },
+    ]);
+  });
+
+  test("reordenadas o filtradas, cada talla conserva SU precio", () => {
+    const tallas = [
+      { tallaId: 2, cantidad: 2, loadedPrice: 120 },
+      { tallaId: 3, cantidad: 1, loadedPrice: 90 },
+      { tallaId: 4, cantidad: 3, loadedPrice: 150 },
+    ];
+    const reordered = buildEditSizesPayload(payloadLine(100, [...tallas].reverse()), config);
+    expect(reordered.map((s) => [s.talla, s.precio_unitario])).toEqual([
+      [4, "150.00"],
+      [3, "90.00"],
+      [2, "120.00"],
+    ]);
+    const filtered = buildEditSizesPayload(payloadLine(100, tallas.filter((t) => t.tallaId !== 3)), config);
+    expect(filtered.map((s) => [s.talla, s.precio_unitario])).toEqual([
+      [2, "120.00"],
+      [4, "150.00"],
+    ]);
+  });
+
+  test("precio del renglón cambiado: todas con el del renglón; nunca null ni omitido", () => {
+    const sizes = buildEditSizesPayload(
+      payloadLine(110, [{ tallaId: 2, cantidad: 2, loadedPrice: 120 }, { tallaId: 3, cantidad: 1 }]),
+      config,
+    );
+    for (const size of sizes) {
+      expect(size).toHaveProperty("precio_unitario");
+      expect(size.precio_unitario).toBe("110.00");
+    }
+  });
+
+  test("sin tallas: arreglo vacío", () => {
+    expect(buildEditSizesPayload({ cantidad: 0, precio: 100, tallas: undefined }, config)).toEqual([]);
   });
 });
