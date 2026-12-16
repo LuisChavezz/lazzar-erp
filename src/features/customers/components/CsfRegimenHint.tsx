@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  CSF_REGIMEN_UNRECOGNIZED,
   csfRegimenHintMessage,
   type CsfRegimenOption,
   type CsfRegimenOutcome,
@@ -13,16 +14,15 @@ interface CsfRegimenHintProps {
   onPick: (id: number) => void;
 }
 
-const NOT_IN_CATALOG = "No está en el catálogo del ERP";
-
 const optionLabel = ({ regimen }: CsfRegimenOption) =>
   regimen.codigo ? `${regimen.codigo} - ${regimen.descripcion}` : regimen.descripcion;
 
 /**
  * Sugerencia de régimen de la última constancia, bajo el select de régimen
  * (EC-1113). Es solo una sugerencia: el select sigue con todo el catálogo. Con
- * varios regímenes vigentes el usuario elige uno aquí; uno que no está en el
- * catálogo se muestra deshabilitado con el motivo. Si la constancia dejó el
+ * varios regímenes vigentes el usuario elige uno aquí; uno que el backend no
+ * reconoció (`id: null`: fuera del catálogo, coincidencia parcial u otro tipo
+ * de persona, sin decir cuál) se muestra deshabilitado con un motivo neutro. Si la constancia dejó el
  * régimen seleccionado no pinta nada (ya figura en "Campos actualizados").
  */
 export function CsfRegimenHint({ outcome, selectedId, onPick }: CsfRegimenHintProps) {
@@ -43,7 +43,7 @@ export function CsfRegimenHint({ outcome, selectedId, onPick }: CsfRegimenHintPr
                   type="button"
                   disabled={!option.selectable}
                   aria-pressed={option.selectable ? isSelected : undefined}
-                  title={option.selectable ? undefined : NOT_IN_CATALOG}
+                  title={option.selectable ? undefined : CSF_REGIMEN_UNRECOGNIZED}
                   onClick={() => {
                     if (option.selectable && id !== null) onPick(id);
                   }}
@@ -57,7 +57,7 @@ export function CsfRegimenHint({ outcome, selectedId, onPick }: CsfRegimenHintPr
                   {isSelected ? " (seleccionado)" : null}
                   {option.selectable ? null : (
                     <span className="block text-[11px] font-normal text-slate-500 dark:text-slate-400">
-                      {NOT_IN_CATALOG}
+                      {CSF_REGIMEN_UNRECOGNIZED}
                     </span>
                   )}
                 </button>

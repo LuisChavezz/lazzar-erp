@@ -46,6 +46,25 @@ const CUSTOMER_GONE_MESSAGE = "El cliente ya no existe o ya no tienes acceso a �
 export type SetCustomerFieldError = (field: CustomerFormField, message: string) => void;
 
 /**
+ * Orígenes de los errores de campo del formulario de clientes. El de régimen
+ * vs. RFC (EC-1119) va aparte de los demás errores de cliente para que editar
+ * el RFC borre SOLO ese: un error del backend en `sat_regimen_fiscal` (o el
+ * "Requerido" de Zod) sigue hasta que cambie el régimen o se vuelva a guardar.
+ */
+export interface CustomerFieldErrorSources {
+  server: Partial<Record<CustomerFormField, string>>;
+  client: Partial<Record<CustomerFormField, string>>;
+  regimenRfc: string | null;
+}
+
+/** Mensaje de un campo: el del servidor gana, luego el de Zod y, en el régimen, el de régimen vs. RFC. */
+export const customerFieldErrorMessage = (
+  { server, client, regimenRfc }: CustomerFieldErrorSources,
+  field: CustomerFormField
+): string | undefined =>
+  server[field] ?? client[field] ?? (field === "sat_regimen_fiscal" ? regimenRfc ?? undefined : undefined);
+
+/**
  * Error del guardado de un cliente. Un 400 pinta cada mensaje bajo su campo
  * (si el formulario lo muestra); el resto de los errores (403, 404, 409)
  * se lee como una acción sobre el registro. Devuelve el mensaje del backend

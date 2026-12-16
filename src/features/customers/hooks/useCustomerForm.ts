@@ -14,13 +14,14 @@ import {
 import { Customer, CustomerCreate } from "../interfaces/customer.interface";
 import { useCreateCustomer } from "./useCreateCustomer";
 import { useUpdateCustomer } from "./useUpdateCustomer";
-import { getCustomerFormFields } from "./customerErrorMessages";
+import { customerFieldErrorMessage, getCustomerFormFields } from "./customerErrorMessages";
 import {
   buildCustomerUpdatePayload,
   customerToFormValues,
   normalizeRfc,
   toCustomerWriteFields,
 } from "../utils/customerWritePayload";
+import { regimenRfcFormState } from "../utils/regimenAppliesToRfc";
 import { useSessionCompany } from "@/src/features/workspace/hooks/useSessionCompany";
 import { useSatInfo } from "../../sat/hooks/useSatInfo";
 import { getSessionCompanyBlockMessage } from "@/src/features/workspace/utils/sessionCompanyMessages";
@@ -114,6 +115,9 @@ export function useCustomerForm({
 
   const [clientErrors, setClientErrors] = useState<Partial<Record<CustomerFormField, string>>>({});
   const [serverErrors, setServerErrors] = useState<Partial<Record<CustomerFormField, string>>>({});
+  // Error de régimen vs. RFC (EC-1119), aparte de `clientErrors`: editar el RFC
+  // borra solo este y deja los demás errores de `sat_regimen_fiscal`.
+  const [regimenRfcError, setRegimenRfcError] = useState<string | null>(null);
   // Rechazo del guardado que no es de ningún campo (p.ej. Facturama no aceptó el
   // cliente): va en un banner junto a los botones.
   const [formError, setFormError] = useState<string | null>(null);
@@ -134,6 +138,11 @@ export function useCustomerForm({
         : emptyValues,
     [customerToEdit, regimenesFiscales, usosCfdi]
   );
+
+  // Régimen vs. tipo de persona del RFC (EC-1119): validación, aviso y opción
+  // guardada salen de la misma regla, con `editValues` como base de la edición.
+  const getRegimenRfcState = (values: Pick<CustomerFormValues, "rfc" | "sat_regimen_fiscal">) =>
+    regimenRfcFormState({ isEditing, values, editValues, regimenes: regimenesFiscales });
 
   // Adaptador de errores del backend (hooks de mutación) hacia estado local de errores.
   const setHookError = (field: CustomerFormField, message: string) => {
@@ -176,7 +185,13 @@ export function useCustomerForm({
       delete next[field];
       return next;
     });
+    if (field === "sat_regimen_fiscal") setRegimenRfcError(null);
   };
+
+  // El RFC cambió: el error de régimen vs. RFC deja de valer (se recalcula al
+  // guardar; mientras, el aviso bajo el select usa el RFC nuevo). Un error del
+  // backend en `sat_regimen_fiscal` no se toca.
+  const clearRegimenRfcError = () => setRegimenRfcError(null);
 
   // Validación completa (onSubmit) con Zod para frenar envío inválido.
   const validateForm = (values: CustomerFormValues) => {
@@ -207,7 +222,16 @@ export function useCustomerForm({
       issuePaths.push("rfc");
     }
 
-    if (Object.keys(nextErrors).length === 0) {
+    // Régimen vs. tipo de persona del RFC (EC-1119), con el alcance del backend:
+    // en el alta siempre; en la edición solo si cambió el RFC o el régimen
+    // respecto a como se abrió, para no frenar a un cliente con datos viejos.
+    const regimenError = nextErrors.sat_regimen_fiscal ? null : getRegimenRfcState(values).error;
+    setRegimenRfcError(regimenError);
+    if (regimenError) {
+      issuePaths.push("sat_regimen_fiscal");
+    }
+
+    if (Object.keys(nextErrors).length === 0 && !regimenError) {
       setClientErrors({});
       return { success: true as const, issuePaths: [] as string[] };
     }
@@ -217,7 +241,10 @@ export function useCustomerForm({
   };
 
   const getError = (field: CustomerFormField) => {
-    const message = serverErrors[field] ?? clientErrors[field];
+    const message = customerFieldErrorMessage(
+      { server: serverErrors, client: clientErrors, regimenRfc: regimenRfcError },
+      field
+    );
     return message ? ({ message } as never) : undefined;
   };
 
@@ -295,6 +322,7 @@ export function useCustomerForm({
         form.reset(emptyValues);
         setClientErrors({});
         setServerErrors({});
+        setRegimenRfcError(null);
       }
       onSuccess?.();
     },
@@ -365,6 +393,7 @@ export function useCustomerForm({
     form.reset(isEditing ? editValues : emptyValues);
     setClientErrors({});
     setServerErrors({});
+    setRegimenRfcError(null);
     setFormError(null);
     toast.success(isEditing ? "Cliente restablecido correctamente" : "Formulario limpiado correctamente");
     setTimeout(() => {
@@ -398,9 +427,11 @@ export function useCustomerForm({
     isSatInfoLoading,
     regimenesFiscales,
     usosCfdi,
+    getRegimenRfcState,
     getError,
     formError,
     clearFieldErrors,
+    clearRegimenRfcError,
     validateField,
     revalidateCodigoPostal,
     handleReset,

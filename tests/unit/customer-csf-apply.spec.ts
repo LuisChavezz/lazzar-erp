@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { applyCustomerCsf, csfRegimenHintMessage } from "@/src/features/customers/utils/applyCustomerCsf";
+import { applyCustomerCsf, CSF_REGIMEN_UNRECOGNIZED, csfRegimenHintMessage } from "@/src/features/customers/utils/applyCustomerCsf";
 import { validateCustomerCsfFile } from "@/src/features/customers/constants/customerCsf";
 import type { CustomerFormValues } from "@/src/features/customers/schemas/customer.schema";
 import type {
@@ -316,8 +316,15 @@ test.describe("csfRegimenHintMessage", () => {
       "La constancia no trae un régimen vigente: elígelo en la lista.",
     );
     expect(csfRegimenHintMessage({ kind: "manual", options: [{ regimen: UNKNOWN, selectable: false }] }, 0)).toBe(
-      "Ningún régimen vigente de la constancia está en el catálogo del ERP: elígelo en la lista.",
+      "No se pudo reconocer ningún régimen vigente de la constancia en el catálogo del ERP: elígelo en la lista.",
     );
+  });
+
+  test("un régimen sin id no afirma que falte en el catálogo (EC-1119)", () => {
+    // `id: null` también es una coincidencia parcial o un régimen del otro tipo de persona.
+    const message = csfRegimenHintMessage({ kind: "manual", options: [{ regimen: UNKNOWN, selectable: false }] }, 0);
+    expect(message).not.toMatch(/no está en el catálogo|está en el catálogo/i);
+    expect(CSF_REGIMEN_UNRECOGNIZED).toBe("No se pudo reconocer en el catálogo del ERP");
   });
 
   test("con un régimen ya seleccionado dice que se conservó", () => {
