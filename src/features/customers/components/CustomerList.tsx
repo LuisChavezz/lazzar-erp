@@ -11,11 +11,13 @@ import { MainDialog } from "@/src/components/MainDialog";
 import { Button } from "@/src/components/Button";
 import { ExportCsvIcon, ExportPdfIcon, PlusIcon } from "@/src/components/Icons";
 import CustomerForm from "./CustomerForm";
+import { CustomerEditForm } from "./CustomerEditForm";
 import CustomerAddressForm from "./CustomerAddressForm";
 import { CustomerAddressList } from "./CustomerAddressList";
 import { CustomerListQueryContext, getCustomerColumns } from "./CustomerColumns";
 import { serializeCustomersListState } from "../utils/customerListQuery";
 import { useCustomer } from "../hooks/useCustomer";
+import { useDialogSession } from "@/src/hooks/useDialogSession";
 import { useCustomersTable } from "../hooks/useCustomersTable";
 import { useCustomerCsvExport } from "../hooks/useCustomerCsvExport";
 import { useCustomerPdfExport } from "../hooks/useCustomerPdfExport";
@@ -67,7 +69,12 @@ export const CustomerList = () => {
   const canEditCredit =
     isCompanyAdmin || (session?.user?.permissions ?? []).includes("E-CRM-CLIENTES-CREDITO");
 
-  const isEditing = Boolean(customerToEdit?.id);
+  // Copia al abrir (CLAUDE.md, `useDialogSession`): al cerrar, `customerToEdit`
+  // pasa a `null` pero el diálogo sigue en pantalla durante su salida, y sin la
+  // copia cambiaría a "Alta de Cliente" con el formulario vacío.
+  const customerDialog = useDialogSession(isCustomerDialogOpen, customerToEdit);
+  const dialogCustomer = customerDialog.snapshot;
+  const isEditing = Boolean(dialogCustomer?.id);
 
   // La regla del CP de la dirección depende del RFC GUARDADO del cliente, y la
   // fila del listado puede llevar hasta 15 min en caché: al abrir el diálogo se
@@ -283,11 +290,21 @@ export const CustomerList = () => {
                 ) : undefined
               }
             >
-              <CustomerForm
-                customerToEdit={customerToEdit}
-                showCreditFields={canEditCredit}
-                onSuccess={() => handleDialogOpenChange(false)}
-              />
+              {dialogCustomer ? (
+                // La edición se siembra con el detalle leído al abrir, no con
+                // esta fila, que puede llevar minutos en caché (EC-1118).
+                <CustomerEditForm
+                  key={customerDialog.id}
+                  customerId={String(dialogCustomer.id)}
+                  showCreditFields={canEditCredit}
+                  onSuccess={() => handleDialogOpenChange(false)}
+                />
+              ) : (
+                <CustomerForm
+                  showCreditFields={canEditCredit}
+                  onSuccess={() => handleDialogOpenChange(false)}
+                />
+              )}
             </MainDialog>
           </div>
         }

@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { updateCustomer } from "../services/actions";
 import { customerKpisQueryKey } from "./useCustomerKpis";
-import { CustomerCreate } from "../interfaces/customer.interface";
+import { CustomerUpdate } from "../interfaces/customer.interface";
 import toast from "react-hot-toast";
 import { toastCustomerSaved } from "./customerSaveToast";
 import {
@@ -11,8 +11,9 @@ import {
   SetCustomerFieldError,
 } from "./customerErrorMessages";
 
-interface UpdateCustomerPayload extends CustomerCreate {
+interface UpdateCustomerPayload {
   id: number;
+  changes: CustomerUpdate;
 }
 
 interface UseUpdateCustomerOptions {
@@ -31,7 +32,7 @@ export const useUpdateCustomer = ({
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: ({ id, ...values }: UpdateCustomerPayload) => updateCustomer(id, values),
+    mutationFn: ({ id, changes }: UpdateCustomerPayload) => updateCustomer(id, changes),
     onSuccess: (customer, { id }) => {
       queryClient.invalidateQueries({ queryKey: ["customers"] });
       // `useCustomer` usa el id de la URL (string) en su queryKey.

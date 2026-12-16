@@ -7,6 +7,7 @@ import {
   CustomerDetail,
   CustomerListItem,
   CustomerRfcVerification,
+  CustomerUpdate,
   VerifyCustomerRfcParams,
 } from "../interfaces/customer.interface";
 import { CustomerAddress, CustomerAddressCreate } from "../interfaces/customer-address.interface";
@@ -61,8 +62,13 @@ export const createCustomer = async (customer: CustomerCreate): Promise<Customer
   return response.data;
 };
 
-export const updateCustomer = async (id: number, customer: CustomerCreate): Promise<Customer> => {
-  const response = await v1_api.put<Customer>(`/terceros/clientes/${id}/`, customer);
+/**
+ * Edición parcial (EC-1118): solo viajan los campos que el usuario cambió y el
+ * backend conserva el resto. Un `{}` también se manda: vuelve a sincronizar el
+ * cliente con Facturama.
+ */
+export const updateCustomer = async (id: number, changes: CustomerUpdate): Promise<Customer> => {
+  const response = await v1_api.patch<Customer>(`/terceros/clientes/${id}/`, changes);
   return response.data;
 }
 

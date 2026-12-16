@@ -38,19 +38,41 @@ import { findCustomerInListPages } from "../utils/customerList";
  * `isValidId` es la ÚNICA validación del id: con un id inválido la query queda
  * deshabilitada (y `isPending` para siempre), así que la vista debe resolverlo
  * antes de mirar el estado de carga.
+ *
+ * Opciones de la edición (`CUSTOMER_EDIT_READ`, `CustomerEditForm`):
+ * `refetchOnMount: "always"` relee al montar aunque el detalle esté en caché y
+ * vigente (la edición espera esa lectura, `isFetchedAfterMount`, antes de
+ * sembrar el formulario); `silent` quita el toast de relectura fallida ("Mostrando
+ * datos anteriores"), porque la edición no muestra esos datos y pinta su propio
+ * error. Sin opciones, el hook se comporta como siempre.
  */
-export const useCustomer = (customerId: string) => {
+export const useCustomer = (
+  customerId: string,
+  { refetchOnMount, silent }: { refetchOnMount?: "always"; silent?: boolean } = {},
+) => {
   const queryClient = useQueryClient();
   const numericId = parsePositiveId(customerId);
   const isValidId = numericId !== null;
   const customerKey = String(numericId);
 
-  const { data, isPlaceholderData, isInitialError, isDefinitiveError, error } =
+  const {
+    data,
+    dataUpdatedAt,
+    errorUpdatedAt,
+    isFetching,
+    isFetchedAfterMount,
+    isPlaceholderData,
+    isInitialError,
+    isDefinitiveError,
+    error,
+    refetch,
+  } =
     useGuardedQuery<CustomerDetail>(
       {
         queryKey: ["customer", customerKey],
         queryFn: () => getCustomer(numericId as number),
         enabled: isValidId,
+        ...(refetchOnMount ? { refetchOnMount } : {}),
         retry: retryUnlessClientError,
         placeholderData: () =>
           queryClient
@@ -62,15 +84,21 @@ export const useCustomer = (customerId: string) => {
         toastId: "customer-detail-refetch-error",
         errorMessage: "No se pudo actualizar el cliente. Mostrando datos anteriores.",
         isDefinitiveError: isNotFoundOrForbiddenError,
+        silent,
       },
     );
 
   return {
     data,
+    dataUpdatedAt,
+    errorUpdatedAt,
+    isFetching,
+    isFetchedAfterMount,
     isPlaceholderData,
     isNotFound: isDefinitiveError,
     isInitialError,
     error,
     isValidId,
+    refetch,
   };
 };
