@@ -6,19 +6,25 @@ import { FINANCE_WRITE_PERMISSION } from "@/src/constants/financePermissions";
 import type { Cobro } from "../interfaces/collection.interface";
 import { isActionOutcomeUnknown } from "@/src/utils/actionOutcome";
 
-type CobroRepState = Pick<Cobro, "estatus" | "activo" | "rep_uuid" | "rep_pendiente">;
+type CobroRepState = Pick<Cobro, "estatus" | "activo" | "rep_uuid" | "rep_pendiente" | "facturas_ppd">;
 
 /**
  * ¿Se ofrece "Timbrar REP" para este cobro? Solo un cobro `Aplicado`, ACTIVO,
- * sin REP y sin un timbrado pendiente de confirmación: las mismas condiciones
- * del cobro que valida el backend.
+ * sin REP, sin un timbrado pendiente de confirmación y con TODAS sus facturas
+ * PPD (`facturas_ppd`, EC-1107/EC-1108): una factura PUE no lleva complemento
+ * de pago. Sin `facturas_ppd` (una respuesta de escritura, que no lo trae) no
+ * se ofrece.
  *
- * Las reglas POR FACTURA (timbrada, PPD, mismo receptor) no se evalúan aquí: el
- * cobro no trae esos datos y el backend responde 400 con el motivo en `rep`,
- * que se muestra tal cual.
+ * Las demás reglas POR FACTURA (timbrada, mismo receptor) no se evalúan aquí:
+ * el cobro no trae esos datos y el backend responde 400 con el motivo en `rep`,
+ * que se muestra tal cual. Ese 400 sigue siendo el respaldo del PPD.
  */
 export const isCobroRepStampable = (cobro: CobroRepState): boolean =>
-  cobro.estatus === "Aplicado" && cobro.activo === true && !cobro.rep_uuid && !cobro.rep_pendiente;
+  cobro.estatus === "Aplicado" &&
+  cobro.activo === true &&
+  !cobro.rep_uuid &&
+  !cobro.rep_pendiente &&
+  cobro.facturas_ppd === true;
 
 /** ¿Se ofrece "Timbrar REP" a ESTE usuario para ESTE cobro? */
 export const canStampCobroRep = (

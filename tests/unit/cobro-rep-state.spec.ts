@@ -8,7 +8,10 @@ import {
 import type { Cobro } from "@/src/features/collections/interfaces/collection.interface";
 import { cobroRow } from "./support/cobroFixture";
 
-/** EC-1005: los cinco estados del REP de un cobro y su precedencia. */
+/**
+ * EC-1005: los estados del REP de un cobro y su precedencia. EC-1108: "No aplica"
+ * (facturas no PPD) solo sustituye a "Sin REP"; un REP real gana.
+ */
 
 const CASES: { name: string; values: Partial<Cobro>; state: CobroRepState; label: string }[] = [
   {
@@ -48,7 +51,55 @@ const CASES: { name: string; values: Partial<Cobro>; state: CobroRepState; label
     state: "cancelado_sat",
     label: "Cancelado ante el SAT",
   },
+  {
+    name: "de facturas no PPD, con UUID: gana el REP",
+    values: { rep_uuid: "UUID", facturas_ppd: false },
+    state: "timbrado",
+    label: "Timbrado",
+  },
+  {
+    name: "de facturas no PPD, sin confirmar: gana el REP",
+    values: { rep_pendiente: true, facturas_ppd: false },
+    state: "timbrado_pendiente",
+    label: "Timbrado pendiente",
+  },
+  {
+    name: "de facturas no PPD, cancelado ante el SAT: gana el REP",
+    values: { rep_cancelado_uuid: "VIEJO", facturas_ppd: false },
+    state: "cancelado_sat",
+    label: "Cancelado ante el SAT",
+  },
+  {
+    name: "de facturas no PPD y sin REP",
+    values: { facturas_ppd: false },
+    state: "no_aplica",
+    label: "No aplica",
+  },
+  {
+    name: "sin líneas (el backend manda `facturas_ppd: false`)",
+    values: { facturas_ppd: false, cobro_detalles: [] },
+    state: "sin_rep",
+    label: "Sin REP",
+  },
+  {
+    name: "sin líneas y con UUID: gana el REP",
+    values: { facturas_ppd: false, cobro_detalles: [], rep_uuid: "UUID" },
+    state: "timbrado",
+    label: "Timbrado",
+  },
+  {
+    name: "sin líneas y cancelado ante el SAT: gana el REP",
+    values: { facturas_ppd: false, cobro_detalles: [], rep_cancelado_uuid: "VIEJO" },
+    state: "cancelado_sat",
+    label: "Cancelado ante el SAT",
+  },
   { name: "nunca timbrado", values: {}, state: "sin_rep", label: "Sin REP" },
+  {
+    name: "sin `facturas_ppd` (una forma que no lo trae)",
+    values: { facturas_ppd: undefined },
+    state: "sin_rep",
+    label: "Sin REP",
+  },
   {
     name: "una solicitud sin UUID no cuenta",
     values: { rep_cancelacion_solicitada: true },
@@ -66,6 +117,15 @@ for (const { name, values, state, label } of CASES) {
     }
   });
 }
+
+test("«No aplica» no es un aviso ni repite el tono de otro estado", () => {
+  const { cls, dot } = COBRO_REP_STATE_CONFIG.no_aplica;
+  expect(`${cls} ${dot}`).toContain("purple");
+  expect(`${cls} ${dot}`).not.toMatch(/amber|red|rose|orange|yellow|sky|blue|indigo|cyan/);
+  for (const [state, entry] of Object.entries(COBRO_REP_STATE_CONFIG)) {
+    if (state !== "no_aplica") expect(`${entry.cls} ${entry.dot}`, state).not.toContain("purple");
+  }
+});
 
 test("«Sin REP» va en gris, no como aviso", () => {
   const { cls, dot } = COBRO_REP_STATE_CONFIG.sin_rep;

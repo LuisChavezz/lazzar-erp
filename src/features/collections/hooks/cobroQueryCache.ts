@@ -61,7 +61,11 @@ export const writeCobroResult = async (
 };
 
 /**
- * Escribe el estado que trajo la lectura PREVIA a una acción. No cancela nada: la
+ * Escribe el estado que trajo la lectura PREVIA a una acción, más `facturas_ppd`
+ * (EC-1108): si la lectura previa al timbrado lo encuentra en `false`, la fila
+ * deja de ofrecer "Timbrar REP" aunque la relectura de las listas falle. Solo
+ * esta lectura lo trae: las respuestas de escritura no, así que
+ * `writeCobroResult` no lo escribe. No cancela nada: la
  * acción puede tardar (Facturama) y un filtro en su primera carga se quedaría
  * esperando hasta que termine.
  *
@@ -71,7 +75,7 @@ export const writeCobroResult = async (
  * un filtro viejo se mostraría sin volver a pedirse.
  */
 export const writeCobroRead = (queryClient: QueryClient, cobro: Cobro) => {
-  const values = pickPresentFields<Cobro>(cobro, COBRO_STATE_FIELDS);
+  const values = pickPresentFields<Cobro>(cobro, [...COBRO_STATE_FIELDS, "facturas_ppd"]);
   const patch = (row: Cobro): Cobro => ({ ...row, ...values });
   for (const [queryKey, data] of queryClient.getQueriesData({ queryKey: ["cobros"] })) {
     const next = patchRowById<Cobro>(data, cobro.id, patch);

@@ -21,7 +21,11 @@ import { toReactElement } from "./support/pwJsx";
 
 /** EC-1005: filtros en la URL, columnas, factura "+N" y exportación del listado de cobros. */
 
-/** Un borrador sin líneas y con vacío en todo lo que el backend puede no mandar. */
+/**
+ * Un borrador sin líneas y con vacío en todo lo que el backend puede no mandar.
+ * Sin líneas el backend manda `facturas_ppd: false`, y su REP sigue siendo
+ * "Sin REP" (EC-1108).
+ */
 const sparse = cobro({
   id: 29,
   folio: null,
@@ -33,8 +37,12 @@ const sparse = cobro({
   sucursal_nombre: null,
   sucursal_codigo: null,
   referencia_operacion: null,
+  facturas_ppd: false,
   cobro_detalles: [],
 });
+
+/** Con alguna factura que no es PPD (EC-1108): su REP no aplica. */
+const pue = cobro({ id: 31, facturas_ppd: false });
 
 /** Desordenadas, con una CxC repetida y otra sin folio: A, B y `CxC #3`. */
 const varias = cobro({
@@ -99,6 +107,7 @@ test.describe("columnas", () => {
     sparse,
     cobro({ rep_uuid: "UUID" }),
     cobro({ id: 30, rep_cancelado_uuid: "VIEJO" }),
+    pue,
   ];
   const { column, options, matching, cellText } = harness(
     withHeaderFilters(
@@ -162,12 +171,14 @@ test.describe("columnas", () => {
         "Timbrado pendiente",
         "Cancelación solicitada",
         "Cancelado ante el SAT",
+        "No aplica",
         "Sin REP",
       ].sort(),
     );
     expect(matching("fecha_cobro", "Borrador").map((row) => row.id)).toEqual([29]);
     expect(matching("id", "cancelado_sat").map((row) => row.id)).toEqual([30]);
     expect(matching("id", "sin_rep").map((row) => row.id)).toEqual([29]);
+    expect(matching("id", "no_aplica").map((row) => row.id)).toEqual([31]);
     expect(column("cliente_nombre").meta?.headerFilter).toBeUndefined();
     for (const id of ["sucursal_nombre", "cuenta_bancaria_alias", "metodo_pago"]) {
       expect(column(id).meta?.headerFilter, id).toBeDefined();
@@ -189,6 +200,7 @@ test.describe("columnas", () => {
     expect(cellText("id", sparse)).toBe("#29");
     expect(cellText("id", varias)).toBe("COB-00001 #18");
     expect(cellText("rep", sparse)).toBe("Sin REP");
+    expect(cellText("rep", pue)).toBe("No aplica");
     expect(cellText("referencia", varias)).toBe("Autorización TPV");
     expect(cellText("facturas", varias)).toBe("F-A, F-B, CxC #3");
   });
@@ -254,6 +266,7 @@ test.describe("exportación", () => {
       ["Total", "50"],
       ["Moneda", "USD"],
     ]);
+    expect(COLLECTION_EXPORT_COLUMNS.find((c) => c.header === "REP")?.text(pue)).toBe("No aplica");
     // Los folios van en UNA celda del CSV, aunque lleven coma.
     expect(buildListCsv(COLLECTION_EXPORT_COLUMNS, [varias])).toContain('"F-A, F-B, CxC #3"');
   });
