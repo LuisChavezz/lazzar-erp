@@ -1,10 +1,22 @@
 import { toSendableDecimal } from "@/src/utils/decimal";
 import { QUALITY_DECIMAL_PLACES } from "./qualityQuantities";
-import type { QualityInspectionFormValues } from "../schemas/quality-inspection.schema";
+import type {
+  QualityInspectionFormValues,
+  QualityInspectionLineValues,
+} from "../schemas/quality-inspection.schema";
 import type {
   CreateQualityInspectionPayload,
   QualityResultado,
 } from "../interfaces/quality-inspection.interface";
+
+/**
+ * ¿El renglón muestra el campo «Motivo del rechazo»? Algo rechazado o el
+ * resultado `rechazo`. Lo usan el formulario (para pintarlo) y el payload: un
+ * motivo que no se ve no se manda, aunque siga escrito en el formulario.
+ */
+export const showsMotivoRechazo = (
+  line: Pick<QualityInspectionLineValues, "cantidad_rechazada" | "resultado">,
+): boolean => (Number(line.cantidad_rechazada) || 0) > 0 || line.resultado === "rechazo";
 
 /**
  * Cuerpo del POST a partir de los valores del formulario (ya validados por el
@@ -31,7 +43,7 @@ export function buildQualityInspectionPayload(
       cantidad_rechazada:
         toSendableDecimal(line.cantidad_rechazada, QUALITY_DECIMAL_PLACES) ?? "0.00",
       resultado: line.resultado as QualityResultado,
-      motivo_rechazo: line.motivo_rechazo.trim() || null,
+      motivo_rechazo: showsMotivoRechazo(line) ? line.motivo_rechazo.trim() || null : null,
     })),
   };
 }

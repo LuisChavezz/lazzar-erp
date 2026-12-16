@@ -16,6 +16,7 @@ import {
   unitsToQualityString,
 } from "../utils/qualityQuantities";
 import { approveLine, recibidaComoCalidad, sinCeros } from "../utils/qualityApproveAll";
+import { showsMotivoRechazo } from "../utils/buildQualityInspectionPayload";
 import type {
   QualityInspector,
   QualityPendingReception,
@@ -248,7 +249,7 @@ export function QualityInspectionForm({
                   const sumaError = getLineError(index, "suma");
                   const rechazada = Number(line.cantidad_rechazada) || 0;
                   const listo = lineaLista(line);
-                  const mostrarMotivo = rechazada > 0 || line.resultado === "rechazo";
+                  const mostrarMotivo = showsMotivoRechazo(line);
                   return (
                     <li
                       key={line.recepcion_detalle}

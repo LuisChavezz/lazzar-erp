@@ -68,6 +68,26 @@ test.describe("payload", () => {
   });
 });
 
+test.describe("motivo de rechazo", () => {
+  const motivoSent = (l: QualityInspectionLineValues) =>
+    buildQualityInspectionPayload(50, values({ lineas: [l] })).detalle[0].motivo_rechazo;
+
+  test("solo viaja si el renglón muestra el campo (algo rechazado o resultado rechazo)", () => {
+    expect(motivoSent(line(1, { cantidad_aprobada: "2", cantidad_rechazada: "1", resultado: "liberado", motivo_rechazo: "ROTO" }))).toBe("ROTO");
+    expect(motivoSent(line(1, { cantidad_aprobada: "0", cantidad_rechazada: "3", resultado: "rechazo", motivo_rechazo: "MANCHA" }))).toBe("MANCHA");
+    expect(motivoSent(line(1, { cantidad_aprobada: "3", cantidad_rechazada: "0", resultado: "concesion_cc", motivo_rechazo: "X" }))).toBeNull();
+  });
+
+  test("«Aprobar todo» después de escribir un motivo: el renglón no lo muestra y no lo manda, pero el formulario lo conserva", () => {
+    const capturado = line(1, { cantidad_aprobada: "2", cantidad_rechazada: "1", resultado: "liberado", motivo_rechazo: "ROTO" });
+    const aprobado = approveLine(capturado)!;
+    expect(aprobado.motivo_rechazo).toBe("ROTO");
+    expect(motivoSent(aprobado)).toBeNull();
+    // Si vuelve a rechazar, el motivo reaparece y viaja.
+    expect(motivoSent({ ...aprobado, cantidad_aprobada: "2", cantidad_rechazada: "1" })).toBe("ROTO");
+  });
+});
+
 test.describe("llenado", () => {
   test("approveLine es «Aprobar todo»: lo recibido aprobado, rechazada 0, liberado", () => {
     expect(approveLine(line(1, { cantidad_recibida: "12.5000", motivo_rechazo: "X" }))).toEqual(
