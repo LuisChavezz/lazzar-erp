@@ -298,7 +298,6 @@ export const CustomerList = () => {
                   customerId={String(dialogCustomer.id)}
                   showCreditFields={canEditCredit}
                   onSuccess={() => handleDialogOpenChange(false)}
-                  onCancel={() => handleDialogOpenChange(false)}
                 />
               ) : (
                 <CustomerForm

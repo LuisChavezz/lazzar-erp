@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { ErrorState } from "@/src/components/ErrorState";
-import { FormCancelButton, FormSecondaryButton } from "@/src/components/FormButtons";
+import { FormSecondaryButton } from "@/src/components/FormButtons";
 import { Loader } from "@/src/components/Loader";
 import { isRetryableLoadError } from "@/src/utils/detailLoadError";
 import type { CustomerDetail } from "../interfaces/customer.interface";
@@ -14,7 +14,6 @@ interface CustomerEditFormProps {
   customerId: string;
   showCreditFields: boolean;
   onSuccess: () => void;
-  onCancel: () => void;
 }
 
 /**
@@ -27,7 +26,7 @@ interface CustomerEditFormProps {
  * invalida `["customer", id]`) no cambia los valores ni la base de un
  * formulario a medio capturar.
  */
-export function CustomerEditForm({ customerId, showCreditFields, onSuccess, onCancel }: CustomerEditFormProps) {
+export function CustomerEditForm({ customerId, showCreditFields, onSuccess }: CustomerEditFormProps) {
   const {
     data,
     dataUpdatedAt,
@@ -85,7 +84,6 @@ export function CustomerEditForm({ customerId, showCreditFields, onSuccess, onCa
               onClick={() => void refetch()}
             />
           )}
-          <FormCancelButton label="Cerrar" onClick={onCancel} />
         </div>
       </div>
     );
