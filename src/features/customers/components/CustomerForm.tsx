@@ -22,7 +22,7 @@ import { useCustomerCsfImport } from "../hooks/useCustomerCsfImport";
 import { CustomerCsfPanel } from "./CustomerCsfPanel";
 import { CsfRegimenHint } from "./CsfRegimenHint";
 import { getFacturamaFormWarning } from "../utils/facturamaVerification";
-import { regimenRfcMismatchMessage, regimenRfcMismatchReason } from "../utils/regimenAppliesToRfc";
+import { isRegimenOptionDisabled, regimenRfcMismatchReason } from "../utils/regimenAppliesToRfc";
 import {
   RFC_ACCEPTED_WITHOUT_FORMAT_MESSAGE,
   RFC_INVALID_MESSAGE,
@@ -89,6 +89,7 @@ export default function CustomerForm({
     isSatInfoLoading,
     regimenesFiscales,
     usosCfdi,
+    getRegimenRfcState,
     getError,
     formError,
     clearFieldErrors,
@@ -127,13 +128,9 @@ export default function CustomerForm({
     companyUsesFacturama === true && !currentCorreo.trim() ? getFacturamaFormWarning(["correo"]) : null;
 
   // Régimen vs. tipo de persona del RFC (EC-1119): el elegido que dejó de
-  // aplicar (cambió el RFC) se conserva y se avisa; no se limpia solo.
-  const selectedRegimen = regimenesFiscales.find(
-    (item) => item.id_sat_regimen_fiscal === currentRegimen
-  );
-  const regimenRfcNotice = selectedRegimen
-    ? regimenRfcMismatchMessage(selectedRegimen, currentRfc)
-    : null;
+  // aplicar (cambió el RFC) se conserva y se avisa; no se limpia solo. El aviso
+  // y la opción guardada salen de la misma regla que la validación al guardar.
+  const regimenRfc = getRegimenRfcState({ rfc: currentRfc, sat_regimen_fiscal: currentRegimen });
 
   const rfcFeedbackClassName = useMemo(() => {
     if (rfcValidationTone === "success") {
@@ -425,13 +422,17 @@ export default function CustomerForm({
                       </option>
                       {regimenesFiscales.map((item) => {
                         // No aplica al tipo de persona del RFC: deshabilitada con su
-                        // motivo, salvo la elegida, que sigue visible y seleccionada.
+                        // motivo, salvo la elegida y la guardada (para volver a ella).
                         const mismatch = regimenRfcMismatchReason(item, currentRfc);
                         return (
                           <option
                             key={item.id_sat_regimen_fiscal}
                             value={item.id_sat_regimen_fiscal}
-                            disabled={mismatch !== null && item.id_sat_regimen_fiscal !== field.state.value}
+                            disabled={isRegimenOptionDisabled(item, {
+                              rfc: currentRfc,
+                              selectedId: field.state.value,
+                              savedRegimenId: regimenRfc.savedRegimenId,
+                            })}
                             className="bg-white dark:bg-zinc-900 text-slate-900 dark:text-white"
                           >
                             {item.codigo} - {item.descripcion}
@@ -440,13 +441,13 @@ export default function CustomerForm({
                         );
                       })}
                     </FormSelect>
-                    {regimenRfcNotice && !getError("sat_regimen_fiscal") ? (
+                    {regimenRfc.notice && !getError("sat_regimen_fiscal") ? (
                       <p
                         role="status"
                         className="ml-1 flex items-start gap-1.5 text-xs font-medium text-amber-800 dark:text-amber-300"
                       >
                         <ExclamationTriangleIcon className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                        {regimenRfcNotice} Elige otro régimen.
+                        {regimenRfc.notice}
                       </p>
                     ) : null}
                     <CsfRegimenHint

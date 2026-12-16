@@ -71,6 +71,12 @@ interface RegimenRfcValidationParams {
 
 const sameRfc = (a: string, b: string) => a.trim().toUpperCase() === b.trim().toUpperCase();
 
+/** En la edición, ¿el RFC y el régimen siguen como se abrió el formulario? En el alta, nunca. */
+const isUnchangedFromOpened = (values: RegimenRfcValues, opened: RegimenRfcValues | null): boolean =>
+  opened !== null &&
+  sameRfc(values.rfc, opened.rfc) &&
+  values.sat_regimen_fiscal === opened.sat_regimen_fiscal;
+
 /**
  * Error de cliente sobre `sat_regimen_fiscal` al guardar, con el mismo alcance
  * que el backend: en el alta siempre; en la edición, solo si el RFC o el
@@ -82,13 +88,74 @@ export const regimenRfcValidationError = ({
   opened,
   regimenes,
 }: RegimenRfcValidationParams): string | null => {
-  if (
-    opened !== null &&
-    sameRfc(values.rfc, opened.rfc) &&
-    values.sat_regimen_fiscal === opened.sat_regimen_fiscal
-  ) {
-    return null;
-  }
+  if (isUnchangedFromOpened(values, opened)) return null;
   const regimen = regimenes.find((item) => item.id_sat_regimen_fiscal === values.sat_regimen_fiscal);
   return regimen ? regimenRfcMismatchMessage(regimen, values.rfc) : null;
 };
+
+/** Lo que el formulario de clientes pinta y valida sobre régimen vs. RFC. */
+export interface RegimenRfcFormState {
+  /** Error que bloquea el guardado (alcance del backend), o `null`. */
+  error: string | null;
+  /** Aviso bajo el select cuando el régimen elegido no aplica al RFC, o `null`. */
+  notice: string | null;
+  /**
+   * Régimen guardado que sigue elegible aunque no aplique: el de apertura de la
+   * edición mientras el RFC no cambie, para poder volver a él. `null` si no hay.
+   */
+  savedRegimenId: number | null;
+}
+
+interface RegimenRfcFormStateParams {
+  isEditing: boolean;
+  values: RegimenRfcValues;
+  /** Valores con que se abrió la edición (`editValues`); se ignoran en el alta. */
+  editValues: RegimenRfcValues;
+  regimenes: readonly RegimenFiscal[];
+}
+
+/** Sufijo del aviso cuando guardar está bloqueado. */
+export const REGIMEN_RFC_BLOCKING_HINT = "Elige otro régimen.";
+
+/** Sufijo del aviso cuando la combinación es la guardada y no bloquea el guardado. */
+export const REGIMEN_RFC_SAVED_HINT =
+  "Es el régimen guardado: solo tendrás que corregirlo si cambias el RFC o el régimen.";
+
+/**
+ * Única fuente del formulario (EC-1119): la validación al guardar, el aviso y
+ * qué opción guardada sigue habilitada salen de aquí, con la base de la
+ * edición (`editValues`) y nunca con otra.
+ */
+export const regimenRfcFormState = ({
+  isEditing,
+  values,
+  editValues,
+  regimenes,
+}: RegimenRfcFormStateParams): RegimenRfcFormState => {
+  const opened = isEditing ? editValues : null;
+  const error = regimenRfcValidationError({ values, opened, regimenes });
+  const selected = regimenes.find((item) => item.id_sat_regimen_fiscal === values.sat_regimen_fiscal);
+  const mismatch = selected ? regimenRfcMismatchMessage(selected, values.rfc) : null;
+  const notice =
+    mismatch === null
+      ? null
+      : `${mismatch} ${error !== null ? REGIMEN_RFC_BLOCKING_HINT : REGIMEN_RFC_SAVED_HINT}`;
+  const savedRegimenId =
+    opened !== null && opened.sat_regimen_fiscal && sameRfc(values.rfc, opened.rfc)
+      ? opened.sat_regimen_fiscal
+      : null;
+  return { error, notice, savedRegimenId };
+};
+
+/**
+ * ¿Se deshabilita la opción `regimen` del select? Solo si no aplica al RFC y no
+ * es la elegida ni la guardada (`savedRegimenId`): esas siguen visibles y
+ * elegibles, con su motivo en la etiqueta.
+ */
+export const isRegimenOptionDisabled = (
+  regimen: RegimenFiscal,
+  { rfc, selectedId, savedRegimenId }: { rfc: string; selectedId: number; savedRegimenId: number | null },
+): boolean =>
+  regimenRfcMismatchReason(regimen, rfc) !== null &&
+  regimen.id_sat_regimen_fiscal !== selectedId &&
+  regimen.id_sat_regimen_fiscal !== savedRegimenId;

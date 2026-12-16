@@ -1,5 +1,9 @@
 import { expect, test } from "@playwright/test";
 import {
+  isRegimenOptionDisabled,
+  REGIMEN_RFC_BLOCKING_HINT,
+  REGIMEN_RFC_SAVED_HINT,
+  regimenRfcFormState,
   regimenRfcMismatchMessage,
   regimenRfcMismatchReason,
   regimenRfcValidationError,
@@ -146,5 +150,69 @@ test.describe("regimenRfcValidationError", () => {
         regimenRfcValidationError({ values: { rfc: RFC_FISICA, sat_regimen_fiscal: id }, opened: null, regimenes: REGIMENES }),
       ).toBeNull();
     }
+  });
+});
+
+test.describe("regimenRfcFormState (EC-1119, revisión)", () => {
+  // Cliente con una combinación vieja inválida: RFC de física y régimen solo moral.
+  const LEGACY = { rfc: RFC_FISICA, sat_regimen_fiscal: R601.id_sat_regimen_fiscal };
+
+  test("edición sin cambios: no bloquea y el aviso no pide cambiar el régimen", () => {
+    const state = regimenRfcFormState({ isEditing: true, values: LEGACY, editValues: LEGACY, regimenes: REGIMENES });
+    expect(state.error).toBeNull();
+    expect(state.notice).toBe(
+      `El régimen 601 solo aplica a personas morales; el RFC es de persona física (13 caracteres). ${REGIMEN_RFC_SAVED_HINT}`,
+    );
+    expect(state.notice).not.toContain(REGIMEN_RFC_BLOCKING_HINT);
+  });
+
+  test("la edición usa la base de apertura: si se perdiera (alta), la misma combinación bloquearía", () => {
+    // Falla si la validación de la edición deja de recibir `editValues` como base.
+    const asCreate = regimenRfcFormState({ isEditing: false, values: LEGACY, editValues: LEGACY, regimenes: REGIMENES });
+    expect(asCreate.error).toMatch(/^El régimen 601/);
+    expect(asCreate.notice).toContain(REGIMEN_RFC_BLOCKING_HINT);
+    const asEdit = regimenRfcFormState({ isEditing: true, values: LEGACY, editValues: LEGACY, regimenes: REGIMENES });
+    expect(asEdit.error).toBeNull();
+  });
+
+  test("con el RFC cambiado, el aviso pide otro régimen y bloquea", () => {
+    const opened = { rfc: RFC_MORAL, sat_regimen_fiscal: R601.id_sat_regimen_fiscal };
+    const state = regimenRfcFormState({ isEditing: true, values: LEGACY, editValues: opened, regimenes: REGIMENES });
+    expect(state.error).not.toBeNull();
+    expect(state.notice).toContain(REGIMEN_RFC_BLOCKING_HINT);
+    expect(state.notice).not.toContain(REGIMEN_RFC_SAVED_HINT);
+  });
+
+  test("tras elegir otro régimen se puede volver al guardado mientras el RFC no cambie", () => {
+    const values = { rfc: RFC_FISICA, sat_regimen_fiscal: R612.id_sat_regimen_fiscal };
+    const state = regimenRfcFormState({ isEditing: true, values, editValues: LEGACY, regimenes: REGIMENES });
+    expect(state.savedRegimenId).toBe(R601.id_sat_regimen_fiscal);
+    expect(
+      isRegimenOptionDisabled(R601, { rfc: values.rfc, selectedId: values.sat_regimen_fiscal, savedRegimenId: state.savedRegimenId }),
+    ).toBe(false);
+    // Volver a él deja la combinación como se abrió: no bloquea.
+    expect(regimenRfcFormState({ isEditing: true, values: LEGACY, editValues: LEGACY, regimenes: REGIMENES }).error).toBeNull();
+  });
+
+  test("con el RFC cambiado, el guardado ya no se ofrece y en el alta no hay guardado", () => {
+    const changedRfc = { rfc: ` ${RFC_FISICA.slice(0, 12)}X `, sat_regimen_fiscal: R612.id_sat_regimen_fiscal };
+    expect(
+      regimenRfcFormState({ isEditing: true, values: changedRfc, editValues: LEGACY, regimenes: REGIMENES }).savedRegimenId,
+    ).toBeNull();
+    expect(
+      regimenRfcFormState({ isEditing: false, values: LEGACY, editValues: LEGACY, regimenes: REGIMENES }).savedRegimenId,
+    ).toBeNull();
+    // El mismo RFC con otro formato (minúsculas, espacios) cuenta como sin cambio.
+    const sameRfc = { rfc: ` ${RFC_FISICA.toLowerCase()} `, sat_regimen_fiscal: R612.id_sat_regimen_fiscal };
+    expect(
+      regimenRfcFormState({ isEditing: true, values: sameRfc, editValues: LEGACY, regimenes: REGIMENES }).savedRegimenId,
+    ).toBe(R601.id_sat_regimen_fiscal);
+  });
+
+  test("isRegimenOptionDisabled: la que no aplica se deshabilita salvo la elegida o la guardada", () => {
+    const base = { rfc: RFC_FISICA, selectedId: R612.id_sat_regimen_fiscal, savedRegimenId: null };
+    expect(isRegimenOptionDisabled(R601, base)).toBe(true);
+    expect(isRegimenOptionDisabled(R601, { ...base, selectedId: R601.id_sat_regimen_fiscal })).toBe(false);
+    expect(isRegimenOptionDisabled(R626, base)).toBe(false);
   });
 });

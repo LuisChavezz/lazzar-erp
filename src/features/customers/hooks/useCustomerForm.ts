@@ -21,7 +21,7 @@ import {
   normalizeRfc,
   toCustomerWriteFields,
 } from "../utils/customerWritePayload";
-import { regimenRfcValidationError } from "../utils/regimenAppliesToRfc";
+import { regimenRfcFormState } from "../utils/regimenAppliesToRfc";
 import { useSessionCompany } from "@/src/features/workspace/hooks/useSessionCompany";
 import { useSatInfo } from "../../sat/hooks/useSatInfo";
 import { getSessionCompanyBlockMessage } from "@/src/features/workspace/utils/sessionCompanyMessages";
@@ -136,6 +136,11 @@ export function useCustomerForm({
     [customerToEdit, regimenesFiscales, usosCfdi]
   );
 
+  // Régimen vs. tipo de persona del RFC (EC-1119): validación, aviso y opción
+  // guardada salen de la misma regla, con `editValues` como base de la edición.
+  const getRegimenRfcState = (values: Pick<CustomerFormValues, "rfc" | "sat_regimen_fiscal">) =>
+    regimenRfcFormState({ isEditing, values, editValues, regimenes: regimenesFiscales });
+
   // Adaptador de errores del backend (hooks de mutación) hacia estado local de errores.
   const setHookError = (field: CustomerFormField, message: string) => {
     setServerErrors((prev) => ({ ...prev, [field]: message }));
@@ -212,11 +217,7 @@ export function useCustomerForm({
     // en el alta siempre; en la edición solo si cambió el RFC o el régimen
     // respecto a como se abrió, para no frenar a un cliente con datos viejos.
     if (!nextErrors.sat_regimen_fiscal) {
-      const regimenError = regimenRfcValidationError({
-        values,
-        opened: isEditing ? editValues : null,
-        regimenes: regimenesFiscales,
-      });
+      const regimenError = getRegimenRfcState(values).error;
       if (regimenError) {
         nextErrors.sat_regimen_fiscal = regimenError;
         issuePaths.push("sat_regimen_fiscal");
@@ -414,6 +415,7 @@ export function useCustomerForm({
     isSatInfoLoading,
     regimenesFiscales,
     usosCfdi,
+    getRegimenRfcState,
     getError,
     formError,
     clearFieldErrors,
