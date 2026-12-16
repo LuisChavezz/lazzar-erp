@@ -671,7 +671,8 @@ test.describe("«Auditoría externa» (EC-1122)", () => {
       ["motivo_rechazo", "ROTO", false],
     ]);
 
-    await dialog.getByLabel("Auditoría externa").check();
+    await dialog.locator('label[for="auditoria_externa"]').click();
+    await expect(dialog.locator("#auditoria_externa")).toBeChecked();
     const locked = await lineValues(page);
     for (const fields of locked) {
       expect(fields).toEqual([
@@ -682,7 +683,8 @@ test.describe("«Auditoría externa» (EC-1122)", () => {
     await expect(button(page, "Rechazar todo SKU-2")).toBeDisabled();
     await expect(button(page, "Aprobar todo SKU-2")).toBeDisabled();
 
-    await dialog.getByLabel("Auditoría externa").uncheck();
+    await dialog.locator('label[for="auditoria_externa"]').click();
+    await expect(dialog.locator("#auditoria_externa")).not.toBeChecked();
     expect(await lineValues(page)).toEqual(before);
     // El renglón que nadie tocó sigue sin errores a la vista.
     await expect(dialog.locator("li").nth(2).getByRole("alert")).toHaveCount(0);
@@ -691,7 +693,7 @@ test.describe("«Auditoría externa» (EC-1122)", () => {
   test("con la casilla se manda auditoria_externa y detalle liberado; sin ella, sin la llave", async ({ page }) => {
     await open(page);
     await row(page, "RC-50").click();
-    await page.getByRole("dialog").getByLabel("Auditoría externa").check();
+    await page.getByRole("dialog").locator('label[for="auditoria_externa"]').click();
     await page.getByLabel("Inspector").selectOption("5");
     await button(page, "Registrar").last().click();
     await expect.poll(() => alta(page)).toEqual({
@@ -720,7 +722,7 @@ test.describe("«Auditoría externa» (EC-1122)", () => {
       (window as unknown as HarnessWindow).__fail.alta = { detalle };
     }, message);
     await row(page, "RC-50").click();
-    await page.getByRole("dialog").getByLabel("Auditoría externa").check();
+    await page.getByRole("dialog").locator('label[for="auditoria_externa"]').click();
     await page.getByLabel("Inspector").selectOption("5");
     await button(page, "Registrar").last().click();
     await expect(page.getByRole("dialog").locator("li").nth(1).getByRole("alert")).toHaveText(message);
