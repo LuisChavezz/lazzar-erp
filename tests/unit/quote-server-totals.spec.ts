@@ -317,9 +317,39 @@ test.describe("Otros cargos y descuento negativo (buildQuoteTotalsRows)", () => 
     expect(keys).not.toContain("otros_cargos");
   });
 
-  test("ieps cuenta en 'Otros cargos' (nucleo-erp#1838: está en importe_sin_iva)", () => {
-    const rows = buildQuoteTotalsRows({ ...QUOTE, envio: "0.00", ieps: "5.00" });
-    expect(rows.find((row) => row.key === "otros_cargos")).toMatchObject({ amount: 5 });
+  test("ieps en su propio renglón 'IEPS', no en 'Otros cargos', y el desglose cuadra", () => {
+    // subtotal 1000 + ieps 37.50 + envio 200 = 1237.50 de base (nucleo-erp#1838).
+    const rows = buildQuoteTotalsRows({
+      subtotal: "1000.00",
+      descuento_global: "0.00",
+      flete: "0.00",
+      seguros: "0.00",
+      ieps: "37.50",
+      envio: "200.00",
+      importe_sin_iva: 1237.5,
+      importe_iva: "198.00",
+      gran_total: "1435.50",
+      iva: 16,
+      servicios_extras: [],
+    });
+    expect(rows.map((row) => row.key)).toEqual([
+      "subtotal",
+      "ieps",
+      "otros_cargos",
+      "importe_sin_iva",
+      "importe_iva",
+      "gran_total",
+    ]);
+    const ieps = rows.find((row) => row.key === "ieps")!;
+    const otros = rows.find((row) => row.key === "otros_cargos")!;
+    expect(ieps).toMatchObject({ label: "IEPS", amount: "37.50" });
+    expect(otros).toMatchObject({ amount: 200 });
+    expect(1000 + Number(ieps.amount) + Number(otros.amount)).toBe(1237.5);
+  });
+
+  test("ieps en 0: sin renglón 'IEPS'", () => {
+    const keys = buildQuoteTotalsRows({ ...QUOTE, ieps: "0.00" }).map((row) => row.key);
+    expect(keys).not.toContain("ieps");
   });
 
   test("descuento positivo: se resta con '-'", () => {

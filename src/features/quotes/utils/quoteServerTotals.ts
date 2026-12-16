@@ -144,6 +144,7 @@ export type QuoteTotalsRowKey =
   | "servicios_extras"
   | "flete"
   | "seguros"
+  | "ieps"
   | "otros_cargos"
   | "importe_sin_iva"
   | "importe_iva"
@@ -182,12 +183,13 @@ type QuoteTotalsSource = {
 /**
  * Cargos de cabecera que el servidor suma a la base del IVA junto con `flete`,
  * `seguros` y los servicios extra: `OTROS_CARGOS` de nucleo-erp (#1838, antes
- * `CARGOS_SIN_REGLA`), que ya no conservan el `gran_total` del cliente. Incluye
- * `ieps`, que la ley mete en la base del IVA: está en `importe_sin_iva`, así
- * que sin él el desglose no cuadraría.
+ * `CARGOS_SIN_REGLA`), que ya no conservan el `gran_total` del cliente.
+ *
+ * `ieps` también es de `OTROS_CARGOS` y está en `importe_sin_iva`, pero no va
+ * aquí: es un impuesto y se pinta en su propio renglón "IEPS", no mezclado con
+ * los cargos de servicio.
  */
 const OTROS_CARGOS_KEYS = [
-  "ieps",
   "envio",
   "programa_bordados",
   "bordado_pantalones_extras",
@@ -222,6 +224,7 @@ export const buildQuoteTotalsRows = (quote: QuoteTotalsSource): QuoteTotalsRow[]
     },
     toCents(quote.flete) > 0 && { key: "flete", label: "Flete", amount: quote.flete },
     toCents(quote.seguros) > 0 && { key: "seguros", label: "Seguros", amount: quote.seguros },
+    toCents(quote.ieps) !== 0 && { key: "ieps", label: "IEPS", amount: quote.ieps },
     toCents(otherCharges) !== 0 && { key: "otros_cargos", label: "Otros cargos", amount: otherCharges },
     { key: "importe_sin_iva", label: "Importe sin IVA", amount: quote.importe_sin_iva },
     {
