@@ -10,6 +10,9 @@ import {
   applyAuditoriaExterna,
   approveLine,
 } from "@/src/features/quality-inspections/utils/qualityApproveAll";
+import { toQualityDoneRow } from "@/src/features/quality-inspections/components/QualityInspectionColumns";
+import { QUALITY_DONE_EXPORT_COLUMNS } from "@/src/features/quality-inspections/utils/qualityExport";
+import type { QualityInspection } from "@/src/features/quality-inspections/interfaces/quality-inspection.interface";
 
 /** EC-1122: casilla «Auditoría externa» del onboarding de Calidad (nucleo-erp#1908). */
 
@@ -115,5 +118,29 @@ test.describe("schema", () => {
     expect(result.success).toBe(false);
     const first = result.success ? undefined : result.error.issues.find((i) => i.path.join(".") === "lineas.2.suma");
     expect(first?.message).toContain("tiene más de 2 decimales");
+  });
+});
+
+test.describe("historial", () => {
+  const inspection = (extra: Partial<QualityInspection> = {}) =>
+    ({
+      id: 7, recepcion: 47, recepcion_folio: "RC-47", tipo_origen: "OP", origen_folio: null, proveedor_nombre: null,
+      almacen_nombre: "PT", recepcion_estatus: 5, orden_compra: null, inspector: 5, inspector_nombre: "Ana",
+      fecha: "2026-12-16", estado: "aprobada", estado_label: "Aprobada", observaciones: null, detalles: [],
+      ...extra,
+    }) as QualityInspection;
+  const exportText = (row: ReturnType<typeof toQualityDoneRow>) =>
+    QUALITY_DONE_EXPORT_COLUMNS.find((c) => c.header === "Auditoría externa")!.text(row);
+
+  test("la fila y la exportación: Sí, No, y No si el backend no manda el campo", () => {
+    expect(toQualityDoneRow(inspection({ auditoria_externa: true })).auditoria_externa).toBe(true);
+    expect(exportText(toQualityDoneRow(inspection({ auditoria_externa: true })))).toBe("Sí");
+    expect(exportText(toQualityDoneRow(inspection({ auditoria_externa: false })))).toBe("No");
+    expect(exportText(toQualityDoneRow(inspection()))).toBe("No");
+  });
+
+  test("la columna va justo después de Resultado", () => {
+    const headers = QUALITY_DONE_EXPORT_COLUMNS.map((c) => c.header);
+    expect(headers.indexOf("Auditoría externa")).toBe(headers.indexOf("Resultado") + 1);
   });
 });

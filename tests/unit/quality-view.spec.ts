@@ -725,4 +725,26 @@ test.describe("«Auditoría externa» (EC-1122)", () => {
     await button(page, "Registrar").last().click();
     await expect(page.getByRole("dialog").locator("li").nth(1).getByRole("alert")).toHaveText(message);
   });
+
+  test("historial: badge junto al resultado y Sí/No en el detalle", async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => {
+      const harness = window as unknown as HarnessWindow & { __inspection: (id: number, extra: object) => never };
+      harness.__done = [
+        harness.__inspection(7, { auditoria_externa: true }),
+        harness.__inspection(8, { auditoria_externa: false }),
+      ];
+    });
+    await tab(page, "Inspeccionadas").click();
+    await expect(row(page, "RC-48")).toBeVisible();
+    const badge = page.getByText("Auditoría externa", { exact: true });
+    await expect(badge).toHaveCount(1);
+    await expect(page.getByRole("row").filter({ has: badge })).toContainText("RC-47");
+
+    await row(page, "RC-47").click();
+    await expect(page.getByRole("dialog").getByText("Auditoría externa", { exact: true }).locator("..")).toContainText("Sí");
+    await page.keyboard.press("Escape");
+    await row(page, "RC-48").click();
+    await expect(page.getByRole("dialog").getByText("Auditoría externa", { exact: true }).locator("..")).toContainText("No");
+  });
 });

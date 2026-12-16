@@ -117,6 +117,10 @@ export function QualityInspectionResultDialog({
             <InfoField label="Resultado">
               <StatusBadge status={data.estado} config={QUALITY_ESTADO_CFG} />
             </InfoField>
+            {/* EC-1122: "—" solo si un backend anterior no manda el campo. */}
+            <InfoField label="Auditoría externa">
+              {data.auditoria_externa === undefined ? "—" : data.auditoria_externa ? "Sí" : "No"}
+            </InfoField>
             <InfoField label="Inspector">{textOrDash(data.inspector_nombre)}</InfoField>
             <InfoField label="Fecha">{formatLocalDate(data.fecha)}</InfoField>
             <InfoField label="Observaciones">{textOrDash(data.observaciones)}</InfoField>

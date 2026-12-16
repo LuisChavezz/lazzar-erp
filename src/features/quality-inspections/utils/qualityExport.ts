@@ -28,6 +28,7 @@ export const QUALITY_DONE_EXPORT_COLUMNS: ListExportColumn<QualityDoneRow>[] = [
   { header: "Origen", weight: 1.1, text: (r) => r.origen ?? "" },
   { header: "Proveedor", weight: 2, text: (r) => r.proveedor_nombre ?? "" },
   { header: "Resultado", weight: 1.3, text: (r) => QUALITY_ESTADO_CFG[r.estado]?.label ?? r.estado },
+  { header: "Auditoría externa", weight: 0.9, text: (r) => (r.auditoria_externa ? "Sí" : "No") },
   { header: "Aprobadas", weight: 0.7, text: (r) => String(r.aprobadas) },
   { header: "Rechazadas", weight: 0.7, text: (r) => String(r.rechazadas) },
   { header: "Inspector", weight: 1.5, text: (r) => r.inspector ?? "" },
