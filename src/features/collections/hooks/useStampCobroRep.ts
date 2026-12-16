@@ -6,7 +6,7 @@ import { cobroLabel } from "../utils/collection.utils";
 import { COBRO_REP_FIELDS, refreshCobro } from "./cobroQueryCache";
 import { useCobroAction } from "./useCobroAction";
 import {
-  COBRO_REP_PENDING_MESSAGE,
+  getCobroRepPendingMessage,
   isCobroRepPending,
   isCobroRepStampable,
   stampCobroRepErrorMessage,
@@ -58,7 +58,7 @@ export const useStampCobroRep = (cobroId: number) => {
           cobro.rep_uuid
             ? `El cobro ${label} ya tenía REP (UUID ${cobro.rep_uuid}).`
             : isCobroRepPending(cobro)
-              ? COBRO_REP_PENDING_MESSAGE
+              ? getCobroRepPendingMessage(cobro)
               : cobro.facturas_ppd !== true
                 ? `El REP del cobro ${label} no aplica: no todas sus facturas son PPD.`
                 : `El REP del cobro ${label} ya no puede timbrarse.`,

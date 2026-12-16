@@ -168,8 +168,25 @@ test.describe("precheck de cancelar REP", () => {
   });
 
   test("sin REP cancelable gana sobre el motivo", () => {
-    const sinRep = { ...cobro, rep_uuid: null, rep_cancelacion_solicitada: true, rep_cancelacion_motivo: "02" };
+    const sinRep = {
+      ...cobro,
+      rep_uuid: null,
+      rep_facturama_id: null,
+      rep_cancelacion_solicitada: true,
+      rep_cancelacion_motivo: "02",
+    };
     expect(getCobroRepCancelPrecheck(sinRep, "03")).toBe("not-cancellable");
+  });
+
+  test("con UUID y sin id de Facturama no es cancelable", () => {
+    expect(getCobroRepCancelPrecheck({ ...cobro, rep_facturama_id: null }, "03")).toBe("not-cancellable");
+  });
+
+  test("solo con id de Facturama (timbrado sin confirmar) sigue al POST (EC-1126)", () => {
+    const soloId = { ...cobro, rep_uuid: null };
+    expect(getCobroRepCancelPrecheck(soloId, "03")).toBeNull();
+    const pending02 = { ...soloId, rep_cancelacion_solicitada: true, rep_cancelacion_motivo: "02" };
+    expect(getCobroRepCancelPrecheck(pending02, "03")).toBe("needs-confirmation");
   });
 });
 

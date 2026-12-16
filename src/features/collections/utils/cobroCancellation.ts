@@ -20,8 +20,24 @@ export const COBRO_CANCEL_BLOCKED_BY_REP_MESSAGE =
 export const COBRO_CANCEL_BLOCKED_BY_UNCANCELLABLE_REP_MESSAGE =
   "El cobro tiene un REP timbrado que no se puede cancelar desde aquí: contacta a soporte antes de cancelar el cobro.";
 
+/** `rep_pendiente` sin id de Facturama: `cancelar-rep/` no lo acepta. */
 export const COBRO_CANCEL_BLOCKED_BY_PENDING_REP_MESSAGE =
   "El timbrado del REP de este cobro no está confirmado con Facturama: contacta a soporte antes de cancelarlo.";
+
+/**
+ * `rep_pendiente` con id de Facturama (EC-1126): el REP pudo quedar vigente,
+ * pero `cancelar-rep/` sí lo acepta, así que se remite a "Cancelar REP".
+ */
+export const COBRO_CANCEL_BLOCKED_BY_PENDING_CANCELLABLE_REP_MESSAGE =
+  "El timbrado del REP de este cobro no está confirmado con Facturama: primero cancélalo ante el SAT con “Cancelar REP”, en la sección Complemento de pago.";
+
+/**
+ * REP cancelable (con UUID o con un timbrado pendiente) cuya cancelación ya se
+ * solicitó ante el SAT (`rep_cancelacion_solicitada`): no se pide cancelarlo
+ * como si nadie lo hubiera hecho, sino esperar al receptor y volver a cancelarlo.
+ */
+export const COBRO_CANCEL_BLOCKED_BY_REQUESTED_REP_CANCELLATION_MESSAGE =
+  "La cancelación del REP de este cobro ya se solicitó ante el SAT y falta que el receptor la acepte: cuando la acepte, vuelve a usar “Cancelar REP” y después cancela el cobro.";
 
 export const COBRO_CANCEL_BLOCKED_BY_UNAVAILABLE_CXC_MESSAGE =
   "No se pudieron consultar las cuentas por cobrar del cobro: no se puede confirmar que se pueda cancelar.";
@@ -49,8 +65,12 @@ export const canOfferCobroCancel = (
  *
  * 1. Estatus no cancelable (solo `Aplicado` y `Borrador`).
  * 2. `rep_uuid`: el REP quedaría vigente ante el SAT. Si es cancelable
- *    (`isCobroRepCancellable`) el mensaje remite a "Cancelar REP".
- * 3. `rep_pendiente`: un timbrado sin confirmar pudo dejar un REP vigente.
+ *    (`isCobroRepCancellable`) el mensaje remite a "Cancelar REP", o, si su
+ *    cancelación ya está solicitada, a esperar al receptor y volver a cancelarlo.
+ * 3. `rep_pendiente`: un timbrado sin confirmar pudo dejar un REP vigente. Con
+ *    id de Facturama (`isCobroRepCancellable`) remite a "Cancelar REP", o, si su
+ *    cancelación ya está solicitada, a esperar al receptor y volver a cancelarlo;
+ *    sin id, a soporte.
  * 4. Sin datos de CxC (`cxcIndex` en `null`) o una línea cuya CxC no aparece:
  *    no se puede saber si su factura está cancelada, así que se bloquea.
  * 5. Una línea con su CxC `Cancelada` (la factura se canceló).
@@ -58,16 +78,25 @@ export const canOfferCobroCancel = (
  * El backend solo rechaza 2 y 3; 4 y 5 son decisión de la UI.
  */
 export const getCobroCancelBlockReason = (
-  cobro: Pick<Cobro, "estatus" | "rep_uuid" | "rep_facturama_id" | "rep_pendiente" | "cobro_detalles">,
+  cobro: Pick<
+    Cobro,
+    "estatus" | "rep_uuid" | "rep_facturama_id" | "rep_pendiente" | "rep_cancelacion_solicitada" | "cobro_detalles"
+  >,
   cxcIndex: ReadonlyMap<number, Pick<CuentaPorCobrar, "estatus">> | null,
 ): string | null => {
   if (!CANCELLABLE_STATUSES.includes(cobro.estatus)) return COBRO_CANCEL_BLOCKED_BY_STATUS_MESSAGE;
   if (cobro.rep_uuid) {
-    return isCobroRepCancellable(cobro)
-      ? COBRO_CANCEL_BLOCKED_BY_REP_MESSAGE
-      : COBRO_CANCEL_BLOCKED_BY_UNCANCELLABLE_REP_MESSAGE;
+    if (!isCobroRepCancellable(cobro)) return COBRO_CANCEL_BLOCKED_BY_UNCANCELLABLE_REP_MESSAGE;
+    return cobro.rep_cancelacion_solicitada
+      ? COBRO_CANCEL_BLOCKED_BY_REQUESTED_REP_CANCELLATION_MESSAGE
+      : COBRO_CANCEL_BLOCKED_BY_REP_MESSAGE;
   }
-  if (cobro.rep_pendiente) return COBRO_CANCEL_BLOCKED_BY_PENDING_REP_MESSAGE;
+  if (cobro.rep_pendiente) {
+    if (!isCobroRepCancellable(cobro)) return COBRO_CANCEL_BLOCKED_BY_PENDING_REP_MESSAGE;
+    return cobro.rep_cancelacion_solicitada
+      ? COBRO_CANCEL_BLOCKED_BY_REQUESTED_REP_CANCELLATION_MESSAGE
+      : COBRO_CANCEL_BLOCKED_BY_PENDING_CANCELLABLE_REP_MESSAGE;
+  }
   if (!cxcIndex) return COBRO_CANCEL_BLOCKED_BY_UNAVAILABLE_CXC_MESSAGE;
   const cuentas = cobro.cobro_detalles.map((linea) => cxcIndex.get(linea.cxc));
   if (cuentas.some((cuenta) => !cuenta)) return COBRO_CANCEL_BLOCKED_BY_UNAVAILABLE_CXC_MESSAGE;
