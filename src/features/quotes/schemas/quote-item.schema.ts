@@ -57,6 +57,14 @@ const quoteItemBaseSchema = z.object({
     .array(z.object({ id: z.number(), nombre: z.string() }))
     .optional(),
   tallas: z.array(quoteItemSizeSchema).optional(),
+  /**
+   * Precio del renglón con que se CARGÓ la partida en la edición. Solo de
+   * formulario: mientras `precio` lo iguale, las tallas usan su `loadedPrice`
+   * (`resolveQuoteFormLinePricing`, EC-1128). Ausente en el alta, en las
+   * partidas nuevas y en Mesa de Control; se quita al cambiar el producto, el
+   * color o el nombre de la muestra.
+   */
+  loadedLinePrice: z.number().nullish(),
   bordados: embroiderySchema.optional(),
   reflejantes: reflectiveSchema.optional(),
   lleva_corte_manga: z.boolean().optional(),

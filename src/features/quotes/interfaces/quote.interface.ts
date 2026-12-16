@@ -106,7 +106,12 @@ export interface QuoteById {
       sku_muestra?: string | null;
       talla_nombre: string;
       cantidad: number;
-      precio_unitario: string;
+      /**
+       * Precio propio de la talla (nucleo-erp#1836/#1910). NULLABLE: el modelo
+       * lo admite y una talla sin él cuesta lo del renglón (`getQuoteSizePrice`).
+       * Una recompra puede traer precios distintos por talla.
+       */
+      precio_unitario: string | null;
       subtotal_talla: string;
       lleva_bordado: boolean;
       bordado_config: {
@@ -485,6 +490,14 @@ interface QuoteDetail {
   tallas: {
     talla: Size["id"];
     cantidad: number;
+    /**
+     * Precio propio de la talla. OPCIONAL y nunca `null` (el backend responde
+     * 400 a un `null`): solo la edición lo manda, y solo para devolver el
+     * precio con que se cargó la talla mientras el del renglón no cambie
+     * (`resolveQuoteFormLinePricing`, EC-1128). Sin él, la talla cuesta lo del
+     * renglón (o, al editar sin cambiar ese precio, lo que ya tenía).
+     */
+    precio_unitario?: string;
     lleva_bordado: boolean;
     bordado_config: {
       ubicaciones: {

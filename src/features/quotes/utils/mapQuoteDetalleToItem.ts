@@ -1,3 +1,4 @@
+import { resolveQuoteFormLinePricing } from "./quoteFormLinePricing";
 import { getVariantSizes } from "./variantSizes";
 import type {
   QuoteById,
@@ -25,10 +26,30 @@ export const mapQuoteDetalleToItem = (
 
   const cantidadTotal = detalle.tallas.reduce((sum, t) => sum + t.cantidad, 0);
   const precio = Number(detalle.precio_unitario) || 0;
+  // Cada talla y el renglón recuerdan el precio con que se cargaron: la
+  // edición los devuelve mientras el precio del renglón no cambie (EC-1128).
+  const tallas = detalle.tallas.map((t) => {
+    const loadedPrice =
+      t.precio_unitario === null || t.precio_unitario === "" ? null : Number(t.precio_unitario);
+    return {
+      tallaId: t.talla,
+      nombre: t.talla_nombre,
+      cantidad: t.cantidad,
+      loadedPrice: loadedPrice !== null && Number.isFinite(loadedPrice) ? loadedPrice : null,
+    };
+  });
   // Calcular el importe localmente en lugar de depender de subtotal_linea del API,
   // que puede venir como "0.00" y provocar que los totales sean incorrectos
-  // en la carga inicial del formulario de edición.
-  const importe = Number((cantidadTotal * precio).toFixed(2));
+  // en la carga inicial del formulario de edición. Con los precios por talla
+  // cargados, como el servidor: Σ cantidad × precio de cada talla.
+  const importe = Number(
+    resolveQuoteFormLinePricing({
+      cantidad: cantidadTotal,
+      precio,
+      loadedLinePrice: precio,
+      tallas,
+    }).amount.toFixed(2)
+  );
 
   // `producto: null` es la señal de contrato de una partida de MUESTRA (ver
   // el comentario de `QuoteById["detalles"]`): no apunta al catálogo y su
@@ -39,6 +60,7 @@ export const mapQuoteDetalleToItem = (
     unidad: "PZA",
     cantidad: cantidadTotal,
     precio,
+    loadedLinePrice: precio,
     descuento: 0,
     importe,
     colorId: detalle.color ?? undefined,
@@ -55,11 +77,7 @@ export const mapQuoteDetalleToItem = (
       const sizesList = getVariantSizes(product.variantes, detalle.color ?? null);
       return sizesList.length > 0 ? sizesList : undefined;
     })(),
-    tallas: detalle.tallas.map((t) => ({
-      tallaId: t.talla,
-      nombre: t.talla_nombre,
-      cantidad: t.cantidad,
-    })),
+    tallas,
     bordados: llevaBordado
       ? {
           activo: true,

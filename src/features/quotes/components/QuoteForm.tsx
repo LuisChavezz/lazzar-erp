@@ -18,6 +18,8 @@ import { EditIcon, EmbarquesIcon, PedidosIcon, PlusIcon } from "@/src/components
 import { MainDialog } from "@/src/components/MainDialog";
 import { getFieldError } from "../../../utils/getFieldError";
 import { formatQuoteAmount } from "../utils/formatQuoteAmount";
+import { resolveQuoteFormLinePricing } from "../utils/quoteFormLinePricing";
+import { formatQuotePriceRange } from "../utils/quoteServerTotals";
 import { QuoteFormSubtotalRows } from "./QuoteFormSubtotalRows";
 import {
   admitsProcess,
@@ -1655,7 +1657,16 @@ export function QuoteFormContent({
                   const cantidad = Number(currentItem?.cantidad) || 0;
                   const precio = Number(currentItem?.precio) || 0;
                   const descuento = Number(currentItem?.descuento) || 0;
-                  const amount = cantidad * precio;
+                  // Mismo bruto que `normalizeItem` y los totales: con precios por
+                  // talla cargados (edición, EC-1128), Σ cantidad × precio de cada
+                  // talla; sin ellos, `cantidad × precio`.
+                  const linePricing = resolveQuoteFormLinePricing({
+                    cantidad,
+                    precio,
+                    loadedLinePrice: currentItem?.loadedLinePrice,
+                    tallas: currentItem?.tallas,
+                  });
+                  const amount = linePricing.amount;
                   const descuentoAmount = amount * (descuento / 100);
                   const calculatedImporte = Number((amount - descuentoAmount).toFixed(2));
 
@@ -1924,6 +1935,21 @@ export function QuoteFormContent({
                             <p className="text-[10px] text-rose-600 dark:text-rose-400 text-right">
                               {precioError.message}
                             </p>
+                          )}
+                          {/* Tallas con precios distintos (p. ej. una recompra):
+                              el precio del renglón solo no explica el importe. */}
+                          {linePricing.hasMixedPrices && (
+                            <div className="text-[10px] text-right leading-tight space-y-0.5">
+                              <p className="text-slate-500 dark:text-slate-400 tabular-nums">
+                                Por talla:{" "}
+                                {formatQuotePriceRange(linePricing.range, (value) =>
+                                  formatQuoteAmount(value, monedaCodigo)
+                                )}
+                              </p>
+                              <p className="text-amber-700 dark:text-amber-400">
+                                Cambiar el precio lo aplica a todas las tallas.
+                              </p>
+                            </div>
                           )}
                         </div>
                       </td>

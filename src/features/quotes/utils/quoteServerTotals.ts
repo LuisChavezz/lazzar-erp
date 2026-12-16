@@ -16,7 +16,7 @@
  */
 
 /** Centavos de un monto de la API (string o número); lo que no es número cuenta 0. */
-const toCents = (value: string | number | null | undefined): number => {
+export const toCents = (value: string | number | null | undefined): number => {
   const amount = Number(value);
   return Number.isFinite(amount) ? Math.round(amount * 100) : 0;
 };
@@ -105,6 +105,12 @@ export const getQuoteLinePriceRange = (detail: QuoteLineSource): QuoteLinePriceR
   return { min: Math.min(...prices) / 100, max: Math.max(...prices) / 100 };
 };
 
+/** Texto de un rango de precios: "menor – mayor", con el formateador de la vista. */
+export const formatQuotePriceRange = (
+  { min, max }: QuoteLinePriceRange,
+  formatMoney: (amount: number) => string,
+): string => `${formatMoney(min)} – ${formatMoney(max)}`;
+
 /**
  * Texto de la celda "Precio u." del PDF y del correo. Si todas las tallas
  * comparten precio, ese precio (el del renglón tal como llega, si es el mismo);
@@ -115,8 +121,9 @@ export const formatQuoteLinePrice = (
   detail: QuoteLineSource,
   formatMoney: (amount: string | number | null | undefined) => string,
 ): string => {
-  const { min, max } = getQuoteLinePriceRange(detail);
-  if (min !== max) return `${formatMoney(min)} – ${formatMoney(max)}`;
+  const range = getQuoteLinePriceRange(detail);
+  const { min, max } = range;
+  if (min !== max) return formatQuotePriceRange(range, formatMoney);
   return toCents(detail.precio_unitario) === Math.round(min * 100)
     ? formatMoney(detail.precio_unitario)
     : formatMoney(min);

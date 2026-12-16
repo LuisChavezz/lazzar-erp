@@ -70,6 +70,10 @@ import {
 } from "../utils/quoteEditLoadState";
 import { mapQuoteDetalleToItem } from "../utils/mapQuoteDetalleToItem";
 import { computeCarriedDiscountSubtotals } from "../utils/quoteFormSubtotals";
+import {
+  keepLoadedSizePricesForSameLine,
+  resolveQuoteFormLinePricing,
+} from "../utils/quoteFormLinePricing";
 import { buildMuestraDetalle } from "../utils/buildMuestraDetalle";
 import { scrollToFirstValidationError } from "../utils/scrollToFirstValidationError";
 import {
@@ -578,10 +582,16 @@ export function useQuoteEditForm(quoteId: number) {
           : [];
         const llevaCorteManga = Boolean(item.lleva_corte_manga);
         const corteMangaConfig = llevaCorteManga ? { tipo: "1" } : null;
+        // Precio de cada talla: el cargado mientras el del renglón no cambie;
+        // si no, la clave se omite y cuesta lo del renglón. Nunca `null` (400).
+        const { sizePricesToSend } = resolveQuoteFormLinePricing(item);
         const tallas =
-          item.tallas?.map((t) => ({
+          item.tallas?.map((t, sizeIndex) => ({
             talla: t.tallaId,
             cantidad: Math.max(0, Number(t.cantidad) || 0),
+            ...(sizePricesToSend[sizeIndex] !== undefined && {
+              precio_unitario: sizePricesToSend[sizeIndex],
+            }),
             lleva_bordado: llevaBordado,
             bordado_config: bordadoConfig,
             lleva_reflejante: llevaReflejante,
@@ -928,7 +938,10 @@ export function useQuoteEditForm(quoteId: number) {
   };
 
   const update = (index: number, item: QuoteItem) => {
-    const normalized = normalizeItem(item);
+    // Otra prenda (producto, color o nombre de muestra): los precios por talla
+    // cargados eran de la anterior y se descartan (EC-1128). Hoy solo «Asignar
+    // color» cambia la identidad de una partida en la edición.
+    const normalized = normalizeItem(keepLoadedSizePricesForSameLine(watchedItems[index], item));
     form.setFieldValue(
       "items",
       watchedItems.map((current: QuoteItem, itemIndex: number) =>

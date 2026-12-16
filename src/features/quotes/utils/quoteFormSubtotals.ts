@@ -8,16 +8,21 @@
  * `baseSubtotal` es `subtotal − descuentoTotal`: sobre él se calcula el IVA y
  * el gran total, con la misma expresión que antes de EC-1085, así que el
  * `gran_total` enviado no cambia para las mismas partidas.
+ *
+ * El bruto de cada partida sale de `resolveQuoteFormLinePricing`: con precios
+ * por talla cargados (edición de cotización, EC-1128) es Σ cantidad × precio de
+ * cada talla, el mismo con que `normalizeItem` calcula el `importe`, así que la
+ * diferencia con el precio del renglón no aparece como descuento. Sin ellos (el
+ * alta, Mesa de Control) es `cantidad × precio`, como siempre.
  */
+import { resolveQuoteFormLinePricing, type PricedLine } from "./quoteFormLinePricing";
 
-type SubtotalItem = {
-  cantidad: number | string | null | undefined;
-  precio: number | string | null | undefined;
+type SubtotalItem = PricedLine & {
   importe: number | string | null | undefined;
 };
 
 export type QuoteFormSubtotals = {
-  /** Bruto: Σ `cantidad × precio`. Es el que se envía y se pinta como "Subtotal". */
+  /** Bruto: Σ `cantidad × precio` (por talla si hay precios cargados). Es el que se envía y se pinta como "Subtotal". */
   subtotal: number;
   /** El descuento global que se envía y se pinta restando. */
   descuentoTotal: number;
@@ -25,13 +30,13 @@ export type QuoteFormSubtotals = {
   baseSubtotal: number;
 };
 
-const rawAmount = (item: SubtotalItem) => (Number(item.cantidad) || 0) * (Number(item.precio) || 0);
+const rawAmount = (item: SubtotalItem) => resolveQuoteFormLinePricing(item).amount;
 
-/** Σ `cantidad × precio` de las partidas. */
+/** Σ del bruto de las partidas. */
 const grossSubtotal = (items: readonly SubtotalItem[]) =>
   items.reduce((sum, item) => sum + rawAmount(item), 0);
 
-/** Σ de lo que cada partida descuenta (`cantidad × precio − importe`). */
+/** Σ de lo que cada partida descuenta (bruto − `importe`). */
 const lineDiscounts = (items: readonly SubtotalItem[]) =>
   items.reduce((sum, item) => sum + (rawAmount(item) - (Number(item.importe) || 0)), 0);
 
