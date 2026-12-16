@@ -85,15 +85,23 @@ export const CobroPdfDocument = ({ cobro, company }: CobroPdfDocumentProps) => {
           value: pdfCfdiState({ cancelado: false, cancelacionSolicitada: cobro.rep_cancelacion_solicitada }),
         },
       ]
-    : repState === "timbrado_pendiente"
-      ? [{ label: "Estado del REP", value: CFDI_STATE_LABELS.pendiente }]
-      : repState === "cancelado_sat"
-        ? [
-            { label: "Folio fiscal (cancelado)", value: textOrDash(cobro.rep_cancelado_uuid) },
-            { label: "Cancelado", value: pdfDateTime(cobro.rep_fecha_cancelacion) },
-            { label: "Estado del REP", value: CFDI_STATE_LABELS.cancelado },
-          ]
-        : null;
+    : repState === "cancelacion_solicitada"
+      ? // Un timbrado sin confirmar cuya cancelación espera al receptor (EC-1126).
+        [
+          {
+            label: "Estado del REP",
+            value: pdfCfdiState({ cancelado: false, cancelacionSolicitada: true }),
+          },
+        ]
+      : repState === "timbrado_pendiente"
+        ? [{ label: "Estado del REP", value: CFDI_STATE_LABELS.pendiente }]
+        : repState === "cancelado_sat"
+          ? [
+              { label: "Folio fiscal (cancelado)", value: textOrDash(cobro.rep_cancelado_uuid) },
+              { label: "Cancelado", value: pdfDateTime(cobro.rep_fecha_cancelacion) },
+              { label: "Estado del REP", value: CFDI_STATE_LABELS.cancelado },
+            ]
+          : null;
 
   return (
     <DocumentPdfLayout

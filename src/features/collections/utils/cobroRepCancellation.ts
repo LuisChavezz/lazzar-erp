@@ -13,7 +13,7 @@ import type { Cobro } from "../interfaces/collection.interface";
 import { isActionOutcomeUnknown } from "@/src/utils/actionOutcome";
 import { cobroLabel } from "./collection.utils";
 
-type CobroRepCancelState = Pick<Cobro, "rep_uuid" | "rep_facturama_id">;
+type CobroRepCancelState = Pick<Cobro, "rep_facturama_id">;
 
 /**
  * Explicación de "Cancelación solicitada" (`title` del estado del REP en el
@@ -24,23 +24,31 @@ export const COBRO_REP_CANCELLATION_REQUESTED_HINT =
   "Se solicitó cancelar el REP ante el SAT; falta que el receptor la acepte.";
 
 /**
- * ¿Se puede cancelar el REP de este cobro? Exactamente la guarda del backend:
- * UUID e id de Facturama, los dos. A propósito NO filtra por `estatus`: el
- * backend cancela el REP de un cobro en cualquier estatus, incluido un
- * `Cancelado` antiguo que aún conserve su REP vigente ante el SAT.
+ * ¿Se puede cancelar el REP de este cobro? La guarda del backend
+ * (`_preparar_cancelacion_rep`, nucleo-erp#622): basta `rep_facturama_id`, aunque
+ * falte el UUID (un timbrado sin confirmar al que Facturama respondió con id y
+ * sin UUID, EC-1126). La otra condición del backend, que la empresa sea la dueña
+ * de la cuenta de Facturama, no se ve aquí: responde 400 `rep`. A propósito NO filtra
+ * por `estatus`: el backend cancela el REP de un cobro en cualquier estatus,
+ * incluido un `Cancelado` antiguo que aún conserve su REP vigente ante el SAT.
  */
 export const isCobroRepCancellable = (cobro: CobroRepCancelState): boolean =>
-  Boolean(cobro.rep_uuid) && Boolean(cobro.rep_facturama_id);
+  Boolean(cobro.rep_facturama_id);
 
 /**
  * Por qué NO se puede cancelar el REP de este cobro (`isCobroRepCancellable`
- * en falso), según su estado: sin UUID ya no hay REP; con UUID pero sin id de
- * Facturama, `cancelar-rep/` tampoco lo acepta y solo soporte lo resuelve.
+ * en falso: no hay id de Facturama), según su estado: con UUID o con un timbrado
+ * sin confirmar, `cancelar-rep/` no lo acepta y solo soporte lo resuelve; sin
+ * ninguno de los dos ya no hay REP que cancelar.
  */
-export const getCobroRepNotCancellableMessage = (cobro: Pick<Cobro, "id" | "folio" | "rep_uuid">): string =>
+export const getCobroRepNotCancellableMessage = (
+  cobro: Pick<Cobro, "id" | "folio" | "rep_uuid" | "rep_pendiente">,
+): string =>
   cobro.rep_uuid
     ? `El REP del cobro ${cobroLabel(cobro)} no tiene el id de Facturama y no se puede cancelar desde aquí: contacta a soporte.`
-    : `El cobro ${cobroLabel(cobro)} ya no tiene un REP timbrado que cancelar.`;
+    : cobro.rep_pendiente
+      ? `El timbrado del REP del cobro ${cobroLabel(cobro)} no está confirmado y no tiene el id de Facturama: no se puede cancelar desde aquí, contacta a soporte.`
+      : `El cobro ${cobroLabel(cobro)} ya no tiene un REP que cancelar.`;
 
 /**
  * Motivo SAT FIJO de la cancelación del REP (`getLockedSatCancelMotive`), o

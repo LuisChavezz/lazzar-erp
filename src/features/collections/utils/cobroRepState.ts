@@ -28,12 +28,22 @@ export type CobroRepState =
  *
  * 1. Con UUID y la cancelación solicitada → falta que el receptor la acepte.
  * 2. Con UUID → timbrado. El de un REP vuelto a timbrar gana al cancelado antes.
- * 3. `rep_pendiente` → timbrado sin confirmar en Facturama.
- * 4. `rep_cancelado_uuid` → cancelado ante el SAT (el backend quita `rep_uuid`).
- * 5. Con líneas y `facturas_ppd === false` → no aplica. Solo sustituye a "sin
+ * 3. Sin UUID, con id de Facturama y la cancelación solicitada → también falta
+ *    que el receptor la acepte (EC-1126): se canceló un timbrado sin confirmar,
+ *    que el backend deja con `rep_pendiente`. Sin id de Facturama, una solicitud
+ *    no apunta a ningún REP y no cuenta.
+ * 4. `rep_pendiente` → timbrado sin confirmar en Facturama.
+ * 5. `rep_cancelado_uuid` o `rep_fecha_cancelacion` → cancelado ante el SAT (el
+ *    backend quita `rep_uuid`). La fecha la escribe el backend SOLO al confirmar
+ *    la cancelación, y es la única señal de un REP sin UUID cancelado (EC-1126:
+ *    `rep_cancelado_uuid` queda en `null`). `rep_cancelacion_motivo` NO cuenta:
+ *    se guarda al reservar la cancelación, antes de llamar a Facturama, y se
+ *    queda aunque no se cancele. Volver a timbrar no borra la fecha, pero un REP
+ *    nuevo (UUID o pendiente) gana por las reglas anteriores.
+ * 6. Con líneas y `facturas_ppd === false` → no aplica. Solo sustituye a "sin
  *    REP": un REP real (vigente, pendiente o cancelado) gana aunque las facturas
  *    no sean PPD. Sin líneas (`cobro_detalles` vacío o ausente) no aplica esta regla.
- * 6. Nada de lo anterior → sin REP (también sin `facturas_ppd`).
+ * 7. Nada de lo anterior → sin REP (también sin `facturas_ppd`).
  *
  * `rep_cancelacion_en_curso_desde` no cambia el estado: es un intento de
  * cancelación en curso o sin respuesta.
@@ -41,15 +51,22 @@ export type CobroRepState =
 export const getCobroRepState = (
   cobro: Pick<
     Cobro,
-    "rep_uuid" | "rep_pendiente" | "rep_cancelacion_solicitada" | "rep_cancelado_uuid" | "facturas_ppd"
+    | "rep_uuid"
+    | "rep_facturama_id"
+    | "rep_pendiente"
+    | "rep_cancelacion_solicitada"
+    | "rep_cancelado_uuid"
+    | "rep_fecha_cancelacion"
+    | "facturas_ppd"
   > &
     Partial<Pick<Cobro, "cobro_detalles">>,
 ): CobroRepState => {
   if (cobro.rep_uuid) {
     return cobro.rep_cancelacion_solicitada ? "cancelacion_solicitada" : "timbrado";
   }
+  if (cobro.rep_cancelacion_solicitada && cobro.rep_facturama_id) return "cancelacion_solicitada";
   if (cobro.rep_pendiente) return "timbrado_pendiente";
-  if (cobro.rep_cancelado_uuid) return "cancelado_sat";
+  if (cobro.rep_cancelado_uuid || cobro.rep_fecha_cancelacion) return "cancelado_sat";
   const tieneLineas = (cobro.cobro_detalles?.length ?? 0) > 0;
   return tieneLineas && cobro.facturas_ppd === false ? "no_aplica" : "sin_rep";
 };

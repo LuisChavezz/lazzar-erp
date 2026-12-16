@@ -101,10 +101,59 @@ const CASES: { name: string; values: Partial<Cobro>; state: CobroRepState; label
     label: "Sin REP",
   },
   {
-    name: "una solicitud sin UUID no cuenta",
+    name: "una solicitud sin UUID ni id de Facturama no cuenta",
     values: { rep_cancelacion_solicitada: true },
     state: "sin_rep",
     label: "Sin REP",
+  },
+  // EC-1126: un timbrado sin confirmar (solo id de Facturama) se cancela.
+  {
+    name: "sin UUID, con id de Facturama y la cancelación solicitada",
+    values: { rep_pendiente: true, rep_facturama_id: "fm-1", rep_cancelacion_solicitada: true },
+    state: "cancelacion_solicitada",
+    label: "Cancelación solicitada",
+  },
+  {
+    name: "sin UUID, con id de Facturama y sin solicitud",
+    values: { rep_pendiente: true, rep_facturama_id: "fm-1" },
+    state: "timbrado_pendiente",
+    label: "Timbrado pendiente",
+  },
+  {
+    name: "cancelado sin UUID: solo la fecha de cancelación",
+    values: { rep_fecha_cancelacion: "2026-12-16T10:00:00-06:00", rep_cancelacion_motivo: "02" },
+    state: "cancelado_sat",
+    label: "Cancelado ante el SAT",
+  },
+  {
+    name: "cancelado sin UUID, de facturas no PPD: gana el REP",
+    values: { rep_fecha_cancelacion: "2026-12-16T10:00:00-06:00", facturas_ppd: false },
+    state: "cancelado_sat",
+    label: "Cancelado ante el SAT",
+  },
+  {
+    name: "el motivo solo (reservado, rechazado o sin respuesta) no es cancelado",
+    values: { rep_cancelacion_motivo: "02" },
+    state: "sin_rep",
+    label: "Sin REP",
+  },
+  {
+    name: "el motivo solo, de facturas no PPD, no es cancelado",
+    values: { rep_cancelacion_motivo: "03", facturas_ppd: false },
+    state: "no_aplica",
+    label: "No aplica",
+  },
+  {
+    name: "vuelto a timbrar tras cancelar sin UUID: gana el vigente",
+    values: { rep_uuid: "NUEVO", rep_facturama_id: "fm-2", rep_fecha_cancelacion: "2026-12-16T10:00:00-06:00" },
+    state: "timbrado",
+    label: "Timbrado",
+  },
+  {
+    name: "vuelto a timbrar sin confirmar tras cancelar sin UUID: gana el pendiente",
+    values: { rep_pendiente: true, rep_fecha_cancelacion: "2026-12-16T10:00:00-06:00" },
+    state: "timbrado_pendiente",
+    label: "Timbrado pendiente",
   },
 ];
 

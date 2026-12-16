@@ -1,5 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 import { bundleForBrowser } from "./support/browserBundle";
+import {
+  COBRO_REP_PENDING_CANCELLABLE_MESSAGE,
+  COBRO_REP_PENDING_MESSAGE,
+} from "@/src/features/collections/utils/cobroRepStamping";
 
 /**
  * EC-1005: las consultas, la exportación, los diálogos y las acciones del
@@ -923,6 +927,63 @@ test.describe("acciones", () => {
     await expect(page.getByText("El cobro COB-1 ya tenía REP (UUID UUID-OTRA).")).toBeVisible();
     expect(await writesOf(page, "stamp")).toEqual([]);
   });
+
+  // EC-1126: timbrado sin confirmar, con y sin id de Facturama.
+  test("timbrar: si la lectura previa trae un timbrado pendiente con id, remite a «Cancelar REP»", async ({ page }) => {
+    await open(page, { search: "?cliente=7" });
+    await chooseAction(page, 1, "Timbrar REP");
+    await setValues(page, 1, { rep_pendiente: true, rep_facturama_id: "fm-1" });
+    await top(page).getByRole("button", { name: "Timbrar REP" }).click();
+    await expect(page.getByText(COBRO_REP_PENDING_CANCELLABLE_MESSAGE)).toBeVisible();
+    expect(await writesOf(page, "stamp")).toEqual([]);
+  });
+
+  test("timbrar: si la lectura previa trae un timbrado pendiente sin id, remite a soporte", async ({ page }) => {
+    await open(page, { search: "?cliente=7" });
+    await chooseAction(page, 1, "Timbrar REP");
+    await setValues(page, 1, { rep_pendiente: true });
+    await top(page).getByRole("button", { name: "Timbrar REP" }).click();
+    await expect(page.getByText(COBRO_REP_PENDING_MESSAGE)).toBeVisible();
+    expect(await writesOf(page, "stamp")).toEqual([]);
+  });
+
+  const pendingVariants = [
+    {
+      name: "pendiente con id de Facturama: la nota remite a «Cancelar REP»",
+      values: { rep_pendiente: true, rep_facturama_id: "fm-1" },
+      state: "Timbrado pendiente",
+      note: COBRO_REP_PENDING_CANCELLABLE_MESSAGE,
+      cancelRep: 1,
+    },
+    {
+      name: "con la cancelación solicitada: sin nota de pendiente",
+      values: { rep_pendiente: true, rep_facturama_id: "fm-1", rep_cancelacion_solicitada: true },
+      state: "Cancelación solicitada",
+      note: null,
+      cancelRep: 1,
+    },
+    {
+      name: "pendiente sin id de Facturama: la nota remite a soporte",
+      values: { rep_pendiente: true },
+      state: "Timbrado pendiente",
+      note: COBRO_REP_PENDING_MESSAGE,
+      cancelRep: 0,
+    },
+  ];
+  for (const { name, values, state: repState, note, cancelRep } of pendingVariants) {
+    test(`detalle con REP sin UUID, ${name}`, async ({ page }) => {
+      await open(page, { search: "?cliente=7" });
+      await setValues(page, 1, values);
+      await invalidate(page, "cobros");
+      await expect(row(page, 1)).toContainText(repState);
+      await openDetail(page, 1);
+      await expect(detail(page)).toContainText(repState);
+      for (const message of [COBRO_REP_PENDING_CANCELLABLE_MESSAGE, COBRO_REP_PENDING_MESSAGE]) {
+        await expect(detail(page).getByText(message, { exact: true })).toHaveCount(message === note ? 1 : 0);
+      }
+      await expect(detail(page).getByRole("button", { name: "Cancelar REP", exact: true })).toHaveCount(cancelRep);
+    });
+  }
 
   test("cancelar el REP: el detalle y las listas pasan a «Cancelado ante el SAT»", async ({ page }) => {
     await open(page, { search: "?cliente=7", mode: { afterWrite: "fail" } });

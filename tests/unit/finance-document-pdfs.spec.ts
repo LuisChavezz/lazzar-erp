@@ -542,6 +542,13 @@ test.describe("PDF del cobro y archivo del REP", () => {
     expect(
       tarjeta({ rep_uuid: null, rep_facturama_id: null, rep_pendiente: true, rep_cancelado_uuid: "OLD-UUID" }),
     ).toEqual({ "Estado del REP": "Timbrado pendiente de confirmar" });
+    // EC-1126: un timbrado sin confirmar, cancelado o con la cancelación solicitada.
+    expect(
+      tarjeta({ rep_uuid: null, rep_facturama_id: null, rep_fecha_cancelacion: "2026-12-16T10:00:00-06:00" }),
+    ).toMatchObject({ "Folio fiscal (cancelado)": "—", "Estado del REP": "Cancelado ante el SAT" });
+    expect(
+      tarjeta({ rep_uuid: null, rep_facturama_id: "fm-rep", rep_pendiente: true, rep_cancelacion_solicitada: true }),
+    ).toEqual({ "Estado del REP": "Cancelación solicitada ante el SAT" });
     expect(tarjeta({ rep_uuid: null, rep_facturama_id: null })).toBeNull();
   });
 

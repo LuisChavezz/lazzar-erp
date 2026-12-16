@@ -38,7 +38,7 @@ import {
   isLineMonedaMismatch,
   type CobroRow,
 } from "../utils/collection.utils";
-import { COBRO_REP_PENDING_MESSAGE, isCobroRepPending } from "../utils/cobroRepStamping";
+import { getCobroRepPendingMessage, isCobroRepPending } from "../utils/cobroRepStamping";
 import { getCobroCancelBlockReason } from "../utils/cobroCancellation";
 import { getLineaFacturaLabel, sortCobroLineas } from "../utils/cobroLabels";
 import { COBRO_REP_CANCELLATION_REQUESTED_HINT } from "../utils/cobroRepCancellation";
@@ -117,8 +117,9 @@ export function CollectionDetailDialog({
   const cxcUnavailable = isErrorCxc;
   // Timbrado sin confirmar: la nota sustituye al botón (el backend rechaza
   // timbrar de nuevo mientras siga marcado).
-  const repPending = isCobroRepPending(cobro);
   const repState = getCobroRepState(cobro);
+  // Con la cancelación ya solicitada (EC-1126: sin UUID) lo explica el estado.
+  const repPending = isCobroRepPending(cobro) && repState !== "cancelacion_solicitada";
   // REP timbrado (UUID e id de Facturama): descargas con permiso, nota sin él.
   // Excluye a "Timbrar REP", que exige un cobro sin `rep_uuid`.
   const repHasFile = hasCobroRepFile(cobro);
@@ -331,7 +332,7 @@ export function CollectionDetailDialog({
               className="mb-2 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300"
             >
               <ExclamationTriangleIcon className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
-              <p>{COBRO_REP_PENDING_MESSAGE}</p>
+              <p>{getCobroRepPendingMessage(cobro)}</p>
             </div>
           )}
           <div className="px-4 py-3 rounded-xl bg-slate-50 dark:bg-white/5">
