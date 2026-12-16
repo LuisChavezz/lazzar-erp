@@ -132,6 +132,8 @@ export default function CustomerForm({
   // aplicar (cambió el RFC) se conserva y se avisa; no se limpia solo. El aviso
   // y la opción guardada salen de la misma regla que la validación al guardar.
   const regimenRfc = getRegimenRfcState({ rfc: currentRfc, sat_regimen_fiscal: currentRegimen });
+  // Con un error en el régimen se ve el error (en rojo) y no el aviso.
+  const showRegimenRfcNotice = Boolean(regimenRfc.notice) && !getError("sat_regimen_fiscal");
 
   const rfcFeedbackClassName = useMemo(() => {
     if (rfcValidationTone === "success") {
@@ -404,54 +406,65 @@ export default function CustomerForm({
               <form.Field name="sat_regimen_fiscal">
                 {(field) => (
                   <div className="space-y-2">
-                    <FormSelect
-                      name={field.name}
-                      className={COMPACT_FIELD_CLS}
-                      value={String(field.state.value)}
-                      onChange={(event) => {
-                        field.handleChange(Number(event.target.value));
-                        clearFieldErrors("sat_regimen_fiscal");
-                      }}
-                      onBlur={() => {
-                        field.handleBlur();
-                        validateField("sat_regimen_fiscal", field.state.value);
-                      }}
-                      label="Régimen Fiscal"
-                      error={getError("sat_regimen_fiscal")}
-                    >
-                      <option value={0} disabled>
-                        Seleccionar...
-                      </option>
-                      {regimenesFiscales.map((item) => {
-                        // No aplica al tipo de persona del RFC: deshabilitada con su
-                        // motivo, salvo la elegida y la guardada (para volver a ella).
-                        const mismatch = regimenRfcMismatchReason(item, currentRfc);
-                        return (
-                          <option
-                            key={item.id_sat_regimen_fiscal}
-                            value={item.id_sat_regimen_fiscal}
-                            disabled={isRegimenOptionDisabled(item, {
-                              rfc: currentRfc,
-                              selectedId: field.state.value,
-                              savedRegimenId: regimenRfc.savedRegimenId,
-                            })}
-                            className="bg-white dark:bg-zinc-900 text-slate-900 dark:text-white"
-                          >
-                            {item.codigo} - {item.descripcion}
-                            {mismatch ? ` (${mismatch})` : ""}
-                          </option>
-                        );
-                      })}
-                    </FormSelect>
-                    {regimenRfc.notice && !getError("sat_regimen_fiscal") ? (
+                    <div>
+                      <FormSelect
+                        name={field.name}
+                        className={COMPACT_FIELD_CLS}
+                        value={String(field.state.value)}
+                        onChange={(event) => {
+                          field.handleChange(Number(event.target.value));
+                          clearFieldErrors("sat_regimen_fiscal");
+                        }}
+                        onBlur={() => {
+                          field.handleBlur();
+                          validateField("sat_regimen_fiscal", field.state.value);
+                        }}
+                        label="Régimen Fiscal"
+                        error={getError("sat_regimen_fiscal")}
+                      >
+                        <option value={0} disabled>
+                          Seleccionar...
+                        </option>
+                        {regimenesFiscales.map((item) => {
+                          // No aplica al tipo de persona del RFC: deshabilitada con su
+                          // motivo, salvo la elegida y la guardada (para volver a ella).
+                          const mismatch = regimenRfcMismatchReason(item, currentRfc);
+                          return (
+                            <option
+                              key={item.id_sat_regimen_fiscal}
+                              value={item.id_sat_regimen_fiscal}
+                              disabled={isRegimenOptionDisabled(item, {
+                                rfc: currentRfc,
+                                selectedId: field.state.value,
+                                savedRegimenId: regimenRfc.savedRegimenId,
+                              })}
+                              className="bg-white dark:bg-zinc-900 text-slate-900 dark:text-white"
+                            >
+                              {item.codigo} - {item.descripcion}
+                              {mismatch ? ` (${mismatch})` : ""}
+                            </option>
+                          );
+                        })}
+                      </FormSelect>
+                      {/* Región viva siempre montada: un lector de pantalla anuncia el
+                          aviso cuando aparece. Vacía es `sr-only` (fuera del flujo):
+                          no deja hueco bajo el select ni cambia el espaciado. */}
                       <p
                         role="status"
-                        className="ml-1 flex items-start gap-1.5 text-xs font-medium text-amber-800 dark:text-amber-300"
+                        className={
+                          showRegimenRfcNotice
+                            ? "ml-1 mt-2 flex items-start gap-1.5 text-xs font-medium text-amber-800 dark:text-amber-300"
+                            : "sr-only"
+                        }
                       >
-                        <ExclamationTriangleIcon className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                        {regimenRfc.notice}
+                        {showRegimenRfcNotice ? (
+                          <>
+                            <ExclamationTriangleIcon className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                            {regimenRfc.notice}
+                          </>
+                        ) : null}
                       </p>
-                    ) : null}
+                    </div>
                     <CsfRegimenHint
                       outcome={csf.regimen}
                       selectedId={currentRegimen}
