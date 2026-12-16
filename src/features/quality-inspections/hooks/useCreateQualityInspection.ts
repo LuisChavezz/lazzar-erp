@@ -115,14 +115,12 @@ export interface QualityRetryTarget {
  * La inspección PENDIENTE (`usePendingCreate`, como la recepción, EC-1098):
  * vive en la bandeja de Calidad, fuera del diálogo, así que cerrarlo y volver a
  * abrirlo no la borra. «Reintentar envío» reenvía el mismo cuerpo con la misma
- * clave y responde la inspección ya registrada (`200`, como el alta); si quedó
- * registrada, `onDone` cierra el diálogo.
+ * clave y responde la inspección ya registrada (`200`, como el alta). Solo se
+ * cierra el diálogo de ESA recepción (`QualityInspectionDialog`).
  */
 export const useQualityInspectionPendingCreate = ({
-  onDone,
   retryTargetRef,
 }: {
-  onDone?: () => void;
   /** Lo registra `QualityInspectionForm` mientras está montado. */
   retryTargetRef?: RefObject<QualityRetryTarget | null>;
 } = {}) => {
@@ -144,7 +142,9 @@ export const useQualityInspectionPendingCreate = ({
       const target = retryTargetRef?.current;
       if (target && target.source === source) target.apply(parsed);
     },
-    onDone,
+    // Sin `onDone`: el reintento puede salir de la lista o del diálogo de OTRA
+    // recepción, que no se deben cerrar. Quien llama a `retry()` decide con su
+    // resultado (ver `QualityInspectionDialog`).
   });
 };
 

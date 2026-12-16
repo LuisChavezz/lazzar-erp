@@ -764,7 +764,7 @@ test.describe("envío pendiente de la inspección (Idempotency-Key)", () => {
   const altas = (page: Page) =>
     page.evaluate(() => (window as unknown as { __altas?: { key: string; body: string }[] }).__altas ?? []);
 
-  test("sin respuesta: aviso en el diálogo, sigue al cerrar y reabrir, y «Reintentar envío» reusa la clave", async ({ page }) => {
+  test("sin respuesta: aviso en el diálogo, sigue al cerrar y abrir otra, y «Reintentar envío» reusa la clave", async ({ page }) => {
     await open(page);
     await page.evaluate(() => {
       (window as unknown as { __lose: Record<string, number> }).__lose = { alta: 1 };
@@ -785,8 +785,10 @@ test.describe("envío pendiente de la inspección (Idempotency-Key)", () => {
     await row(page, "RC-51").click();
     await expect(page.getByRole("dialog")).toContainText("Envío pendiente: recepción RC-50");
 
-    await button(page, "Reintentar envío").click();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+    // Desde el diálogo de OTRA recepción el reintento no lo cierra.
+    await page.getByRole("dialog").getByRole("button", { name: "Reintentar envío" }).click();
+    await expect(page.getByText("Reintentar envío")).toHaveCount(0);
+    await expect(page.getByRole("dialog")).toBeVisible();
     const [first, retry] = await altas(page);
     expect(retry).toEqual(first);
     expect(first.key).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);

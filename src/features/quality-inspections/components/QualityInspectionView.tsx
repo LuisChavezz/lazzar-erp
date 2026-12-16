@@ -36,6 +36,8 @@ import {
 } from "./QualityInspectionColumns";
 import { QualityFilterMemoryProvider } from "./QualityFilterMemory";
 import { QualityInspectionDialog } from "./QualityInspectionDialog";
+import { PendingCreateNotice } from "@/src/components/PendingCreateNotice";
+import { QUALITY_PENDING_LIST_NOTE_ID } from "../constants/qualityPendingCreate";
 import {
   useQualityInspectionPendingCreate,
   type QualityInspectionPendingCreate,
@@ -72,13 +74,9 @@ export function QualityInspectionView() {
   const [selected, setSelected] = useState<QualityPendingReception | null>(null);
   // La inspección sin respuesta vive aquí y no en el diálogo (ni en la pestaña),
   // que se desmontan: cerrar, cambiar de pestaña y volver no la borran, como la
-  // recepción (EC-1098). Si «Reintentar envío» confirma que quedó registrada,
-  // cierra el diálogo. El formulario montado se registra en `retryTargetRef`.
+  // recepción (EC-1098). El formulario montado se registra en `retryTargetRef`.
   const retryTargetRef = useRef<QualityRetryTarget | null>(null);
-  const pendingCreate = useQualityInspectionPendingCreate({
-    onDone: () => setSelected(null),
-    retryTargetRef,
-  });
+  const pendingCreate = useQualityInspectionPendingCreate({ retryTargetRef });
 
   // Conserva el estado de la tabla. Compara contra el valor CRUDO de la URL: un
   // `?tab=` inválido se lee como "Por inspeccionar", y elegirla lo quita.
@@ -208,6 +206,20 @@ function PendingTab({
 
   return (
     <>
+      {/* También sobre la tabla (a diferencia de la recepción): el diálogo de
+          Calidad se cierra solo y, si la inspección sí se registró, su fila
+          sale de la bandeja. Desde aquí el reintento no cierra nada. */}
+      {pendingCreate.isBlocked && (
+        <PendingCreateNotice
+          id={QUALITY_PENDING_LIST_NOTE_ID}
+          documento="inspección"
+          isRetrying={pendingCreate.isRetrying}
+          lastAttempt={pendingCreate.lastAttempt}
+          hint={pendingCreate.hint}
+          summary={pendingCreate.pendingMeta ? `recepción ${pendingCreate.pendingMeta.folio}` : null}
+          onRetry={() => void pendingCreate.retry()}
+        />
+      )}
       {recepciones.length >= BACKEND_PENDING_LIMIT && (
         <p className="text-xs text-amber-700 dark:text-amber-400">
           Se muestran las {BACKEND_PENDING_LIMIT} recepciones más recientes en espera de calidad;

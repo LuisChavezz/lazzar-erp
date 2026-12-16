@@ -131,7 +131,14 @@ export function QualityInspectionDialog({
                   ? `recepción ${pendingCreate.pendingMeta.folio}`
                   : null
               }
-              onRetry={() => void pendingCreate.retry()}
+              onRetry={() => {
+                // Solo se cierra si el envío pendiente es de ESTA recepción; el
+                // de otra deja el diálogo abierto con su captura, ya desbloqueado.
+                const ownPending = pendingCreate.pendingMeta?.source === reception.id;
+                void pendingCreate.retry().then((outcome) => {
+                  if (ownPending && (outcome === "created" || outcome === "resolved")) onClose();
+                });
+              }}
             />
           )}
 
