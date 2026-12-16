@@ -7,9 +7,10 @@ import type { ShipmentOnboardingLine } from "../interfaces/shipping-onboarding.i
  *
  * - `lines === null`: el embarque ya no es candidato (400 `packing`). Pasa si
  *   salió completo, pero también si se retuvo o canceló el pedido o se perdió
- *   el acceso: NO se puede confirmar (`unconfirmed`). Tampoco se puede
- *   confirmar leyendo `GET /wms/despachos/?packing=`: ese filtro se ignora
- *   (nucleo-erp#1861).
+ *   el acceso: NO se puede confirmar (`unconfirmed`). `GET
+ *   /wms/despachos/?packing=` sí filtra desde nucleo-erp#1910, pero aquí no
+ *   se usa: un embarque puede tener varios envíos, así que un despacho de ese
+ *   embarque no prueba que se registró ESTE intento.
  * - Alguna línea enviada ya está `ya_despachado`: se registró. El despacho es
  *   atómico (todas sus líneas o ninguna), y se mira `ya_despachado` y no
  *   `disponible_para_despacho`, que también es `false` cuando el pedido deja de
