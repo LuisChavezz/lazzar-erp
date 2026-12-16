@@ -72,6 +72,18 @@ export function parseQualityInspectionError(
     return parsed;
   }
   const record = data as Record<string, unknown>;
+  // Defensa: el formulario siempre manda `detalle`, pero el backend también
+  // acepta omitirlo con `auditoria_externa` (nucleo-erp#1908). Sin renglones en
+  // el envío, ningún error se atribuye a un renglón y nada lanza.
+  const sentLines: unknown[] = Array.isArray(payload.detalle) ? payload.detalle : [];
+  const sentLineAt = (index: number) => {
+    const line = sentLines[index];
+    return line && typeof line === "object" && "recepcion_detalle" in line
+      ? (line as { recepcion_detalle: number })
+      : undefined;
+  };
+  const wasSent = (lineId: number) =>
+    sentLines.some((_, index) => sentLineAt(index)?.recepcion_detalle === lineId);
 
   parsed.inspectorError = firstDrfMessage(record.inspector);
 
@@ -82,7 +94,7 @@ export function parseQualityInspectionError(
   if (listMessages.length > 0) {
     const message = listMessages[0];
     const lineId = Number(/renglón (\d+)/i.exec(message)?.[1]);
-    if (payload.detalle.some((line) => line.recepcion_detalle === lineId)) {
+    if (wasSent(lineId)) {
       parsed.lineErrors[lineId] = { suma: message };
     }
     if (/ya tiene renglones inspeccionados/i.test(message)) {
@@ -93,7 +105,7 @@ export function parseQualityInspectionError(
     if (parsed.message === fallback) parsed.message = message;
   }
   lines.forEach(({ index, error: entry }) => {
-    const line = payload.detalle[index];
+    const line = sentLineAt(index);
     if (!line || !entry || typeof entry !== "object" || Array.isArray(entry)) return;
     const entryRecord = entry as Record<string, unknown>;
     const lineErrors: Partial<Record<QualityLineErrorField, string>> = {};
