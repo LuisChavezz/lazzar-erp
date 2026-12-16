@@ -93,6 +93,7 @@ export default function CustomerForm({
     getError,
     formError,
     clearFieldErrors,
+    clearRegimenRfcError,
     validateField,
     revalidateCodigoPostal,
     handleReset,
@@ -198,7 +199,7 @@ export default function CustomerForm({
       // Un RFC nuevo (alta, o edición sin RFC) suelta la verificación anterior y se
       // verifica solo, igual que si el usuario lo hubiera tecleado y verificado.
       if (changedFields.includes("rfc")) {
-        clearFieldErrors("sat_regimen_fiscal");
+        clearRegimenRfcError();
         handleResetRfcValidation();
         void handleVerifyRfc(normalizeRfc(values.rfc));
       }
@@ -335,8 +336,9 @@ export default function CustomerForm({
                           field.handleChange(nextRfc);
                           clearFieldErrors("rfc");
                           // El error de régimen vs. RFC puede dejar de aplicar; el
-                          // aviso bajo el select se recalcula con el RFC nuevo.
-                          clearFieldErrors("sat_regimen_fiscal");
+                          // aviso bajo el select se recalcula con el RFC nuevo. Los
+                          // demás errores del régimen (backend, Zod) se quedan.
+                          clearRegimenRfcError();
                           revalidateCodigoPostal();
                           resetVerifyRfc();
                           setRfcValidationMessage(null);
