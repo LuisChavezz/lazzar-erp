@@ -359,6 +359,21 @@ export function useQuoteEditForm(quoteId: number) {
   }
   const storedDescuentoGlobal = descuentoSnapshot ?? 0;
 
+  /**
+   * IEPS GUARDADO. El formulario no lo captura, pero una recompra lo copia del
+   * pedido: se arrastra igual que el descuento (de la misma lectura) y se
+   * reenvía como el MISMO string que devolvió el servidor. Mandarlo en "0.00"
+   * lo borraba en cada edición. Desde nucleo-erp#1838 el servidor lo suma a la
+   * base del IVA, así que también entra en el total que se pinta, el que se
+   * envía y la regla del anticipo.
+   */
+  const [iepsSnapshot, setIepsSnapshot] = useState<string | null>(null);
+  if (initialFormValues && iepsSnapshot === null) {
+    setIepsSnapshot(quoteData?.ieps || "0.00");
+  }
+  const storedIeps = iepsSnapshot ?? "0.00";
+  const iepsAmount = Number(storedIeps) || 0;
+
   // Redirige inmediatamente si la cotización no es editable para evitar acceso directo por URL.
   useEffect(() => {
     if (!shouldRedirectToQuotesList) return;
@@ -513,6 +528,7 @@ export function useQuoteEditForm(quoteId: number) {
       const extras =
         (parsed.data.flete ?? 0) +
         (parsed.data.seguros ?? 0) +
+        iepsAmount +
         servicioEnvio +
         programaBordados +
         bordadoPantalones +
@@ -680,7 +696,7 @@ export function useQuoteEditForm(quoteId: number) {
           descuento_global: totals.descuentoTotal
             ? String(totals.descuentoTotal.toFixed(2))
             : "0.00",
-          ieps: "0.00",
+          ieps: storedIeps,
           iva: IVA_TASA_FIJA,
           gran_total: totals.granTotal ? String(totals.granTotal.toFixed(2)) : "0.00",
           activo: true,
@@ -870,6 +886,7 @@ export function useQuoteEditForm(quoteId: number) {
     const extras =
       nonNegativeAmount(values.flete) +
       nonNegativeAmount(values.seguros) +
+      iepsAmount +
       servicioEnvioTotal +
       programaBordadosTotal +
       bordadoPantalonesTotal +
@@ -905,6 +922,7 @@ export function useQuoteEditForm(quoteId: number) {
     values.servicioEnvioActivo,
     extraServices,
     storedDescuentoGlobal,
+    iepsAmount,
   ]);
 
   useRevalidateAnticipoOnTotalChange(crossRules, granTotal);
@@ -1354,5 +1372,6 @@ export function useQuoteEditForm(quoteId: number) {
     openSizesEdit,
     handleSizesEditSave,
     handleSizesEditOpenChange,
+    iepsAmount,
   };
 }

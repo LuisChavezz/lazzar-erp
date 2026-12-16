@@ -112,6 +112,12 @@ const CLASIFICACION_OPTIONS = [
 export type QuoteFormContentProps = QuoteFormHookResult & {
   submitLabel?: string;
   /**
+   * IEPS de la cabecera que se pinta en el resumen. Solo la edición de
+   * cotización lo pasa (el guardado, que ya entra en el total); el alta y Mesa
+   * de Control pintan 0, como siempre.
+   */
+  iepsAmount?: number;
+  /**
    * Qué puede hacer el usuario en el flujo que renderiza este formulario. Lo
    * pasan los WRAPPERS (`QuoteForm`, `QuoteEditForm`,
    * `PedidoMesaControlEditForm`) con los presets de `QUOTE_FORM_CAPABILITIES`,
@@ -257,6 +263,7 @@ export function QuoteFormContent({
   customerAddresses,
   handleSelectShippingAddress,
   submitLabel = "Guardar Cotización",
+  iepsAmount = 0,
   capabilities,
   removalBlockedReason,
   removalBlockedExtraServicesCount = 0,
@@ -2365,7 +2372,7 @@ export function QuoteFormContent({
               <div className="flex justify-between items-center text-sm">
                 <span className="text-slate-500">IEPS</span>
                 <span className="font-medium font-mono text-slate-700 dark:text-slate-200">
-                  {formatQuoteAmount(0, monedaCodigo)}
+                  {formatQuoteAmount(iepsAmount, monedaCodigo)}
                 </span>
               </div>
               <div className="flex justify-between items-center text-sm">

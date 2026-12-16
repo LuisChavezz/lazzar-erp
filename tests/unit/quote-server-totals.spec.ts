@@ -312,9 +312,14 @@ test.describe("Otros cargos y descuento negativo (buildQuoteTotalsRows)", () => 
     expect(1000 + Number(otros.amount)).toBe(1250.5);
   });
 
-  test("sin cargos sin regla no hay renglón 'Otros cargos' (ieps no cuenta)", () => {
-    const keys = buildQuoteTotalsRows({ ...QUOTE, envio: "0.00", ieps: "5.00" } as never).map((row) => row.key);
+  test("sin otros cargos no hay renglón 'Otros cargos'", () => {
+    const keys = buildQuoteTotalsRows({ ...QUOTE, envio: "0.00", ieps: "0.00" }).map((row) => row.key);
     expect(keys).not.toContain("otros_cargos");
+  });
+
+  test("ieps cuenta en 'Otros cargos' (nucleo-erp#1838: está en importe_sin_iva)", () => {
+    const rows = buildQuoteTotalsRows({ ...QUOTE, envio: "0.00", ieps: "5.00" });
+    expect(rows.find((row) => row.key === "otros_cargos")).toMatchObject({ amount: 5 });
   });
 
   test("descuento positivo: se resta con '-'", () => {

@@ -7,8 +7,8 @@
  * - `subtotal_talla = cantidad × (precio de la talla o, si es nulo, del renglón)`
  * - `subtotal_linea = Σ subtotal_talla`; `subtotal = Σ subtotal_linea` (bruto)
  * - `gran_total = (subtotal − descuento_global + servicios extra + flete +
- *   seguros) × (1 + iva/100)`; `importe_sin_iva` es esa base e `importe_iva`
- *   el IVA.
+ *   seguros + otros cargos) × (1 + iva/100)`; `importe_sin_iva` es esa base e
+ *   `importe_iva` el IVA.
  *
  * Aquí no se recalcula nada de eso: se leen los montos guardados. La única
  * excepción es el importe de un renglón viejo que trae `subtotal_linea` en 0
@@ -166,6 +166,7 @@ type QuoteTotalsSource = {
   descuento_global?: string;
   flete?: string;
   seguros?: string;
+  ieps?: string;
   envio?: string;
   programa_bordados?: string;
   bordado_pantalones_extras?: string;
@@ -179,16 +180,14 @@ type QuoteTotalsSource = {
 };
 
 /**
- * Cargos de cabecera sin regla en el servidor (`CARGOS_SIN_REGLA` de
- * nucleo-erp, salvo `ieps`): con alguno distinto de 0 el servidor conserva el
- * `gran_total` del cliente, y los formularios los suman a la base del IVA. Hoy
- * valen 0 en todas las cotizaciones (nucleo-erp#1838).
- *
- * `ieps` NO va: es un importe, pero ningún formulario lo suma al `gran_total`
- * (Mesa de Control lo reenvía tal cual, sin sumarlo), así que tampoco está en
- * `importe_sin_iva` y sumarlo aquí descuadraría el desglose.
+ * Cargos de cabecera que el servidor suma a la base del IVA junto con `flete`,
+ * `seguros` y los servicios extra: `OTROS_CARGOS` de nucleo-erp (#1838, antes
+ * `CARGOS_SIN_REGLA`), que ya no conservan el `gran_total` del cliente. Incluye
+ * `ieps`, que la ley mete en la base del IVA: está en `importe_sin_iva`, así
+ * que sin él el desglose no cuadraría.
  */
 const OTROS_CARGOS_KEYS = [
+  "ieps",
   "envio",
   "programa_bordados",
   "bordado_pantalones_extras",
