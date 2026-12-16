@@ -59,7 +59,9 @@ export const useStampCobroRep = (cobroId: number) => {
             ? `El cobro ${label} ya tenía REP (UUID ${cobro.rep_uuid}).`
             : isCobroRepPending(cobro)
               ? COBRO_REP_PENDING_MESSAGE
-              : `El REP del cobro ${label} ya no puede timbrarse.`,
+              : cobro.facturas_ppd !== true
+                ? `El REP del cobro ${label} no aplica: no todas sus facturas son PPD.`
+                : `El REP del cobro ${label} ya no puede timbrarse.`,
         );
         return;
       }

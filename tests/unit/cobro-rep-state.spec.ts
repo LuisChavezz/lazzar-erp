@@ -75,6 +75,24 @@ const CASES: { name: string; values: Partial<Cobro>; state: CobroRepState; label
     state: "no_aplica",
     label: "No aplica",
   },
+  {
+    name: "sin líneas (el backend manda `facturas_ppd: false`)",
+    values: { facturas_ppd: false, cobro_detalles: [] },
+    state: "sin_rep",
+    label: "Sin REP",
+  },
+  {
+    name: "sin líneas y con UUID: gana el REP",
+    values: { facturas_ppd: false, cobro_detalles: [], rep_uuid: "UUID" },
+    state: "timbrado",
+    label: "Timbrado",
+  },
+  {
+    name: "sin líneas y cancelado ante el SAT: gana el REP",
+    values: { facturas_ppd: false, cobro_detalles: [], rep_cancelado_uuid: "VIEJO" },
+    state: "cancelado_sat",
+    label: "Cancelado ante el SAT",
+  },
   { name: "nunca timbrado", values: {}, state: "sin_rep", label: "Sin REP" },
   {
     name: "sin `facturas_ppd` (una forma que no lo trae)",

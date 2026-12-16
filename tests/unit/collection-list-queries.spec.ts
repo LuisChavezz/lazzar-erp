@@ -894,10 +894,34 @@ test.describe("acciones", () => {
     await chooseAction(page, 1, "Timbrar REP");
     await setValues(page, 1, { facturas_ppd: false });
     await top(page).getByRole("button", { name: "Timbrar REP" }).click();
-    await expect(page.getByText("El REP del cobro COB-1 ya no puede timbrarse.")).toBeVisible();
+    await expect(page.getByText("El REP del cobro COB-1 no aplica: no todas sus facturas son PPD.")).toBeVisible();
     expect(await writesOf(page, "stamp")).toEqual([]);
     // La relectura de las listas trae el estado nuevo.
     await expect(row(page, 1)).toContainText("No aplica");
+  });
+
+  test("timbrar: aunque falle la relectura, la lectura previa no PPD deja la fila sin la acción", async ({ page }) => {
+    await open(page, { search: "?cliente=7" });
+    await chooseAction(page, 1, "Timbrar REP");
+    await setValues(page, 1, { facturas_ppd: false });
+    await setMode(page, { "7": "fail", all: "fail" });
+    await top(page).getByRole("button", { name: "Timbrar REP" }).click();
+    await expect(page.getByText("El REP del cobro COB-1 no aplica: no todas sus facturas son PPD.")).toBeVisible();
+    // La relectura de las listas falla (con su reintento): la fila sale de la lectura previa.
+    await expect.poll(() => countRequests(page, C7)).toBeGreaterThanOrEqual(2);
+    await expect(row(page, 1)).toContainText("No aplica");
+    await menu(page, 1).click();
+    await expect(page.getByRole("menuitem")).toHaveText(["Ver detalle"]);
+    expect(await writesOf(page, "stamp")).toEqual([]);
+  });
+
+  test("timbrar: si la lectura previa ya trae REP, avisa con su UUID y no hay POST", async ({ page }) => {
+    await open(page, { search: "?cliente=7" });
+    await chooseAction(page, 1, "Timbrar REP");
+    await setValues(page, 1, { rep_uuid: "UUID-OTRA", facturas_ppd: false });
+    await top(page).getByRole("button", { name: "Timbrar REP" }).click();
+    await expect(page.getByText("El cobro COB-1 ya tenía REP (UUID UUID-OTRA).")).toBeVisible();
+    expect(await writesOf(page, "stamp")).toEqual([]);
   });
 
   test("cancelar el REP: el detalle y las listas pasan a «Cancelado ante el SAT»", async ({ page }) => {

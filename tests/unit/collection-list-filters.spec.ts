@@ -21,7 +21,11 @@ import { toReactElement } from "./support/pwJsx";
 
 /** EC-1005: filtros en la URL, columnas, factura "+N" y exportación del listado de cobros. */
 
-/** Un borrador sin líneas y con vacío en todo lo que el backend puede no mandar. */
+/**
+ * Un borrador sin líneas y con vacío en todo lo que el backend puede no mandar.
+ * Sin líneas el backend manda `facturas_ppd: false`, y su REP sigue siendo
+ * "Sin REP" (EC-1108).
+ */
 const sparse = cobro({
   id: 29,
   folio: null,
@@ -33,6 +37,7 @@ const sparse = cobro({
   sucursal_nombre: null,
   sucursal_codigo: null,
   referencia_operacion: null,
+  facturas_ppd: false,
   cobro_detalles: [],
 });
 

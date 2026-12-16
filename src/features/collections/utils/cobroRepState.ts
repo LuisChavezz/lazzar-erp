@@ -5,9 +5,11 @@ import type { Cobro } from "../interfaces/collection.interface";
  * Estado del REP (complemento de pago) de un cobro, UNO solo por cobro. No es
  * su estatus: un cobro `Cancelado` antiguo puede conservar su REP vigente.
  *
- * `no_aplica`: sus facturas no son todas PPD (`facturas_ppd === false`,
- * EC-1108), así que no lleva complemento de pago. Un cobro mixto PUE/PPD
- * también: el REP del backend es todo o nada.
+ * `no_aplica`: tiene líneas y sus facturas no son todas PPD (`facturas_ppd ===
+ * false`, EC-1108), así que no lleva complemento de pago. Un cobro mixto PUE/PPD
+ * también: el REP del backend es todo o nada. Un cobro SIN líneas (un borrador
+ * vacío) es `sin_rep`: el backend también manda `false` ahí, pero aún no tiene
+ * facturas que decidan si aplica.
  *
  * `sin_rep` no significa que falte timbrarlo: el cobro no dice si sus facturas
  * están timbradas, y sin `facturas_ppd` (una forma que no lo trae) tampoco si
@@ -28,8 +30,9 @@ export type CobroRepState =
  * 2. Con UUID → timbrado. El de un REP vuelto a timbrar gana al cancelado antes.
  * 3. `rep_pendiente` → timbrado sin confirmar en Facturama.
  * 4. `rep_cancelado_uuid` → cancelado ante el SAT (el backend quita `rep_uuid`).
- * 5. `facturas_ppd === false` → no aplica. Solo sustituye a "sin REP": un REP
- *    real (vigente, pendiente o cancelado) gana aunque las facturas no sean PPD.
+ * 5. Con líneas y `facturas_ppd === false` → no aplica. Solo sustituye a "sin
+ *    REP": un REP real (vigente, pendiente o cancelado) gana aunque las facturas
+ *    no sean PPD. Sin líneas (`cobro_detalles` vacío o ausente) no aplica esta regla.
  * 6. Nada de lo anterior → sin REP (también sin `facturas_ppd`).
  *
  * `rep_cancelacion_en_curso_desde` no cambia el estado: es un intento de
@@ -39,21 +42,25 @@ export const getCobroRepState = (
   cobro: Pick<
     Cobro,
     "rep_uuid" | "rep_pendiente" | "rep_cancelacion_solicitada" | "rep_cancelado_uuid" | "facturas_ppd"
-  >,
+  > &
+    Partial<Pick<Cobro, "cobro_detalles">>,
 ): CobroRepState => {
   if (cobro.rep_uuid) {
     return cobro.rep_cancelacion_solicitada ? "cancelacion_solicitada" : "timbrado";
   }
   if (cobro.rep_pendiente) return "timbrado_pendiente";
   if (cobro.rep_cancelado_uuid) return "cancelado_sat";
-  return cobro.facturas_ppd === false ? "no_aplica" : "sin_rep";
+  const tieneLineas = (cobro.cobro_detalles?.length ?? 0) > 0;
+  return tieneLineas && cobro.facturas_ppd === false ? "no_aplica" : "sin_rep";
 };
 
 /**
  * Rótulo y colores de cada estado: los mismos que la columna «CFDI» de
- * facturas. La celda, la búsqueda, el filtro y la exportación usan este texto.
- * "Sin REP" va en gris: no es un aviso. "No aplica" tampoco lo es, y va en
- * púrpura, el tono que queda libre en este mapa y en la fila del cobro.
+ * facturas, salvo "No aplica", que solo existe para el REP (no tiene par en
+ * esa columna). La celda, la búsqueda, el filtro y la exportación usan este
+ * texto. "Sin REP" va en gris: no es un aviso. "No aplica" tampoco lo es; va en
+ * púrpura, elegido entre los tonos que siguen libres en este mapa y en la fila
+ * del cobro.
  */
 export const COBRO_REP_STATE_CONFIG: Record<
   CobroRepState,
