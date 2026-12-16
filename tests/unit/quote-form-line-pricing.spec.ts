@@ -38,6 +38,24 @@ test.describe("resolveQuoteFormLinePricing", () => {
     expect(pricing.amount).toBe(560);
     expect(pricing.range).toEqual({ min: 100, max: 120 });
     expect(pricing.hasMixedPrices).toBe(true);
+    expect(pricing.sizePricesDifferFromLine).toBe(true);
+  });
+
+  test("todas las tallas a un mismo precio distinto del renglón: se avisa sin rango", () => {
+    const pricing = resolveQuoteFormLinePricing(
+      line(10, [{ cantidad: 2, loadedPrice: 12 }, { cantidad: 1, loadedPrice: 12 }], 10),
+    );
+    expect(pricing.hasMixedPrices).toBe(false);
+    expect(pricing.sizePricesDifferFromLine).toBe(true);
+    expect(pricing.range).toEqual({ min: 12, max: 12 });
+    expect(pricing.amount).toBe(36);
+  });
+
+  test("todas las tallas al precio del renglón: sin aviso", () => {
+    const pricing = resolveQuoteFormLinePricing(
+      line(10, [{ cantidad: 2, loadedPrice: 10 }, { cantidad: 1, loadedPrice: 10 }], 10),
+    );
+    expect(pricing.sizePricesDifferFromLine).toBe(false);
   });
 
   test("precio del renglón cambiado: todas las tallas el nuevo y lo envían", () => {
@@ -49,6 +67,7 @@ test.describe("resolveQuoteFormLinePricing", () => {
     expect(pricing.sizePricesToSend).toEqual(["110.00", "110.00"]);
     expect(pricing.amount).toBe(550);
     expect(pricing.hasMixedPrices).toBe(false);
+    expect(pricing.sizePricesDifferFromLine).toBe(false);
   });
 
   test("precio cambiado y regresado al cargado: los precios por talla vuelven", () => {
@@ -112,6 +131,7 @@ test.describe("resolveQuoteFormLinePricing", () => {
       expect(pricing.amount).toBe(cantidad * precio);
       expect(pricing.sizePricesToSend).toEqual([precio.toFixed(2)]);
       expect(pricing.hasMixedPrices).toBe(false);
+      expect(pricing.sizePricesDifferFromLine).toBe(false);
     }
   });
 

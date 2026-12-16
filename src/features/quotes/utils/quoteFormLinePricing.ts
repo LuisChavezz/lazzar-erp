@@ -66,6 +66,12 @@ export type QuoteFormLinePricing = {
   range: QuoteLinePriceRange;
   /** Las tallas tienen precios efectivos distintos. */
   hasMixedPrices: boolean;
+  /**
+   * Alguna talla cuesta distinto del precio del renglón (rango o un precio
+   * común que no es el del renglón, p. ej. renglón 10.00 y todas a 12.00): el
+   * precio del renglón solo no explica el importe.
+   */
+  sizePricesDifferFromLine: boolean;
 };
 
 const isPrice = (value: number | null | undefined): value is number =>
@@ -109,6 +115,8 @@ export const resolveQuoteFormLinePricing = (line: PricedLine): QuoteFormLinePric
       : (Number(line.cantidad) || 0) * (Number(line.precio) || 0),
     range,
     hasMixedPrices: range.min !== range.max,
+    sizePricesDifferFromLine:
+      toCents(range.min) !== toCents(rowPrice) || toCents(range.max) !== toCents(rowPrice),
   };
 };
 

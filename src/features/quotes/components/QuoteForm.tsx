@@ -1943,15 +1943,18 @@ export function QuoteFormContent({
                               {precioError.message}
                             </p>
                           )}
-                          {/* Tallas con precios distintos (p. ej. una recompra):
-                              el precio del renglón solo no explica el importe. */}
-                          {linePricing.hasMixedPrices && (
+                          {/* Tallas con precio distinto del renglón (p. ej. una
+                              recompra): el precio del renglón solo no explica el
+                              importe. Un precio común se pinta solo; si no, el rango. */}
+                          {linePricing.sizePricesDifferFromLine && (
                             <div className="text-[10px] text-right leading-tight space-y-0.5">
                               <p className="text-slate-500 dark:text-slate-400 tabular-nums">
                                 Por talla:{" "}
-                                {formatQuotePriceRange(linePricing.range, (value) =>
-                                  formatQuoteAmount(value, monedaCodigo)
-                                )}
+                                {linePricing.hasMixedPrices
+                                  ? formatQuotePriceRange(linePricing.range, (value) =>
+                                      formatQuoteAmount(value, monedaCodigo)
+                                    )
+                                  : formatQuoteAmount(linePricing.range.min, monedaCodigo)}
                               </p>
                               <p className="text-amber-700 dark:text-amber-400">
                                 Cambiar el precio lo aplica a todas las tallas.
