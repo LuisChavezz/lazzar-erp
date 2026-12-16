@@ -9,11 +9,17 @@
  * (nucleo-erp#1910):
  *
  * - Mientras el precio del renglón sea el cargado, una talla con precio cargado
- *   cuesta ese precio y se envía como `tallas[].precio_unitario`.
- * - Si el precio del renglón cambió, todas las tallas cuestan el del renglón y
- *   ninguna lo envía. Si vuelve al cargado, los precios cargados regresan.
- * - Las tallas nuevas y las cargadas sin precio cuestan lo del renglón y no lo
- *   envían. Nunca se envía `null` (el backend responde 400).
+ *   cuesta ese precio.
+ * - Si el precio del renglón cambió, todas las tallas cuestan el del renglón.
+ *   Si vuelve al cargado, los precios cargados regresan.
+ * - Las tallas nuevas y las cargadas sin precio cuestan lo del renglón.
+ *
+ * La edición envía SIEMPRE ese precio efectivo como `tallas[].precio_unitario`
+ * (nunca `null`, que es 400, y nunca omitido): sin él, el servidor deduce el
+ * precio por su llave (producto, color, precio guardado del renglón, talla) y
+ * puede guardar otro distinto del que se ve — una talla quitada y vuelta a
+ * agregar recupera su precio viejo, y dos partidas del mismo producto y color
+ * pueden tomar el de la otra.
  *
  * El importe con precios cargados se calcula en centavos con la regla del
  * servidor (`getQuoteLineAmount`). Una partida SIN precios cargados (el alta,
@@ -50,10 +56,10 @@ export type QuoteFormLinePricing = {
   /** Precio efectivo de cada talla, en el orden de `tallas`. */
   sizePrices: number[];
   /**
-   * `tallas[].precio_unitario` de cada talla, en el orden de `tallas`:
-   * `undefined` cuando la clave se OMITE. Nunca `null`.
+   * `tallas[].precio_unitario` de cada talla, en el orden de `tallas`: su
+   * precio efectivo con 2 decimales. Siempre definido, nunca `null`.
    */
-  sizePricesToSend: (string | undefined)[];
+  sizePricesToSend: string[];
   /** Importe bruto de la partida (antes del descuento por partida). */
   amount: number;
   /** Precio menor y mayor de las tallas (sin tallas, el del renglón). */
@@ -64,6 +70,10 @@ export type QuoteFormLinePricing = {
 
 const isPrice = (value: number | null | undefined): value is number =>
   typeof value === "number" && Number.isFinite(value);
+
+/** Centavos del precio efectivo de una talla: el suyo o, si es nulo, el del renglón. */
+const sizePriceCents = (sizePrice: number | null, rowPrice: number): number =>
+  toCents(sizePrice ?? rowPrice);
 
 /**
  * Los precios cargados aplican: hay precio de renglón cargado, el actual es
@@ -92,7 +102,7 @@ export const resolveQuoteFormLinePricing = (line: PricedLine): QuoteFormLinePric
     appliesLoadedPrices: applies,
     sizePrices: source.tallas.map((size) => getQuoteSizePrice(size, rowPrice)),
     sizePricesToSend: source.tallas.map((size) =>
-      size.precio_unitario === null ? undefined : (toCents(size.precio_unitario) / 100).toFixed(2),
+      (sizePriceCents(size.precio_unitario, rowPrice) / 100).toFixed(2),
     ),
     amount: applies
       ? getQuoteLineAmount(source)

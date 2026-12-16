@@ -492,10 +492,9 @@ interface QuoteDetail {
     cantidad: number;
     /**
      * Precio propio de la talla. OPCIONAL y nunca `null` (el backend responde
-     * 400 a un `null`): solo la edición lo manda, y solo para devolver el
-     * precio con que se cargó la talla mientras el del renglón no cambie
-     * (`resolveQuoteFormLinePricing`, EC-1128). Sin él, la talla cuesta lo del
-     * renglón (o, al editar sin cambiar ese precio, lo que ya tenía).
+     * 400 a un `null`). El alta no lo manda; la edición lo manda SIEMPRE, con
+     * el precio efectivo de la talla (`resolveQuoteFormLinePricing`, EC-1128),
+     * para que el servidor no lo deduzca por su llave.
      */
     precio_unitario?: string;
     lleva_bordado: boolean;

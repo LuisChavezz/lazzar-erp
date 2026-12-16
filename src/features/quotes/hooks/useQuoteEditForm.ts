@@ -598,16 +598,16 @@ export function useQuoteEditForm(quoteId: number) {
           : [];
         const llevaCorteManga = Boolean(item.lleva_corte_manga);
         const corteMangaConfig = llevaCorteManga ? { tipo: "1" } : null;
-        // Precio de cada talla: el cargado mientras el del renglón no cambie;
-        // si no, la clave se omite y cuesta lo del renglón. Nunca `null` (400).
+        const precioRenglon = String(Number(item.precio).toFixed(2));
+        // Precio EFECTIVO de cada talla, siempre: el cargado mientras el del
+        // renglón no cambie; si no, el del renglón. Omitirlo dejaría que el
+        // servidor lo dedujera por su llave y guardara otro (EC-1128).
         const { sizePricesToSend } = resolveQuoteFormLinePricing(item);
         const tallas =
           item.tallas?.map((t, sizeIndex) => ({
             talla: t.tallaId,
             cantidad: Math.max(0, Number(t.cantidad) || 0),
-            ...(sizePricesToSend[sizeIndex] !== undefined && {
-              precio_unitario: sizePricesToSend[sizeIndex],
-            }),
+            precio_unitario: sizePricesToSend[sizeIndex] ?? precioRenglon,
             lleva_bordado: llevaBordado,
             bordado_config: bordadoConfig,
             lleva_reflejante: llevaReflejante,
@@ -615,7 +615,7 @@ export function useQuoteEditForm(quoteId: number) {
             lleva_corte_manga: llevaCorteManga,
             corte_manga_config: corteMangaConfig,
           })) ?? [];
-        const precio_unitario = String(Number(item.precio).toFixed(2));
+        const precio_unitario = precioRenglon;
 
         // `tipo` es SOLO DE FORMULARIO y no se copia al payload: se lee aquí
         // para decidir la forma de la partida y se queda fuera del objeto.

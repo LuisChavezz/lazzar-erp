@@ -40,13 +40,13 @@ test.describe("resolveQuoteFormLinePricing", () => {
     expect(pricing.hasMixedPrices).toBe(true);
   });
 
-  test("precio del renglón cambiado: todas las tallas el nuevo y ninguna lo envía", () => {
+  test("precio del renglón cambiado: todas las tallas el nuevo y lo envían", () => {
     const pricing = resolveQuoteFormLinePricing(
       line(110, [{ cantidad: 2, loadedPrice: 100 }, { cantidad: 3, loadedPrice: 120 }], 100),
     );
     expect(pricing.appliesLoadedPrices).toBe(false);
     expect(pricing.sizePrices).toEqual([110, 110]);
-    expect(pricing.sizePricesToSend).toEqual([undefined, undefined]);
+    expect(pricing.sizePricesToSend).toEqual(["110.00", "110.00"]);
     expect(pricing.amount).toBe(550);
     expect(pricing.hasMixedPrices).toBe(false);
   });
@@ -64,21 +64,21 @@ test.describe("resolveQuoteFormLinePricing", () => {
     expect(pricing.appliesLoadedPrices).toBe(true);
   });
 
-  test("talla nueva: cuesta lo del renglón y omite la clave; las cargadas conservan el suyo", () => {
+  test("talla nueva: cuesta y envía lo del renglón; las cargadas conservan el suyo", () => {
     const pricing = resolveQuoteFormLinePricing(
       line(100, [{ cantidad: 2, loadedPrice: 120 }, { cantidad: 1 }], 100),
     );
     expect(pricing.sizePrices).toEqual([120, 100]);
-    expect(pricing.sizePricesToSend).toEqual(["120.00", undefined]);
+    expect(pricing.sizePricesToSend).toEqual(["120.00", "100.00"]);
     expect(pricing.amount).toBe(340);
   });
 
-  test("talla cargada sin precio: cuesta lo del renglón y omite la clave", () => {
+  test("talla cargada sin precio: cuesta y envía lo del renglón", () => {
     const pricing = resolveQuoteFormLinePricing(
       line(100, [{ cantidad: 2, loadedPrice: null }, { cantidad: 1, loadedPrice: 90 }], 100),
     );
     expect(pricing.sizePrices).toEqual([100, 90]);
-    expect(pricing.sizePricesToSend).toEqual([undefined, "90.00"]);
+    expect(pricing.sizePricesToSend).toEqual(["100.00", "90.00"]);
     expect(pricing.amount).toBe(290);
   });
 
@@ -110,17 +110,29 @@ test.describe("resolveQuoteFormLinePricing", () => {
       });
       expect(pricing.appliesLoadedPrices).toBe(false);
       expect(pricing.amount).toBe(cantidad * precio);
-      expect(pricing.sizePricesToSend).toEqual([undefined]);
+      expect(pricing.sizePricesToSend).toEqual([precio.toFixed(2)]);
       expect(pricing.hasMixedPrices).toBe(false);
     }
   });
 
-  test("nunca devuelve null para enviar", () => {
+  test("siempre envía un precio por talla, nunca null ni omitido", () => {
     const pricing = resolveQuoteFormLinePricing(
       line(100, [{ cantidad: 1, loadedPrice: null }, { cantidad: 1, loadedPrice: undefined }, { cantidad: 1, loadedPrice: 100 }], 100),
     );
     expect(pricing.sizePricesToSend).not.toContain(null);
-    expect(pricing.sizePricesToSend).toEqual([undefined, undefined, "100.00"]);
+    expect(pricing.sizePricesToSend).not.toContain(undefined);
+    expect(pricing.sizePricesToSend).toEqual(["100.00", "100.00", "100.00"]);
+  });
+
+  test("talla quitada y vuelta a agregar con el renglón sin cambiar: envía el precio del renglón", () => {
+    // M estaba a 120; se quitó y se volvió a agregar, así que ya no trae precio
+    // cargado. Se envía el del renglón para que el servidor no recupere el 120.
+    const pricing = resolveQuoteFormLinePricing(
+      line(100, [{ cantidad: 2, loadedPrice: 90 }, { cantidad: 1 }], 100),
+    );
+    expect(pricing.sizePrices).toEqual([90, 100]);
+    expect(pricing.sizePricesToSend).toEqual(["90.00", "100.00"]);
+    expect(pricing.amount).toBe(280);
   });
 });
 
