@@ -7,6 +7,11 @@ import { FormTextarea } from "@/src/components/FormTextarea";
 import { FormCancelButton, FormSubmitButton } from "@/src/components/FormButtons";
 import { sanitizeDecimalInput } from "@/src/utils/decimal";
 import { useQualityInspectionForm } from "../hooks/useQualityInspectionForm";
+import type {
+  QualityInspectionPendingCreate,
+  QualityRetryTarget,
+} from "../hooks/useCreateQualityInspection";
+import { QUALITY_PENDING_NOTE_ID } from "../constants/qualityPendingCreate";
 import { QUALITY_RESULTADO_OPTIONS } from "../constants/qualityResultado";
 import {
   formatQuantity,
@@ -30,6 +35,10 @@ interface QualityInspectionFormProps {
   lineInfo: Map<number, QualityLineInfo>;
   /** `C-WMS-RECEPCIONES` (EC-947): sin él se puede revisar el formulario, pero no enviarlo. */
   canSubmit: boolean;
+  /** La inspección pendiente (`useQualityInspectionPendingCreate`), de la vista. */
+  pendingCreate: QualityInspectionPendingCreate;
+  /** Donde se registra este formulario para el rechazo de «Reintentar envío». */
+  retryTargetRef?: { current: QualityRetryTarget | null };
   onSuccess: () => void;
   onStale: () => void;
   onCancel: () => void;
@@ -83,6 +92,8 @@ export function QualityInspectionForm({
   inspectores,
   lineInfo,
   canSubmit,
+  pendingCreate,
+  retryTargetRef,
   onSuccess,
   onStale,
   onCancel,
@@ -94,6 +105,7 @@ export function QualityInspectionForm({
     isAuditoriaExterna,
     setAuditoriaExterna,
     isPending,
+    isBlocked,
     formError,
     pendingLineCount,
     isInspectorMissing,
@@ -105,7 +117,7 @@ export function QualityInspectionForm({
     markInspectorTouched,
     handleFormSubmit,
     handleFormKeyDown,
-  } = useQualityInspectionForm({ reception, onSuccess, onStale });
+  } = useQualityInspectionForm({ reception, onSuccess, onStale, pendingCreate, retryTargetRef });
 
   // ── Atajos de captura ─────────────────────────────────────────────────
   // Lo normal es que todo venga bien: un clic aprueba todo y solo se ajusta
@@ -490,7 +502,8 @@ export function QualityInspectionForm({
             <FormSubmitButton
               isPending={isPending}
               loadingLabel="Registrando..."
-              disabled={!isValid}
+              disabled={!isValid || isBlocked}
+              aria-describedby={isBlocked ? QUALITY_PENDING_NOTE_ID : undefined}
               title={isValid ? undefined : "Completa todos los renglones para registrar"}
             >
               Registrar inspección

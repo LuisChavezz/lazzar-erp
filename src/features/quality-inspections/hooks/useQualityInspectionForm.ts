@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
 import { useForm, useStore } from "@tanstack/react-form";
 import type { FormFieldError } from "@/src/utils/getFieldError";
@@ -15,6 +15,8 @@ import {
 import {
   CREATE_QUALITY_INSPECTION_MUTATION_KEY,
   useCreateQualityInspection,
+  type QualityInspectionPendingCreate,
+  type QualityRetryTarget,
 } from "./useCreateQualityInspection";
 import { buildQualityInspectionPayload } from "../utils/buildQualityInspectionPayload";
 import { applyAuditoriaExterna } from "../utils/qualityApproveAll";
@@ -29,6 +31,10 @@ interface UseQualityInspectionFormParams {
   onSuccess: () => void;
   /** La recepción dejó de estar pendiente (otra persona la inspeccionó). */
   onStale: () => void;
+  /** La inspección pendiente (`useQualityInspectionPendingCreate`), de la bandeja. */
+  pendingCreate: QualityInspectionPendingCreate;
+  /** Aquí se registra el formulario para el rechazo de «Reintentar envío». */
+  retryTargetRef?: { current: QualityRetryTarget | null };
 }
 
 const LINE_ERROR_FIELDS: QualityLineErrorField[] = [
@@ -65,6 +71,8 @@ export function useQualityInspectionForm({
   reception,
   onSuccess,
   onStale,
+  pendingCreate,
+  retryTargetRef,
 }: UseQualityInspectionFormParams) {
   const formRef = useRef<HTMLFormElement | null>(null);
   const schema = buildQualityInspectionSchema(reception.detalle.map((line) => line.id));
@@ -84,9 +92,22 @@ export function useQualityInspectionForm({
     setServerInspectorError(parsed.inspectorError);
   };
 
+  // El envío pendiente se resuelve en los callbacks de la MUTACIÓN, no en los
+  // de `mutate()`: el éxito y el rechazo de una recepción ya inspeccionada
+  // cierran el diálogo, y con el formulario desmontado los de `mutate()` no
+  // corren (la clave quedaría tomada y bloquearía el siguiente envío).
+  // Respuesta definitiva: la clave se suelta y el siguiente envío lleva una nueva.
   const mutation = useCreateQualityInspection({
-    onSuccess,
-    onServerError: handleServerError,
+    onSuccess: () => {
+      pendingCreate.clear();
+      onSuccess();
+    },
+    onServerError: (parsed) => {
+      pendingCreate.clear();
+      handleServerError(parsed);
+    },
+    // Sin respuesta, la inspección pudo registrarse: queda pendiente.
+    onLost: () => pendingCreate.markLost(),
   });
 
   const defaultValues: QualityInspectionFormValues = {
@@ -131,13 +152,24 @@ export function useQualityInspectionForm({
     defaultValues,
     onSubmit: ({ value }) => {
       if (!submitLock.isIdle()) return;
+      // Con una inspección sin respuesta no se registra otra (el botón ya está bloqueado).
+      if (pendingCreate.isBlocked) return;
       // Defensa: el botón no se habilita con el form inválido.
       const parsed = schema.safeParse(value);
       if (!parsed.success) {
         revealErrors(parsed.error.issues.map((issue) => issue.path));
         return;
       }
-      mutation.mutate(buildQualityInspectionPayload(reception.id, value));
+      const payload = buildQualityInspectionPayload(reception.id, value);
+      // La clave y el cuerpo se fijan AQUÍ, una sola vez: «Reintentar envío»
+      // manda exactamente los mismos bytes con la misma clave.
+      const submission = pendingCreate.begin(payload, {
+        payload,
+        source: reception.id,
+        folio: reception.folio,
+      });
+      if (!submission) return;
+      mutation.mutate({ submission, payload });
     },
   });
 
@@ -231,6 +263,16 @@ export function useQualityInspectionForm({
     return toFieldError(clientErrors.inspector);
   };
 
+  // El rechazo de «Reintentar envío» se reparte aquí, como el del alta, solo si
+  // es de esta misma recepción (`useQualityInspectionPendingCreate` compara `source`).
+  useEffect(() => {
+    if (!retryTargetRef) return;
+    retryTargetRef.current = { source: reception.id, apply: handleServerError };
+    return () => {
+      retryTargetRef.current = null;
+    };
+  });
+
   /** Error que no pertenece a ningún campo (renglones faltantes/sobrantes). */
   const formError = clientErrors.lineas;
 
@@ -254,7 +296,8 @@ export function useQualityInspectionForm({
     isValid: validation.success,
     isAuditoriaExterna: values.auditoria_externa,
     setAuditoriaExterna,
-    isPending: mutation.isPending,
+    isPending: mutation.isPending || pendingCreate.isRetrying,
+    isBlocked: pendingCreate.isBlocked,
     formError,
     pendingLineCount: invalidLineIndices.size,
     isInspectorMissing: clientErrors.inspector !== undefined,

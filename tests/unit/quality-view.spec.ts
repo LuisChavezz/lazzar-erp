@@ -45,7 +45,15 @@ const STUBS = {
     exports.getQualityInspectionsPage = function (params) { return window.__request("lista", params); };
     exports.getQualityInspectionsFiltros = function (params) { return window.__request("filtros", params); };
     exports.getQualityInspectionsResumen = function () { return window.__request("resumen"); };
-    exports.createQualityInspection = function (payload) { window.__altaPayload = payload; return window.__request("alta"); };
+    exports.createQualityInspection = function (submission) {
+      window.__altas = (window.__altas || []).concat([{ key: submission.key, body: submission.body }]);
+      window.__altaPayload = JSON.parse(submission.body);
+      if (window.__lose && window.__lose.alta) {
+        window.__lose.alta -= 1;
+        return Promise.reject({ isAxiosError: true, message: "Network Error" });
+      }
+      return window.__request("alta");
+    };
     exports.revertQualityInspection = function () { return window.__request("revertir"); };
   `,
   "@/src/features/receipts/services/actions": `
@@ -749,5 +757,60 @@ test.describe("«Auditoría externa» (EC-1122)", () => {
     await page.keyboard.press("Escape");
     await row(page, "RC-48").click();
     await expect(page.getByRole("dialog").getByText("Auditoría externa", { exact: true }).locator("..")).toContainText("No");
+  });
+});
+
+test.describe("envío pendiente de la inspección (Idempotency-Key)", () => {
+  const altas = (page: Page) =>
+    page.evaluate(() => (window as unknown as { __altas?: { key: string; body: string }[] }).__altas ?? []);
+
+  test("sin respuesta: aviso en el diálogo, sigue al cerrar y reabrir, y «Reintentar envío» reusa la clave", async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => {
+      (window as unknown as { __lose: Record<string, number> }).__lose = { alta: 1 };
+    });
+    await row(page, "RC-50").click();
+    await button(page, "Aprobar todo (liberado)").click();
+    await page.getByLabel("Inspector").selectOption("5");
+    await button(page, "Registrar").last().click();
+
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByText("Reintentar envío")).toBeVisible();
+    await expect(button(page, "Registrar inspección")).toBeDisabled();
+    await expect(button(page, "Registrar inspección")).toHaveAttribute("aria-describedby", "quality-pending-create-note");
+
+    // Cerrar y abrir OTRA recepción: sigue bloqueado y dice cuál está pendiente.
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await row(page, "RC-51").click();
+    await expect(page.getByRole("dialog")).toContainText("Envío pendiente: recepción RC-50");
+
+    await button(page, "Reintentar envío").click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    const [first, retry] = await altas(page);
+    expect(retry).toEqual(first);
+    expect(first.key).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  });
+
+  test("cada envío nuevo lleva una clave nueva; un 400 suelta la clave", async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => {
+      (window as unknown as HarnessWindow).__fail.alta = { detalle: "El renglón 1 inspecciona más de lo recibido." };
+    });
+    await row(page, "RC-50").click();
+    await button(page, "Aprobar todo (liberado)").click();
+    await page.getByLabel("Inspector").selectOption("5");
+    await button(page, "Registrar").last().click();
+    await expect(page.getByRole("dialog").locator("li").first().getByRole("alert")).toContainText("inspecciona más");
+    await expect(page.getByRole("dialog").getByText("Reintentar envío")).toHaveCount(0);
+
+    await page.evaluate(() => {
+      delete (window as unknown as HarnessWindow).__fail.alta;
+    });
+    await button(page, "Registrar").last().click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    const [first, second] = await altas(page);
+    expect(second.key).not.toBe(first.key);
+    expect(second.body).toBe(first.body);
   });
 });

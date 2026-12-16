@@ -1,7 +1,7 @@
 import { v1_api } from "@/src/api/v1.api";
+import type { CreateSubmission } from "@/src/hooks/usePendingCreate";
 import type { PaginatedListResponse } from "@/src/utils/serverListAdapters";
 import type {
-  CreateQualityInspectionPayload,
   CreateQualityInspectionResponse,
   QualityInspection,
   QualityInspectionOnboardingData,
@@ -19,14 +19,23 @@ export const getQualityInspectionOnboarding =
     return data;
   };
 
-// Inspecciona TODA la recepción: abona a existencias lo aprobado y la cierra
-// (`CERRADA`). Responde 200, no 201.
-export const createQualityInspection = async (
-  payload: CreateQualityInspectionPayload,
-): Promise<CreateQualityInspectionResponse> => {
+/**
+ * Inspecciona TODA la recepción (`CreateQualityInspectionPayload`): abona a
+ * existencias lo aprobado y la cierra (`CERRADA`). Responde 200, no 201.
+ *
+ * Viaja con `Idempotency-Key` y el cuerpo YA SERIALIZADO (ver
+ * `usePendingCreate`), como la recepción: un reenvío lleva los mismos bytes y
+ * responde la inspección ya registrada (`200`, su estado actual) en lugar del
+ * `400` "La recepción no está en espera de calidad" (nucleo-erp#1850).
+ */
+export const createQualityInspection = async ({
+  key,
+  body,
+}: CreateSubmission): Promise<CreateQualityInspectionResponse> => {
   const { data } = await v1_api.post<CreateQualityInspectionResponse>(
     "/compras/calidad-inspecciones/onboarding/",
-    payload,
+    body,
+    { headers: { "Idempotency-Key": key } },
   );
   return data;
 };

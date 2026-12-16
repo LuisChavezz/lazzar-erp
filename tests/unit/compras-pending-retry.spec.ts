@@ -32,6 +32,10 @@ const STUBS = {
   `,
   "@/src/features/receipts/services/actions": send("createReceipt"),
   "@/src/features/supplier-invoices/services/actions": send("createSupplierInvoice"),
+  "@/src/features/quality-inspections/services/actions": `
+    ${send("createQualityInspection")}
+    exports.getQualityInspectionOnboarding = function () { return Promise.resolve({ empresa_id: 1, recepciones_pendientes: [], inspectores: [] }); };
+  `,
 };
 
 /**
@@ -49,6 +53,7 @@ const HARNESS = `
     necesidades: window.__modules[5].useOcFromNeedsPendingCreate,
     recepcion: window.__modules[6].useReceiptPendingCreate,
     factura: window.__modules[7].useSupplierInvoicePendingCreate,
+    calidad: window.__modules[13].useQualityInspectionPendingCreate,
   };
   var Step2 = window.__modules[8].PurchaseOrderOnboardingStep2;
   var useLines = window.__modules[9].usePurchaseOrderLines;
@@ -173,6 +178,7 @@ const open = async (page: Page, doc: string) => {
       "react-hot-toast",
       "axios",
       "@/src/features/supplier-invoices/components/SupplierInvoiceForm",
+      "@/src/features/quality-inspections/hooks/useCreateQualityInspection",
     ],
     {
       aliases: { axios: "node_modules/axios/dist/browser/axios.cjs" },
@@ -197,6 +203,7 @@ const VALIDATION_400 = {
   necesidades: { necesidades: "Solo se consolidan necesidades pendientes." },
   recepcion: { detalle: { "0": { cantidad_recibida: ["Excede la cantidad pendiente por recibir."] } } },
   factura: { factura_proveedor_detalles: { "0": { cantidad: ["Solo quedan 4 por facturar (recibido 10, ya facturado 6)."] } } },
+  calidad: { detalle: "El renglón 1368 inspecciona más de lo recibido." },
 } as const;
 
 /** El `meta` que cada módulo guarda con su envío (ver cada hook de alta). */
@@ -205,6 +212,11 @@ const META: Record<keyof typeof VALIDATION_400, unknown> = {
   necesidades: null,
   recepcion: { payload: { recepcion: { orden_compra: 1 }, detalle: [] }, source: "oc-1" },
   factura: { recepcion: 1226 },
+  calidad: {
+    payload: { recepcion: 1230, inspector: 3, detalle: [{ recepcion_detalle: 1368, cantidad_aprobada: "2.00", cantidad_rechazada: "0.00", resultado: "liberado", motivo_rechazo: null }] },
+    source: 1230,
+    folio: "RC-00085",
+  },
 };
 
 const MESSAGES: Record<keyof typeof VALIDATION_400, string> = {
@@ -212,6 +224,7 @@ const MESSAGES: Record<keyof typeof VALIDATION_400, string> = {
   necesidades: "Solo se consolidan necesidades pendientes.",
   recepcion: "Excede la cantidad pendiente por recibir.",
   factura: "Solo quedan 4 por facturar (recibido 10, ya facturado 6).",
+  calidad: "El renglón 1368 inspecciona más de lo recibido.",
 };
 
 for (const doc of Object.keys(VALIDATION_400) as (keyof typeof VALIDATION_400)[]) {
