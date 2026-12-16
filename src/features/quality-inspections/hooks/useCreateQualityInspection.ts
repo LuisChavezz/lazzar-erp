@@ -33,6 +33,16 @@ const successMessage = (data: CreateQualityInspectionResponse) =>
   `Inspección registrada: ${data.calidad_inspeccion.recepcion_folio} quedó cerrada`;
 
 /**
+ * Lo que respondió «Reintentar envío» con la inspección ya registrada: el
+ * backend la devuelve en su estado ACTUAL, y pudo revertirse entre el envío
+ * perdido y el reintento (la recepción volvió a En calidad).
+ */
+export const qualityPendingCreatedMessage = (data: CreateQualityInspectionResponse) =>
+  data.calidad_inspeccion.estado === "anulada"
+    ? `La inspección de ${data.calidad_inspeccion.recepcion_folio} sí se registró, pero después se revirtió: la recepción volvió a En calidad.`
+    : successMessage(data);
+
+/**
  * Avisa de un rechazo DEFINITIVO del alta (del primer envío o de su reenvío) y
  * lo reparte por renglón/campo. Si la recepción ya no está pendiente, relee la
  * bandeja para que desaparezca.
@@ -82,9 +92,9 @@ export const useCreateQualityInspection = ({
     onError: (error, { payload }) => {
       // Sin respuesta (o un 5xx), la inspección pudo registrarse: el envío queda
       // pendiente (`markLost` en el formulario) y se resuelve con «Reintentar envío».
+      // `markLost` hace la recarga (`refresh` de `useQualityInspectionPendingCreate`).
       if (isCreateOutcomeUnknown(error)) {
         toast.error(pendingCreateUnconfirmedMessage(error, "inspección"));
-        refreshAfterPendingQualityInspection(queryClient);
         onLost();
         return;
       }
@@ -132,7 +142,8 @@ export const useQualityInspectionPendingCreate = ({
     refresh: () => refreshAfterPendingQualityInspection(queryClient),
     onCreated: (data) => {
       refreshAfterPendingQualityInspection(queryClient);
-      toast.success(successMessage(data));
+      if (data.calidad_inspeccion.estado === "anulada") toast.error(qualityPendingCreatedMessage(data));
+      else toast.success(qualityPendingCreatedMessage(data));
     },
     // Un rechazo del reenvío (un `400`: la clave no se consumió). Con el
     // formulario de ESA recepción montado, como el alta normal (incluido el
