@@ -45,7 +45,7 @@ const STUBS = {
     exports.getQualityInspectionsPage = function (params) { return window.__request("lista", params); };
     exports.getQualityInspectionsFiltros = function (params) { return window.__request("filtros", params); };
     exports.getQualityInspectionsResumen = function () { return window.__request("resumen"); };
-    exports.createQualityInspection = function () { return window.__request("alta"); };
+    exports.createQualityInspection = function (payload) { window.__altaPayload = payload; return window.__request("alta"); };
     exports.revertQualityInspection = function () { return window.__request("revertir"); };
   `,
   "@/src/features/receipts/services/actions": `
@@ -640,4 +640,89 @@ test("los enlaces al pedido llevan la vista validada, y «Volver a Calidad» reg
   expect(await requests(page)).toContain(
     'lista {"estado":"aprobada","search":"RC","ordering":"-estado,-id","limit":50,"offset":0}',
   );
+});
+
+test.describe("«Auditoría externa» (EC-1122)", () => {
+  const alta = (page: Page) =>
+    page.evaluate(() => (window as unknown as { __altaPayload: unknown }).__altaPayload);
+  const lineValues = (page: Page) =>
+    page.getByRole("dialog").locator("li").evaluateAll((items) =>
+      items.map((item) =>
+        [...item.querySelectorAll<HTMLInputElement | HTMLSelectElement>("input, select")].map((el) => [
+          el.name.replace(/^lineas\[\d+\]\./, ""),
+          el.value,
+          el.disabled,
+        ]),
+      ),
+    );
+
+  test("marcar llena y bloquea los renglones; desmarcar devuelve lo capturado tal cual", async ({ page }) => {
+    await open(page);
+    await row(page, "RC-50").click();
+    const dialog = page.getByRole("dialog");
+    // Renglón 1: 2 aprobadas + 1 rechazada con motivo; renglón 2 rechazado; renglón 3 sin tocar.
+    await dialog.locator('input[name="lineas[0].cantidad_aprobada"]').fill("2");
+    await dialog.locator('input[name="lineas[0].motivo_rechazo"]').fill("ROTO");
+    await button(page, "Rechazar todo SKU-2").click();
+    await dialog.locator('input[name="lineas[1].motivo_rechazo"]').fill("MANCHA");
+    const before = await lineValues(page);
+    expect(before[0]).toEqual([
+      ["cantidad_aprobada", "2", false], ["cantidad_rechazada", "1", false], ["resultado", "liberado", false],
+      ["motivo_rechazo", "ROTO", false],
+    ]);
+
+    await dialog.getByLabel("Auditoría externa").check();
+    const locked = await lineValues(page);
+    for (const fields of locked) {
+      expect(fields).toEqual([
+        ["cantidad_aprobada", "3", true], ["cantidad_rechazada", "0", true], ["resultado", "liberado", true],
+      ]);
+    }
+    await expect(button(page, "Aprobar todo (liberado)")).toBeDisabled();
+    await expect(button(page, "Rechazar todo SKU-2")).toBeDisabled();
+    await expect(button(page, "Aprobar todo SKU-2")).toBeDisabled();
+
+    await dialog.getByLabel("Auditoría externa").uncheck();
+    expect(await lineValues(page)).toEqual(before);
+    // El renglón que nadie tocó sigue sin errores a la vista.
+    await expect(dialog.locator("li").nth(2).getByRole("alert")).toHaveCount(0);
+  });
+
+  test("con la casilla se manda auditoria_externa y detalle liberado; sin ella, sin la llave", async ({ page }) => {
+    await open(page);
+    await row(page, "RC-50").click();
+    await page.getByRole("dialog").getByLabel("Auditoría externa").check();
+    await page.getByLabel("Inspector").selectOption("5");
+    await button(page, "Registrar").last().click();
+    await expect.poll(() => alta(page)).toEqual({
+      recepcion: 50,
+      inspector: 5,
+      auditoria_externa: true,
+      detalle: [1, 2, 3].map((id) => ({
+        recepcion_detalle: id, cantidad_aprobada: "3.00", cantidad_rechazada: "0.00", resultado: "liberado",
+        motivo_rechazo: null,
+      })),
+    });
+
+    await row(page, "RC-51").click();
+    await button(page, "Aprobar todo (liberado)").click();
+    await page.getByLabel("Inspector").selectOption("5");
+    await button(page, "Registrar").last().click();
+    await expect.poll(() => alta(page)).toMatchObject({ recepcion: 51 });
+    expect(Object.keys((await alta(page)) as object)).toEqual(["recepcion", "inspector", "detalle"]);
+  });
+
+  test("el 400 de auditoría se ve bajo su renglón", async ({ page }) => {
+    const message =
+      "Con auditoría externa se acepta toda la mercancía: el renglón 2 debe ir liberado y sin cantidad rechazada. Quita la casilla para rechazar.";
+    await open(page);
+    await page.evaluate((detalle) => {
+      (window as unknown as HarnessWindow).__fail.alta = { detalle };
+    }, message);
+    await row(page, "RC-50").click();
+    await page.getByRole("dialog").getByLabel("Auditoría externa").check();
+    await page.getByLabel("Inspector").selectOption("5");
+    await button(page, "Registrar").last().click();
+    await expect(page.getByRole("dialog").locator("li").nth(1).getByRole("alert")).toHaveText(message);
+  });
 });

@@ -4,24 +4,21 @@ import { useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
 import { useForm, useStore } from "@tanstack/react-form";
 import type { FormFieldError } from "@/src/utils/getFieldError";
-import { toSendableDecimal } from "@/src/utils/decimal";
 import { fieldNameFromIssuePath } from "@/src/utils/fieldNameFromIssuePath";
 import { scrollToFirstValidationError } from "@/src/utils/scrollToFirstValidationError";
 import { useMutationLock } from "@/src/hooks/useMutationLock";
 import {
   buildQualityInspectionSchema,
   type QualityInspectionFormValues,
+  type QualityInspectionLineValues,
 } from "../schemas/quality-inspection.schema";
 import {
   CREATE_QUALITY_INSPECTION_MUTATION_KEY,
   useCreateQualityInspection,
 } from "./useCreateQualityInspection";
-import { QUALITY_DECIMAL_PLACES } from "../utils/qualityQuantities";
-import type {
-  CreateQualityInspectionPayload,
-  QualityPendingReception,
-  QualityResultado,
-} from "../interfaces/quality-inspection.interface";
+import { buildQualityInspectionPayload } from "../utils/buildQualityInspectionPayload";
+import { applyAuditoriaExterna } from "../utils/qualityApproveAll";
+import type { QualityPendingReception } from "../interfaces/quality-inspection.interface";
 import type {
   ParsedQualityInspectionError,
   QualityLineErrorField,
@@ -47,26 +44,10 @@ type LineServerErrors =Record<number, Partial<Record<QualityLineErrorField, stri
 const toFieldError = (message: string | undefined): FormFieldError | undefined =>
   message ? ({ message } as FormFieldError) : undefined;
 
-function buildPayload(
-  receptionId: number,
-  value: QualityInspectionFormValues,
-): CreateQualityInspectionPayload {
-  const observaciones = value.observaciones.trim();
-  return {
-    recepcion: receptionId,
-    inspector: value.inspector,
-    ...(observaciones ? { observaciones } : {}),
-    detalle: value.lineas.map((line) => ({
-      recepcion_detalle: line.recepcion_detalle,
-      // El schema ya garantizó el formato: `toSendableDecimal` canoniza
-      // ("12." → "12.00") y devuelve null solo para el campo vacío, que vale 0.
-      cantidad_aprobada: toSendableDecimal(line.cantidad_aprobada, QUALITY_DECIMAL_PLACES) ?? "0.00",
-      cantidad_rechazada:
-        toSendableDecimal(line.cantidad_rechazada, QUALITY_DECIMAL_PLACES) ?? "0.00",
-      resultado: line.resultado as QualityResultado,
-      motivo_rechazo: line.motivo_rechazo.trim() || null,
-    })),
-  };
+/** Lo capturado al marcar «Auditoría externa», para devolverlo al desmarcarla. */
+interface AuditoriaSnapshot {
+  lineas: QualityInspectionLineValues[];
+  touched: ReadonlySet<string>;
 }
 
 /**
@@ -92,6 +73,7 @@ export function useQualityInspectionForm({
   const [showAllErrors, setShowAllErrors] = useState(false);
   const [serverLineErrors, setServerLineErrors] = useState<LineServerErrors>({});
   const [serverInspectorError, setServerInspectorError] = useState<string | undefined>();
+  const auditoriaSnapshot = useRef<AuditoriaSnapshot | null>(null);
 
   const handleServerError = (parsed: ParsedQualityInspectionError) => {
     if (parsed.stale) {
@@ -110,6 +92,7 @@ export function useQualityInspectionForm({
   const defaultValues: QualityInspectionFormValues = {
     inspector: 0,
     observaciones: "",
+    auditoria_externa: false,
     lineas: reception.detalle.map((line) => ({
       recepcion_detalle: line.id,
       cantidad_recibida: line.cantidad_recibida,
@@ -154,7 +137,7 @@ export function useQualityInspectionForm({
         revealErrors(parsed.error.issues.map((issue) => issue.path));
         return;
       }
-      mutation.mutate(buildPayload(reception.id, value));
+      mutation.mutate(buildQualityInspectionPayload(reception.id, value));
     },
   });
 
@@ -194,6 +177,35 @@ export function useQualityInspectionForm({
         return next;
       });
     }
+  };
+
+  /**
+   * «Auditoría externa» (EC-1122). Al marcarla se guarda lo capturado y los
+   * renglones se llenan como «Aprobar todo (liberado)»; quedan bloqueados. Al
+   * desmarcarla vuelve exactamente lo que había (valores y renglones tocados).
+   */
+  const setAuditoriaExterna = (checked: boolean) => {
+    if (checked === values.auditoria_externa) return;
+    if (checked) {
+      auditoriaSnapshot.current = {
+        lineas: values.lineas.map((line) => ({ ...line })),
+        touched,
+      };
+      form.setFieldValue("lineas", applyAuditoriaExterna(values.lineas));
+      // Todos a la vista: un renglón que no se puede liberar (más de 2
+      // decimales) muestra su motivo aunque nadie lo haya tocado.
+      setTouched(new Set([...touched, ...values.lineas.map((_, index) => `lineas.${index}`)]));
+    } else {
+      const snapshot = auditoriaSnapshot.current;
+      auditoriaSnapshot.current = null;
+      if (snapshot) {
+        form.setFieldValue("lineas", snapshot.lineas);
+        setTouched(snapshot.touched);
+      }
+    }
+    form.setFieldValue("auditoria_externa", checked);
+    // Un 400 anterior hablaba de otros valores.
+    setServerLineErrors({});
   };
 
   const markInspectorTouched = () => {
@@ -240,6 +252,8 @@ export function useQualityInspectionForm({
     form,
     formRef,
     isValid: validation.success,
+    isAuditoriaExterna: values.auditoria_externa,
+    setAuditoriaExterna,
     isPending: mutation.isPending,
     formError,
     pendingLineCount: invalidLineIndices.size,
