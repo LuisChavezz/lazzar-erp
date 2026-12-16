@@ -732,7 +732,8 @@ test.describe("«Auditoría externa» (EC-1122)", () => {
       const harness = window as unknown as HarnessWindow & { __inspection: (id: number, extra: object) => never };
       harness.__done = [
         harness.__inspection(7, { auditoria_externa: true }),
-        harness.__inspection(8, { auditoria_externa: false }),
+        // Sin el campo (backend anterior a nucleo-erp#1908): «No», como en la exportación.
+        harness.__inspection(8, {}),
       ];
     });
     await tab(page, "Inspeccionadas").click();
