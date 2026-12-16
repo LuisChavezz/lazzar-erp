@@ -21,6 +21,7 @@ import {
   normalizeRfc,
   toCustomerWriteFields,
 } from "../utils/customerWritePayload";
+import { regimenRfcValidationError } from "../utils/regimenAppliesToRfc";
 import { useSessionCompany } from "@/src/features/workspace/hooks/useSessionCompany";
 import { useSatInfo } from "../../sat/hooks/useSatInfo";
 import { getSessionCompanyBlockMessage } from "@/src/features/workspace/utils/sessionCompanyMessages";
@@ -205,6 +206,21 @@ export function useCustomerForm({
     if (rfcChanged && !isRfcVerified) {
       nextErrors.rfc = "Debes verificar el RFC antes de continuar";
       issuePaths.push("rfc");
+    }
+
+    // Régimen vs. tipo de persona del RFC (EC-1119), con el alcance del backend:
+    // en el alta siempre; en la edición solo si cambió el RFC o el régimen
+    // respecto a como se abrió, para no frenar a un cliente con datos viejos.
+    if (!nextErrors.sat_regimen_fiscal) {
+      const regimenError = regimenRfcValidationError({
+        values,
+        opened: isEditing ? editValues : null,
+        regimenes: regimenesFiscales,
+      });
+      if (regimenError) {
+        nextErrors.sat_regimen_fiscal = regimenError;
+        issuePaths.push("sat_regimen_fiscal");
+      }
     }
 
     if (Object.keys(nextErrors).length === 0) {
