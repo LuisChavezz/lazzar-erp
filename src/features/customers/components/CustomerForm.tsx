@@ -22,6 +22,7 @@ import { useCustomerCsfImport } from "../hooks/useCustomerCsfImport";
 import { CustomerCsfPanel } from "./CustomerCsfPanel";
 import { CsfRegimenHint } from "./CsfRegimenHint";
 import { getFacturamaFormWarning } from "../utils/facturamaVerification";
+import { regimenRfcMismatchMessage, regimenRfcMismatchReason } from "../utils/regimenAppliesToRfc";
 import {
   RFC_ACCEPTED_WITHOUT_FORMAT_MESSAGE,
   RFC_INVALID_MESSAGE,
@@ -125,6 +126,15 @@ export default function CustomerForm({
   const facturamaWarning =
     companyUsesFacturama === true && !currentCorreo.trim() ? getFacturamaFormWarning(["correo"]) : null;
 
+  // Régimen vs. tipo de persona del RFC (EC-1119): el elegido que dejó de
+  // aplicar (cambió el RFC) se conserva y se avisa; no se limpia solo.
+  const selectedRegimen = regimenesFiscales.find(
+    (item) => item.id_sat_regimen_fiscal === currentRegimen
+  );
+  const regimenRfcNotice = selectedRegimen
+    ? regimenRfcMismatchMessage(selectedRegimen, currentRfc)
+    : null;
+
   const rfcFeedbackClassName = useMemo(() => {
     if (rfcValidationTone === "success") {
       return "text-emerald-700 dark:text-emerald-300";
@@ -191,6 +201,7 @@ export default function CustomerForm({
       // Un RFC nuevo (alta, o edición sin RFC) suelta la verificación anterior y se
       // verifica solo, igual que si el usuario lo hubiera tecleado y verificado.
       if (changedFields.includes("rfc")) {
+        clearFieldErrors("sat_regimen_fiscal");
         handleResetRfcValidation();
         void handleVerifyRfc(normalizeRfc(values.rfc));
       }
@@ -326,6 +337,9 @@ export default function CustomerForm({
                           const nextRfc = normalizeRfc(event.target.value);
                           field.handleChange(nextRfc);
                           clearFieldErrors("rfc");
+                          // El error de régimen vs. RFC puede dejar de aplicar; el
+                          // aviso bajo el select se recalcula con el RFC nuevo.
+                          clearFieldErrors("sat_regimen_fiscal");
                           revalidateCodigoPostal();
                           resetVerifyRfc();
                           setRfcValidationMessage(null);
@@ -409,16 +423,32 @@ export default function CustomerForm({
                       <option value={0} disabled>
                         Seleccionar...
                       </option>
-                      {regimenesFiscales.map((item) => (
-                        <option
-                          key={item.id_sat_regimen_fiscal}
-                          value={item.id_sat_regimen_fiscal}
-                          className="bg-white dark:bg-zinc-900 text-slate-900 dark:text-white"
-                        >
-                          {item.codigo} - {item.descripcion}
-                        </option>
-                      ))}
+                      {regimenesFiscales.map((item) => {
+                        // No aplica al tipo de persona del RFC: deshabilitada con su
+                        // motivo, salvo la elegida, que sigue visible y seleccionada.
+                        const mismatch = regimenRfcMismatchReason(item, currentRfc);
+                        return (
+                          <option
+                            key={item.id_sat_regimen_fiscal}
+                            value={item.id_sat_regimen_fiscal}
+                            disabled={mismatch !== null && item.id_sat_regimen_fiscal !== field.state.value}
+                            className="bg-white dark:bg-zinc-900 text-slate-900 dark:text-white"
+                          >
+                            {item.codigo} - {item.descripcion}
+                            {mismatch ? ` (${mismatch})` : ""}
+                          </option>
+                        );
+                      })}
                     </FormSelect>
+                    {regimenRfcNotice && !getError("sat_regimen_fiscal") ? (
+                      <p
+                        role="status"
+                        className="ml-1 flex items-start gap-1.5 text-xs font-medium text-amber-800 dark:text-amber-300"
+                      >
+                        <ExclamationTriangleIcon className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        {regimenRfcNotice} Elige otro régimen.
+                      </p>
+                    ) : null}
                     <CsfRegimenHint
                       outcome={csf.regimen}
                       selectedId={currentRegimen}
