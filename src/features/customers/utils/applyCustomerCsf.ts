@@ -13,9 +13,15 @@ import type { CsfRegimenFiscal, CustomerCsfDatos } from "../interfaces/customer-
  *   una constancia de otro RFC se rechaza sin tocar nada; si el formulario no
  *   tiene RFC, se acepta y el RFC se toma de la constancia.
  * - El régimen se preselecciona solo si la constancia trae exactamente uno
- *   vigente y está en el catálogo del ERP; con varios elige el usuario; sin
- *   ninguno elegible se deja el valor actual.
+ *   vigente y el backend lo reconoció (trae `id`); con varios elige el
+ *   usuario; sin ninguno elegible se deja el valor actual.
+ * - `id: null` no dice por qué (nucleo-erp#1903): puede faltar en el catálogo,
+ *   coincidir solo en parte o ser del otro tipo de persona que el RFC. Por eso
+ *   los avisos dicen "no se pudo reconocer" y no "no está en el catálogo".
  */
+
+/** Motivo de un régimen de la constancia que no se puede elegir (`id: null`). */
+export const CSF_REGIMEN_UNRECOGNIZED = "No se pudo reconocer en el catálogo del ERP";
 
 export type CsfApplyMode = "create" | "edit";
 
@@ -73,16 +79,16 @@ const OVERWRITTEN_TEXT_FIELDS: readonly CsfTextField[] = [
 /** Un régimen de la constancia y si se puede elegir en el formulario. */
 export interface CsfRegimenOption {
   regimen: CsfRegimenFiscal;
-  /** `false`: no está en el catálogo del ERP (se muestra deshabilitado, con el motivo). */
+  /** `false`: no se reconoció (se muestra deshabilitado, con `CSF_REGIMEN_UNRECOGNIZED`). */
   selectable: boolean;
 }
 
 export type CsfRegimenOutcome =
-  /** Un único régimen vigente y del catálogo: quedó seleccionado. */
+  /** Un único régimen vigente y reconocido: quedó seleccionado. */
   | { kind: "preselected"; regimen: CsfRegimenFiscal }
   /** Varios vigentes: el usuario elige uno; el valor actual no se tocó. */
   | { kind: "choose"; options: CsfRegimenOption[] }
-  /** Ninguno, o ninguno del catálogo: el valor actual no se tocó. */
+  /** Ninguno, o ninguno reconocido: el valor actual no se tocó. */
   | { kind: "manual"; options: CsfRegimenOption[] };
 
 export type CsfApplyResult =
@@ -147,7 +153,7 @@ export const csfRegimenHintMessage = (
   }
   const reason =
     outcome.options.length > 0
-      ? "Ningún régimen vigente de la constancia está en el catálogo del ERP"
+      ? "No se pudo reconocer ningún régimen vigente de la constancia en el catálogo del ERP"
       : "La constancia no trae un régimen vigente";
   return selectedId
     ? `${reason}: se conservó el régimen actual; puedes cambiarlo en la lista.`

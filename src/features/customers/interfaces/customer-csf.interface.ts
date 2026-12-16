@@ -1,7 +1,9 @@
 /**
  * Régimen VIGENTE (sin fecha fin) de la constancia, en el orden en que la
- * constancia los lista. Uno que no está en el catálogo SAT del ERP llega con
- * `id` y `codigo` en `null` y la descripción tal como la trae la constancia.
+ * constancia los lista. Uno que el backend no reconoce llega con `id` y
+ * `codigo` en `null` y la descripción tal como la trae la constancia: no está
+ * en el catálogo SAT del ERP, coincide solo en parte o no aplica al tipo de
+ * persona del RFC (nucleo-erp#1903). La respuesta no dice cuál.
  */
 export interface CsfRegimenFiscal {
   id: number | null;
