@@ -62,7 +62,8 @@ export const SERVICIOS_EXTRAS_MULTI_TOAST_DURATION_MS = 9000;
  * `extractHeaderNonFieldMessage`.
  * NO se incluyen las claves de campo (`detalle.N.*`, `pedido.cliente`…): esas
  * ya las pinta `onValidationError` sobre el input correspondiente y repetirlas
- * en el toast sería ruido. Sí son rechazo `compatibilidad_proceso` (matriz
+ * en el toast sería ruido (las excepciones, los montos que revisa el recálculo
+ * del servidor, están en `HEADER_FIELD_TOAST_KEYS`). Sí son rechazo `compatibilidad_proceso` (matriz
  * prenda/proceso, lista completa), `servicios_extras` (lista completa, ver
  * arriba) y `detalle` cuando trae mensajes —plano, p. ej. el tope de reflejante
  * «Del inventario», o en lista—: no los pinta ningún campo.
@@ -98,6 +99,27 @@ const FORM_REJECTION_KEYS = [
   SERVICIOS_EXTRAS_REJECTION_KEY,
 ];
 
+/**
+ * Campos de la cabecera (`{"pedido": {"<campo>": [...]}}`) cuyo mensaje va
+ * TAMBIÉN al toast, en este orden. Son los montos que el servidor revisa
+ * contra los totales que recalcula (nucleo-erp#1915):
+ *
+ * - `descuento_global` e `ieps`: el formulario no los captura (se arrastran del
+ *   pedido), así que su error de campo no lo pinta ningún input y sin el toast
+ *   se perdía.
+ * - `anticipo`: su input sí lo pinta, y lo sigue pintando (`issues`), pero el
+ *   toast decía solo "No se pudo actualizar el pedido".
+ */
+const HEADER_FIELD_TOAST_KEYS = ["descuento_global", "ieps", "anticipo"] as const;
+
+/** Primer mensaje de `HEADER_FIELD_TOAST_KEYS` en `pedido` como objeto de errores. */
+const extractHeaderFieldToastMessage = (data: unknown): string | undefined => {
+  if (!data || typeof data !== "object" || Array.isArray(data)) return undefined;
+  const header = (data as Record<string, unknown>).pedido;
+  if (!header || typeof header !== "object" || Array.isArray(header)) return undefined;
+  return firstNonBlankRejectionMessage(header, HEADER_FIELD_TOAST_KEYS);
+};
+
 export interface PedidoMesaControlRejectionToast {
   message: string;
   /** Solo cuando el mensaje es largo (varios servicios); si no, el de `<Toaster>`. */
@@ -122,7 +144,8 @@ const extractRejection = (data: unknown): PedidoMesaControlRejectionToast | unde
     serviciosExtras ??
     extractDetalleRejectionMessage(data) ??
     firstNonBlankRejectionMessage(data, REJECTION_KEYS) ??
-    extractHeaderNonFieldMessage(data);
+    extractHeaderNonFieldMessage(data) ??
+    extractHeaderFieldToastMessage(data);
   // Todos los lectores descartan los mensajes en blanco: nunca un toast vacío.
   if (!message) return undefined;
   return message === serviciosExtras && serviciosExtras.includes("\n")

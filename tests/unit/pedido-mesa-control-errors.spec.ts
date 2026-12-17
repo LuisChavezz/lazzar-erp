@@ -237,3 +237,44 @@ test.describe("extractJoinedRejectionMessage", () => {
     expect(extractProcessCompatibilityMessage({})).toBeUndefined();
   });
 });
+
+test.describe("montos de la cabecera revisados por el recálculo (EC-1135, nucleo-erp#1915)", () => {
+  const DESCUENTO = "El descuento global no puede ser mayor al subtotal";
+  const ANTICIPO = "El anticipo no puede ser mayor al total";
+
+  test("pedido.descuento_global (sin input) llega al toast con el texto del backend", () => {
+    expect(parsePedidoMesaControl400({ pedido: { descuento_global: [DESCUENTO] } })).toEqual({
+      issues: [{ path: "descuento_global", message: DESCUENTO }],
+      rejection: { message: DESCUENTO },
+    });
+  });
+
+  test("pedido.anticipo va al toast y sigue marcando su input", () => {
+    expect(parsePedidoMesaControl400({ pedido: { anticipo: [ANTICIPO] } })).toEqual({
+      issues: [{ path: "anticipo", message: ANTICIPO }],
+      rejection: { message: ANTICIPO },
+    });
+  });
+
+  test("pedido.ieps negativo (sin input) llega al toast", () => {
+    expect(
+      parsePedidoMesaControl400({ pedido: { ieps: ["Debe ser mayor o igual a 0"] } }).rejection,
+    ).toEqual({ message: "Debe ser mayor o igual a 0" });
+  });
+
+  test("con varios, el descuento va primero; un non_field_errors anidado sigue ganando", () => {
+    expect(
+      parsePedidoMesaControl400({ pedido: { anticipo: [ANTICIPO], descuento_global: [DESCUENTO] } })
+        .rejection,
+    ).toEqual({ message: DESCUENTO });
+    expect(
+      parsePedidoMesaControl400({
+        pedido: { non_field_errors: ["Motivo."], descuento_global: [DESCUENTO] },
+      }).rejection,
+    ).toEqual({ message: "Motivo." });
+  });
+
+  test("un mensaje en blanco no produce un toast vacío", () => {
+    expect(parsePedidoMesaControl400({ pedido: { descuento_global: [""] } }).rejection).toBeUndefined();
+  });
+});
