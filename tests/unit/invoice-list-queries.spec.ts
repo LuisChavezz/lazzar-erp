@@ -6,7 +6,9 @@ import { bundleForBrowser } from "./support/browserBundle";
  * las opciones y la exportación. Monta en Chromium `InvoiceStats` e
  * `InvoiceList` REALES, con `useInvoices`, `useUrlFilters`, la barra y la tabla
  * reales. Solo se sustituyen la petición, la navegación de Next y lo que no es
- * parte del listado (diálogos, correo y el PDF).
+ * parte del listado (diálogos, correo, el PDF y los selectores de cliente y
+ * vendedor, que buscan en su propio endpoint y se prueban en
+ * `entity-picker-filter.spec.ts`: aquí el de vendedor es un `<select>` fijo).
  */
 
 const noComponent = (name: string) => `exports.${name} = function () { return null; };`;
@@ -59,6 +61,20 @@ const STUBS = {
   ),
   "@/src/features/auth/components/SessionRecoveryProvider": `
     exports.useSessionRecovery = function () { return { phase: "idle" }; };
+  `,
+  "@/src/features/customers/components/CustomerFilterPicker": noComponent("CustomerFilterPicker"),
+  "@/src/features/users/components/SellerFilterPicker": `
+    var React = require("react");
+    exports.SellerFilterPicker = function (props) {
+      return React.createElement("select", {
+          "aria-label": "Vendedor",
+          value: props.value === undefined ? "" : String(props.value),
+          onChange: function (event) { props.onChange(event.target.value ? Number(event.target.value) : undefined); }
+        },
+          React.createElement("option", { value: "" }, "Todos los vendedores"),
+          React.createElement("option", { value: "7" }, "Ana"),
+          React.createElement("option", { value: "8" }, "Beto"));
+    };
   `,
   "@/src/utils/listPdfBlob": `
     exports.compactListPdfProps = function () { return {}; };
@@ -198,7 +214,6 @@ test.describe("consultas del listado de facturas", () => {
     await open(page);
     await expect(folio(page, "F-3")).toBeVisible();
     await expect(kpis(page)).toBeVisible();
-    await expect(vendedor(page).locator("option")).toHaveText(["Todos los vendedores", "Ana", "Beto"]);
     expect((await state(page)).requests).toEqual(["all"]);
 
     await forgetRequests(page);
@@ -274,15 +289,14 @@ test.describe("consultas del listado de facturas", () => {
   test("si falla el listado completo, las opciones lo dicen y Actualizar datos lo recupera", async ({ page }) => {
     await open(page, { search: "?vendedor=8", mode: { all: "fail" } });
     await expect(folio(page, "F-3")).toBeVisible();
-    await expect(optionsErrors(page)).toHaveCount(2);
-    await expect(vendedor(page)).toHaveAccessibleDescription(/No se pudieron cargar las opciones/);
+    // Un solo aviso: de la lista completa ya solo salen las opciones de estatus y CFDI.
+    await expect(optionsErrors(page)).toHaveCount(1);
     await expect(kpis(page)).toHaveCount(0);
 
     await setMode(page, {});
     await forgetRequests(page);
     await page.getByRole("button", { name: "Actualizar datos" }).click();
     await expect(optionsErrors(page)).toHaveCount(0);
-    await expect(vendedor(page).locator("option")).toHaveText(["Todos los vendedores", "Ana", "Beto"]);
     await expect(kpis(page)).toBeVisible();
     expect((await state(page)).requests).toEqual(["8", "all"]);
   });
@@ -290,7 +304,6 @@ test.describe("consultas del listado de facturas", () => {
   test("con un filtro, Actualizar datos también relee la lista completa", async ({ page }) => {
     await open(page, { search: "?vendedor=8" });
     await expect(folio(page, "F-3")).toBeVisible();
-    await expect(vendedor(page).locator("option")).toHaveText(["Todos los vendedores", "Ana", "Beto"]);
     await forgetRequests(page);
     await page.getByRole("button", { name: "Actualizar datos" }).click();
     await expect.poll(async () => (await state(page)).requests).toEqual(["8", "all"]);
@@ -319,7 +332,7 @@ test.describe("consultas del listado de facturas", () => {
   test("si fallan las dos, Reintentar recupera las dos", async ({ page }) => {
     await open(page, { search: "?vendedor=8", mode: { all: "fail", "8": "fail" } });
     await expect(page.getByText("Error al cargar las facturas")).toBeVisible();
-    await expect(optionsErrors(page)).toHaveCount(2);
+    await expect(optionsErrors(page)).toHaveCount(1);
 
     await setMode(page, {});
     await forgetRequests(page);
