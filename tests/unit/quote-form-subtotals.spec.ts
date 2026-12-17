@@ -10,6 +10,7 @@ import { toReactElement } from "./support/pwJsx";
 import {
   computeCarriedDiscountSubtotals,
   computeLineDiscountSubtotals,
+  getCarriedDiscountAdjustment,
 } from "@/src/features/quotes/utils/quoteFormSubtotals";
 import { normalizeItem } from "@/src/features/quotes/utils/quoteFormErrorTree";
 import type { QuoteItem } from "@/src/features/quotes/interfaces/quote.interface";
@@ -106,6 +107,36 @@ test.describe("Edición (computeCarriedDiscountSubtotals)", () => {
   test("al borrar partidas por debajo del descuento, la base no queda negativa", () => {
     const { subtotal, descuentoTotal, baseSubtotal } = computeCarriedDiscountSubtotals([item(1, 10)], 20);
     expect([subtotal, descuentoTotal, baseSubtotal]).toEqual([10, 10, 0]);
+  });
+});
+
+test.describe("Aviso del recorte (getCarriedDiscountAdjustment, EC-1135)", () => {
+  test("sin recorte no hay aviso", () => {
+    expect(getCarriedDiscountAdjustment([item(2, 100), item(1, 120)], 20)).toBeNull();
+    expect(getCarriedDiscountAdjustment(ITEMS, 0)).toBeNull();
+  });
+
+  test("un residuo de punto flotante no cuenta como ajuste", () => {
+    expect(getCarriedDiscountAdjustment([item(3, 0.1)], 0)).toBeNull();
+    expect(getCarriedDiscountAdjustment([item(7, 19.99), item(12, 145.7)], 12.34)).toBeNull();
+  });
+
+  test("descuento guardado mayor que el bruto: del guardado al bruto", () => {
+    expect(getCarriedDiscountAdjustment([item(1, 10)], 20)).toEqual({ from: 20, to: 10 });
+    expect(getCarriedDiscountAdjustment([item(3, 0.1)], 1.5)).toEqual({ from: 1.5, to: 0.3 });
+    // Sin partidas el bruto es 0: todo el descuento se va.
+    expect(getCarriedDiscountAdjustment([], 45.5)).toEqual({ from: 45.5, to: 0 });
+  });
+
+  test("descuento guardado negativo: se ajusta a 0", () => {
+    expect(getCarriedDiscountAdjustment([item(1, 10)], -5)).toEqual({ from: -5, to: 0 });
+  });
+
+  test("el ajuste es justo el que aplica computeCarriedDiscountSubtotals", () => {
+    const items = [item(2, 33.33)];
+    const ajuste = getCarriedDiscountAdjustment(items, 100);
+    const { descuentoTotal } = computeCarriedDiscountSubtotals(items, 100);
+    expect(ajuste?.to).toBe(Number(descuentoTotal.toFixed(2)));
   });
 });
 

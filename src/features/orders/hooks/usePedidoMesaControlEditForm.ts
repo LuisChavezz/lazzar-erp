@@ -74,7 +74,10 @@ import { getLocalTodayDate } from "@/src/utils/formatDate";
 import { usePedidoMesaControlContexto } from "./usePedidoMesaControlContexto";
 import type { PedidoMesaControlContexto } from "../interfaces/pedido-mesa-control-contexto.interface";
 import { useUpdatePedidoMesaControl } from "./useUpdatePedidoMesaControl";
-import { computeCarriedDiscountSubtotals } from "@/src/features/quotes/utils/quoteFormSubtotals";
+import {
+  computeCarriedDiscountSubtotals,
+  getCarriedDiscountAdjustment,
+} from "@/src/features/quotes/utils/quoteFormSubtotals";
 import { computePedidoMesaControlTotals } from "../utils/pedidoMesaControlTotals";
 import type {
   PedidoDetail,
@@ -1713,6 +1716,11 @@ export function usePedidoMesaControlEditForm(pedidoId: number) {
     storedIepsAmount,
   ]);
 
+  /* El recorte del descuento arrastrado (`computeCarriedDiscountSubtotals`) se
+   * guarda sin preguntar: el servidor lo acepta y sube el `gran_total`. La
+   * pantalla lo avisa con el antes y el después (EC-1135). */
+  const descuentoAjuste = getCarriedDiscountAdjustment(watchedItems, storedDescuentoGlobal);
+
   useRevalidateAnticipoOnTotalChange(crossRules, granTotal);
 
   const fields = useMemo(
@@ -2149,6 +2157,7 @@ export function usePedidoMesaControlEditForm(pedidoId: number) {
     contextoBloqueos: bloqueoTardio ?? contextoBloqueos,
     contextoError,
     serviciosExtrasBase,
+    descuentoAjuste,
 
     // ── Contrato compartido con QuoteFormContent ─────────────────────────────
     form,

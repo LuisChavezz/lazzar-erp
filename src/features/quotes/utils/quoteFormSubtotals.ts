@@ -68,11 +68,44 @@ export const computeLineDiscountSubtotals = (items: readonly SubtotalItem[]): Qu
 export const computeCarriedDiscountSubtotals = (
   items: readonly SubtotalItem[],
   storedDescuentoGlobal: number,
-): QuoteFormSubtotals => {
+): QuoteFormSubtotals => carriedDiscount(items, storedDescuentoGlobal).subtotals;
+
+/** El recorte de `computeCarriedDiscountSubtotals` y el descuento que pedía antes de él. */
+const carriedDiscount = (items: readonly SubtotalItem[], storedDescuentoGlobal: number) => {
   const subtotal = grossSubtotal(items);
-  const descuentoTotal = Math.min(
-    Math.max(0, storedDescuentoGlobal + lineDiscounts(items)),
-    Math.max(0, subtotal),
-  );
-  return { subtotal, descuentoTotal, baseSubtotal: subtotal - descuentoTotal };
+  const requested = storedDescuentoGlobal + lineDiscounts(items);
+  const descuentoTotal = Math.min(Math.max(0, requested), Math.max(0, subtotal));
+  return {
+    requested,
+    subtotals: { subtotal, descuentoTotal, baseSubtotal: subtotal - descuentoTotal },
+  };
+};
+
+export interface CarriedDiscountAdjustment {
+  /** El descuento antes del recorte: el guardado más los capturados en la sesión. */
+  from: number;
+  /** El que se enviará (`descuentoTotal`). */
+  to: number;
+}
+
+const toCents = (value: number) => Math.round(value * 100) / 100;
+
+/**
+ * ¿El recorte de `computeCarriedDiscountSubtotals` cambia el descuento? Pasa
+ * con un `descuento_global` guardado mayor que el bruto (pedidos viejos, o
+ * partidas borradas hasta bajar del descuento) o negativo. El servidor
+ * (nucleo-erp#1915) acepta el descuento recortado y recalcula el `gran_total`
+ * con él, así que el formulario tiene que avisarlo antes de guardar.
+ *
+ * Se compara a centavos: los residuos de ±1e-16 de los descuentos por partida
+ * no cuentan como ajuste. `null` si no hay ajuste.
+ */
+export const getCarriedDiscountAdjustment = (
+  items: readonly SubtotalItem[],
+  storedDescuentoGlobal: number,
+): CarriedDiscountAdjustment | null => {
+  const { requested, subtotals } = carriedDiscount(items, storedDescuentoGlobal);
+  const from = toCents(requested);
+  const to = toCents(subtotals.descuentoTotal);
+  return from === to ? null : { from, to };
 };
