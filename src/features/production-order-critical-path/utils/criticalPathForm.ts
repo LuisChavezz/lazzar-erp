@@ -16,7 +16,6 @@ const BOOLEAN_FIELDS = [
 ] as const satisfies readonly (keyof CriticalPathWritableFields)[];
 
 export const DATE_FIELDS = [
-  "fecha_liberacion_paquete_tecnico",
   "fecha_real_surtido_telas",
   "fecha_real_surtido_avios",
   "fecha_embarque_materia_prima",
@@ -35,8 +34,6 @@ export const toCantidadValue = (stored: string | null): string =>
 
 /** Valores del formulario a partir del registro guardado (`null` → ""). */
 export const toCriticalPathValues = (data: ProductionOrderCriticalPath): CriticalPathValues => ({
-  fecha_liberacion_paquete_tecnico: data.fecha_liberacion_paquete_tecnico ?? "",
-  estatus_paquete_tecnico: data.estatus_paquete_tecnico ?? "",
   existencia_tela: data.existencia_tela,
   sin_existencia_tela: data.sin_existencia_tela,
   existencia_avios: data.existencia_avios,
@@ -88,10 +85,6 @@ export const buildCriticalPathBody = (
   DATE_FIELDS.forEach((field) => {
     if (values[field] !== initial[field]) body[field] = values[field] || null;
   });
-
-  if (values.estatus_paquete_tecnico !== initial.estatus_paquete_tecnico) {
-    body.estatus_paquete_tecnico = values.estatus_paquete_tecnico || null;
-  }
 
   const cantidad = normalizeCantidad(values.cantidad_real_corte);
   if (cantidad !== normalizeCantidad(initial.cantidad_real_corte)) {

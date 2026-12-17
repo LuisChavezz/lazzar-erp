@@ -16,7 +16,8 @@ import { FormCancelButton, FormSecondaryButton } from "@/src/components/FormButt
 import { isNotFoundError } from "@/src/utils/drfWriteErrors";
 import { firstDrfFieldMessage } from "@/src/utils/firstDrfFieldMessage";
 import { isClosedProductionOrderStatus } from "@/src/features/production-orders/constants/productionOrderStatus";
-import { closedOpNotice } from "../constants/criticalPathChoices";
+import { closedOpNotice, DEACTIVATED_OP_NOTICE } from "../constants/criticalPathChoices";
+import type { CriticalPathClosedReason } from "../hooks/criticalPathErrorMessages";
 import { CRITICAL_PATH_NOT_FOUND_MESSAGE } from "../hooks/criticalPathErrorMessages";
 import {
   isValidOpId,
@@ -54,7 +55,8 @@ interface ProductionOrderCriticalPathDialogProps {
  * es la FOTO que tomó quien abre; si era viejo o la OP se cierra con el diálogo
  * ya abierto, el 409 llega al guardar: su `msg` se muestra en el toast y el
  * diálogo pasa a solo lectura hasta cerrarse (`closedByServer`), con un aviso
- * que no afirma cuál de los dos estatus es.
+ * que no afirma cuál de los dos estatus es. Un 404 al guardar (la OP se dio de
+ * baja con el diálogo abierto) también lo deja en solo lectura, con su aviso.
  *
  * Sin `E-PRODUCCION-OP` también se abre en solo lectura, con su propio aviso
  * (EC-895).
@@ -68,20 +70,23 @@ export function ProductionOrderCriticalPathDialog({
   onClose,
 }: ProductionOrderCriticalPathDialogProps) {
   const validId = isValidOpId(target.opId);
-  // El PATCH respondió 409 en esta apertura: manda sobre el estatus de la foto.
-  const [closedByServer, setClosedByServer] = useState(false);
+  // El PATCH respondió 409 o 404 en esta apertura: manda sobre el estatus de la foto.
+  const [closedByServer, setClosedByServer] = useState<CriticalPathClosedReason | null>(null);
   // Sin `E-PRODUCCION-OP` la ruta crítica se consulta en solo lectura (EC-895).
   const { isPending: isAccessPending, user } = useRouteAccess();
   const editAccess = permissionGate(isAccessPending, hasProductionPermission(user, "OP", "E"));
-  const readOnlyNotice = closedByServer
-    ? closedOpNotice()
-    : isClosedProductionOrderStatus(target.estatusOp)
-      ? closedOpNotice(target.estatusOp)
-      : editAccess === "pending"
-        ? CRITICAL_PATH_PENDING_NOTICE
-        : editAccess === "denied"
-          ? CRITICAL_PATH_FORBIDDEN_NOTICE
-          : null;
+  const readOnlyNotice =
+    closedByServer === "not-found"
+      ? DEACTIVATED_OP_NOTICE
+      : closedByServer === "closed"
+        ? closedOpNotice()
+        : isClosedProductionOrderStatus(target.estatusOp)
+          ? closedOpNotice(target.estatusOp)
+          : editAccess === "pending"
+            ? CRITICAL_PATH_PENDING_NOTICE
+            : editAccess === "denied"
+              ? CRITICAL_PATH_FORBIDDEN_NOTICE
+              : null;
   const { data, error, isInitialError, isFetchedAfterMount, isFetching, refetch } =
     useProductionOrderCriticalPath(target.opId);
   const isSaving = useIsMutating({ mutationKey: updateCriticalPathMutationKey }) > 0;
@@ -171,7 +176,7 @@ export function ProductionOrderCriticalPathDialog({
           onClose={() => handleOpenChange(false)}
           onDirtyChange={setIsDirty}
           onSaved={setFormKey}
-          onOpClosed={() => setClosedByServer(true)}
+          onOpClosed={setClosedByServer}
         />
       </>
     );

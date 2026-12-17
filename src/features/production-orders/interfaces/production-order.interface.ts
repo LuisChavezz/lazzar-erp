@@ -253,7 +253,7 @@ export interface ProductionOrderListItem {
   ruta_critica?: Record<RutaCriticaEtapa, RutaCriticaEstado>;
 }
 
-export type RutaCriticaEtapa = "desarrollo" | "telas_avios" | "trazo" | "corte" | "produccion";
+export type RutaCriticaEtapa = "telas_avios" | "trazo" | "corte" | "produccion";
 export type RutaCriticaEstado = "pendiente" | "en_proceso" | "completo";
 
 /**
