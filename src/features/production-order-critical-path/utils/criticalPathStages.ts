@@ -1,12 +1,15 @@
 import type { ProductionOrderCriticalPath } from "../interfaces/production-order-critical-path.interface";
 
 /**
- * Corte cumplido: con fecha real de corte Y una cantidad mayor que 0, la misma
- * regla que el semáforo del backend (`estado_ruta_critica`, donde una cantidad
- * 0 no cuenta). `cantidad_real_corte` llega como decimal en texto ("120.00").
+ * Corte cumplido: con fecha real de corte Y una cantidad capturada distinta de
+ * 0, exactamente la regla del semáforo del backend (`estado_ruta_critica` y
+ * `~Q(cantidad_real_corte=0)`): una cantidad negativa sí cuenta.
+ * `cantidad_real_corte` llega como decimal en texto ("120.00", "0.00").
  */
 export const isCorteDone = (data: ProductionOrderCriticalPath): boolean =>
-  Boolean(data.fecha_real_corte) && Number(data.cantidad_real_corte ?? 0) > 0;
+  Boolean(data.fecha_real_corte) &&
+  data.cantidad_real_corte !== null &&
+  Number(data.cantidad_real_corte) !== 0;
 
 /**
  * Etapas de la ruta crítica, en el orden del backend, con el dato GUARDADO que

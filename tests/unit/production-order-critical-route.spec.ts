@@ -108,8 +108,9 @@ test.describe("etapas del formulario", () => {
     expect(CRITICAL_PATH_STAGES.map((stage) => stage.key)).toEqual(["telas", "trazo", "corte", "produccion"]);
   });
 
-  test("Corte se cumple solo con fecha real y cantidad mayor que 0", () => {
+  test("Corte se cumple con fecha real y cantidad distinta de 0, como el semáforo del backend", () => {
     expect(isCorteDone(criticalPath({ fecha_real_corte: "2026-12-01", cantidad_real_corte: "120.00" }))).toBe(true);
+    expect(isCorteDone(criticalPath({ fecha_real_corte: "2026-12-01", cantidad_real_corte: "-5.00" }))).toBe(true);
     expect(isCorteDone(criticalPath({ fecha_real_corte: "2026-12-01", cantidad_real_corte: "0.00" }))).toBe(false);
     expect(isCorteDone(criticalPath({ fecha_real_corte: "2026-12-01", cantidad_real_corte: null }))).toBe(false);
     expect(isCorteDone(criticalPath({ fecha_real_corte: null, cantidad_real_corte: "120.00" }))).toBe(false);
