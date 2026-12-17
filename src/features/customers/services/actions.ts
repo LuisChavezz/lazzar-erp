@@ -13,6 +13,11 @@ import {
 import { CustomerAddress, CustomerAddressCreate } from "../interfaces/customer-address.interface";
 import type { CustomerKpis } from "../interfaces/customer-kpis.interface";
 import type { CustomerCsfImport } from "../interfaces/customer-csf.interface";
+import type {
+  CustomerSelectorItem,
+  CustomerSelectorParams,
+} from "../interfaces/customer-selector.interface";
+import { toCatalogSelectorQuery } from "@/src/utils/catalogSelectorQuery";
 import { SLOW_REQUEST_TIMEOUT_MS } from "@/src/constants/httpTimeouts";
 
 /**
@@ -49,6 +54,21 @@ export const getCustomersPage = async (
  */
 export const getCustomers = async (): Promise<CustomerListItem[]> => {
   const response = await v1_api.get<CustomerListItem[]>("/terceros/clientes/");
+  return response.data;
+};
+
+/**
+ * Selector de clientes con búsqueda en servidor (`GET /terceros/clientes/selector/`,
+ * EC-1141): siempre paginado (`{count, next, previous, results}`, 50 por
+ * omisión). Lo leen también los de Facturación, que no leen el listado.
+ */
+export const getCustomerSelector = async (
+  params: CustomerSelectorParams,
+): Promise<PaginatedListResponse<CustomerSelectorItem>> => {
+  const response = await v1_api.get<PaginatedListResponse<CustomerSelectorItem>>(
+    "/terceros/clientes/selector/",
+    { params: toCatalogSelectorQuery(params) },
+  );
   return response.data;
 };
 

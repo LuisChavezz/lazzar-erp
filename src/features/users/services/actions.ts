@@ -5,7 +5,11 @@ import {
   RegisterUserResponseErrors,
   User,
   UserCatalogItem,
+  UserSelectorItem,
+  UserSelectorParams,
 } from "../interfaces/user.interface";
+import type { PaginatedListResponse } from "@/src/utils/serverListAdapters";
+import { toCatalogSelectorQuery } from "@/src/utils/catalogSelectorQuery";
 
 export const getUsers = async (): Promise<User[]> => {
   const response = await v1_api.get("/usuarios/");
@@ -36,5 +40,20 @@ export const deleteUser = async (id: number): Promise<void> => {
  */
 export const getUserCatalog = async (signal?: AbortSignal): Promise<UserCatalogItem[]> => {
   const { data } = await v1_api.get<UserCatalogItem[]>("/usuarios/catalogo/", { signal });
+  return data;
+};
+
+/**
+ * Selector de usuarios con búsqueda en servidor (`GET /usuarios/selector/`,
+ * EC-1141): siempre paginado (`{count, next, previous, results}`, 50 por
+ * omisión), de la empresa activa y abierto a cualquier autenticado, como
+ * `catalogo/`. Con `es_vendedor: true` es el selector de vendedores.
+ */
+export const getUserSelector = async (
+  params: UserSelectorParams,
+): Promise<PaginatedListResponse<UserSelectorItem>> => {
+  const { data } = await v1_api.get<PaginatedListResponse<UserSelectorItem>>("/usuarios/selector/", {
+    params: toCatalogSelectorQuery(params),
+  });
   return data;
 };

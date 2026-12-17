@@ -1,6 +1,7 @@
 import { Branch } from "../../branches/interfaces/branch.interface";
 import { Company } from "../../companies/interfaces/company.interface";
 import { Role } from "../../roles/interfaces/role.interface";
+import type { SelectorActivoParam } from "@/src/utils/catalogSelectorQuery";
 
 export interface User {
   id: number;
@@ -55,4 +56,36 @@ export interface UserCatalogItem {
   id: number;
   /** Nombre y apellido; el email si el usuario no tiene nombre. */
   nombre_completo: string;
+}
+
+/**
+ * Fila de `GET /usuarios/selector/` (EC-1141): usuario de la empresa activa.
+ * Sin correo (lo lee cualquier autenticado). `activo` es `is_active`: en
+ * `false`, un usuario dado de baja (sale con `?ids=` o `?activo=false|todos`).
+ */
+export interface UserSelectorItem {
+  id: number;
+  /** Nombre y apellido; el correo si el usuario no tiene nombre. */
+  nombre_completo: string;
+  activo: boolean;
+}
+
+/** Parámetros del selector de usuarios. */
+export interface UserSelectorParams {
+  /** Cada una de sus primeras 10 palabras, en nombre o apellido (no en el correo). */
+  q?: string;
+  /** Sin él, solo activos. */
+  activo?: SelectorActivoParam;
+  /**
+   * `true`: solo vendedores (de alguna cotización o asignados a algún cliente
+   * de la empresa activa), los dos pasos de la regla del vendedor de una factura.
+   */
+  es_vendedor?: boolean;
+  /**
+   * Resuelve estos ids (máx. 500) de la empresa activa, también inactivos; el
+   * backend ignora entonces `q`, `activo` y `es_vendedor`.
+   */
+  ids?: readonly number[];
+  limit?: number;
+  offset?: number;
 }
