@@ -26,8 +26,10 @@ const fabricables = (item: ResurtidoCatalogItem) =>
 /**
  * Buscador de prendas para la pre-orden, como el de la cotización: SOLO el
  * catálogo de producto terminado con BOM (lo que se fabrica). Busca en el
- * servidor por nombre, código, clave Proscai o SKU; al abrir una prenda se
- * capturan piezas por talla/color.
+ * servidor por nombre, código, descripción y clave Proscai del producto y,
+ * desde 3 caracteres, también por SKU y clave Proscai de sus variantes y por
+ * SKU de producción (EC-1130); al abrir una prenda se capturan piezas por
+ * talla/color.
  */
 export function ResurtidoProductPicker({
   disabled,
@@ -76,7 +78,7 @@ export function ResurtidoProductPicker({
         <input
           type="search"
           name="buscar"
-          placeholder="Busca la prenda por nombre, código o SKU…"
+          placeholder="Busca por nombre, descripción, clave Proscai o SKU…"
           value={text}
           disabled={disabled}
           onChange={(e) => setText(e.target.value)}
