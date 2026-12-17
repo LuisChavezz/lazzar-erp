@@ -74,6 +74,14 @@ export interface DocumentoLigado {
 //
 
 /**
+ * Un requisito que le falta a la orden para confirmarse (`faltantes_autorizar`),
+ * con el nombre exacto del backend (`FaltantesAutorizarEnum`): `renglones` (no
+ * tiene), `proveedor`, `precio` (algún renglón en 0 o menos; no dice cuál),
+ * `almacen` (destino) y `tipo_cambio` (moneda distinta de MXN sin él).
+ */
+export type FaltanteAutorizar = "renglones" | "proveedor" | "precio" | "almacen" | "tipo_cambio";
+
+/**
  * Orden de compra tal como la devuelven TANTO el listado
  * (`GET /compras/ordenes/`) como el detalle (`GET /compras/ordenes/{id}/`):
  * el serializer de retrieve expone esta misma cabecera y solo AÑADE las
@@ -226,6 +234,14 @@ export interface PurchaseOrder {
   tipo_compra: TipoCompra;
   /** Etiqueta del backend para `tipo_compra` ("Materia prima"/"Producto terminado"). */
   tipo_compra_label: string;
+  /**
+   * Lo que `aceptar/` le pediría hoy a la orden (nucleo-erp#1882, EC-1142), en
+   * el orden en que lo revisa: `[]` se puede confirmar; `null` su estatus ya no
+   * se confirma (solo Borrador y Pendiente dan lista). Viene en el listado, el
+   * detalle y el `orden_compra` de alta, edición y `desde-necesidades/`; no en
+   * la respuesta de `aceptar/`. Opcional: sin el campo no se bloquea nada.
+   */
+  faltantes_autorizar?: FaltanteAutorizar[] | null;
 
   // ── Financieros — pueden faltar por rol, ver el bloque del docstring ──────
   subtotal?: string;

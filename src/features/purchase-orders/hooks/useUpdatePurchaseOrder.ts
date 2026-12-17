@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { updatePurchaseOrder } from "../services/actions";
 import { invalidateReceiptOrderOptions } from "../utils/invalidateReceiptOrderOptions";
+import { writePurchaseOrderUpdateResult } from "../utils/purchaseOrderStatusCache";
 import { purchaseOrderReceiptKpisQueryKey } from "@/src/features/purchase-order-receipts/hooks/usePurchaseOrderReceiptKpis";
 import type { UpdatePurchaseOrderParams } from "../interfaces/purchase-order.interface";
 import { drfFieldMessage } from "@/src/utils/firstDrfFieldMessage";
@@ -65,7 +66,11 @@ export const useUpdatePurchaseOrder = ({
     mutationKey: UPDATE_PURCHASE_ORDER_MUTATION_KEY,
     mutationFn: ({ pk, body }: UpdatePurchaseOrderParams) =>
       updatePurchaseOrder({ pk, body }),
-    onSuccess: () => {
+    onSuccess: async (response) => {
+      // Estatus y faltantes de la respuesta a la caché ANTES de que `onSettled`
+      // invalide (EC-1137): si ese refetch falla, "Confirmar" no queda
+      // bloqueado por faltantes viejos. Best-effort: nunca lanza.
+      await writePurchaseOrderUpdateResult(queryClient, response);
       queryClient.invalidateQueries({
         queryKey: ["purchase-order-onboarding"],
       });

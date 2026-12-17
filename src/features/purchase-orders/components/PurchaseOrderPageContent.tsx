@@ -7,8 +7,16 @@ import Link from "next/link";
 import { FolioLink } from "@/src/components/FolioLink";
 import { useSession } from "next-auth/react";
 import { useRouteAccess } from "@/src/hooks/useRouteAccess";
+import { useDialogSession } from "@/src/hooks/useDialogSession";
 import { PedidoFolioLink } from "@/src/features/orders/components/PedidoFolioLink";
-import { ArrowLeftIcon, ChevronDownIcon, LockIcon, RouteIcon } from "@/src/components/Icons";
+import {
+  ArrowLeftIcon,
+  CheckCircleIcon,
+  ChevronDownIcon,
+  EditIcon,
+  LockIcon,
+  RouteIcon,
+} from "@/src/components/Icons";
 import { DocChevron, DocEstatusBadge } from "@/src/components/DocEstatusBadge";
 import { SkuCode } from "@/src/components/SkuCode";
 import { hasLineCode } from "@/src/utils/sku";
@@ -40,9 +48,17 @@ import {
   isPurchaseOrderBalanceClosable,
   isPurchaseOrderBalanceClosed,
   isPurchaseOrderCancelled,
+  isPurchaseOrderEditable,
   isPurchaseOrderUnconfirmed,
   purchaseOrderStatusEntry,
 } from "../constants/purchaseOrderStatus";
+import { confirmBlockedReason } from "../constants/purchaseOrderFaltantes";
+import { usePendingRecordIds } from "@/src/hooks/usePendingRecordIds";
+import { confirmPurchaseOrderMutationKey } from "../hooks/useConfirmPurchaseOrder";
+import { deletePurchaseOrderMutationKey } from "../hooks/useDeletePurchaseOrder";
+import { PurchaseOrderConfirmDialog } from "./PurchaseOrderConfirmDialog";
+import { PurchaseOrderEditDialog } from "./PurchaseOrderEditDialog";
+import { PurchaseOrderFaltantesNotice } from "./PurchaseOrderFaltantesNotice";
 import { canSeeAmounts, formatIvaPercent } from "../utils/purchaseOrderFinance";
 import {
   getPurchaseOrderProgress,
@@ -645,11 +661,12 @@ interface PurchaseOrderPageContentProps {
  * su propio "Volver". Ambos consumen el mismo `usePurchaseOrder` y coexisten
  * sin tocarse.
  *
- * Las acciones que CAMBIAN la orden (editar, confirmar, cancelar, enviar
- * correo) siguen viviendo en el menú del listado, que es donde el usuario ya
- * las conoce. En la cabecera solo van las que no la modifican: "Ruta crítica"
- * (con su propio permiso de edición) y "Descargar PDF", que desde EC-855 vive
- * en el encabezado de cada detalle y ya no en el menú.
+ * En la cabecera van "Editar" y "Confirmar" (EC-1137: con el aviso de lo que
+ * le falta para autorizarse, `faltantes_autorizar`), con las mismas reglas de
+ * estatus y permiso que el menú del listado; "Ruta crítica" (con su propio
+ * permiso de edición), "Cerrar saldo" y "Descargar PDF", que desde EC-855 vive
+ * en el encabezado de cada detalle. Cancelar, eliminar y enviar correo siguen
+ * solo en el menú del listado.
  */
 /**
  * Pre-órdenes de las que salió la OC. Pre-órdenes (`C-PRODUCCION-OP`) no se
@@ -704,6 +721,28 @@ export function PurchaseOrderPageContent({
   const [isCloseBalanceOpen, setIsCloseBalanceOpen] = useState(false);
   const { data: session } = useSession();
   const canCloseBalance = hasPermission("A-COMPRAS-OC", session?.user);
+  // Mismos códigos que el menú del listado: `A-COMPRAS-OC` autoriza (confirmar,
+  // cancelar, cerrar saldo) y `E-COMPRAS-OC` edita.
+  const canConfirm = canCloseBalance;
+  const canEdit = hasPermission("E-COMPRAS-OC", session?.user);
+  // Confirmar (EC-1137). El "en vuelo" sale de la `MutationCache`, como en el
+  // listado: se comparte con su menú y sobrevive a un remontaje. Eliminar
+  // también bloquea, por el mismo cruce que en el listado.
+  const [isConfirmOpen, setIsConfirmOpen] = useState(false);
+  const confirmPendingIds = usePendingRecordIds(confirmPurchaseOrderMutationKey);
+  const deletePendingIds = usePendingRecordIds(deletePurchaseOrderMutationKey);
+  // Editar (EC-1137): el mismo diálogo del listado. `useDialogSession` toma
+  // la orden al ABRIR y la conserva mientras se anima el cierre; su `id` es la
+  // `key` del diálogo, así cada apertura monta un asistente nuevo, que relee
+  // el detalle fresco al montarse.
+  const [isEditOpen, setIsEditOpen] = useState(false);
+  const editSession = useDialogSession(isEditOpen, purchaseOrder ?? null);
+  // Confirmar: el nombre que muestra el diálogo es el de la orden al abrirlo,
+  // no el del detalle vivo (un refetch le puede asignar folio a media pregunta).
+  const confirmSession = useDialogSession(
+    isConfirmOpen,
+    purchaseOrder ? { id: purchaseOrder.id, label: purchaseOrder.folio ?? `#${purchaseOrder.id}` } : null,
+  );
 
   // `Object.hasOwn` (no indexado directo) por el mismo motivo que `DocRow`:
   // `openDoc.tipo` viene de la URL de datos del backend.
@@ -775,6 +814,14 @@ export function PurchaseOrderPageContent({
   }
 
   const data = purchaseOrder;
+  // Mismas reglas de estatus que el menú del listado.
+  const showConfirm = canConfirm && isPurchaseOrderUnconfirmed(data.estatus);
+  const showEdit = canEdit && isPurchaseOrderEditable(data.estatus);
+  const isConfirmPending = confirmPendingIds.includes(data.id);
+  const isDeletePending = deletePendingIds.includes(data.id);
+  // Lo que el backend dice que falta para autorizarla (`undefined` = nada).
+  const confirmBlocked = confirmBlockedReason(data);
+  const faltantesNoticeId = `oc-${data.id}-faltantes`;
   const progress = getPurchaseOrderProgress(data);
   const showAmounts = canSeeAmounts(data);
   const tipoCambioLabel = purchaseOrderTipoCambioLabel(data);
@@ -889,6 +936,36 @@ export function PurchaseOrderPageContent({
               derecha (en la misma línea no cambia nada: `grow` ya se llevó
               el espacio libre). */}
           <div className="ml-auto flex flex-wrap items-center gap-2">
+            {showEdit && (
+              <Button
+                variant="secondary"
+                onClick={() => setIsEditOpen(true)}
+              >
+                <EditIcon className="w-4 h-4" aria-hidden="true" />
+                Editar
+              </Button>
+            )}
+            {/* Con faltantes: BLOQUEADO pero enfocable (`aria-disabled`, como
+                `DocumentActionWithDialog`), descrito por el aviso de abajo y
+                sin efecto al hacer clic o pulsar Enter/Espacio. Sin el campo,
+                como siempre (el 400 de `aceptar/` queda de respaldo). Con una
+                confirmación o un borrado en vuelo, `disabled` como antes. */}
+            {showConfirm && (
+              <Button
+                variant="primary"
+                onClick={() => {
+                  if (confirmBlocked === undefined) setIsConfirmOpen(true);
+                }}
+                disabled={isConfirmPending || isDeletePending}
+                aria-disabled={confirmBlocked !== undefined || undefined}
+                title={confirmBlocked}
+                aria-describedby={confirmBlocked ? faltantesNoticeId : undefined}
+                className="aria-disabled:opacity-60 aria-disabled:cursor-not-allowed!"
+              >
+                <CheckCircleIcon className="w-4 h-4" aria-hidden="true" />
+                {isConfirmPending ? "Confirmando..." : "Confirmar"}
+              </Button>
+            )}
             {/* Solo con la orden ya confirmada (mismo criterio que el menú del
                 listado); el diálogo decide si es de solo lectura (OC Cancelada
                 o sin `E-COMPRAS-OC`). */}
@@ -916,6 +993,13 @@ export function PurchaseOrderPageContent({
           </div>
         </div>
       </section>
+
+      {/* Lo que le falta para confirmarse (EC-1137): solo con faltantes. */}
+      <PurchaseOrderFaltantesNotice
+        id={faltantesNoticeId}
+        order={data}
+        canEdit={showEdit}
+      />
 
       {/* ── 2. Artículos ─────────────────────────────────────────────────── */}
       {/* Elemento principal de la página: la tabla es lo primero que se lee
@@ -1110,6 +1194,29 @@ export function PurchaseOrderPageContent({
         onOpenChange={(open) => {
           if (!open) setCriticalPathTarget(null);
         }}
+      />
+
+      {/* Montado con la copia de la sesión: sigue en pantalla mientras se
+          anima su cierre aunque la orden ya no ofrezca "Confirmar". */}
+      {confirmSession.snapshot && (
+        <PurchaseOrderConfirmDialog
+          key={confirmSession.id}
+          orderId={confirmSession.snapshot.id}
+          orderLabel={confirmSession.snapshot.label}
+          open={isConfirmOpen}
+          onOpenChange={setIsConfirmOpen}
+          isPending={confirmPendingIds.includes(confirmSession.snapshot.id)}
+        />
+      )}
+
+      {/* Mismo diálogo que el listado: al guardar escribe estatus y faltantes
+          del PUT en la caché e invalida `["purchase-orders"]`, que incluye
+          este detalle. */}
+      <PurchaseOrderEditDialog
+        key={editSession.id}
+        open={isEditOpen}
+        onOpenChange={setIsEditOpen}
+        initialData={editSession.snapshot ?? undefined}
       />
 
       {canCloseBalance && (

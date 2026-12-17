@@ -42,3 +42,17 @@ export const writePurchaseOrderStatus = async (
   );
   await mergeCachedRecord(queryClient, [...PURCHASE_ORDERS_KEY, id], id, values);
 };
+
+/**
+ * Tras guardar una edición (`PUT`), su `orden_compra` trae el estatus nuevo
+ * (regresa a Pendiente) y `faltantes_autorizar` recalculado (EC-1137): se
+ * escriben en las filas y en el detalle ANTES de invalidar, para que un refetch
+ * fallido no deje "Confirmar" bloqueado con faltantes que la edición ya cubrió.
+ * Nada más de esa respuesta (no filtra importes por rol).
+ */
+export const writePurchaseOrderUpdateResult = (queryClient: QueryClient, response: unknown) =>
+  writePurchaseOrderStatus(
+    queryClient,
+    (response as { orden_compra?: unknown } | null | undefined)?.orden_compra,
+    ["estatus", "estatus_label", "faltantes_autorizar"],
+  );
