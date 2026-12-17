@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { ProductionOrderPageContent } from "@/src/features/production-orders/components/ProductionOrderPageContent";
+import { RECEIPTS_LIST_PARAM } from "@/src/features/receipts/utils/receiptsListQuery";
 
 export const metadata: Metadata = {
   title: "Orden de Producción | Producción | ERP",
@@ -28,17 +29,31 @@ export const metadata: Metadata = {
  * Convive con `ProductionOrderDetailDialog`/`ProductionOrderDetailByIdDialog`,
  * que siguen montados sin cambios. Esta página es la vista extendida, de SOLO
  * LECTURA.
+ *
+ * El `?from=` decide el "Volver" (`productionOrderDetailOrigins`): desde el
+ * folio de origen de Recepciones de WMS (`?from=receipts&lista=…`, EC-1124)
+ * regresa a esa vista; sin `from` o con uno desconocido, al listado de OP.
  */
 export default async function ProductionOrderDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { id } = await params;
+  const query = await searchParams;
+  // Valores CRUDOS: `resolveProductionOrderBack` los valida y nunca copia la
+  // query a un `href`. Una llave repetida llega como arreglo: se toma el primero.
+  const from = Array.isArray(query.from) ? query.from[0] : query.from;
 
   return (
     <div className="w-full space-y-6 pt-2">
-      <ProductionOrderPageContent orderId={id} />
+      <ProductionOrderPageContent
+        orderId={id}
+        from={from}
+        backParams={{ [RECEIPTS_LIST_PARAM]: query[RECEIPTS_LIST_PARAM] }}
+      />
     </div>
   );
 }

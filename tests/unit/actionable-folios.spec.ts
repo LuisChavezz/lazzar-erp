@@ -14,6 +14,7 @@ import {
 } from "@/src/constants/workOrderRoutes";
 import { PedidoFolioLink } from "@/src/features/orders/components/PedidoFolioLink";
 import { purchaseOrderDetailHref } from "@/src/features/purchase-orders/constants/purchaseOrderDetailOrigins";
+import { productionOrderDetailHref } from "@/src/features/production-orders/constants/productionOrderDetailOrigins";
 import { canAccessRoute } from "@/src/utils/routeAccess";
 import { toReactElement } from "./support/pwJsx";
 import { session } from "./support/session";
@@ -98,6 +99,8 @@ const UNCHECKED_LINKS = [
   { name: "Recepciones → pedido", origin: "/wms/receipts", code: "R-WMS-RECEPCIONES", dest: "/orders/10", destCode: "R-WMS-PEDIDOS" },
   { name: "Cliente → pedido", origin: "/sales/customers/5", code: "R-CRM-CLIENTES", dest: "/orders/10", destCode: "R-CRM-PEDIDOS" },
   { name: "Recepciones de OC → OC", origin: "/procurement/purchase-order-receipts", code: "R-COMPRAS-RECEP", dest: purchaseOrderDetailHref(7, "purchase-order-receipts"), destCode: "R-COMPRAS-OC" },
+  { name: "Recepciones → OC (EC-1124)", origin: "/wms/receipts", code: "R-WMS-RECEPCIONES", dest: purchaseOrderDetailHref(7, "receipts", { listQuery: "tab=completas" }), destCode: "R-COMPRAS-OC" },
+  { name: "Recepciones → OP (EC-1124)", origin: "/wms/receipts", code: "R-WMS-RECEPCIONES", dest: productionOrderDetailHref(9, "receipts", { lista: "tab=completas" }), destCode: "R-PRODUCCION-OP" },
   { name: "Proveedor → OC", origin: "/procurement/suppliers/3", code: "R-COMPRAS-PROV", dest: purchaseOrderDetailHref(7), destCode: "R-COMPRAS-OC" },
   { name: "Necesidades de compra → OC", origin: "/procurement/purchase-needs", code: "R-COMPRAS", dest: "/procurement/purchase-orders/7", destCode: "R-COMPRAS-OC" },
   { name: "OC → pre-orden", origin: "/procurement/purchase-orders/7", code: "R-COMPRAS-OC", dest: "/manufacturing/pre-orders/4", destCode: "C-PRODUCCION-OP" },

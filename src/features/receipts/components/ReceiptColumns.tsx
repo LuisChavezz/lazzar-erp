@@ -28,6 +28,9 @@ import {
 import { readReceiptsListParam, RECEIPTS_LIST_PARAM } from "../utils/receiptsListQuery";
 import { exportNum } from "@/src/utils/listExport";
 import { PedidoFolioLink } from "@/src/features/orders/components/PedidoFolioLink";
+import { FolioLink } from "@/src/components/FolioLink";
+import { purchaseOrderDetailHref } from "@/src/features/purchase-orders/constants/purchaseOrderDetailOrigins";
+import { productionOrderDetailHref } from "@/src/features/production-orders/constants/productionOrderDetailOrigins";
 import { ReceiptStatusTracker } from "./ReceiptStatusTracker";
 
 const columnHelper = createColumnHelper<Receipt>();
@@ -132,6 +135,50 @@ function ReceiptPedidoLink(props: Omit<ComponentProps<typeof PedidoFolioLink>, "
       query={listQuery ? { [RECEIPTS_LIST_PARAM]: listQuery } : undefined}
     />
   );
+}
+
+const ORIGEN_FOLIO_TYPOGRAPHY = "whitespace-nowrap font-mono text-[13px] font-semibold";
+const ORIGEN_FOLIO_PLAIN = "text-slate-800 dark:text-slate-100";
+
+/**
+ * Folio del documento de origen (EC-1124): el de una OC enlaza a su detalle y
+ * el de una OP (directa o de maquila) al suyo, con `?from=receipts` y la vista
+ * actual en `?lista=` para que "Volver" regrese a ella. `FolioLink` lo deja en
+ * texto plano sin acceso a esa ruta: Recepciones no implica abrir la OC
+ * (`R-COMPRAS-OC`) ni la OP (`R-PRODUCCION-OP`). El folio de una SM de OB/OR
+ * queda en texto: la respuesta no trae el id de su origen.
+ */
+function ReceiptOrigenFolio({ receipt, folio }: { receipt: Receipt; folio: string }) {
+  const listQuery = readReceiptsListParam(useSearchParams().toString());
+  if (receipt.orden_compra !== null && receipt.orden_compra_folio) {
+    return (
+      <FolioLink
+        href={purchaseOrderDetailHref(receipt.orden_compra, "receipts", { listQuery })}
+        className={ORIGEN_FOLIO_TYPOGRAPHY}
+        plainClassName={ORIGEN_FOLIO_PLAIN}
+        title="Ver orden de compra"
+      >
+        {receipt.orden_compra_folio}
+      </FolioLink>
+    );
+  }
+  if (receipt.op !== null && receipt.op_folio) {
+    return (
+      <FolioLink
+        href={productionOrderDetailHref(
+          receipt.op,
+          "receipts",
+          listQuery ? { [RECEIPTS_LIST_PARAM]: listQuery } : undefined,
+        )}
+        className={ORIGEN_FOLIO_TYPOGRAPHY}
+        plainClassName={ORIGEN_FOLIO_PLAIN}
+        title="Ver orden de producción"
+      >
+        {receipt.op_folio}
+      </FolioLink>
+    );
+  }
+  return <span className={`${ORIGEN_FOLIO_TYPOGRAPHY} ${ORIGEN_FOLIO_PLAIN}`}>{folio || "—"}</span>;
 }
 
 /**
@@ -305,9 +352,7 @@ export const getReceiptColumns = ({
               {r.tipo_origen}
             </span>
             <span className="flex min-w-0 flex-col leading-tight">
-              <span className="whitespace-nowrap font-mono text-[13px] font-semibold text-slate-800 dark:text-slate-100">
-                {folio || "—"}
-              </span>
+              <ReceiptOrigenFolio receipt={r} folio={folio} />
               {detalle && (
                 <span className="truncate text-[11px] text-slate-500 dark:text-slate-400">
                   {detalle}
