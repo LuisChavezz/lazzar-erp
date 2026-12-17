@@ -1469,9 +1469,8 @@ export function usePedidoMesaControlEditForm(pedidoId: number) {
           seguros: parsed.data.seguros ? String(parsed.data.seguros.toFixed(2)) : "0.00",
           anticipo: parsed.data.anticipo ? String(parsed.data.anticipo.toFixed(2)) : "0.00",
           descuento_global: String(descuentoTotalAmount.toFixed(2)),
-          // Arrastre verbatim: el formulario no tiene campo de IEPS (el JSX
-          // compartido lo pinta como "$0.00" fijo), así que recalcularlo solo
-          // podía borrarlo.
+          // Arrastre verbatim: el formulario no tiene campo de IEPS (el resumen
+          // solo pinta el guardado), así que recalcularlo solo podía borrarlo.
           ieps: storedIeps,
           iva: IVA_TASA_FIJA,
         },
@@ -2238,5 +2237,7 @@ export function usePedidoMesaControlEditForm(pedidoId: number) {
     openSizesEdit,
     handleSizesEditSave,
     handleSizesEditOpenChange,
+    // El renglón IEPS del resumen: el mismo importe que ya entra en `granTotal`.
+    iepsAmount: storedIepsAmount,
   };
 }

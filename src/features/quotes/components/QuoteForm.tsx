@@ -112,9 +112,9 @@ const CLASIFICACION_OPTIONS = [
 export type QuoteFormContentProps = QuoteFormHookResult & {
   submitLabel?: string;
   /**
-   * IEPS de la cabecera que se pinta en el resumen. Solo la edición de
-   * cotización lo pasa (el guardado, que ya entra en el total); el alta y Mesa
-   * de Control pintan 0, como siempre.
+   * IEPS de la cabecera que se pinta en el resumen. Lo pasan la edición de
+   * cotización y la del pedido en Mesa de Control (el guardado, que ya entra en
+   * el total); el alta pinta 0, como siempre.
    */
   iepsAmount?: number;
   /**
