@@ -179,7 +179,7 @@ function DetailsForm({
   onBack: () => void;
   onCreated: (created: RfidReconciliation) => void;
 }) {
-  const { form, warehouses, series, getError, clearFieldErrors, isPending } = useRfidReconciliationForm({
+  const { form, warehouses, warehouseRule, series, getError, clearFieldErrors, isPending } = useRfidReconciliationForm({
     candidate,
     onboardingData,
     onCreated,
@@ -197,27 +197,51 @@ function DetailsForm({
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
         <form.Field name="almacen">
           {(field) => (
-            <FormSelect
-              label="Almacén"
-              name={field.name}
-              value={field.state.value}
-              onChange={(event) => {
-                const next = Number(event.target.value);
-                field.handleChange(Number.isNaN(next) ? 0 : next);
-                clearFieldErrors("almacen");
-              }}
-              onBlur={field.handleBlur}
-              error={getError("almacen")}
-            >
-              <option value="0" disabled>
-                {warehouses.length === 0 ? "No hay almacenes activos en la sucursal de la orden" : "Seleccionar..."}
-              </option>
-              {warehouses.map((w) => (
-                <option key={w.id_almacen} value={w.id_almacen} className="bg-white dark:bg-zinc-900 text-slate-900 dark:text-white">
-                  {w.nombre}
+            <div className="w-full">
+              <FormSelect
+                label="Almacén"
+                name={field.name}
+                value={field.state.value}
+                // Una OC de producto terminado va fija al ALM-00, o no tiene dónde (EC-1124).
+                disabled={warehouseRule.kind !== "choose"}
+                aria-describedby={warehouseRule.kind !== "choose" ? "rfid-almacen-rule" : undefined}
+                onChange={(event) => {
+                  const next = Number(event.target.value);
+                  field.handleChange(Number.isNaN(next) ? 0 : next);
+                  clearFieldErrors("almacen");
+                }}
+                onBlur={field.handleBlur}
+                error={getError("almacen")}
+              >
+                <option value="0" disabled>
+                  {warehouseRule.kind === "unavailable"
+                    ? "Sin almacén PRODUCTO TERMINADO"
+                    : warehouses.length === 0
+                      ? "No hay almacenes activos en la sucursal de la orden"
+                      : "Seleccionar..."}
                 </option>
-              ))}
-            </FormSelect>
+                {warehouseRule.kind !== "unavailable" &&
+                  warehouses.map((w) => (
+                    <option key={w.id_almacen} value={w.id_almacen} className="bg-white dark:bg-zinc-900 text-slate-900 dark:text-white">
+                      {w.nombre}
+                    </option>
+                  ))}
+              </FormSelect>
+              {warehouseRule.kind === "fixed" && (
+                <p id="rfid-almacen-rule" className="mt-1 ml-1 text-xs text-slate-500 dark:text-slate-400">
+                  {warehouseRule.reason}
+                </p>
+              )}
+              {warehouseRule.kind === "unavailable" && (
+                <p
+                  id="rfid-almacen-rule"
+                  role="alert"
+                  className="mt-2 rounded-xl border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-800 dark:text-amber-300"
+                >
+                  {warehouseRule.message}
+                </p>
+              )}
+            </div>
           )}
         </form.Field>
 
@@ -310,7 +334,12 @@ function DetailsForm({
 
       <div className="flex items-center justify-between gap-3 border-t border-slate-200 dark:border-white/10 pt-4">
         <FormSecondaryButton label="Regresar" onClick={onBack} disabled={isPending} />
-        <FormSubmitButton isPending={isPending} loadingLabel="Creando…">
+        <FormSubmitButton
+          isPending={isPending}
+          // Sin ALM-00, una OC PT no se puede encuadrar: el aviso del almacén dice por qué.
+          disabled={warehouseRule.kind === "unavailable" || isPending}
+          loadingLabel="Creando…"
+        >
           Crear encuadre
         </FormSubmitButton>
       </div>

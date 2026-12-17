@@ -95,6 +95,7 @@ export default function ReceiptForm({
     isPending,
     warehouses,
     almacenFijo,
+    warehouseRule,
     seriesDisponibles,
     conRenglones,
     getError,
@@ -267,8 +268,19 @@ export default function ReceiptForm({
                     name={field.name}
                     value={field.state.value}
                     // Con un encuadre RFID ligado, el almacén es el suyo (EC-985).
-                    disabled={almacenFijo || reconciliation.almacenLocked}
-                    aria-describedby={reconciliation.almacenLocked ? "receipt-almacen-locked" : undefined}
+                    // Una OC PT sin ALM-00 no tiene dónde recibirse (EC-1124).
+                    disabled={
+                      almacenFijo ||
+                      warehouseRule.kind === "unavailable" ||
+                      reconciliation.almacenLocked
+                    }
+                    aria-describedby={
+                      reconciliation.almacenLocked
+                        ? "receipt-almacen-locked"
+                        : warehouseRule.kind !== "choose"
+                          ? "receipt-almacen-rule"
+                          : undefined
+                    }
                     onChange={(event) => {
                       const next = Number(event.target.value);
                       field.handleChange(
@@ -287,11 +299,13 @@ export default function ReceiptForm({
                       {/* El catálogo ya viene filtrado por la sucursal de la
                           orden (EC-796): vacío = la sucursal no tiene
                           almacenes activos, no que falte cargar. */}
-                      {warehouses.length === 0
-                        ? "No hay almacenes activos en la sucursal de la orden"
-                        : "Seleccionar..."}
+                      {warehouseRule.kind === "unavailable"
+                        ? "Sin almacén PRODUCTO TERMINADO"
+                        : warehouses.length === 0
+                          ? "No hay almacenes activos en la sucursal de la orden"
+                          : "Seleccionar..."}
                     </option>
-                    {warehouses.map((w) => (
+                    {warehouseRule.kind !== "unavailable" && warehouses.map((w) => (
                       <option
                         key={w.id_almacen}
                         value={w.id_almacen}
@@ -304,6 +318,20 @@ export default function ReceiptForm({
                   {reconciliation.almacenLocked && (
                     <p id="receipt-almacen-locked" className="mt-1 ml-1 text-xs text-slate-500 dark:text-slate-400">
                       Es el almacén del encuadre RFID ligado. Para cambiarlo, recibe sin encuadre.
+                    </p>
+                  )}
+                  {!reconciliation.almacenLocked && warehouseRule.kind === "fixed" && (
+                    <p id="receipt-almacen-rule" className="mt-1 ml-1 text-xs text-slate-500 dark:text-slate-400">
+                      {warehouseRule.reason}
+                    </p>
+                  )}
+                  {!reconciliation.almacenLocked && warehouseRule.kind === "unavailable" && (
+                    <p
+                      id="receipt-almacen-rule"
+                      role="alert"
+                      className="mt-2 rounded-xl border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-800 dark:text-amber-300"
+                    >
+                      {warehouseRule.message}
                     </p>
                   )}
                   </div>
@@ -606,8 +634,15 @@ export default function ReceiptForm({
           <FormSubmitButton
             isPending={isPending}
             // Mientras se buscan encuadres no se registra: lo enviado podría no
-            // llevar el que se iba a ligar.
-            disabled={seriesDisponibles.length === 0 || reconciliation.isLoading || isBlocked || isPending}
+            // llevar el que se iba a ligar. Tampoco sin RT/RZ ni, en una OC PT,
+            // sin ALM-00: los avisos de arriba dicen por qué (EC-1124).
+            disabled={
+              seriesDisponibles.length === 0 ||
+              warehouseRule.kind === "unavailable" ||
+              reconciliation.isLoading ||
+              isBlocked ||
+              isPending
+            }
             aria-describedby={isBlocked ? RECEIPT_PENDING_NOTE_ID : undefined}
             loadingLabel="Registrando..."
           >

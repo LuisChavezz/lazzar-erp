@@ -143,8 +143,10 @@ const HARNESS = `
       user: { id: 1, email: "x" }, empresa_id: 1,
       catalogos: {
         almacenes: [
-          { id_almacen: 7, codigo: "TEL", nombre: "TELAS", sucursal_id: 1, requiere_ubicacion: false },
-          { id_almacen: 8, codigo: "PT", nombre: "PRODUCTO TERMINADO", sucursal_id: 1, requiere_ubicacion: false }
+          { id_almacen: 7, codigo: "TEL", nombre: "TELAS", sucursal_id: 1, requiere_ubicacion: false,
+            tipo_almacen: "MP", es_producto_terminado: false },
+          { id_almacen: 8, codigo: "ALM-00", nombre: "PRODUCTO TERMINADO", sucursal_id: 1, requiere_ubicacion: false,
+            tipo_almacen: "PT", es_producto_terminado: true }
         ],
         ubicaciones: [],
         series_recepcion: [{ id_serie_folio: 1, tipo_documento: "RECEPCION", serie: "RT", sucursal_id: 1 }]
@@ -270,9 +272,12 @@ test("un 400 en encuadre_rfid: aviso en el bloque, sin toast, el formulario inta
   expect(posts[0].recepcion.encuadre_rfid).toBe(39);
   expect(await harness(page, (w) => w.__toasts)).toEqual([]);
   await expect(page.getByPlaceholder("Número de remisión")).toHaveValue("R-77");
-  // Sin el encuadre: ya no se ofrece (lo ligó otra pestaña) y el almacén se libera.
+  // Sin el encuadre: ya no se ofrece (lo ligó otra pestaña). La OC es de
+  // producto terminado: el almacén sigue fijo en el ALM-00 y dice por qué (EC-1124).
   await expect(radio(page, /Encuadre #39/)).toHaveCount(0);
-  await expect(almacen(page)).toBeEnabled();
+  await expect(almacen(page)).toHaveValue("8");
+  await expect(almacen(page)).toBeDisabled();
+  await expect(page.getByText("Las compras de producto terminado solo se reciben en PRODUCTO TERMINADO.")).toBeVisible();
   expect((await harness(page, (w) => w.__offerRequests)).length).toBeGreaterThan(offersBefore);
 });
 

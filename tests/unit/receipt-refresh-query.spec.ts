@@ -76,7 +76,8 @@ const HARNESS = `
     return Promise.resolve({
       user: { id: 1, email: "x" }, empresa_id: 1,
       catalogos: {
-        almacenes: [{ id_almacen: 7, codigo: "TEL", nombre: "TELAS", sucursal_id: 1, requiere_ubicacion: false }],
+        almacenes: [{ id_almacen: 7, codigo: "TEL", nombre: "TELAS", sucursal_id: 1, requiere_ubicacion: false,
+          tipo_almacen: "MP", es_producto_terminado: false }],
         ubicaciones: [],
         series_recepcion: [{ id_serie_folio: 1, tipo_documento: "RECEPCION", serie: "RT", sucursal_id: 1 }]
       },

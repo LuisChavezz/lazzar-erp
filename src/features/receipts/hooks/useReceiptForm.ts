@@ -22,10 +22,13 @@ import type {
   ReceiptOrderCandidate,
   ReceiptOnboardingParams,
 } from "../interfaces/receipt-onboarding.interface";
+import { almacenesDeSucursal } from "@/src/features/purchase-orders/utils/purchaseOrderDelivery";
 import {
-  almacenesDeSucursal,
-  almacenPreseleccionado,
-} from "@/src/features/purchase-orders/utils/purchaseOrderDelivery";
+  productionOrderWarehouseRule,
+  purchaseOrderWarehouseRule,
+  ruleInitialWarehouseId,
+  type ReceiptWarehouseRule,
+} from "../utils/receiptWarehouse";
 import { recortarCantidades, tieneCantidadRecibida } from "../utils/receiptQuantities";
 import {
   candidateHasLines,
@@ -203,28 +206,25 @@ export function useReceiptForm({
         };
   });
 
-  // Almacén destino elegido en la OC, si está entre los ofrecidos (o el del
-  // encuadre de entrada). Se calcula UNA vez al montar (el formulario se monta
-  // de nuevo con cada orden elegida): un refetch del catálogo nunca pisa lo que
-  // el usuario haya elegido después.
-  // Lo que se recibe de una OP (directa o de maquila) es prenda terminada:
-  // entra siempre a Producto Terminado de la sucursal, sin elegir (salvo que
-  // llegue ligada a un encuadre RFID, que trae su propio almacén).
-  const PRODUCTO_TERMINADO_ALMACEN_ID = 1; // id del almacén Producto Terminado
-  const almacenPT =
-    candidate.type === "produccion" && entry.almacen === null
-      ? (warehouses.find((w) => w.id_almacen === PRODUCTO_TERMINADO_ALMACEN_ID) ??
-        warehouses.find((w) => /PRODUCTO\s+TERMINADO/i.test(w.nombre)) ??
-        null)
-      : null;
-  const almacenFijo = almacenPT !== null;
-  const [almacenInicial] = useState(() =>
-    entry.almacen !== null
-      ? entry.almacen
-      : candidate.type === "compra"
-        ? almacenPreseleccionado(candidate.order.almacen_id, warehouses)
-        : (almacenPT?.id_almacen ?? 0),
-  );
+  // Regla del almacén destino (`receiptWarehouse`, EC-1123/EC-1124): una OC de
+  // producto terminado y lo recibido de una OP (directa o de maquila) entran al
+  // PRODUCTO TERMINADO (ALM-00) de la sucursal, sin elegir; una OC PT sin ALM-00
+  // no se puede recibir. Una OC de materia prima propone su almacén. Con un
+  // encuadre RFID de entrada arranca en el almacén del encuadre (se bloquea
+  // aparte); el de una OC PT ya es el ALM-00 (el backend lo exige al crearlo),
+  // así que la regla de la OC sigue valiendo aunque se quite el encuadre. El de
+  // una OP puede ser otro: ahí manda el encuadre y el almacén queda libre.
+  const warehouseRule: ReceiptWarehouseRule =
+    candidate.type === "compra"
+      ? purchaseOrderWarehouseRule(candidate.order, warehouses)
+      : candidate.type === "produccion" && entry.almacen === null
+        ? productionOrderWarehouseRule(warehouses)
+        : { kind: "choose", initialId: 0 };
+  const almacenFijo = warehouseRule.kind === "fixed";
+  // Se calcula UNA vez al montar (el formulario se monta de nuevo con cada
+  // orden elegida): un refetch del catálogo nunca pisa lo que el usuario haya
+  // elegido después.
+  const [almacenInicial] = useState(() => entry.almacen ?? ruleInitialWarehouseId(warehouseRule));
 
   // ── Encuadre RFID ligado (EC-985) ─────────────────────────────────────
   // `undefined`: se liga solo si hay exactamente uno; un id: ese; `null`: sin
@@ -548,6 +548,7 @@ export function useReceiptForm({
     isBlocked: pendingCreate.isBlocked,
     warehouses,
     almacenFijo,
+    warehouseRule,
     seriesDisponibles,
     conRenglones,
     candidate,
