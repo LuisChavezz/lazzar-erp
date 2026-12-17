@@ -23,7 +23,6 @@ import { hasPermission } from "@/src/utils/permissions";
 import { plural } from "@/src/utils/plural";
 import { PICKING_LINEA_ESTADO_CONFIG } from "../constants/pickingLineaEstado";
 import { PICKING_STATUS_CONFIG } from "../constants/pickingStatus";
-import { PICKING_TIPO_LABELS } from "../constants/pickingTipo";
 import type { PickingDetalleLine, PickingRow } from "../interfaces/picking.interface";
 import { isPickingTrasladable } from "../utils/picking.utils";
 import { StockTransferDetailDialog } from "@/src/features/stock-transfers/components/StockTransferDetailDialog";
@@ -163,9 +162,6 @@ export function PickingDetailContent({ picking }: { picking: PickingRow }) {
           <InfoField label="Estatus">
             <StatusBadge status={picking.estado} config={PICKING_STATUS_CONFIG} />
           </InfoField>
-          {/* El backend manda el código crudo (`ORDER_PICKING`), sin etiqueta
-              acompañante: se traduce con `PICKING_TIPO_LABELS`. */}
-          <InfoField label="Tipo">{textOrDash(PICKING_TIPO_LABELS[picking.tipo])}</InfoField>
           <InfoField label="Operador">{textOrDash(picking.operador_nombre)}</InfoField>
           <InfoField label="Avance">
             <span className="tabular-nums">

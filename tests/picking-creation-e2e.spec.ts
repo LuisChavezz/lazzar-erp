@@ -323,9 +323,9 @@ test("Alta de picking parcial — asistente de 2 pasos", async ({ page }) => {
     }
     console.log(`  Operador: ${await selectedLabel(selOperador)}`);
 
-    // Tipo ya viene con default ("Por pedido"): se deja tal cual — la prueba
-    // no lo ejercita, solo confirma que existe.
-    await expect.soft(dialog.getByLabel("Tipo de surtido", { exact: true })).toBeVisible();
+    // El tipo de surtido ya no se captura (EC-1124): el backend guarda
+    // ORDER_PICKING por omisión.
+    await expect.soft(dialog.getByLabel("Tipo de surtido", { exact: true })).toHaveCount(0);
 
     // La nota está colapsada tras "+ Agregar nota".
     await dialog.getByRole("button", { name: "+ Agregar nota" }).click();

@@ -11,13 +11,11 @@ const GENERIC_ERROR = "Error al registrar el surtido.";
 export type PickingFormErrorField =
   | "pedido"
   | "prioridad"
-  | "tipo"
   | "observaciones";
 
 const FORM_FIELDS: PickingFormErrorField[] = [
   "pedido",
   "prioridad",
-  "tipo",
   "observaciones",
 ];
 

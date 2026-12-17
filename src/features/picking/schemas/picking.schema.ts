@@ -5,7 +5,8 @@ import { z } from "zod";
  *
  * El flujo son dos pasos:
  *  - Paso 1 (encabezado): `PickingHeaderSchema` — pedido, operador, almacenes
- *    origen y destino, prioridad, tipo y observaciones. `operador` se elige de la lista
+ *    origen y destino, prioridad y observaciones. El tipo de surtido no se
+ *    captura (EC-1124): el backend guarda `ORDER_PICKING` si no se envía. `operador` se elige de la lista
  *    que trae el propio onboarding (ver `PickingWizardStep1`), preseleccionado
  *    con el usuario autenticado por conveniencia cuando aparece en esa lista,
  *    pero editable como cualquier otro selector. `pedido`/`operador`/
@@ -27,18 +28,10 @@ import { z } from "zod";
 export const PICKING_PRIORIDADES = ["BAJA", "MEDIA", "ALTA"] as const;
 export type PickingPrioridadForm = (typeof PICKING_PRIORIDADES)[number];
 
-export const PICKING_TIPOS = [
-  "ORDER_PICKING",
-  "BATCH_PICKING",
-  "WAVE_PICKING",
-  "ZONE_PICKING",
-] as const;
-export type PickingTipoForm = (typeof PICKING_TIPOS)[number];
-
 /** Cantidad mínima aceptada por línea en el backend (`min_value=0.0001`). */
 export const PICKING_MIN_CANTIDAD = 0.0001;
 
-// `prioridad`/`tipo` NO llevan `.default(...)`: siempre parten de
+// `prioridad` NO lleva `.default(...)`: siempre parte de
 // `createEmptyPickingHeaderValues()`, así que ya vienen poblados desde el
 // primer render y un default a nivel de schema nunca se activaría.
 export const PickingHeaderSchema = z.object({
@@ -49,7 +42,6 @@ export const PickingHeaderSchema = z.object({
   /** Programación del pedido a la que abona el surtido (nucleo-erp#1279). */
   programacion_destino: z.string().min(1, "Elige para qué programación es el surtido"),
   prioridad: z.enum(PICKING_PRIORIDADES),
-  tipo: z.enum(PICKING_TIPOS),
   observaciones: z.string(),
 });
 
@@ -63,6 +55,5 @@ export const createEmptyPickingHeaderValues = (): PickingHeaderValues => ({
   almacen_destino: 0,
   programacion_destino: "",
   prioridad: "MEDIA",
-  tipo: "ORDER_PICKING",
   observaciones: "",
 });

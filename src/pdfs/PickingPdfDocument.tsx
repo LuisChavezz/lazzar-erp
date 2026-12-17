@@ -5,7 +5,7 @@
  * ─── CONTENIDO ───────────────────────────────────────────────────────────────
  * Lo que trae `GET /wms/pickings/{id}/` (EC-882), tal cual:
  *
- * - Datos del surtido: estatus, prioridad, tipo, avance (`total_lineas_completas`
+ * - Datos del surtido: estatus, prioridad, avance (`total_lineas_completas`
  *   de `total_lineas`), fecha límite, inicio, fin, operador y quién lo registró.
  *   La fecha límite va SIN marca de vencido: `esta_vencida` la calcula la
  *   pantalla en el cliente y no entra al PDF.
@@ -24,7 +24,6 @@ import type { Picking, PickingDetalleLine } from "@/src/features/picking/interfa
 import { PICKING_LINEA_ESTADO_CONFIG } from "@/src/features/picking/constants/pickingLineaEstado";
 import { PICKING_PRIORIDAD_CONFIG } from "@/src/features/picking/constants/pickingPrioridad";
 import { PICKING_STATUS_CONFIG } from "@/src/features/picking/constants/pickingStatus";
-import { PICKING_TIPO_LABELS } from "@/src/features/picking/constants/pickingTipo";
 import { pickingPdfDescriptor } from "@/src/features/picking/utils/pickingPdf";
 import { formatShortDate, formatShortDateTime } from "@/src/utils/formatDate";
 import { plural } from "@/src/utils/plural";
@@ -94,7 +93,6 @@ export const PickingPdfDocument = ({ picking, company }: PickingPdfDocumentProps
               label: "Prioridad",
               value: PICKING_PRIORIDAD_CONFIG[picking.prioridad]?.label ?? textOrDash(picking.prioridad),
             },
-            { label: "Tipo", value: PICKING_TIPO_LABELS[picking.tipo] ?? textOrDash(picking.tipo) },
             {
               label: "Avance",
               value: `${picking.total_lineas_completas} de ${picking.total_lineas} ${plural(picking.total_lineas, "línea", "líneas")}`,

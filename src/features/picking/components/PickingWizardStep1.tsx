@@ -11,7 +11,6 @@ import { Loader } from "@/src/components/Loader";
 import { InfoIcon, RouteIcon, ViewIcon } from "@/src/components/Icons";
 import type { FormFieldError } from "@/src/utils/getFieldError";
 import {
-  PICKING_TIPOS,
   PickingHeaderSchema,
   type PickingHeaderValues,
 } from "../schemas/picking.schema";
@@ -44,13 +43,6 @@ import {
   conAlmacenPorDestino,
   destinoSugerido,
 } from "../utils/pickingProgramacionAvance";
-
-const TIPO_LABELS: Record<(typeof PICKING_TIPOS)[number], string> = {
-  ORDER_PICKING: "Por pedido",
-  BATCH_PICKING: "Por lote",
-  WAVE_PICKING: "Por oleada",
-  ZONE_PICKING: "Por zona",
-};
 
 type HeaderField = keyof PickingHeaderValues;
 
@@ -818,36 +810,6 @@ export function PickingWizardStep1({
                   </TruncatedNotice>
                 )}
               </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              <form.Field name="tipo">
-                {(field) => (
-                  <FormSelect
-                    label="Tipo de surtido"
-                    name={field.name}
-                    value={field.state.value}
-                    onChange={(event) => {
-                      field.handleChange(
-                        event.target.value as (typeof PICKING_TIPOS)[number],
-                      );
-                      clearError("tipo");
-                    }}
-                    onBlur={field.handleBlur}
-                    error={getError("tipo")}
-                  >
-                    {PICKING_TIPOS.map((value) => (
-                      <option
-                        key={value}
-                        value={value}
-                        className="bg-white dark:bg-zinc-900 text-slate-900 dark:text-white"
-                      >
-                        {TIPO_LABELS[value]}
-                      </option>
-                    ))}
-                  </FormSelect>
-                )}
-              </form.Field>
             </div>
 
             {!notaAbierta ? (

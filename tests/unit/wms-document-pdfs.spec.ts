@@ -163,9 +163,10 @@ test.describe("PDF del surtido (picking)", () => {
     expect(doc.card("DATOS DEL SURTIDO")).toMatchObject({
       Estatus: "Completado",
       Prioridad: "Media",
-      Tipo: "Por pedido",
       Avance: "1 de 1 línea",
     });
+    // El tipo de surtido ya no se muestra (EC-1124), aunque el backend lo mande.
+    expect(Object.keys(doc.card("DATOS DEL SURTIDO"))).not.toContain("Tipo");
     expect(doc.card("PEDIDO Y UBICACIÓN")).toMatchObject({
       Pedido: "P-00140-2026",
       "Ubicación actual": "APARTADOS",
