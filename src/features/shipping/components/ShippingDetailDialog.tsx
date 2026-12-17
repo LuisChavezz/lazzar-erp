@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Dialog } from "@radix-ui/themes";
 import { formatShortDate, formatShortDateTime } from "@/src/utils/formatDate";
 import { MEXICO_TIME_ZONE } from "@/src/utils/mexicoTime";
 import { CheckCircleIcon, ChevronRightIcon, EmbarquesIcon, PackingIcon, PedidosIcon } from "@/src/components/Icons";
@@ -29,6 +30,8 @@ import { canDeliverShipment, isShipmentDelivered, shipmentDisplayStatus } from "
 import { useCanDeliverShipments } from "../hooks/useDeliverShipment";
 import { useShipmentDetail } from "../hooks/useShipmentDetail";
 import { ShipmentDeliverDialog } from "./ShipmentDeliverDialog";
+import { ShipmentTrackingSection } from "./ShipmentTrackingSection";
+import { canTrackShipment } from "../utils/shipmentTracking";
 
 /** Nombre del producto/variante despachado en una línea. Solo uno de los dos
  *  pares viaja no-nulo por línea, nunca ambos. Mismo criterio que
@@ -160,8 +163,12 @@ export function ShippingDetailDialog({ shipmentId, open, onOpenChange }: Shippin
         </div>
       }
     >
+      {/* Solo para lectores de pantalla: sin descripción, Radix avisa en la consola. */}
+      <Dialog.Description className="sr-only">
+        Datos del envío, su rastreo en la paquetería y las líneas despachadas.
+      </Dialog.Description>
       {shipment ? (
-        <ShippingDetailContent shipment={shipment} />
+        <ShippingDetailContent shipment={shipment} open={open} />
       ) : hasError ? (
         <div className="space-y-3">
           <ErrorState
@@ -201,7 +208,7 @@ export function ShippingDetailDialog({ shipmentId, open, onOpenChange }: Shippin
 }
 
 /** Cuerpo del detalle de un envío. */
-function ShippingDetailContent({ shipment }: { shipment: Shipment }) {
+function ShippingDetailContent({ shipment, open }: { shipment: Shipment; open: boolean }) {
   return (
       <div className="space-y-5">
         {isShipmentCancelled(shipment) && (
@@ -267,6 +274,9 @@ function ShippingDetailContent({ shipment }: { shipment: Shipment }) {
             </>
           )}
         </div>
+
+        {/* Rastreo DHL (EC-1125): consulta aparte, no frena la apertura. */}
+        {canTrackShipment(shipment) && <ShipmentTrackingSection shipmentId={shipment.id} open={open} />}
 
         {/* Packing de origen */}
         <div>

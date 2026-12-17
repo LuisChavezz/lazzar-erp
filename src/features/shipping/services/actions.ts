@@ -11,6 +11,7 @@ import type {
   ShipmentOnboardingData,
   ShipmentOnboardingPacking,
 } from "../interfaces/shipping-onboarding.interface";
+import type { ShipmentTracking } from "../interfaces/shipment-tracking.interface";
 import {
   toCatalogSelectorQuery,
   type CatalogSelectorParams,
@@ -48,6 +49,17 @@ export const getShipmentsFiltros = async (): Promise<ShipmentsFiltros> => {
  */
 export const getShipmentDetail = async (id: number): Promise<Shipment> => {
   const { data } = await v1_api.get<Shipment>(`/wms/despachos/${id}/`);
+  return data;
+};
+
+/**
+ * Rastreo de las guías de UN envío en la paquetería (`GET
+ * /wms/despachos/{id}/rastreo/`, nucleo-erp EC-1120). Aparte del detalle: puede
+ * tardar hasta ~2 s si DHL está lento, y cada petición actualiza a lo más una
+ * guía vencida. Nunca desde el listado.
+ */
+export const getShipmentTracking = async (id: number): Promise<ShipmentTracking> => {
+  const { data } = await v1_api.get<ShipmentTracking>(`/wms/despachos/${id}/rastreo/`);
   return data;
 };
 
