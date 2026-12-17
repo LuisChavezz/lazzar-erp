@@ -2,6 +2,7 @@ import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-q
 import toast from "react-hot-toast";
 import { INVENTORY_PIPELINE_QUERY_KEY } from "@/src/constants/stockQueryKeys";
 import { DOCUMENT_AUDIT_QUERY_KEY } from "@/src/features/document-audit/hooks/useDocumentAuditList";
+import { invalidatePreOrderSync } from "@/src/features/pre-orders/hooks/invalidatePreOrderSync";
 import { EMBROIDERY_ORDER_DETAIL_KEY } from "@/src/features/embroidery/hooks/useEmbroideryOrderDetail";
 import { PURCHASE_ORDER_RECEIPTS_KEY } from "@/src/features/purchase-order-receipts/hooks/usePurchaseOrderReceiptsTable";
 import { QUALITY_INSPECTION_ONBOARDING_KEY } from "@/src/features/quality-inspections/hooks/useQualityInspectionOnboarding";
@@ -32,8 +33,13 @@ const invalidateReceiptViews = (queryClient: QueryClient) => {
  * (la recepción aún no había entrado a inventario), así que no se tocan las
  * consultas de stock; sí el pipeline, que resta lo recibido de lo pendiente de
  * OC/OP (el mismo que refresca el alta de recepción).
+ *
+ * Si la recepción era de una OC con necesidades de pre-órdenes, el backend les
+ * quita lo recibido y recalcula sus pre-órdenes (`repartir_recepcion_oc`). La
+ * respuesta no dice si pasó, así que `invalidatePreOrderSync` va siempre
+ * (EC-1139): fuera de Producción y Compras solo marca viejas esas consultas.
  */
-const invalidateAfterCancel = (queryClient: QueryClient) => {
+export const invalidateAfterCancel = (queryClient: QueryClient) => {
   invalidateReceiptViews(queryClient);
   // La OC/SM vuelve a ofrecerse para recibir.
   queryClient.invalidateQueries({ queryKey: ["receipt-onboarding-data"] });
@@ -57,6 +63,8 @@ const invalidateAfterCancel = (queryClient: QueryClient) => {
   // Encuadres RFID (EC-985): el ligado queda libre (`recepcion` = null) y vuelve
   // a ofrecerse; el "ya recibido" de los de esa orden también cambia.
   queryClient.invalidateQueries({ queryKey: RFID_RECONCILIATIONS_KEY });
+  // Necesidades y pre-órdenes de la OC (y los conteos del menú lateral).
+  void invalidatePreOrderSync(queryClient);
 };
 
 interface UseCancelReceiptOptions {

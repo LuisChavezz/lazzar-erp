@@ -179,7 +179,7 @@ export default function EmployeeList() {
       */}
       {canDeleteHr && deactivateSession.snapshot && (
         <ConfirmDialog
-          key={deactivateSession.id}
+          key={`deactivate-${deactivateSession.id}`}
           open={deactivateTargetId !== null}
           onOpenChange={(open) => {
             if (!open) setDeactivateTargetId(null);
@@ -201,7 +201,7 @@ export default function EmployeeList() {
       )}
       {canDeleteHr && reactivateSession.snapshot && (
         <ConfirmDialog
-          key={reactivateSession.id}
+          key={`reactivate-${reactivateSession.id}`}
           open={reactivateTargetId !== null}
           onOpenChange={(open) => {
             if (!open) setReactivateTargetId(null);

@@ -47,7 +47,7 @@ export const qualityPendingCreatedMessage = (data: CreateQualityInspectionRespon
  * lo reparte por renglón/campo. Si la recepción ya no está pendiente, relee la
  * bandeja para que desaparezca.
  */
-const reportQualityCreateError = (
+export const reportQualityCreateError = (
   queryClient: QueryClient,
   error: unknown,
   payload: CreateQualityInspectionPayload,

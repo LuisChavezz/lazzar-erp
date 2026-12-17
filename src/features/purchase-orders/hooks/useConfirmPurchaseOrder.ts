@@ -1,4 +1,5 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { mutationOptions, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { PRE_ORDERS_KEY } from "@/src/features/pre-orders/constants/preOrdersQueryKeys";
 import { confirmPurchaseOrder } from "../services/actions";
 import { invalidateReceiptOrderOptions } from "../utils/invalidateReceiptOrderOptions";
 import { writePurchaseOrderStatus } from "../utils/purchaseOrderStatusCache";
@@ -18,6 +19,11 @@ import { toastDrfError } from "@/src/utils/toastDrfError";
  * En el error también se invalida el listado: un 400 como
  * `{ "estatus": "La orden ya no puede aceptarse." }` dice que la fila en
  * caché está vieja, y sin refetch seguiría ofreciendo la acción.
+ *
+ * Con necesidades de pre-órdenes en la OC, el backend solo agrega el evento
+ * `oc_autorizada` a su historial: se relee `["pre-orders"]` (el historial
+ * cuelga de ese prefijo), no las necesidades ni la disponibilidad, que no
+ * cambian (EC-1139).
  */
 /**
  * Clave de la mutación: el "en vuelo" por fila (`usePendingRecordIds` en
@@ -26,10 +32,8 @@ import { toastDrfError } from "@/src/utils/toastDrfError";
  */
 export const confirmPurchaseOrderMutationKey = ["confirm-purchase-order"] as const;
 
-export const useConfirmPurchaseOrder = () => {
-  const queryClient = useQueryClient();
-
-  return useMutation({
+export const confirmPurchaseOrderMutationOptions = (queryClient: QueryClient) =>
+  mutationOptions({
     mutationKey: confirmPurchaseOrderMutationKey,
     mutationFn: (ordenCompraId: number) => confirmPurchaseOrder(ordenCompraId),
     onSuccess: async (response) => {
@@ -49,6 +53,8 @@ export const useConfirmPurchaseOrder = () => {
       invalidateReceiptOrderOptions(queryClient);
       // Autorizada entra al cumplimiento de cantidad de Recepciones.
       queryClient.invalidateQueries({ queryKey: purchaseOrderReceiptKpisQueryKey });
+      // Historial de las pre-órdenes con necesidades en la OC (`oc_autorizada`).
+      queryClient.invalidateQueries({ queryKey: PRE_ORDERS_KEY });
       toast.success("Orden de compra confirmada correctamente");
     },
     onError: (error) => {
@@ -56,4 +62,9 @@ export const useConfirmPurchaseOrder = () => {
       queryClient.invalidateQueries({ queryKey: ["purchase-orders"] });
     },
   });
+
+/** Hook de `confirmPurchaseOrderMutationOptions` (ahí el detalle). */
+export const useConfirmPurchaseOrder = () => {
+  const queryClient = useQueryClient();
+  return useMutation(confirmPurchaseOrderMutationOptions(queryClient));
 };

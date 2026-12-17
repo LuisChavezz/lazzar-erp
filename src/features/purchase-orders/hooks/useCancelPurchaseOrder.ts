@@ -1,7 +1,8 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { mutationOptions, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
 import { drfFieldMessage, firstDrfFieldMessage } from "@/src/utils/firstDrfFieldMessage";
+import { invalidatePreOrderSync } from "@/src/features/pre-orders/hooks/invalidatePreOrderSync";
 import { cancelPurchaseOrder } from "../services/actions";
 import { writePurchaseOrderStatus } from "../utils/purchaseOrderStatusCache";
 import { invalidateReceiptOrderOptions } from "../utils/invalidateReceiptOrderOptions";
@@ -32,11 +33,17 @@ interface UseCancelPurchaseOrderOptions {
  * Errores: salen en toast con el mensaje del backend (`firstDrfFieldMessage`,
  * con `extractErrorMessage` de respaldo), salvo el de `motivo_cancelacion`
  * cuando el llamador pasa `onReasonError`.
+ *
+ * Al cancelar, el backend regresa las necesidades de la OC a Pendiente (o las
+ * cancela si su pre-orden ya se cerró, `liberar_necesidades_oc`) y la respuesta
+ * no lo dice: `invalidatePreOrderSync` relee pre-órdenes, necesidades y los
+ * conteos del menú lateral (EC-1139).
  */
-export const useCancelPurchaseOrder = ({ onReasonError }: UseCancelPurchaseOrderOptions = {}) => {
-  const queryClient = useQueryClient();
-
-  return useMutation({
+export const cancelPurchaseOrderMutationOptions = (
+  queryClient: QueryClient,
+  { onReasonError }: UseCancelPurchaseOrderOptions = {},
+) =>
+  mutationOptions({
     mutationFn: cancelPurchaseOrder,
     onSuccess: async (response) => {
       // La fila y el detalle se escriben con lo que respondió la acción ANTES
@@ -55,12 +62,18 @@ export const useCancelPurchaseOrder = ({ onReasonError }: UseCancelPurchaseOrder
       invalidateReceiptOrderOptions(queryClient);
       // Cancelar una autorizada la saca del cumplimiento de cantidad de Recepciones.
       queryClient.invalidateQueries({ queryKey: purchaseOrderReceiptKpisQueryKey });
+      // Sus necesidades vuelven a Pendiente: pre-órdenes, necesidades y badge.
+      void invalidatePreOrderSync(queryClient);
       toast.success("Orden de compra cancelada correctamente");
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["purchase-orders"] });
     },
     onError: (error) => {
+      // El 400 de `estatus` (la misma señal con que `PurchaseOrderCancelDialog`
+      // se cierra) dice que la OC ya cambió en otra parte, p. ej. se canceló y
+      // sus necesidades volvieron a Pendiente: también se releen (EC-1139).
+      if (drfFieldMessage(error, "estatus")) void invalidatePreOrderSync(queryClient);
       const reasonMessage = drfFieldMessage(error, "motivo_cancelacion");
       if (reasonMessage && onReasonError) {
         onReasonError(reasonMessage);
@@ -72,4 +85,9 @@ export const useCancelPurchaseOrder = ({ onReasonError }: UseCancelPurchaseOrder
       );
     },
   });
+
+/** Hook de `cancelPurchaseOrderMutationOptions` (ahí el detalle). */
+export const useCancelPurchaseOrder = (options: UseCancelPurchaseOrderOptions = {}) => {
+  const queryClient = useQueryClient();
+  return useMutation(cancelPurchaseOrderMutationOptions(queryClient, options));
 };
