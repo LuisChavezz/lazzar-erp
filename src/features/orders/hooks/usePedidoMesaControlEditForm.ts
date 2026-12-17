@@ -75,6 +75,7 @@ import { usePedidoMesaControlContexto } from "./usePedidoMesaControlContexto";
 import type { PedidoMesaControlContexto } from "../interfaces/pedido-mesa-control-contexto.interface";
 import { useUpdatePedidoMesaControl } from "./useUpdatePedidoMesaControl";
 import { computeCarriedDiscountSubtotals } from "@/src/features/quotes/utils/quoteFormSubtotals";
+import { computePedidoMesaControlTotals } from "../utils/pedidoMesaControlTotals";
 import type {
   PedidoDetail,
   PedidoDetalleLinea,
@@ -895,11 +896,13 @@ export function usePedidoMesaControlEditForm(pedidoId: number) {
    * guardado sin cambios no los ponga en cero (ver `computeCarriedDiscountSubtotals`).
    *
    * `ieps` se reenvía como el MISMO string que devolvió el servidor, sin
-   * reformatear, y NO entra en el `gran_total`: el alta de cotización tampoco lo
-   * suma, así que incluirlo cambiaría el total guardado.
+   * reformatear, y SÍ entra en el `gran_total`: el servidor lo suma a la base
+   * antes del IVA (nucleo-erp#1915), así que la vista previa también
+   * (`computePedidoMesaControlTotals`).
    */
   const storedDescuentoGlobal = Number(pedidoData?.descuento_global) || 0;
   const storedIeps = pedidoData?.ieps ?? "0.00";
+  const storedIepsAmount = Number(storedIeps) || 0;
 
   const userName = session?.user?.name || "Usuario";
   const sellerName = userName;
@@ -1644,8 +1647,9 @@ export function usePedidoMesaControlEditForm(pedidoId: number) {
 
   const watchedItems = useMemo(() => values.items ?? [], [values.items]);
   const { subtotal, descuentoTotal, ivaAmount, granTotal, saldoPendiente } = useMemo(() => {
-    // MISMA fórmula que el payload (`computeCarriedDiscountSubtotals`): lo que se pinta en el
-    // resumen tiene que ser exactamente lo que se va a guardar.
+    // El descuento con la MISMA función que el payload (`computeCarriedDiscountSubtotals`);
+    // IVA y gran total con la cuenta del servidor (`computePedidoMesaControlTotals`),
+    // que es quien los guarda.
     const {
       subtotal: nextSubtotal,
       descuentoTotal: nextDescuentoTotal,
@@ -1664,17 +1668,21 @@ export function usePedidoMesaControlEditForm(pedidoId: number) {
       (sum, service) => sum + (Number(service.monto) || 0) * (Number(service.cantidad) || 0),
       0,
     );
-    const extras =
-      nonNegativeAmount(values.flete) +
-      nonNegativeAmount(values.seguros) +
-      servicioEnvioTotal +
-      programaBordadosTotal +
-      bordadoPantalonesTotal +
-      serigrafiaTotal +
-      reflejanteTotal +
-      extraServicesTotal;
-    const nextIvaAmount = Number(((nextBaseSubtotal + extras) * (IVA_TASA_FIJA / 100)).toFixed(2));
-    const nextGranTotal = Number((nextBaseSubtotal + extras + nextIvaAmount).toFixed(2));
+    const { ivaAmount: nextIvaAmount, granTotal: nextGranTotal } = computePedidoMesaControlTotals(
+      nextBaseSubtotal,
+      {
+        flete: nonNegativeAmount(values.flete),
+        seguros: nonNegativeAmount(values.seguros),
+        ieps: storedIepsAmount,
+        envio: servicioEnvioTotal,
+        programaBordados: programaBordadosTotal,
+        bordadoPantalonesExtras: bordadoPantalonesTotal,
+        serigrafia: serigrafiaTotal,
+        reflejante: reflejanteTotal,
+        serviciosExtras: extraServicesTotal,
+      },
+      IVA_TASA_FIJA,
+    );
     const nextSaldoPendiente = Number(
       (nextGranTotal - nonNegativeAmount(values.anticipo)).toFixed(2),
     );
@@ -1702,6 +1710,7 @@ export function usePedidoMesaControlEditForm(pedidoId: number) {
     values.servicioEnvioActivo,
     extraServices,
     storedDescuentoGlobal,
+    storedIepsAmount,
   ]);
 
   useRevalidateAnticipoOnTotalChange(crossRules, granTotal);
