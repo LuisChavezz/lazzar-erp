@@ -3,7 +3,7 @@
 import { useForm, useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import type { FormFieldError } from "@/src/utils/getFieldError";
 import { buildReceiptFormSchema, type ReceiptFormValues } from "../schemas/receipt.schema";
@@ -493,6 +493,17 @@ export function useReceiptForm({
    */
   const almacenLocked =
     linkedId !== null || (typeof reconciliationChoice === "number" && offer.isLoading);
+
+  // La regla se recalcula con cada catálogo, el valor inicial no: tras un
+  // refetch (p. ej. después de un 400) la regla puede pasar a `fixed` con el
+  // campo en otro valor. Un select deshabilitado nunca debe quedarse con un
+  // valor que el usuario no puede cambiar: se lleva al ALM-00 de la regla. Con
+  // un encuadre ligado manda su almacén (se bloquea aparte).
+  const fixedWarehouseId = warehouseRule.kind === "fixed" ? warehouseRule.warehouseId : null;
+  useEffect(() => {
+    if (fixedWarehouseId === null || almacenLocked || almacen === fixedWarehouseId) return;
+    form.setFieldValue("almacen", fixedWarehouseId);
+  }, [fixedWarehouseId, almacenLocked, almacen, form]);
 
   /** Elegir un encuadre (`id`) o recibir sin él (`null`). */
   const selectReconciliation = (id: number | null) => {

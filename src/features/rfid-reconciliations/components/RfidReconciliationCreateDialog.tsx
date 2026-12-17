@@ -27,6 +27,7 @@ import {
 } from "../hooks/useRfidReconciliationForm";
 import type { RfidReconciliation } from "../interfaces/rfid-reconciliation.interface";
 import { RFID_RECONCILIATION_REFERENCE_MAX } from "../schemas/rfidReconciliation.schema";
+import { SERIES_SUCURSAL_EMPTY_MESSAGE } from "@/src/features/receipts/schemas/receipt.schema";
 
 const STEPS = ["select-order", "details"] as const;
 type Step = (typeof STEPS)[number];
@@ -247,26 +248,41 @@ function DetailsForm({
 
         <form.Field name="serie_codigo">
           {(field) => (
-            <FormSelect
-              label="Serie de la recepción"
-              name={field.name}
-              value={field.state.value}
-              onChange={(event) => {
-                field.handleChange(event.target.value);
-                clearFieldErrors("serie_codigo");
-              }}
-              onBlur={field.handleBlur}
-              error={getError("serie_codigo")}
-            >
-              <option value="" disabled>
-                {series.length === 0 ? "La sucursal no tiene activa la serie RT ni la RZ" : "Seleccionar..."}
-              </option>
-              {series.map((serie) => (
-                <option key={serie} value={serie} className="bg-white dark:bg-zinc-900 text-slate-900 dark:text-white">
-                  {serie}
+            <div className="w-full">
+              <FormSelect
+                label="Serie de la recepción"
+                name={field.name}
+                value={field.state.value}
+                disabled={series.length === 0}
+                aria-describedby={series.length === 0 ? "rfid-serie-empty" : undefined}
+                onChange={(event) => {
+                  field.handleChange(event.target.value);
+                  clearFieldErrors("serie_codigo");
+                }}
+                onBlur={field.handleBlur}
+                error={series.length === 0 ? undefined : getError("serie_codigo")}
+              >
+                <option value="" disabled>
+                  {series.length === 0 ? "Sin serie RT ni RZ" : "Seleccionar..."}
                 </option>
-              ))}
-            </FormSelect>
+                {series.map((serie) => (
+                  <option key={serie} value={serie} className="bg-white dark:bg-zinc-900 text-slate-900 dark:text-white">
+                    {serie}
+                  </option>
+                ))}
+              </FormSelect>
+              {series.length === 0 && (
+                // Como en Nueva Recepción (EC-922/EC-1124): sin RT ni RZ el encuadre no
+                // se puede crear, y se dice antes de enviarlo.
+                <p
+                  id="rfid-serie-empty"
+                  role="alert"
+                  className="mt-2 rounded-xl border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-800 dark:text-amber-300"
+                >
+                  {SERIES_SUCURSAL_EMPTY_MESSAGE} Configúralas en Configuración → Series y Folios.
+                </p>
+              )}
+            </div>
           )}
         </form.Field>
 
@@ -336,8 +352,9 @@ function DetailsForm({
         <FormSecondaryButton label="Regresar" onClick={onBack} disabled={isPending} />
         <FormSubmitButton
           isPending={isPending}
-          // Sin ALM-00, una OC PT no se puede encuadrar: el aviso del almacén dice por qué.
-          disabled={warehouseRule.kind === "unavailable" || isPending}
+          // Sin ALM-00 (una OC PT) o sin RT/RZ no se puede encuadrar: los avisos
+          // del almacén y de la serie dicen por qué (EC-1124).
+          disabled={warehouseRule.kind === "unavailable" || series.length === 0 || isPending}
           loadingLabel="Creando…"
         >
           Crear encuadre

@@ -9,8 +9,10 @@ import { supplierInvoicesHref } from "@/src/features/supplier-invoices/utils/sup
 import {
   readReceiptsListParam,
   RECEIPTS_LIST_PARAM,
+  RECEIPTS_LIST_PATH,
   receiptsListHref,
 } from "@/src/features/receipts/utils/receiptsListQuery";
+import type { useRouteAccess } from "@/src/hooks/useRouteAccess";
 
 /**
  * Orígenes válidos del detalle de una orden de compra
@@ -193,12 +195,25 @@ const BACK_TARGETS: Record<
   },
 };
 
-/** Resuelve el "Volver" a partir del `?from=` crudo y sus parámetros crudos. */
+/** Lo que el "Volver" necesita de `useRouteAccess`. */
+export type BackRouteAccess = Pick<ReturnType<typeof useRouteAccess>, "isPending" | "canOpen">;
+
+/**
+ * Resuelve el "Volver" a partir del `?from=` crudo y sus parámetros crudos.
+ * `receipts` (Recepciones de WMS) pasa por la misma regla que el proxy, como en
+ * el detalle de pedido: sin acceso a `/wms/receipts` se vuelve al listado de
+ * OC. Mientras la sesión carga (`isPending`) se conserva ese destino en vez de
+ * caer al default antes de saber los permisos.
+ */
 export const resolvePurchaseOrderBack = (
   from: string | undefined,
-  params: PurchaseOrderBackParams = {},
+  params: PurchaseOrderBackParams,
+  access: BackRouteAccess,
 ): PurchaseOrderBackTarget => {
   if (!isPurchaseOrderDetailOrigin(from)) return DEFAULT_BACK;
+  if (from === "receipts" && !access.isPending && !access.canOpen(RECEIPTS_LIST_PATH)) {
+    return DEFAULT_BACK;
+  }
   const target = BACK_TARGETS[from];
   return typeof target === "function" ? target(params) : target;
 };

@@ -333,7 +333,7 @@ export function ProductionOrderPageContent({
   const { isPending: isAccessPending, user, canOpen } = useRouteAccess();
   // Destino del "Volver" según el origen (`productionOrderDetailOrigins`):
   // Recepciones de WMS con su vista (EC-1124) o, por defecto, el listado de OP.
-  const back = resolveProductionOrderBack(from, backParams, canOpen);
+  const back = resolveProductionOrderBack(from, backParams, { isPending: isAccessPending, canOpen });
   const editAccess = permissionGate(isAccessPending, hasProductionPermission(user, "OP", "E"));
   const statusFlow = useProductionOrderStatusFlow(numericId, { enabled: editAccess === "allowed" });
   // SKU, código y Proscai de cada producto: el onboarding no los trae y el

@@ -5,6 +5,7 @@ import {
   RECEIPTS_LIST_PATH,
   receiptsListHref,
 } from "@/src/features/receipts/utils/receiptsListQuery";
+import type { BackRouteAccess } from "@/src/features/purchase-orders/constants/purchaseOrderDetailOrigins";
 
 /**
  * Orígenes válidos del detalle de una OP
@@ -64,16 +65,18 @@ export const DEFAULT_PRODUCTION_ORDER_BACK: ProductionOrderBackTarget = {
 /**
  * Resuelve el "Volver" a partir del `?from=` crudo. Como en el detalle de
  * pedido, sin acceso a la pantalla de origen se vuelve al listado de OP en vez
- * de a una ruta que el proxy rebotaría. Exportada para probarla.
+ * de a una ruta que el proxy rebotaría. Mientras la sesión carga (`isPending`)
+ * se conserva el destino del origen: cae al default solo cuando los permisos
+ * ya cargaron y lo niegan. Exportada para probarla.
  */
 export function resolveProductionOrderBack(
   from: string | undefined,
   params: ProductionOrderBackParams,
-  canOpen: (pathname: string) => boolean,
+  access: BackRouteAccess,
 ): ProductionOrderBackTarget {
   if (!isProductionOrderDetailOrigin(from)) return DEFAULT_PRODUCTION_ORDER_BACK;
   // `receipts`, el único origen por ahora.
-  if (!canOpen(RECEIPTS_LIST_PATH)) return DEFAULT_PRODUCTION_ORDER_BACK;
+  if (!access.isPending && !access.canOpen(RECEIPTS_LIST_PATH)) return DEFAULT_PRODUCTION_ORDER_BACK;
   return {
     href: receiptsListHref(readReceiptsListParam(params[RECEIPTS_LIST_PARAM])),
     label: "Volver a Recepciones",
