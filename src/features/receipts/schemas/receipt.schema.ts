@@ -7,7 +7,7 @@ export const CANTIDADES_REQUIRED_MESSAGE =
 const cantidadesSchema = z.record(z.string(), z.string());
 
 export const SERIES_SUCURSAL_EMPTY_MESSAGE =
-  "La sucursal de la orden no tiene series de recepción (RC, RT o RZ) activas.";
+  "La sucursal de la orden no tiene activa la serie de recepción RT ni la RZ.";
 
 /**
  * Esquema del alta de recepción. `conRenglones` dice si el flujo captura
@@ -15,8 +15,8 @@ export const SERIES_SUCURSAL_EMPTY_MESSAGE =
  * que va con `detalle: []`, EC-912) no hay cantidades que pedir.
  *
  * `seriesDisponibles`, si se da, son las series de la sucursal de la orden
- * (`receiptSeriesDeSucursal`, EC-922): la serie elegida tiene que ser una de
- * ellas, y sin ninguna no se puede guardar.
+ * que se ofrecen (`receiptSeriesOfrecidas`, RT o RZ, EC-922/EC-1124): la serie
+ * elegida tiene que ser una de ellas, y sin ninguna no se puede guardar.
  */
 export const buildReceiptFormSchema = ({
   conRenglones,

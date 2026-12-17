@@ -78,7 +78,7 @@ const HARNESS = `
       catalogos: {
         almacenes: [{ id_almacen: 7, codigo: "TEL", nombre: "TELAS", sucursal_id: 1, requiere_ubicacion: false }],
         ubicaciones: [],
-        series_recepcion: [{ id_serie_folio: 1, tipo_documento: "RECEPCION", serie: "RC", sucursal_id: 1 }]
+        series_recepcion: [{ id_serie_folio: 1, tipo_documento: "RECEPCION", serie: "RT", sucursal_id: 1 }]
       },
       busqueda: {
         ordenes_compra: JSON.parse(JSON.stringify(orders)), ordenes_produccion: [], salidas_maquila: []
@@ -160,6 +160,8 @@ const submitFromStaleSearch = async (
   await search.fill("OC-1-9");
   await expect.poll(() => requests(page)).toContain(`OC-1-9|${tipo ? "MP" : ""}`);
   await page.getByRole("button", { name: /Siguiente: Registrar Recepción/ }).click();
+  // Sin serie propuesta (EC-1124): se elige RT.
+  await page.getByRole("button", { name: "RT", exact: true }).click();
   await page.getByRole("button", { name: "Recibir todo" }).click();
   const before = (await requests(page)).length;
   // Lo que el backend responderá DESPUÉS del 400: `[id, pendiente]` por OC.
@@ -256,6 +258,8 @@ test("respuesta perdida y 400 al reintentar: se suelta el aviso, el renglón mue
   await page.getByPlaceholder("Buscar por folio, referencia o proveedor...").fill("OC-1-115");
   await page.getByText("OC-1-115", { exact: true }).click();
   await page.getByRole("button", { name: /Siguiente: Registrar Recepción/ }).click();
+  // Sin serie propuesta (EC-1124): se elige RT.
+  await page.getByRole("button", { name: "RT", exact: true }).click();
   await page.getByRole("button", { name: "Recibir todo" }).click();
   const registrar = page.getByRole("button", { name: "Registrar Recepción" });
   await registrar.click();
@@ -303,6 +307,8 @@ test("400 al reintentar con OTRA orden en el formulario: solo el toast, la selec
   await search.fill("OC-1-115");
   await page.getByText("OC-1-115", { exact: true }).click();
   await page.getByRole("button", { name: /Siguiente: Registrar Recepción/ }).click();
+  // Sin serie propuesta (EC-1124): se elige RT.
+  await page.getByRole("button", { name: "RT", exact: true }).click();
   await page.getByRole("button", { name: "Recibir todo" }).click();
   await page.getByRole("button", { name: "Registrar Recepción" }).click();
   await expect(page.getByRole("button", { name: "Reintentar envío" })).toBeVisible();

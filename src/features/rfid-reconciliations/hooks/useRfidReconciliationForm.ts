@@ -5,7 +5,7 @@ import { useForm } from "@tanstack/react-form";
 import { useFormFieldErrors } from "@/src/hooks/useFormFieldErrors";
 import type { ReceiptOnboardingData } from "@/src/features/receipts/interfaces/receipt-onboarding.interface";
 import { candidateSucursalId } from "@/src/features/receipts/utils/receiptCandidates";
-import { receiptSeriePreseleccionada, receiptSeriesOfrecidas } from "@/src/features/receipts/utils/receiptSeries";
+import { receiptSeriesOfrecidas } from "@/src/features/receipts/utils/receiptSeries";
 import {
   almacenesDeSucursal,
   almacenPreseleccionado,
@@ -45,7 +45,8 @@ export function useRfidReconciliationForm({ candidate, onboardingData, onCreated
 
   const [initialValues] = useState<RfidReconciliationFormValues>(() => ({
     almacen: candidate.type === "compra" ? almacenPreseleccionado(candidate.order.almacen_id, warehouses) : 0,
-    serie_codigo: receiptSeriePreseleccionada(series),
+    // Sin serie propuesta (EC-1124): RT o RZ la elige el usuario.
+    serie_codigo: "",
     remision: "",
     factura_referencia: "",
     observaciones: "",

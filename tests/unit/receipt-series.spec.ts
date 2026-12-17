@@ -1,14 +1,13 @@
 import { expect, test } from "@playwright/test";
 import {
   receiptSerieCodigo,
-  receiptSeriePreseleccionada,
-  receiptSeriesDeSucursal,
   receiptSeriesOfrecidas,
 } from "../../src/features/receipts/utils/receiptSeries";
 import {
   buildReceiptFormSchema,
   SERIES_SUCURSAL_EMPTY_MESSAGE,
 } from "../../src/features/receipts/schemas/receipt.schema";
+import { buildRfidReconciliationFormSchema } from "../../src/features/rfid-reconciliations/schemas/rfidReconciliation.schema";
 
 let nextId = 1;
 const serie = (tipo_documento: string, serie: string, sucursal_id: number) => ({
@@ -27,45 +26,28 @@ test.describe("series de recepción (EC-922)", () => {
     expect(receiptSerieCodigo(serie("FACTURA", "RC", 1))).toBeNull();
   });
 
-  test("solo las de la sucursal de la orden, sin repetir y en orden RC, RT, RZ", () => {
+  test("solo RT y RZ de la sucursal de la orden, sin repetir y en ese orden (EC-1124)", () => {
     const series = [
       serie("RECEPCION", "RZ", 1),
       serie("RT", "RT", 1),
       serie("RECEPCION", "RT", 1),
+      serie("RECEPCION", "RC", 1),
       serie("RECEPCION", "RC", 2),
     ];
-    expect(receiptSeriesDeSucursal(series, 1)).toEqual(["RT", "RZ"]);
-    expect(receiptSeriesDeSucursal(series, 2)).toEqual(["RC"]);
-    expect(receiptSeriesDeSucursal(series, 3)).toEqual([]);
-    expect(receiptSeriesDeSucursal(series, null)).toEqual([]);
+    expect(receiptSeriesOfrecidas(series, 1)).toEqual(["RT", "RZ"]);
+    // RC ya no se ofrece aunque sea la única de la sucursal.
+    expect(receiptSeriesOfrecidas(series, 2)).toEqual([]);
+    expect(receiptSeriesOfrecidas(series, 3)).toEqual([]);
+    expect(receiptSeriesOfrecidas(series, null)).toEqual([]);
   });
 
-  test.describe("lista posiblemente recortada por el onboarding (tope de 50 filas)", () => {
-    // 50 filas de otras sucursales: la 7 no aparece, aunque podría tener series.
-    const filas = (n: number) =>
-      Array.from({ length: n }, (_, i) => serie("RECEPCION", ["RC", "RT", "RZ"][i % 3], 100 + Math.floor(i / 3)));
-
-    test("con exactamente 50 filas ofrece RC, RT y RZ sin filtrar y propone RC", () => {
-      const ofrecidas = receiptSeriesOfrecidas(filas(50), 7);
-      expect(ofrecidas).toEqual(["RC", "RT", "RZ"]);
-      expect(receiptSeriePreseleccionada(ofrecidas)).toBe("RC");
-      // Aunque la sucursal sí venga en la lista: no se filtra.
-      expect(receiptSeriesOfrecidas(filas(50), 100)).toEqual(["RC", "RT", "RZ"]);
-    });
-
-    test("con 49 filas la lista está completa: filtra por sucursal y puede quedar vacía", () => {
-      expect(receiptSeriesOfrecidas(filas(49), 7)).toEqual([]);
-      expect(receiptSeriesOfrecidas(filas(49), 100)).toEqual(["RC", "RT", "RZ"]);
-      expect(receiptSeriesOfrecidas([serie("RZ", "RZ", 7), ...filas(48)], 7)).toEqual(["RZ"]);
-    });
-  });
-
-  test("preselecciona RC si está, la única si hay una, y nada con varias sin RC o ninguna", () => {
-    expect(receiptSeriePreseleccionada(["RC", "RT", "RZ"])).toBe("RC");
-    expect(receiptSeriePreseleccionada(["RT", "RC"])).toBe("RC");
-    expect(receiptSeriePreseleccionada(["RZ"])).toBe("RZ");
-    expect(receiptSeriePreseleccionada(["RT", "RZ"])).toBe("");
-    expect(receiptSeriePreseleccionada([])).toBe("");
+  test("sin tope de filas: con 50 o más filas se sigue filtrando por sucursal", () => {
+    const filas = Array.from({ length: 60 }, (_, i) =>
+      serie("RECEPCION", ["RC", "RT", "RZ"][i % 3], 100 + Math.floor(i / 3)),
+    );
+    expect(receiptSeriesOfrecidas(filas, 7)).toEqual([]);
+    expect(receiptSeriesOfrecidas(filas, 100)).toEqual(["RT", "RZ"]);
+    expect(receiptSeriesOfrecidas([serie("RZ", "RZ", 7), ...filas], 7)).toEqual(["RZ"]);
   });
 
   test.describe("el esquema bloquea guardar sin una serie de la sucursal", () => {
@@ -85,7 +67,7 @@ test.describe("series de recepción (EC-922)", () => {
     };
 
     test("una serie de la sucursal pasa", () => {
-      expect(serieError(["RC", "RT"], "RT")).toBeNull();
+      expect(serieError(["RT", "RZ"], "RT")).toBeNull();
     });
 
     test("sin elegir, o una que la sucursal no tiene, no pasa", () => {
@@ -102,5 +84,22 @@ test.describe("series de recepción (EC-922)", () => {
       expect(serieError(undefined, "RT")).toBeNull();
       expect(serieError(undefined, "")).toBe("La serie de recepción es requerida");
     });
+  });
+
+  test("el encuadre RFID exige lo mismo: RT o RZ elegida, y sin ninguna lo dice", () => {
+    const serieError = (series: string[], serie_codigo: string) => {
+      const parsed = buildRfidReconciliationFormSchema(series).safeParse({
+        almacen: 1,
+        serie_codigo,
+        remision: "",
+        factura_referencia: "",
+        observaciones: "",
+      });
+      return parsed.success ? null : parsed.error.issues.find((i) => i.path[0] === "serie_codigo")?.message;
+    };
+    expect(serieError(["RT", "RZ"], "RZ")).toBeNull();
+    expect(serieError(["RT", "RZ"], "")).toBe("La serie es requerida");
+    expect(serieError(["RT"], "RC")).toBe("La serie no está en la sucursal de la orden");
+    expect(serieError([], "")).toBe(SERIES_SUCURSAL_EMPTY_MESSAGE);
   });
 });

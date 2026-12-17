@@ -35,10 +35,7 @@ import {
   refreshCandidate,
 } from "../utils/receiptCandidates";
 import { buildReceiptPayload } from "../utils/buildReceiptPayload";
-import {
-  receiptSeriePreseleccionada,
-  receiptSeriesOfrecidas,
-} from "../utils/receiptSeries";
+import { receiptSeriesOfrecidas } from "../utils/receiptSeries";
 import {
   isReceiptSourceRejection,
   receiptLineErrors,
@@ -175,9 +172,8 @@ export function useReceiptForm({
   // exige ninguna cantidad.
   const conRenglones = candidateHasLines(candidate);
 
-  // Solo las series de la sucursal de la orden (EC-922): la recepción se folia
-  // con la serie de esa sucursal (la de la OC, la OP o la SM). Si la lista del
-  // onboarding pudo venir recortada, RC, RT y RZ (`receiptSeriesOfrecidas`).
+  // Solo las RT y RZ de la sucursal de la orden (EC-922, EC-1124): la recepción
+  // se folia con la serie de esa sucursal (la de la OC, la OP o la SM).
   const seriesDisponibles = receiptSeriesOfrecidas(
     onboardingData?.catalogos.series_recepcion ?? [],
     candidateSucursalId(candidate),
@@ -237,8 +233,6 @@ export function useReceiptForm({
   const [reconciliationChoice, setReconciliationChoice] = useState<ReconciliationChoice>(initialChoice);
   /** Rechazo del backend al ligarlo (`400 {"encuadre_rfid"}`), en el bloque del encuadre. */
   const [reconciliationError, setReconciliationError] = useState<string | null>(null);
-  // Igual con la serie: RC si la sucursal la tiene, o la única que haya.
-  const [serieInicial] = useState(() => receiptSeriePreseleccionada(seriesDisponibles));
 
   // ── Mutación ──────────────────────────────────────────────────────────
   const createReceiptMutation = useCreateReceipt();
@@ -266,13 +260,14 @@ export function useReceiptForm({
   const defaultValues = useMemo<ReceiptFormValues>(
     () => ({
       almacen: almacenInicial,
-      serie_codigo: serieInicial,
+      // Sin serie propuesta (EC-1124): RT o RZ la elige el usuario.
+      serie_codigo: "",
       remision: "",
       facturas_referencia: [""],
       observaciones: "",
       cantidades: {},
     }),
-    [almacenInicial, serieInicial],
+    [almacenInicial],
   );
 
   // ── Limpia error de un campo ──────────────────────────────────────────

@@ -235,7 +235,7 @@ function DetailsForm({
               error={getError("serie_codigo")}
             >
               <option value="" disabled>
-                {series.length === 0 ? "La sucursal no tiene series de recepción" : "Seleccionar..."}
+                {series.length === 0 ? "La sucursal no tiene activa la serie RT ni la RZ" : "Seleccionar..."}
               </option>
               {series.map((serie) => (
                 <option key={serie} value={serie} className="bg-white dark:bg-zinc-900 text-slate-900 dark:text-white">

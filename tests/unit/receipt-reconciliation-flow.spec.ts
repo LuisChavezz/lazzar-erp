@@ -147,7 +147,7 @@ const HARNESS = `
           { id_almacen: 8, codigo: "PT", nombre: "PRODUCTO TERMINADO", sucursal_id: 1, requiere_ubicacion: false }
         ],
         ubicaciones: [],
-        series_recepcion: [{ id_serie_folio: 1, tipo_documento: "RECEPCION", serie: "RC", sucursal_id: 1 }]
+        series_recepcion: [{ id_serie_folio: 1, tipo_documento: "RECEPCION", serie: "RT", sucursal_id: 1 }]
       },
       busqueda: { ordenes_compra: [JSON.parse(JSON.stringify(oc))], ordenes_produccion: [], salidas_maquila: [] }
     });
@@ -236,6 +236,8 @@ const harness = <T>(page: Page, read: (w: HarnessWindow) => T) =>
 const almacen = (page: Page) => page.locator("select[name=almacen]");
 const radio = (page: Page, name: string | RegExp) => page.getByRole("radio", { name });
 const submit = async (page: Page) => {
+  // Sin serie propuesta (EC-1124): se elige RT.
+  await page.getByRole("button", { name: "RT", exact: true }).click();
   await page.getByRole("button", { name: "Recibir todo" }).click();
   await page.getByRole("button", { name: "Registrar Recepción" }).click();
 };
