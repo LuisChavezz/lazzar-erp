@@ -7,19 +7,10 @@ import { useClientNow } from "@/src/hooks/useClientNow";
 import type {
   ProductionOrderListItem,
   RutaCriticaEstado,
-  RutaCriticaEtapa,
 } from "../interfaces/production-order.interface";
+import { RUTA_CRITICA_ETAPAS, rutaCriticaProgress } from "../utils/rutaCriticaProgress";
 
 const DASH = <span className="text-xs text-slate-400 dark:text-slate-600">—</span>;
-
-/** Etapas de la ruta crítica en orden (las mismas secciones del diálogo). */
-export const RUTA_CRITICA_ETAPAS: { key: RutaCriticaEtapa; label: string }[] = [
-  { key: "desarrollo", label: "Desarrollo" },
-  { key: "telas_avios", label: "Telas y avíos" },
-  { key: "trazo", label: "Trazo" },
-  { key: "corte", label: "Corte" },
-  { key: "produccion", label: "Producción" },
-];
 
 const ESTADO_LABEL: Record<RutaCriticaEstado, string> = {
   pendiente: "pendiente",
@@ -28,18 +19,16 @@ const ESTADO_LABEL: Record<RutaCriticaEstado, string> = {
 };
 
 /**
- * Seguimiento de la ruta crítica tipo "rastreador de pedido": cinco puntos
- * unidos por una línea (verde completo, azul en proceso, gris pendiente) y,
- * debajo, la etapa actual con "x/5". Solo informativo.
+ * Seguimiento de la ruta crítica tipo "rastreador de pedido": un punto por
+ * etapa (cuatro desde EC-1130) unidos por una línea (verde completo, azul en
+ * proceso, gris pendiente) y, debajo, la etapa actual con "x/4". Solo
+ * informativo.
  */
 export function RutaCriticaTracker({ order }: { order: ProductionOrderListItem }) {
   const ruta = order.ruta_critica;
   if (!ruta) return DASH;
 
-  const completas = RUTA_CRITICA_ETAPAS.filter(({ key }) => ruta[key] === "completo").length;
-  const actual =
-    RUTA_CRITICA_ETAPAS.find(({ key }) => ruta[key] === "en_proceso") ??
-    RUTA_CRITICA_ETAPAS.find(({ key }) => ruta[key] !== "completo");
+  const { completed: completas, total, current: actual } = rutaCriticaProgress(ruta);
   const resumen = RUTA_CRITICA_ETAPAS.map(({ key, label }) => `${label}: ${ESTADO_LABEL[ruta[key]]}`).join(" · ");
 
   return (
@@ -67,13 +56,13 @@ export function RutaCriticaTracker({ order }: { order: ProductionOrderListItem }
         })}
       </ol>
       <span className="text-[11px] whitespace-nowrap">
-        {completas === RUTA_CRITICA_ETAPAS.length ? (
+        {completas === total ? (
           <span className="font-semibold text-emerald-600 dark:text-emerald-400">Ruta completa</span>
         ) : (
           <>
             <span className="font-semibold text-slate-700 dark:text-slate-200">{actual?.label}</span>{" "}
             <span className="tabular-nums text-slate-400 dark:text-slate-500">
-              {completas}/{RUTA_CRITICA_ETAPAS.length}
+              {completas}/{total}
             </span>
           </>
         )}

@@ -17,12 +17,12 @@ import {
   CantidadCell,
   CentroConfeccionCell,
   FechaCell,
-  RUTA_CRITICA_ETAPAS,
   RutaCriticaTracker,
   VenceCell,
 } from "./ProductionOrderListCells";
 import { productionOrderStatusEntry } from "../constants/productionOrderStatus";
 import { opListPedidoRefs, pedidoRefLabel } from "../utils/opPedidos";
+import { rutaCriticaProgress } from "../utils/rutaCriticaProgress";
 import { PreOrdenLink } from "./PreOrdenLink";
 import { formatShortDate } from "@/src/utils/formatDate";
 
@@ -163,12 +163,12 @@ export const PRODUCTION_ORDER_COLUMNS: ColumnDef<ProductionOrderListItem, unknow
     columnHelper.accessor(
       (row) =>
         row.ruta_critica
-          ? RUTA_CRITICA_ETAPAS.filter(({ key }) => row.ruta_critica?.[key] === 'completo').length
+          ? rutaCriticaProgress(row.ruta_critica).completed
           : undefined,
       {
         id: 'ruta_critica',
         header: 'Ruta crítica',
-        // Etapas completas (0 a 5), las mismas que pinta el tracker.
+        // Etapas completas (0 a 4), las mismas que pinta el tracker.
         meta: { serverSort: 'ruta_critica' },
         size: 150,
         cell: ({ row }) => <RutaCriticaTracker order={row.original} />,
