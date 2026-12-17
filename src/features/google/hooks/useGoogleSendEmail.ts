@@ -130,6 +130,9 @@ export const useGoogleSendEmail = () => {
       await googleSendEmail({
         ...content,
         attachments: [attachment],
+        // nucleo-erp#1915: el backend valida el permiso y el alcance de este documento.
+        documento_tipo: "cotizacion",
+        documento_id: quote.id,
       });
 
       return { recipient: content.to, subject: content.subject };

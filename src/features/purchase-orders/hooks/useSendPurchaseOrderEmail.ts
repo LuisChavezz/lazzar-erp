@@ -157,6 +157,9 @@ export const useSendPurchaseOrderEmail = () => {
       await googleSendEmail({
         ...content,
         attachments: [attachment],
+        // nucleo-erp#1915: el backend valida el permiso y el alcance de este documento.
+        documento_tipo: "orden_compra",
+        documento_id: id,
       });
 
       return { recipient: content.to, subject: content.subject };

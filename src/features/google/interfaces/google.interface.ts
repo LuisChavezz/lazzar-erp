@@ -37,13 +37,26 @@ export interface GoogleEmailAttachment {
   content: string;
 }
 
-export interface GoogleEmailPayload {
+/** Documentos del ERP que `POST /ai/google/gmail/send/` sabe validar (nucleo-erp#1915). */
+export type GoogleEmailDocumentoTipo = "factura" | "cotizacion" | "orden_compra";
+
+/**
+ * Documento que manda el correo: los dos campos o ninguno. Con ellos el backend
+ * exige el permiso de su módulo (403) y que el documento esté en el alcance del
+ * usuario (404) antes de enviar; `documento_id` es la pk del documento. Sin
+ * ellos (la redacción libre) solo exige sesión.
+ */
+export type GoogleEmailDocumento =
+  | { documento_tipo: GoogleEmailDocumentoTipo; documento_id: number }
+  | { documento_tipo?: never; documento_id?: never };
+
+export type GoogleEmailPayload = {
   to: string;
   subject: string;
   body: string;
   html?: string;
   attachments?: GoogleEmailAttachment[];
-}
+} & GoogleEmailDocumento;
 
 /**
  * Un mensaje del listado de Gmail tal como puede llegar del backend. Cuando
