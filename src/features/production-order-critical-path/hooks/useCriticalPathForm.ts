@@ -12,7 +12,8 @@ import {
   type CriticalPathValues,
 } from "../schemas/production-order-critical-path.schema";
 import { buildCriticalPathBody, toCriticalPathValues } from "../utils/criticalPathForm";
-import { isCriticalPathConflictError } from "./criticalPathErrorMessages";
+import { isNotFoundError } from "@/src/utils/drfWriteErrors";
+import { isCriticalPathConflictError, type CriticalPathClosedReason } from "./criticalPathErrorMessages";
 import { useUpdateProductionOrderCriticalPath } from "./useUpdateProductionOrderCriticalPath";
 
 type FieldErrors = Partial<Record<CriticalPathField, string>>;
@@ -27,8 +28,11 @@ interface UseCriticalPathFormParams {
   onDirtyChange: (dirty: boolean) => void;
   /** Guardado con éxito: `updated_at` del registro que devolvió el PATCH. */
   onSaved: (updatedAt: string | null) => void;
-  /** El PATCH respondió 409: la OP se cerró con el diálogo abierto. */
-  onOpClosed: () => void;
+  /**
+   * El PATCH respondió 409 (la OP se cerró) o 404 (se dio de baja) con el
+   * diálogo abierto: reintentar no sirve.
+   */
+  onOpClosed: (reason: CriticalPathClosedReason) => void;
 }
 
 /**
@@ -126,9 +130,10 @@ export function useCriticalPathForm({
       } catch (error) {
         // El toast ya lo dio el hook; los errores por campo quedan bajo su
         // campo y el formulario conserva lo capturado para reintentar. Salvo
-        // en un 409: la OP está cerrada y reintentar no sirve, así que el
-        // diálogo pasa a solo lectura.
-        if (isCriticalPathConflictError(error)) onOpClosed();
+        // en un 409 (la OP está cerrada) o un 404 (se dio de baja, EC-1130):
+        // reintentar no sirve, así que el diálogo pasa a solo lectura.
+        if (isCriticalPathConflictError(error)) onOpClosed("closed");
+        else if (isNotFoundError(error)) onOpClosed("not-found");
       }
     },
   });

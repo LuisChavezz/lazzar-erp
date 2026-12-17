@@ -6,6 +6,7 @@ import { FormCancelButton, FormSubmitButton } from "@/src/components/FormButtons
 import { CheckCircleIcon } from "@/src/components/Icons";
 import { EXISTENCE_FIELDS } from "../constants/criticalPathChoices";
 import { useCriticalPathForm } from "../hooks/useCriticalPathForm";
+import type { CriticalPathClosedReason } from "../hooks/criticalPathErrorMessages";
 import type { ProductionOrderCriticalPath } from "../interfaces/production-order-critical-path.interface";
 import type {
   CriticalPathField,
@@ -115,8 +116,8 @@ interface CriticalPathFormProps {
   onClose: () => void;
   onDirtyChange: (dirty: boolean) => void;
   onSaved: (updatedAt: string | null) => void;
-  /** El PATCH respondió 409: la OP se cerró con el diálogo abierto. */
-  onOpClosed: () => void;
+  /** El PATCH respondió 409 (la OP se cerró) o 404 (se dio de baja) con el diálogo abierto. */
+  onOpClosed: (reason: CriticalPathClosedReason) => void;
 }
 
 /**

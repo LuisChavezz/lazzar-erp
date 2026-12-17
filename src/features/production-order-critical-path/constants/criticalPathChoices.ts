@@ -22,6 +22,10 @@ const CLOSED_OP_NOTICE_LABELS: Partial<Record<number, string>> = {
   7: "cancelada",
 };
 
+/** Aviso de solo lectura cuando el PATCH responde 404: la OP se dio de baja (EC-1130). */
+export const DEACTIVATED_OP_NOTICE =
+  "La ruta crítica no se puede editar porque la orden de producción ya no existe o se dio de baja. Solo se puede consultar.";
+
 export const closedOpNotice = (estatusOp?: number): string => {
   const label =
     (estatusOp !== undefined && CLOSED_OP_NOTICE_LABELS[estatusOp]) || "completada o cancelada";

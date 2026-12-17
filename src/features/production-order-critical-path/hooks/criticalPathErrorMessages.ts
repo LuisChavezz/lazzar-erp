@@ -15,6 +15,9 @@ export type SetCriticalPathFieldError = (field: CriticalPathField, message: stri
 export const CRITICAL_PATH_NOT_FOUND_MESSAGE =
   "No se encontró la orden de producción. Puede que ya no exista o que no pertenezca a tu empresa.";
 
+/** Por qué el PATCH dejó el diálogo en solo lectura: 409 (`closed`) o 404 (`not-found`). */
+export type CriticalPathClosedReason = "closed" | "not-found";
+
 /** 409 del PATCH: la OP está Completada o Cancelada y ya no admite captura. */
 export const isCriticalPathConflictError = (error: unknown): boolean =>
   error instanceof AxiosError && error.response?.status === 409;
