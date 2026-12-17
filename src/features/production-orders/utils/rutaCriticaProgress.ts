@@ -28,14 +28,16 @@ export interface RutaCriticaProgress {
   /** Etapas en `completo` (0 a 4), las mismas que cuenta `?ordering=ruta_critica`. */
   completed: number;
   total: number;
-  /** La primera etapa en proceso o, si no hay, la primera sin completar; `undefined` con todas completas. */
+  /**
+   * La primera etapa sin completar en el orden de la ruta, aunque una posterior
+   * ya esté en proceso (el backend marca Producción en proceso con solo la
+   * fecha de embarque); `undefined` con todas completas.
+   */
   current: (typeof RUTA_CRITICA_ETAPAS)[number] | undefined;
 }
 
 export const rutaCriticaProgress = (ruta: Partial<RutaCritica>): RutaCriticaProgress => ({
   completed: RUTA_CRITICA_ETAPAS.filter(({ key }) => rutaCriticaEstado(ruta, key) === "completo").length,
   total: RUTA_CRITICA_ETAPAS.length,
-  current:
-    RUTA_CRITICA_ETAPAS.find(({ key }) => rutaCriticaEstado(ruta, key) === "en_proceso") ??
-    RUTA_CRITICA_ETAPAS.find(({ key }) => rutaCriticaEstado(ruta, key) !== "completo"),
+  current: RUTA_CRITICA_ETAPAS.find(({ key }) => rutaCriticaEstado(ruta, key) !== "completo"),
 });

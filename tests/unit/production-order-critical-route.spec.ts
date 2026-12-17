@@ -45,9 +45,12 @@ test.describe("rutaCriticaProgress", () => {
     expect(progress.current?.label).toBe("Trazo");
   });
 
-  test("la etapa en proceso gana a la primera pendiente", () => {
-    const progress = rutaCriticaProgress(ruta({ corte: "en_proceso" }));
-    expect(progress.current?.label).toBe("Corte");
+  test("la etapa actual es la primera sin completar, aunque una posterior esté en proceso", () => {
+    expect(rutaCriticaProgress(ruta({ corte: "en_proceso" })).current?.label).toBe("Telas y avíos");
+    // Forma de OP-00028: Producción en proceso solo por la fecha de embarque.
+    const op28 = rutaCriticaProgress(ruta({ telas_avios: "en_proceso", produccion: "en_proceso" }));
+    expect(op28.current?.label).toBe("Telas y avíos");
+    expect(op28.completed).toBe(0);
   });
 
   test("sin pendientes no hay etapa actual", () => {
