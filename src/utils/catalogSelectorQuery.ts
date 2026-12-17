@@ -46,6 +46,13 @@ export const CATALOG_SELECTOR_MAX_IDS = 500;
 export const CATALOG_SELECTOR_DEBOUNCE_MS = 300;
 
 /**
+ * `?activo=` de los selectores de clientes y usuarios (EC-1141): `true` (o sin
+ * él), solo activos; `false`, solo dados de baja; `"todos"`, ambos. Con `ids`
+ * el backend no lo aplica.
+ */
+export type SelectorActivoParam = boolean | "todos";
+
+/**
  * Parámetros comunes de un `selector/` con el contrato de EC-886 (`q`, `ids`,
  * `limit`, `offset`): los de WMS (`wms/pickings/selector/`,
  * `wms/packings/selector/`, EC-987) no aceptan ningún filtro más.

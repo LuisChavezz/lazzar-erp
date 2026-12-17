@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useState, type ComponentType } from "react";
 import {
   resolveDateRangeChange,
   type AppliedDateRange,
@@ -8,6 +8,7 @@ import {
 import { parsePositiveId } from "@/src/utils/parsePositiveId";
 import { Button } from "./Button";
 import { DateParamInput } from "./DateParamInput";
+import type { EntityFilterPickerProps } from "./EntityPickerFilterField";
 import { FormSelect } from "./FormSelect";
 
 /** Filtro por una entidad con id (cliente, proveedor, vendedor, usuario…). */
@@ -37,6 +38,24 @@ export interface DocumentListEntityFilter {
   onChange: (id: number | undefined) => void;
 }
 
+/**
+ * Filtro por una entidad con SELECTOR EN EL SERVIDOR (EC-1140): en vez de un
+ * `<select>` con opciones precargadas, `picker` pinta un campo que abre un
+ * selector con búsqueda y resuelve la etiqueta del id aplicado
+ * (`CustomerFilterPicker`, `SellerFilterPicker`).
+ */
+export interface DocumentListEntityPicker {
+  /** Clave del filtro (`"cliente"`, `"vendedor"`). */
+  name: string;
+  /** Id aplicado; `undefined` = sin filtro. */
+  value: number | undefined;
+  onChange: (id: number | undefined) => void;
+  /** Componente del campo, declarado a nivel de módulo (no dentro de un render). */
+  picker: ComponentType<EntityFilterPickerProps>;
+}
+
+type DocumentListEntityField = DocumentListEntityFilter | DocumentListEntityPicker;
+
 /** Filtro por rango de fechas: los valores ya APLICADOS ("AAAA-MM-DD"). */
 export interface DocumentListDateFilter extends AppliedDateRange {
   onFromChange: (value: string | undefined) => void;
@@ -49,9 +68,9 @@ interface DocumentListFiltersProps {
   /** Sin él no se pintan las fechas. */
   dates?: DocumentListDateFilter;
   /** Contraparte del documento (cliente o proveedor). Sin él no se pinta. */
-  tercero?: DocumentListEntityFilter;
+  tercero?: DocumentListEntityField;
   /** Responsable (vendedor o usuario). Sin él no se pinta. */
-  responsable?: DocumentListEntityFilter;
+  responsable?: DocumentListEntityField;
   /** Hay algún filtro aplicado: muestra "Limpiar filtros". */
   hasActiveFilters: boolean;
   onClear: () => void;
@@ -148,7 +167,7 @@ export function DocumentListFilters({
         (filter) =>
           filter && (
             <div key={filter.name} className="w-full sm:w-60">
-              <EntitySelect
+              <EntityField
                 filter={filter}
                 onChange={(id) => {
                   setRejectedSide(null);
@@ -183,6 +202,20 @@ export function DocumentListFilters({
       )}
     </div>
   );
+}
+
+function EntityField({
+  filter,
+  onChange,
+}: {
+  filter: DocumentListEntityField;
+  onChange: (id: number | undefined) => void;
+}) {
+  if ("picker" in filter) {
+    const Picker = filter.picker;
+    return <Picker value={filter.value} onChange={onChange} />;
+  }
+  return <EntitySelect filter={filter} onChange={onChange} />;
 }
 
 function EntitySelect({

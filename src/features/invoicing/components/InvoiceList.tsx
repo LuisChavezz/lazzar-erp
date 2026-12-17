@@ -7,7 +7,6 @@ import { ListExportButtons } from "@/src/components/ListExportButtons";
 import { useListExport } from "@/src/hooks/useListExport";
 import { INVOICE_EXPORT_COLUMNS } from "../utils/invoiceExport";
 import { useUrlFilters } from "@/src/hooks/useUrlFilters";
-import { buildDistinctFilterOptions } from "@/src/utils/columnFilterOptions";
 import { listErrorMessage } from "@/src/utils/listErrorMessage";
 import { hasPermission } from "@/src/utils/permissions";
 import { canSendInvoiceEmail } from "../utils/invoiceEmailPermission";
@@ -15,7 +14,9 @@ import { urlFiltersMatch } from "@/src/utils/urlFiltersMatch";
 import { Button } from "@/src/components/Button";
 import { DocumentListFilters } from "@/src/components/DocumentListFilters";
 import { withHeaderFilters } from "@/src/components/withHeaderFilters";
-import { getClienteLabel, getInvoiceColumns, getInvoiceHeaderFilters } from "./InvoiceColumns";
+import { getInvoiceColumns, getInvoiceHeaderFilters } from "./InvoiceColumns";
+import { CustomerFilterPicker } from "@/src/features/customers/components/CustomerFilterPicker";
+import { SellerFilterPicker } from "@/src/features/users/components/SellerFilterPicker";
 import { CreateInvoiceDialog } from "./CreateInvoiceDialog";
 import { InvoiceCancelDialog } from "./InvoiceCancelDialog";
 import { CancelledInvoiceCfdiCancelDialog } from "./CancelledInvoiceCfdiCancelDialog";
@@ -34,12 +35,11 @@ import {
   useInvoiceListDocumentActions,
 } from "../hooks/useInvoiceListDocumentActions";
 
-const OPTIONS_ERROR = "No se pudieron cargar las opciones. Usa «Actualizar datos».";
-
 /**
  * Listado de facturas. Fechas de emisión, cliente y vendedor filtran en el
  * SERVIDOR y viven en la URL (`INVOICES_TABLE`; la página envuelve la lista en
- * `<Suspense>`). La búsqueda, el orden, la página y los filtros de encabezado
+ * `<Suspense>`). Cliente y vendedor se eligen con selectores que buscan en el
+ * servidor (EC-1140), no con opciones sacadas de las facturas. La búsqueda, el orden, la página y los filtros de encabezado
  * (estatus y CFDI) son de la tabla, en memoria: el endpoint no pagina.
  *
  * Sin las eliminadas (baja lógica): su página de detalle conserva el aviso.
@@ -57,19 +57,17 @@ export const InvoiceList = () => {
     refetch,
   } = useInvoices({ excludeDeleted: true, params: filters });
   // El listado COMPLETO: la misma consulta de los KPIs (y, sin filtros, la de
-  // arriba). De él salen las opciones de los filtros, que así no se reducen al
-  // filtrar.
+  // arriba). De él salen las opciones de los filtros de ENCABEZADO (estatus y
+  // CFDI), que así no se reducen al filtrar.
   const {
     invoices: allInvoices,
-    isLoading: isLoadingOptions,
     isFetching: isFetchingAll,
     isInitialError: isErrorOptions,
     refetch: refetchAll,
   } = useInvoices({ excludeDeleted: true });
-  const optionsError = isErrorOptions ? OPTIONS_ERROR : undefined;
   // Sin filtros, la lista completa es la misma consulta: basta con `refetch`.
   // Con filtros, "Actualizar datos" también la relee (de ella salen las opciones
-  // y lo que se ve al limpiar los filtros). "Reintentar" solo si nunca cargó.
+  // de encabezado y lo que se ve al limpiar los filtros). "Reintentar" solo si nunca cargó.
   const refresh = () => {
     void refetch();
     if (hasActiveFilters) void refetchAll();
@@ -153,29 +151,15 @@ export const InvoiceList = () => {
           }}
           tercero={{
             name: "cliente",
-            label: "Cliente",
-            allLabel: "Todos los clientes",
             value: filters.cliente,
-            options: buildDistinctFilterOptions(allInvoices, (r) => r.cliente, getClienteLabel),
-            isLoading: isLoadingOptions,
-            optionsError,
-            fallbackLabel: (id) => `Cliente #${id}`,
             onChange: (id) => setFilter("cliente", id),
+            picker: CustomerFilterPicker,
           }}
           responsable={{
             name: "vendedor",
-            label: "Vendedor",
-            allLabel: "Todos los vendedores",
             value: filters.vendedor,
-            options: buildDistinctFilterOptions(
-              allInvoices,
-              (r) => r.vendedor,
-              (r) => r.vendedor_nombre,
-            ),
-            isLoading: isLoadingOptions,
-            optionsError,
-            fallbackLabel: (id) => `Vendedor #${id}`,
             onChange: (id) => setFilter("vendedor", id),
+            picker: SellerFilterPicker,
           }}
           hasActiveFilters={hasActiveFilters}
           onClear={clearFilters}
