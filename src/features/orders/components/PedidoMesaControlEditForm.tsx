@@ -42,6 +42,7 @@ export function PedidoMesaControlEditForm({ pedidoId }: PedidoMesaControlEditFor
     contextoBloqueos,
     contextoError,
     serviciosExtrasBase,
+    descuentoAjuste,
     ...formProps
   } = usePedidoMesaControlEditForm(pedidoId);
   // Catálogo de monedas (misma caché que el formulario) para la moneda guardada
@@ -375,8 +376,36 @@ export function PedidoMesaControlEditForm({ pedidoId }: PedidoMesaControlEditFor
             </span>
           </p>
           <p className="text-[11px] text-slate-500 dark:text-slate-400">
-            Suele deberse a servicios extra cuya cantidad no se copió al crear el
-            pedido. Verifica el importe antes de guardar.
+            Al guardar, el servidor recalcula el total con las partidas, el
+            descuento, el IEPS y los cargos actuales; el guardado de hoy puede ser
+            anterior a ese cálculo. Verifica el importe antes de guardar.
+          </p>
+        </div>
+      )}
+
+      {formProps.showForm && descuentoAjuste && (
+        <div
+          role="status"
+          className="rounded-xl border border-amber-200 dark:border-amber-500/20 bg-amber-50/60 dark:bg-amber-500/5 p-4 space-y-1"
+        >
+          <p className="text-sm font-semibold text-amber-700 dark:text-amber-400">
+            El descuento global se ajustará al guardar.
+          </p>
+          <p className="text-xs text-slate-600 dark:text-slate-300">
+            De{" "}
+            <span className="font-mono font-semibold">
+              {formatCurrency(descuentoAjuste.from, formProps.monedaCodigo)}
+            </span>{" "}
+            a{" "}
+            <span className="font-mono font-semibold">
+              {formatCurrency(descuentoAjuste.to, formProps.monedaCodigo)}
+            </span>
+          </p>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+            {descuentoAjuste.from < 0
+              ? "Un descuento no puede ser negativo."
+              : "El descuento no puede ser mayor que el subtotal de las partidas."}{" "}
+            El gran total se calcula con el descuento ajustado.
           </p>
         </div>
       )}

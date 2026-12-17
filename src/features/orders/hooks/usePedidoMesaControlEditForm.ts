@@ -74,7 +74,17 @@ import { getLocalTodayDate } from "@/src/utils/formatDate";
 import { usePedidoMesaControlContexto } from "./usePedidoMesaControlContexto";
 import type { PedidoMesaControlContexto } from "../interfaces/pedido-mesa-control-contexto.interface";
 import { useUpdatePedidoMesaControl } from "./useUpdatePedidoMesaControl";
-import { computeCarriedDiscountSubtotals } from "@/src/features/quotes/utils/quoteFormSubtotals";
+import {
+  computeCarriedDiscountSubtotals,
+  getCarriedDiscountAdjustment,
+} from "@/src/features/quotes/utils/quoteFormSubtotals";
+import {
+  computePedidoMesaControlTotals,
+  isDroppedServiceRow,
+  requiresServiceName,
+  toPayloadServiceQuantity,
+  withPayloadPrices,
+} from "../utils/pedidoMesaControlTotals";
 import type {
   PedidoDetail,
   PedidoDetalleLinea,
@@ -254,8 +264,10 @@ const mapLineaToQuoteItem = (
 
   const cantidadTotal = linea.tallas.reduce((sum, talla) => sum + talla.cantidad, 0);
   const precio = Number(linea.precio_unitario) || 0;
-  // `subtotal_linea` es columna muerta (siempre 0), así que el importe se
-  // calcula local — mismo criterio que la edición de cotizaciones.
+  // El importe se calcula local, no se lee de `subtotal_linea`: el formulario
+  // lo recalcula al editar cantidades y precios, y esa columna (que el servidor
+  // llena al guardar desde nucleo-erp#1121) sigue en 0 en los pedidos que no se
+  // han vuelto a guardar. Mismo criterio que la edición de cotizaciones.
   const importe = Number((cantidadTotal * precio).toFixed(2));
   const bordadoConfig = asBordadoConfig(primeraTalla?.bordado_config ?? null);
 
@@ -487,11 +499,14 @@ const mapPedidoDetailToFormValues = (
  * de catálogo. Por eso se ARRASTRA el guardado (antes, abrir y guardar sin
  * tocar nada lo mandaba en 0 y subía el `gran_total` facturado).
  *
- * `subtotal` es BRUTO desde EC-1085 (la convención que la cotización tiene en
- * el servidor desde EC-1084): el descuento se resta antes del IVA, sobre
- * `baseSubtotal`. El `gran_total` es el mismo que antes, cuando el `subtotal`
- * enviado ya venía neto. El pedido aún guarda sus montos tal cual llegan
- * (nucleo-erp#1832) y los copia a su cotización.
+ * `subtotal` es BRUTO y el descuento se resta antes del IVA, sobre
+ * `baseSubtotal`. Desde nucleo-erp#1915 (#1832) el servidor recalcula
+ * `subtotal` y `gran_total` del pedido en cada guardado, con la cuenta de la
+ * cotización, y los copia a su cotización: el formulario ya no los envía, y su
+ * resumen solo los anticipa (`computePedidoMesaControlTotals`). El servidor
+ * rechaza un descuento mayor que el subtotal; el recorte de
+ * `computeCarriedDiscountSubtotals` lo evita y la pantalla avisa cuando aplica
+ * (`getCarriedDiscountAdjustment`).
  */
 
 /**
@@ -895,11 +910,13 @@ export function usePedidoMesaControlEditForm(pedidoId: number) {
    * guardado sin cambios no los ponga en cero (ver `computeCarriedDiscountSubtotals`).
    *
    * `ieps` se reenvía como el MISMO string que devolvió el servidor, sin
-   * reformatear, y NO entra en el `gran_total`: el alta de cotización tampoco lo
-   * suma, así que incluirlo cambiaría el total guardado.
+   * reformatear, y SÍ entra en el `gran_total`: el servidor lo suma a la base
+   * antes del IVA (nucleo-erp#1915), así que la vista previa también
+   * (`computePedidoMesaControlTotals`).
    */
   const storedDescuentoGlobal = Number(pedidoData?.descuento_global) || 0;
   const storedIeps = pedidoData?.ieps ?? "0.00";
+  const storedIepsAmount = Number(storedIeps) || 0;
 
   const userName = session?.user?.name || "Usuario";
   const sellerName = userName;
@@ -1248,13 +1265,17 @@ export function usePedidoMesaControlEditForm(pedidoId: number) {
    * otro servicio, el último. Se corta con el error sobre su propio campo.
    */
   const requireNombresDeServiciosBase = useCallback(() => {
-    const index = extraServices
-      .slice(0, serviciosExtrasBase)
-      .findIndex((service) => !(service.nombre ?? "").trim());
+    // También uno AÑADIDO con monto u otro dato y sin nombre: el payload ya no lo
+    // descarta en silencio (solo descarta filas nuevas vacías, `isDroppedServiceRow`).
+    const index = extraServices.findIndex((service, i) =>
+      requiresServiceName(service, i, serviciosExtrasBase),
+    );
     if (index === -1) return true;
     setFieldError(
       `servicios_extras.${index}.nombre`,
-      "Este servicio ya existe en el pedido: ponle nombre en vez de vaciarlo.",
+      index < serviciosExtrasBase
+        ? "Este servicio ya existe en el pedido: ponle nombre en vez de vaciarlo."
+        : "Ponle nombre a este servicio o quítalo.",
     );
     return false;
   }, [extraServices, serviciosExtrasBase, setFieldError]);
@@ -1349,13 +1370,19 @@ export function usePedidoMesaControlEditForm(pedidoId: number) {
 
       setErrorTree({});
 
-      // ── Cálculo de importes (client-side; el backend los guarda verbatim) ──
-      const normalizedItems = (parsed.data.items ?? []).map(normalizeItem);
-      const {
-        subtotal: subtotalAmount,
-        descuentoTotal: descuentoTotalAmount,
-        baseSubtotal: baseSubtotalAmount,
-      } = computeCarriedDiscountSubtotals(normalizedItems, storedDescuentoGlobal);
+      // ── Importes de cabecera ──────────────────────────────────────────────
+      // `subtotal` y `gran_total` no viajan: desde nucleo-erp#1915 el servidor
+      // los recalcula de los renglones y cargos en cada guardado e ignora los
+      // del cliente (los dos tienen default en el modelo: son opcionales). Sí
+      // viaja el descuento global, que el servidor no deriva de nada.
+      // Mismas partidas que la vista previa y el aviso: el precio a centavos que
+      // viaja en `detalle` (`withPayloadPrices`), así el recorte nunca deja un
+      // descuento mayor al subtotal que calcula el servidor.
+      const payloadItems = withPayloadPrices(parsed.data.items ?? []);
+      const { descuentoTotal: descuentoTotalAmount } = computeCarriedDiscountSubtotals(
+        payloadItems,
+        storedDescuentoGlobal,
+      );
 
       const servicioEnvio = parsed.data.servicioEnvioActivo ? (parsed.data.envio ?? 0) : 0;
       const programaBordados = parsed.data.programaBordadosActivo
@@ -1366,22 +1393,6 @@ export function usePedidoMesaControlEditForm(pedidoId: number) {
         : 0;
       const serigrafia = parsed.data.serigrafiaActivo ? (parsed.data.serigrafia ?? 0) : 0;
       const reflejante = parsed.data.reflejanteActivo ? (parsed.data.reflejante ?? 0) : 0;
-      const extraServicesTotal = parsed.data.servicios_extras.reduce(
-        (sum, service) => sum + (service.monto ?? 0) * (service.cantidad ?? 0),
-        0,
-      );
-      const extras =
-        (parsed.data.flete ?? 0) +
-        (parsed.data.seguros ?? 0) +
-        servicioEnvio +
-        programaBordados +
-        bordadoPantalones +
-        serigrafia +
-        reflejante +
-        extraServicesTotal;
-      const ivaRateDecimal = IVA_TASA_FIJA / 100;
-      const ivaTotal = Number(((baseSubtotalAmount + extras) * ivaRateDecimal).toFixed(2));
-      const granTotalAmount = Number((baseSubtotalAmount + extras + ivaTotal).toFixed(2));
 
       const condicion = parsed.data.condicionPago ?? "100_anticipo";
       const resolvedRegimenFiscalPk = resolveRegimenFiscalPk(parsed.data.regimenFiscal);
@@ -1470,14 +1481,11 @@ export function usePedidoMesaControlEditForm(pedidoId: number) {
           flete: parsed.data.flete ? String(parsed.data.flete.toFixed(2)) : "0.00",
           seguros: parsed.data.seguros ? String(parsed.data.seguros.toFixed(2)) : "0.00",
           anticipo: parsed.data.anticipo ? String(parsed.data.anticipo.toFixed(2)) : "0.00",
-          subtotal: String(subtotalAmount.toFixed(2)),
           descuento_global: String(descuentoTotalAmount.toFixed(2)),
-          // Arrastre verbatim: el formulario no tiene campo de IEPS (el JSX
-          // compartido lo pinta como "$0.00" fijo), así que recalcularlo solo
-          // podía borrarlo.
+          // Arrastre verbatim: el formulario no tiene campo de IEPS (el resumen
+          // solo pinta el guardado), así que recalcularlo solo podía borrarlo.
           ieps: storedIeps,
           iva: IVA_TASA_FIJA,
-          gran_total: String(granTotalAmount.toFixed(2)),
         },
         detalle,
         /* `nombre` es `CharField(max_length=150)` requerido y no admite blanco,
@@ -1491,15 +1499,12 @@ export function usePedidoMesaControlEditForm(pedidoId: number) {
          * que se quede sin nombre se corta antes, en
          * `requireNombresDeServiciosBase`. */
         servicios_extras: parsed.data.servicios_extras
-          .filter(
-            (service, index) =>
-              index < serviciosExtrasBase || (service.nombre ?? "").trim().length > 0,
-          )
+          .filter((service, index) => !isDroppedServiceRow(service, index, serviciosExtrasBase))
           .map((service) => ({
             nombre: (service.nombre ?? "").trim(),
             monto: String((service.monto ?? 0).toFixed(2)),
-            // `min_value=1` en el serializer.
-            cantidad: Math.max(1, service.cantidad ?? 1),
+            // `min_value=1` en el serializer; la vista previa usa la misma regla.
+            cantidad: toPayloadServiceQuantity(service.cantidad),
             visible_en_factura:
               service.id != null
                 ? (extraServicesVisibilityRef.current[service.id] ?? true)
@@ -1643,14 +1648,18 @@ export function usePedidoMesaControlEditForm(pedidoId: number) {
   };
 
   const watchedItems = useMemo(() => values.items ?? [], [values.items]);
+  // Las partidas con el precio a centavos que manda el payload (`withPayloadPrices`):
+  // vista previa, aviso del recorte y guardado parten del mismo bruto que el servidor.
+  const payloadPricedItems = useMemo(() => withPayloadPrices(watchedItems), [watchedItems]);
   const { subtotal, descuentoTotal, ivaAmount, granTotal, saldoPendiente } = useMemo(() => {
-    // MISMA fórmula que el payload (`computeCarriedDiscountSubtotals`): lo que se pinta en el
-    // resumen tiene que ser exactamente lo que se va a guardar.
+    // El descuento con la MISMA función y las mismas partidas que el payload
+    // (`computeCarriedDiscountSubtotals`); IVA y gran total con la cuenta del servidor
+    // (`computePedidoMesaControlTotals`), que es quien los guarda.
     const {
       subtotal: nextSubtotal,
       descuentoTotal: nextDescuentoTotal,
       baseSubtotal: nextBaseSubtotal,
-    } = computeCarriedDiscountSubtotals(watchedItems, storedDescuentoGlobal);
+    } = computeCarriedDiscountSubtotals(payloadPricedItems, storedDescuentoGlobal);
     const servicioEnvioTotal = values.servicioEnvioActivo ? Number(values.envio) || 0 : 0;
     const programaBordadosTotal = values.programaBordadosActivo
       ? Number(values.programa_bordados) || 0
@@ -1660,21 +1669,27 @@ export function usePedidoMesaControlEditForm(pedidoId: number) {
       : 0;
     const serigrafiaTotal = values.serigrafiaActivo ? Number(values.serigrafia) || 0 : 0;
     const reflejanteTotal = values.reflejanteActivo ? Number(values.reflejante) || 0 : 0;
-    const extraServicesTotal = extraServices.reduce(
-      (sum, service) => sum + (Number(service.monto) || 0) * (Number(service.cantidad) || 0),
-      0,
+    const extraServicesAmounts = extraServices
+      .filter((service, index) => !isDroppedServiceRow(service, index, serviciosExtrasBase))
+      .map((service) => ({
+      monto: Number(service.monto) || 0,
+      cantidad: toPayloadServiceQuantity(service.cantidad),
+    }));
+    const { ivaAmount: nextIvaAmount, granTotal: nextGranTotal } = computePedidoMesaControlTotals(
+      nextBaseSubtotal,
+      {
+        flete: nonNegativeAmount(values.flete),
+        seguros: nonNegativeAmount(values.seguros),
+        ieps: storedIepsAmount,
+        envio: servicioEnvioTotal,
+        programaBordados: programaBordadosTotal,
+        bordadoPantalonesExtras: bordadoPantalonesTotal,
+        serigrafia: serigrafiaTotal,
+        reflejante: reflejanteTotal,
+        serviciosExtras: extraServicesAmounts,
+      },
+      IVA_TASA_FIJA,
     );
-    const extras =
-      nonNegativeAmount(values.flete) +
-      nonNegativeAmount(values.seguros) +
-      servicioEnvioTotal +
-      programaBordadosTotal +
-      bordadoPantalonesTotal +
-      serigrafiaTotal +
-      reflejanteTotal +
-      extraServicesTotal;
-    const nextIvaAmount = Number(((nextBaseSubtotal + extras) * (IVA_TASA_FIJA / 100)).toFixed(2));
-    const nextGranTotal = Number((nextBaseSubtotal + extras + nextIvaAmount).toFixed(2));
     const nextSaldoPendiente = Number(
       (nextGranTotal - nonNegativeAmount(values.anticipo)).toFixed(2),
     );
@@ -1686,7 +1701,7 @@ export function usePedidoMesaControlEditForm(pedidoId: number) {
       saldoPendiente: nextSaldoPendiente,
     };
   }, [
-    watchedItems,
+    payloadPricedItems,
     values.anticipo,
     values.bordadoPantalonesExtrasActivo,
     values.bordado_pantalones_extras,
@@ -1701,8 +1716,15 @@ export function usePedidoMesaControlEditForm(pedidoId: number) {
     values.seguros,
     values.servicioEnvioActivo,
     extraServices,
+    serviciosExtrasBase,
     storedDescuentoGlobal,
+    storedIepsAmount,
   ]);
+
+  /* El recorte del descuento arrastrado (`computeCarriedDiscountSubtotals`) se
+   * guarda sin preguntar: el servidor lo acepta y sube el `gran_total`. La
+   * pantalla lo avisa con el antes y el después (EC-1135). */
+  const descuentoAjuste = getCarriedDiscountAdjustment(payloadPricedItems, storedDescuentoGlobal);
 
   useRevalidateAnticipoOnTotalChange(crossRules, granTotal);
 
@@ -2140,6 +2162,7 @@ export function usePedidoMesaControlEditForm(pedidoId: number) {
     contextoBloqueos: bloqueoTardio ?? contextoBloqueos,
     contextoError,
     serviciosExtrasBase,
+    descuentoAjuste,
 
     // ── Contrato compartido con QuoteFormContent ─────────────────────────────
     form,
@@ -2230,5 +2253,7 @@ export function usePedidoMesaControlEditForm(pedidoId: number) {
     openSizesEdit,
     handleSizesEditSave,
     handleSizesEditOpenChange,
+    // El renglón IEPS del resumen: el mismo importe que ya entra en `granTotal`.
+    iepsAmount: storedIepsAmount,
   };
 }

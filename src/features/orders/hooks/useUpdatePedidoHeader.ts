@@ -3,57 +3,13 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { AxiosError } from "axios";
-import { firstDrfMessage } from "@/src/utils/firstDrfMessage";
 import { updatePedidoHeader } from "../services/actions";
 import type { PedidoHeaderUpdate } from "../interfaces/pedido-update.interface";
+import { extractPedidoHeaderErrorMessage } from "../utils/pedidoHeaderErrors";
 import { pedidoDetailQueryKey } from "./usePedidoDetail";
 import { pedidoTrazabilidadQueryKey } from "./usePedidoTrazabilidad";
 
-/**
- * Claves del 400 que se muestran en el toast, en orden de prioridad. Mismo
- * criterio que `useProgramarPedido`, más las de campo: aquí no hay formulario
- * donde marcarlas, así que su mensaje también va al toast.
- *
- * - `permiso`: el cuerpo trae `clasificacion`/`fecha_confirmacion` y el usuario
- *   no es mesa de control — HTTP 400 con el mensaje plano bajo la clave, no un
- *   403.
- * - `detail`: `APIException` genéricos de DRF.
- * - `clasificacion` / `fecha_confirmacion` / `non_field_errors`: validación.
- */
-const MESSAGE_KEYS = [
-  "permiso",
-  "detail",
-  "clasificacion",
-  "fecha_confirmacion",
-  "non_field_errors",
-] as const;
-
 const FALLBACK_ERROR = "No se pudo actualizar el pedido";
-
-/**
- * Mensaje de un cuerpo de error del PATCH, sea cual sea su estatus (400, 403…):
- *
- * - ARREGLO en la raíz (`["…"]`): `ValidationError("texto")` no ligado a campo.
- * - Objeto: las claves de `MESSAGE_KEYS` en orden (`detail` cubre el 403 de
- *   las clases de permiso de DRF) y, al final, el `{ error }` que usan otras
- *   vistas del backend.
- */
-const extractMessage = (data: unknown): string | undefined => {
-  if (Array.isArray(data)) {
-    for (const entry of data) {
-      const message = firstDrfMessage(entry);
-      if (message) return message;
-    }
-    return undefined;
-  }
-  if (!data || typeof data !== "object") return undefined;
-  const body = data as Record<string, unknown>;
-  for (const key of MESSAGE_KEYS) {
-    const message = firstDrfMessage(body[key]);
-    if (message) return message;
-  }
-  return typeof body.error === "string" && body.error ? body.error : undefined;
-};
 
 type UpdatePedidoHeaderVariables = {
   pedidoId: number;
@@ -109,7 +65,7 @@ export const useUpdatePedidoHeader = () => {
     onError: (error) => {
       let message: string | undefined;
       if (error instanceof AxiosError) {
-        message = extractMessage(error.response?.data);
+        message = extractPedidoHeaderErrorMessage(error.response?.data);
         // `get_object` acota por empresa: un pedido ajeno responde 404.
         if (error.response?.status === 404) {
           message = "El pedido no existe o no pertenece a tu empresa.";
