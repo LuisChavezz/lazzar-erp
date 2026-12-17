@@ -107,7 +107,7 @@ const FolioCell = ({
   // confirmarse o eliminarse. Autorizada en adelante, ninguna de las dos.
   const unconfirmed = isPurchaseOrderUnconfirmed(order.estatus);
   // Lo que le falta para autorizarse, según el backend (`undefined` = nada).
-  const confirmBlocked = confirmBlockedReason(order.faltantes_autorizar);
+  const confirmBlocked = confirmBlockedReason(order);
 
   // Borrador, pendiente o autorizada: la orden puede editarse. Guardar una
   // autorizada la regresa a pendiente (lo avisa el wizard).

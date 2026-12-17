@@ -1,10 +1,12 @@
 import { WarningFilledIcon } from "@/src/components/Icons";
-import { faltanteAutorizarLabels } from "../constants/purchaseOrderFaltantes";
-import type { FaltanteAutorizar } from "../interfaces/purchase-order.interface";
+import {
+  faltanteAutorizarLabels,
+  type PurchaseOrderFaltantesSource,
+} from "../constants/purchaseOrderFaltantes";
 
 interface PurchaseOrderFaltantesNoticeProps {
-  /** `faltantes_autorizar` del detalle, tal como llega del backend. */
-  faltantes: readonly FaltanteAutorizar[] | null | undefined;
+  /** La orden del detalle: su estatus y su `faltantes_autorizar`. */
+  order: PurchaseOrderFaltantesSource;
   /** Id del aviso: "Confirmar" lo referencia con `aria-describedby`. */
   id: string;
   /** El usuario puede editar la orden (`E-COMPRAS-OC` y estatus editable). */
@@ -13,16 +15,17 @@ interface PurchaseOrderFaltantesNoticeProps {
 
 /**
  * Aviso del detalle de la OC con lo que le falta para confirmarse
- * (`faltantes_autorizar`, EC-1137). Solo con faltantes: `[]` (lista para
- * confirmarse), `null` (su estatus ya no se confirma) o el campo ausente no
- * pintan nada. Mismo recuadro ámbar que los avisos de CxC y CxP.
+ * (`faltantes_autorizar`, EC-1137). Solo con faltantes y en Borrador o
+ * Pendiente (`pendingAuthorizationItems`): `[]`, `null`, el campo ausente o una
+ * orden ya cancelada o autorizada no pintan nada. Mismo recuadro ámbar que
+ * los avisos de CxC y CxP.
  */
 export function PurchaseOrderFaltantesNotice({
-  faltantes,
+  order,
   id,
   canEdit,
 }: PurchaseOrderFaltantesNoticeProps) {
-  const labels = faltanteAutorizarLabels(faltantes);
+  const labels = faltanteAutorizarLabels(order);
   if (!labels.length) return null;
 
   return (
