@@ -1,14 +1,10 @@
 "use client";
 
 import { FormInput } from "@/src/components/FormInput";
-import { FormSelect } from "@/src/components/FormSelect";
 import { FormTextarea } from "@/src/components/FormTextarea";
 import { FormCancelButton, FormSubmitButton } from "@/src/components/FormButtons";
 import { CheckCircleIcon } from "@/src/components/Icons";
-import {
-  ESTATUS_PAQUETE_TECNICO_OPTIONS,
-  EXISTENCE_FIELDS,
-} from "../constants/criticalPathChoices";
+import { EXISTENCE_FIELDS } from "../constants/criticalPathChoices";
 import { useCriticalPathForm } from "../hooks/useCriticalPathForm";
 import type { ProductionOrderCriticalPath } from "../interfaces/production-order-critical-path.interface";
 import type {
@@ -17,6 +13,10 @@ import type {
 } from "../schemas/production-order-critical-path.schema";
 import { formatCriticalPathDateTime } from "../utils/criticalPathFormat";
 import type { DATE_FIELDS } from "../utils/criticalPathForm";
+import {
+  CRITICAL_PATH_STAGES as STAGES,
+  type CriticalPathStageKey,
+} from "../utils/criticalPathStages";
 
 /** Solo los campos de fecha reales: `renderDate` no acepta otro string. */
 type DateField = (typeof DATE_FIELDS)[number];
@@ -25,22 +25,7 @@ type BooleanField = {
   [K in CriticalPathField]: CriticalPathValues[K] extends boolean ? K : never;
 }[CriticalPathField];
 
-/**
- * Etapas de la ruta crítica, en el orden del backend, con el dato GUARDADO que
- * marca cada una como cumplida. Solo alimentan el resumen de avance y el
- * encabezado de cada sección: no cambian qué se captura ni qué se envía.
- */
-const STAGES = [
-  { key: "desarrollo", title: "Desarrollo de producto", isDone: (d: ProductionOrderCriticalPath) => Boolean(d.fecha_liberacion_paquete_tecnico) },
-  { key: "telas", title: "Telas y avíos", isDone: (d: ProductionOrderCriticalPath) => Boolean(d.kit_completo) },
-  { key: "trazo", title: "Trazo", isDone: (d: ProductionOrderCriticalPath) => Boolean(d.fecha_trazo) },
-  { key: "corte", title: "Corte", isDone: (d: ProductionOrderCriticalPath) => Boolean(d.fecha_real_corte) },
-  { key: "produccion", title: "Producción", isDone: (d: ProductionOrderCriticalPath) => Boolean(d.corte_recibido) },
-] as const;
-
-type StageKey = (typeof STAGES)[number]["key"];
-
-const stageId = (key: StageKey) => `ruta-critica-${key}`;
+const stageId = (key: CriticalPathStageKey) => `ruta-critica-${key}`;
 
 /** Encabezado de una etapa: número (o palomita si ya se cumplió) y nombre. */
 function StageHeader({ index, title, done }: { index: number; title: string; done: boolean }) {
@@ -90,7 +75,7 @@ function StageProgress({ data }: { data: ProductionOrderCriticalPath }) {
           style={{ width: `${pct}%` }}
         />
       </div>
-      <ol className="grid grid-cols-5 gap-1.5">
+      <ol className="grid grid-cols-4 gap-1.5">
         {STAGES.map((stage, index) => {
           const isDone = stage.isDone(data);
           return (
@@ -240,40 +225,9 @@ export function CriticalPathForm({
           </p>
         )}
         <fieldset disabled={isPending || readOnly} className="space-y-4">
-          {/* ── Desarrollo de producto ─────────────────────────────────── */}
-          <section id={stageId("desarrollo")} className="scroll-mt-2">
-            <StageHeader index={0} title="Desarrollo de producto" done={STAGES[0].isDone(data)} />
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {renderDate("fecha_liberacion_paquete_tecnico", "Liberación del paquete técnico")}
-              <form.Field name="estatus_paquete_tecnico">
-                {(field) => (
-                  <FormSelect
-                    label="Estatus del paquete técnico"
-                    className="py-2!"
-                    name={field.name}
-                    value={field.state.value}
-                    error={getError("estatus_paquete_tecnico")}
-                    onChange={(event) => {
-                      field.handleChange(event.target.value as CriticalPathValues["estatus_paquete_tecnico"]);
-                      clearFieldErrors("estatus_paquete_tecnico");
-                    }}
-                    onBlur={field.handleBlur}
-                  >
-                    <option value="">Sin estatus</option>
-                    {ESTATUS_PAQUETE_TECNICO_OPTIONS.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </FormSelect>
-                )}
-              </form.Field>
-            </div>
-          </section>
-
           {/* ── Telas y avíos ──────────────────────────────────────────── */}
-          <section id={stageId("telas")} className="scroll-mt-2 border-t border-slate-100 dark:border-white/10 pt-4">
-            <StageHeader index={1} title="Telas y avíos" done={STAGES[1].isDone(data)} />
+          <section id={stageId("telas")} className="scroll-mt-2">
+            <StageHeader index={0} title="Telas y avíos" done={STAGES[0].isDone(data)} />
             <div className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {EXISTENCE_FIELDS.map(({ field, stamp, label }) =>
@@ -351,7 +305,7 @@ export function CriticalPathForm({
 
           {/* ── Trazo ─────────────────────────────────────────────────── */}
           <section id={stageId("trazo")} className="scroll-mt-2 border-t border-slate-100 dark:border-white/10 pt-4">
-            <StageHeader index={2} title="Trazo" done={STAGES[2].isDone(data)} />
+            <StageHeader index={1} title="Trazo" done={STAGES[1].isDone(data)} />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {renderDate("fecha_trazo", "Fecha de trazo")}
             </div>
@@ -359,7 +313,7 @@ export function CriticalPathForm({
 
           {/* ── Corte ─────────────────────────────────────────────────── */}
           <section id={stageId("corte")} className="scroll-mt-2 border-t border-slate-100 dark:border-white/10 pt-4">
-            <StageHeader index={3} title="Corte" done={STAGES[3].isDone(data)} />
+            <StageHeader index={2} title="Corte" done={STAGES[2].isDone(data)} />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {renderDate("fecha_real_corte", "Fecha real de corte")}
               <form.Field name="cantidad_real_corte">
@@ -401,7 +355,7 @@ export function CriticalPathForm({
 
           {/* ── Producción ────────────────────────────────────────────── */}
           <section id={stageId("produccion")} className="scroll-mt-2 border-t border-slate-100 dark:border-white/10 pt-4">
-            <StageHeader index={4} title="Producción" done={STAGES[4].isDone(data)} />
+            <StageHeader index={3} title="Producción" done={STAGES[3].isDone(data)} />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {renderCheckbox("corte_recibido", "Corte recibido")}
             </div>

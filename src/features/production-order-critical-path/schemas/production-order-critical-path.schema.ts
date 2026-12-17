@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { isCompleteDateEntry } from "@/src/utils/formatDate";
-import { ESTATUS_PAQUETE_TECNICO_VALUES } from "../constants/criticalPathChoices";
 
 /**
  * Formulario de la ruta crítica. Los inputs trabajan en string: una fecha o un
@@ -31,8 +30,6 @@ const cantidadRealCorte = z
   .refine((raw) => raw.trim() === "" || /^\d+$/.test(raw.trim()), CANTIDAD_ENTERA_MESSAGE);
 
 const CriticalPathObject = z.object({
-  fecha_liberacion_paquete_tecnico: optionalDate,
-  estatus_paquete_tecnico: z.union([z.literal(""), z.enum(ESTATUS_PAQUETE_TECNICO_VALUES)]),
   existencia_tela: z.boolean(),
   sin_existencia_tela: z.boolean(),
   existencia_avios: z.boolean(),

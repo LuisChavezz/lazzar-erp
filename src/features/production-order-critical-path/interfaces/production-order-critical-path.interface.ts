@@ -1,32 +1,32 @@
-import type { EstatusPaqueteTecnico } from "../constants/criticalPathChoices";
-
 /**
  * Ruta crítica de una orden de producción —
  * `GET|PATCH /produccion/orden-produccion/{op_id}/ruta-critica/`.
  *
- * Un registro por OP, pura captura de datos: sin máquina de estados ni efectos
- * en inventario. GET y PATCH responden con la MISMA forma. La respuesta
+ * Un registro por OP, captura de datos sin efectos en inventario. GET y PATCH
+ * responden con la MISMA forma. Desde EC-1130 capturar un campo de la ruta en
+ * una OP Pendiente la pasa a Preparación, pero la respuesta no trae el estatus:
+ * hay que releer la OP para verlo. La respuesta
  * real SÍ trae `op_id` (comprobado el 2026-10-10), pero no folio ni estatus;
  * `op_id` no se tipa porque nada lo lee: el que abre el diálogo ya lo conoce.
  *
  * El GET siempre responde; el PATCH se rechaza con 409 `{ msg }` si la OP está
- * Completada (5) o Cancelada (7) — ver `isClosedProductionOrderStatus`.
+ * Completada (5) o Cancelada (7) — ver `isClosedProductionOrderStatus` — y con
+ * 404 `{ msg }` si la OP se dio de baja.
  *
  * El GET no escribe: una OP sin captura responde los valores por defecto con
  * `updated_at: null`, y el renglón nace en el primer PATCH. Se pide solo al
  * abrir el diálogo porque nada más lo muestra y cada apertura necesita una
  * lectura fresca, no porque pedirlo tenga efectos.
  *
- * Nombres de campo EXACTOS del backend, tomados de una respuesta real.
+ * Nombres de campo EXACTOS del backend, tomados de una respuesta real. Los del
+ * paquete técnico (`fecha_liberacion_paquete_tecnico`, `estatus_paquete_tecnico`
+ * y su `_display`) siguen llegando, pero desarrollo de producto dejó de ser
+ * etapa en EC-1130 y no se tipan: nada los lee ni los envía.
  * Fechas "yyyy-mm-dd"; datetimes con offset (`-06:00`).
  */
 
 /** Campos que el PATCH acepta. */
 export interface CriticalPathWritableFields {
-  // ── Desarrollo de producto ──
-  fecha_liberacion_paquete_tecnico: string | null;
-  estatus_paquete_tecnico: EstatusPaqueteTecnico | null;
-
   // ── Telas y avíos ──
   // Casillas INDEPENDIENTES: el backend no las excluye entre sí.
   existencia_tela: boolean;
@@ -60,8 +60,6 @@ export interface CriticalPathWritableFields {
 
 /** Campos de solo lectura que calcula el servidor. */
 export interface CriticalPathReadOnlyFields {
-  /** Etiqueta ya resuelta de `estatus_paquete_tecnico`; `null` sin estatus. */
-  estatus_paquete_tecnico_display: string | null;
   /**
    * Sellos de las casillas de EXISTENCIA (la del mismo nombre). El servidor los
    * pone en "ahora" cada vez que la casilla CAMBIA de valor, en ambos sentidos:
