@@ -1,5 +1,8 @@
 import { expect, test } from "@playwright/test";
-import { computePedidoMesaControlTotals } from "@/src/features/orders/utils/pedidoMesaControlTotals";
+import {
+  computePedidoMesaControlTotals,
+  withPayloadPrices,
+} from "@/src/features/orders/utils/pedidoMesaControlTotals";
 import { computeCarriedDiscountSubtotals } from "@/src/features/quotes/utils/quoteFormSubtotals";
 import { normalizeItem } from "@/src/features/quotes/utils/quoteFormErrorTree";
 import type { QuoteItem } from "@/src/features/quotes/interfaces/quote.interface";
@@ -66,7 +69,7 @@ const previewGranTotal = ({
   reflejante: number;
 }) => {
   const { baseSubtotal } = computeCarriedDiscountSubtotals(
-    lineas.map(([cantidad, precio]) => item(cantidad, precio)),
+    withPayloadPrices(lineas.map(([cantidad, precio]) => item(cantidad, precio))),
     descuento,
   );
   return computePedidoMesaControlTotals(
@@ -80,7 +83,7 @@ const previewGranTotal = ({
       bordadoPantalonesExtras,
       serigrafia,
       reflejante,
-      serviciosExtras: servicios.reduce((sum, [monto, cantidad]) => sum + monto * cantidad, 0),
+      serviciosExtras: servicios.map(([monto, cantidad]) => ({ monto, cantidad })),
     },
     IVA,
   );
@@ -165,7 +168,7 @@ test.describe("computePedidoMesaControlTotals", () => {
           bordadoPantalonesExtras: 0,
           serigrafia: 0,
           reflejante: 0,
-          serviciosExtras: 0,
+          serviciosExtras: [],
         },
         IVA,
       );
@@ -178,5 +181,53 @@ test.describe("computePedidoMesaControlTotals", () => {
       if (granTotal !== esperado) distintos.push(amount);
     }
     expect(distintos).toEqual([]);
+  });
+});
+
+test.describe("redondeo a centavos como el payload (code review EC-1135)", () => {
+  /** Lo que el payload de editar-mesa-control manda para un importe o un precio. */
+  const sent = (value: number) => Number(String(value.toFixed(2)));
+
+  test("precio 10.004 × 10: el recorte usa el bruto del servidor y no provoca el 400", () => {
+    const items = withPayloadPrices([item(10, 10.004)]);
+    const { subtotal, descuentoTotal } = computeCarriedDiscountSubtotals(items, 150);
+    // El servidor recibe precio "10.00": su subtotal es 100.00.
+    const serverSubtotal = backendGranTotal({ lineas: [[10, sent(10.004)]], descuento: 0, servicios: [], cargos: [] }) / 1.16;
+    expect(subtotal).toBe(100);
+    expect(Number(serverSubtotal.toFixed(2))).toBe(100);
+    // Lo que se envía como descuento_global no supera ese subtotal.
+    expect(Number(descuentoTotal.toFixed(2))).toBeLessThanOrEqual(100);
+    expect(descuentoTotal).toBe(100);
+  });
+
+  test("un cargo con tres decimales: la vista previa da lo que produce el payload", () => {
+    const flete = 10.005;
+    const seguros = 3.333;
+    const preview = previewGranTotal({
+      lineas: [[2, 99.999]],
+      descuento: 0,
+      servicios: [[12.345, 2]],
+      flete,
+      seguros,
+      ieps: 0,
+      envio: 0,
+      programaBordados: 0,
+      bordadoPantalonesExtras: 0,
+      serigrafia: 0,
+      reflejante: 0,
+    });
+    const esperado = backendGranTotal({
+      lineas: [[2, sent(99.999)]],
+      descuento: 0,
+      servicios: [[sent(12.345), 2]],
+      cargos: [sent(flete), sent(seguros)],
+    });
+    expect(preview.granTotal).toBe(esperado);
+  });
+
+  test("la cotización no cambia: computeCarriedDiscountSubtotals sigue con el precio sin redondear", () => {
+    const { subtotal, descuentoTotal } = computeCarriedDiscountSubtotals([item(10, 10.004)], 150);
+    expect(subtotal).toBeCloseTo(100.04, 10);
+    expect(descuentoTotal).toBeCloseTo(100.04, 10);
   });
 });

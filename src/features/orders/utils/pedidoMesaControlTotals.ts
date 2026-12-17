@@ -17,7 +17,35 @@
  * formulario (IVA a centavos y luego la suma): con montos en centavos y el IVA
  * fijo de 16 % no hay medio centavo exacto, así que coincide con el redondeo
  * único del servidor.
+ *
+ * Cada importe entra redondeado a centavos como lo manda el payload
+ * (`Number(x).toFixed(2)`): los schemas del formulario no limitan decimales, y
+ * el servidor calcula con lo que recibe. Sin esto, un flete de 10.005 o un
+ * precio de 10.004 daban una vista previa y un recorte del descuento distintos
+ * de lo que el servidor guarda (o rechaza).
  */
+import type { QuoteItem } from "@/src/features/quotes/interfaces/quote.interface";
+import { normalizeItem } from "@/src/features/quotes/utils/quoteFormErrorTree";
+
+/** Un importe como lo manda el payload de editar-mesa-control: `Number(x).toFixed(2)`. */
+export const toPayloadCents = (value: number): number => Number(value.toFixed(2));
+
+/**
+ * Las partidas con el precio que manda el payload (`toPayloadCents`) y su
+ * `importe` recalculado con él (`normalizeItem`). Es lo que se pasa a
+ * `computeCarriedDiscountSubtotals` en Mesa de Control (vista previa, aviso y
+ * guardado), para que el bruto y el recorte del descuento salgan del mismo
+ * precio que recibe el servidor. Mesa de Control no carga precios por talla,
+ * así que el bruto de cada partida es `cantidad × precio`.
+ */
+export const withPayloadPrices = (items: readonly QuoteItem[]): QuoteItem[] =>
+  items.map((item) => normalizeItem({ ...item, precio: toPayloadCents(Number(item.precio) || 0) }));
+
+export interface PedidoMesaControlServicioExtra {
+  monto: number;
+  cantidad: number;
+}
+
 export interface PedidoMesaControlCargos {
   flete: number;
   seguros: number;
@@ -28,8 +56,8 @@ export interface PedidoMesaControlCargos {
   bordadoPantalonesExtras: number;
   serigrafia: number;
   reflejante: number;
-  /** Σ `monto × cantidad` de los servicios extra. */
-  serviciosExtras: number;
+  /** Los servicios extra: suman `monto × cantidad`, con el `monto` a centavos. */
+  serviciosExtras: readonly PedidoMesaControlServicioExtra[];
 }
 
 export interface PedidoMesaControlTotals {
@@ -46,16 +74,20 @@ export const computePedidoMesaControlTotals = (
   cargos: PedidoMesaControlCargos,
   ivaPorcentaje: number,
 ): PedidoMesaControlTotals => {
+  const serviciosExtras = cargos.serviciosExtras.reduce(
+    (sum, servicio) => sum + toPayloadCents(servicio.monto) * servicio.cantidad,
+    0,
+  );
   const extras =
-    cargos.flete +
-    cargos.seguros +
-    cargos.ieps +
-    cargos.envio +
-    cargos.programaBordados +
-    cargos.bordadoPantalonesExtras +
-    cargos.serigrafia +
-    cargos.reflejante +
-    cargos.serviciosExtras;
+    toPayloadCents(cargos.flete) +
+    toPayloadCents(cargos.seguros) +
+    toPayloadCents(cargos.ieps) +
+    toPayloadCents(cargos.envio) +
+    toPayloadCents(cargos.programaBordados) +
+    toPayloadCents(cargos.bordadoPantalonesExtras) +
+    toPayloadCents(cargos.serigrafia) +
+    toPayloadCents(cargos.reflejante) +
+    serviciosExtras;
   const ivaAmount = Number(((baseSubtotal + extras) * (ivaPorcentaje / 100)).toFixed(2));
   const granTotal = Number((baseSubtotal + extras + ivaAmount).toFixed(2));
   return { ivaAmount, granTotal };
