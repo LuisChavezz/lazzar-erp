@@ -59,6 +59,19 @@ test.describe("rutaCriticaProgress", () => {
   });
 });
 
+test.describe("llave faltante", () => {
+  test("cuenta como pendiente: sin «undefined» y sin congelar la etapa actual", () => {
+    const sinTrazo = { telas_avios: "completo", corte: "pendiente", produccion: "pendiente" } as RutaCritica;
+    const progress = rutaCriticaProgress(sinTrazo);
+    expect(progress.completed).toBe(1);
+    expect(progress.current?.label).toBe("Trazo");
+
+    const html = renderTracker(sinTrazo);
+    expect(html).toContain("Trazo: pendiente");
+    expect(html).not.toContain("undefined");
+  });
+});
+
 test.describe("RutaCriticaTracker", () => {
   test("muestra la etapa actual con x/4, sin Desarrollo ni undefined", () => {
     const html = renderTracker(ruta({ telas_avios: "completo", trazo: "completo" }));

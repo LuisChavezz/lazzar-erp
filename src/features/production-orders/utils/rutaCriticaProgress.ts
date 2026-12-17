@@ -14,6 +14,16 @@ export const RUTA_CRITICA_ETAPAS: { key: RutaCriticaEtapa; label: string }[] = [
 
 export type RutaCritica = Record<RutaCriticaEtapa, RutaCriticaEstado>;
 
+/**
+ * Estado de una etapa; una llave que el backend no manda cuenta como
+ * `pendiente`. Así un cambio de contrato (EC-1130 quitó `desarrollo`) nunca
+ * pinta "undefined" ni deja la etapa actual fija en la llave que falta.
+ */
+export const rutaCriticaEstado = (
+  ruta: Partial<RutaCritica>,
+  key: RutaCriticaEtapa
+): RutaCriticaEstado => ruta[key] ?? "pendiente";
+
 export interface RutaCriticaProgress {
   /** Etapas en `completo` (0 a 4), las mismas que cuenta `?ordering=ruta_critica`. */
   completed: number;
@@ -22,10 +32,10 @@ export interface RutaCriticaProgress {
   current: (typeof RUTA_CRITICA_ETAPAS)[number] | undefined;
 }
 
-export const rutaCriticaProgress = (ruta: RutaCritica): RutaCriticaProgress => ({
-  completed: RUTA_CRITICA_ETAPAS.filter(({ key }) => ruta[key] === "completo").length,
+export const rutaCriticaProgress = (ruta: Partial<RutaCritica>): RutaCriticaProgress => ({
+  completed: RUTA_CRITICA_ETAPAS.filter(({ key }) => rutaCriticaEstado(ruta, key) === "completo").length,
   total: RUTA_CRITICA_ETAPAS.length,
   current:
-    RUTA_CRITICA_ETAPAS.find(({ key }) => ruta[key] === "en_proceso") ??
-    RUTA_CRITICA_ETAPAS.find(({ key }) => ruta[key] !== "completo"),
+    RUTA_CRITICA_ETAPAS.find(({ key }) => rutaCriticaEstado(ruta, key) === "en_proceso") ??
+    RUTA_CRITICA_ETAPAS.find(({ key }) => rutaCriticaEstado(ruta, key) !== "completo"),
 });

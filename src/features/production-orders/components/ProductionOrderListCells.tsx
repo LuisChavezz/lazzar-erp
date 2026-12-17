@@ -8,7 +8,7 @@ import type {
   ProductionOrderListItem,
   RutaCriticaEstado,
 } from "../interfaces/production-order.interface";
-import { RUTA_CRITICA_ETAPAS, rutaCriticaProgress } from "../utils/rutaCriticaProgress";
+import { RUTA_CRITICA_ETAPAS, rutaCriticaEstado, rutaCriticaProgress } from "../utils/rutaCriticaProgress";
 
 const DASH = <span className="text-xs text-slate-400 dark:text-slate-600">—</span>;
 
@@ -29,20 +29,23 @@ export function RutaCriticaTracker({ order }: { order: ProductionOrderListItem }
   if (!ruta) return DASH;
 
   const { completed: completas, total, current: actual } = rutaCriticaProgress(ruta);
-  const resumen = RUTA_CRITICA_ETAPAS.map(({ key, label }) => `${label}: ${ESTADO_LABEL[ruta[key]]}`).join(" · ");
+  const resumen = RUTA_CRITICA_ETAPAS.map(
+    ({ key, label }) => `${label}: ${ESTADO_LABEL[rutaCriticaEstado(ruta, key)]}`
+  ).join(" · ");
 
   return (
     <div className="flex flex-col gap-1.5" title={resumen} aria-label={`Ruta crítica. ${resumen}`}>
       <ol className="flex items-center">
         {RUTA_CRITICA_ETAPAS.map(({ key, label }, index) => {
-          const estado = ruta[key];
+          const estado = rutaCriticaEstado(ruta, key);
           const dot =
             estado === "completo"
               ? "bg-emerald-500 border-emerald-500"
               : estado === "en_proceso"
                 ? "bg-sky-500 border-sky-500 ring-4 ring-sky-500/20"
                 : "bg-transparent border-slate-300 dark:border-white/20";
-          const prevDone = index > 0 && ruta[RUTA_CRITICA_ETAPAS[index - 1].key] === "completo";
+          const prevDone =
+            index > 0 && rutaCriticaEstado(ruta, RUTA_CRITICA_ETAPAS[index - 1].key) === "completo";
           return (
             <li key={key} className="flex items-center" aria-label={`${label}: ${ESTADO_LABEL[estado]}`}>
               {index > 0 && (
