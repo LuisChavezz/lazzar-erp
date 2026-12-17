@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
+import { useDefinitiveQueryError } from "@/src/hooks/useDefinitiveQueryError";
 import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
-import { retryUnlessClientError } from "@/src/utils/retryUnlessClientError";
 import { shipmentTrackingQueryKey } from "../constants/shipmentQueryKeys";
 import { getShipmentTracking } from "../services/actions";
 import type { ShipmentTracking } from "../interfaces/shipment-tracking.interface";
-import { TRACKING_REFRESH_COOLDOWN_MS, trackingRefreshCooldownRemaining } from "../utils/shipmentTracking";
+import { SHIPMENT_TRACKING_QUERY_OPTIONS, trackingRefetchErrorMessage } from "../utils/shipmentTracking";
+import { trackingCooldown } from "../utils/shipmentTrackingCooldown";
 
 /**
  * Rastreo de UN envío en la paquetería (`GET /wms/despachos/{id}/rastreo/`,
@@ -12,45 +13,43 @@ import { TRACKING_REFRESH_COOLDOWN_MS, trackingRefreshCooldownRemaining } from "
  * retrase abrir el envío.
  *
  * `enabled`: el diálogo está abierto y el envío se rastrea (`canTrackShipment`).
- * `staleTime: 0`: cada apertura vuelve a pedirlo; el backend decide si consulta
- * a la paquetería (vigencia de 60 min, una guía por petición). Un 4xx no se
- * reintenta solo (`retryUnlessClientError`). Un refetch fallido conserva lo
- * mostrado (toast).
+ * `staleTime` de 6 s y sin reintento automático (`SHIPMENT_TRACKING_QUERY_OPTIONS`).
+ * Cada petición arranca el enfriamiento del envío (`trackingCooldown`), que
+ * deshabilita "Actualizar"/"Reintentar" aunque el diálogo se cierre y reabra.
+ *
+ * Un refetch fallido conserva lo mostrado y, en vez del toast genérico, expone
+ * el motivo del backend en `refetchErrorMessage` (aviso dentro de la sección).
  */
 export const useShipmentTracking = (id: number, enabled: boolean) => {
-  const { data, isFetching, isInitialError, error, refetch } = useGuardedQuery<ShipmentTracking>(
-    {
-      queryKey: shipmentTrackingQueryKey(id),
-      queryFn: () => getShipmentTracking(id),
-      enabled,
-      staleTime: 0,
-      retry: retryUnlessClientError,
-    },
-    {
-      toastId: "shipment-tracking-refetch-error",
-      errorMessage: "No se pudo actualizar el rastreo. Se muestra la última consulta.",
-    },
+  const queryKey = shipmentTrackingQueryKey(id);
+  const { data, dataUpdatedAt, errorUpdatedAt, isFetching, isInitialError, error, refetch } =
+    useGuardedQuery<ShipmentTracking>(
+      {
+        queryKey,
+        queryFn: () => {
+          trackingCooldown.start(id);
+          return getShipmentTracking(id);
+        },
+        enabled,
+        ...SHIPMENT_TRACKING_QUERY_OPTIONS,
+      },
+      { toastId: "shipment-tracking-refetch-error", silent: true },
+    );
+  const refetchFailed = data !== undefined && errorUpdatedAt > dataUpdatedAt;
+  // `useGuardedQuery` solo expone `error` en la carga inicial: el de la
+  // relectura se lee de la caché (`errorUpdatedAt` identifica cada fallo).
+  const cachedError = useDefinitiveQueryError(queryKey, refetchFailed, errorUpdatedAt);
+  const refetchErrorMessage = trackingRefetchErrorMessage({
+    hasData: data !== undefined,
+    dataUpdatedAt,
+    errorUpdatedAt,
+    error: cachedError,
+  });
+  const coolingDown = useSyncExternalStore(
+    trackingCooldown.subscribe,
+    () => trackingCooldown.isCoolingDown(id),
+    () => false,
   );
 
-  return { tracking: data, isFetching, isInitialError, error, refetch };
-};
-
-/**
- * Enfriamiento del botón "Actualizar" del rastreo: tras cada uso queda
- * deshabilitado `TRACKING_REFRESH_COOLDOWN_MS` (el backend separa sus llamadas
- * a la paquetería 5 s; antes respondería lo guardado sin consultar).
- */
-export const useTrackingRefreshCooldown = () => {
-  const [startedAt, setStartedAt] = useState<number | null>(null);
-
-  useEffect(() => {
-    if (startedAt === null) return;
-    const id = setTimeout(
-      () => setStartedAt(null),
-      trackingRefreshCooldownRemaining(startedAt, Date.now(), TRACKING_REFRESH_COOLDOWN_MS),
-    );
-    return () => clearTimeout(id);
-  }, [startedAt]);
-
-  return { coolingDown: startedAt !== null, start: () => setStartedAt(Date.now()) };
+  return { tracking: data, isFetching, isInitialError, error, refetchErrorMessage, coolingDown, refetch };
 };

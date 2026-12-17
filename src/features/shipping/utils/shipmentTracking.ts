@@ -9,7 +9,10 @@ import {
   SHIPMENT_TRACKING_STATUS_CONFIG,
   SHIPMENT_TRACKING_STATUS_FALLBACK,
 } from "../constants/shipmentTrackingStatus";
-import type { ShipmentTrackingGuia } from "../interfaces/shipment-tracking.interface";
+import type {
+  ShipmentTrackingGuia,
+  ShipmentTrackingUltimoEvento,
+} from "../interfaces/shipment-tracking.interface";
 import type { Shipment } from "../interfaces/shipping.interface";
 
 /**
@@ -25,15 +28,23 @@ export const canTrackShipment = (
   shipment.estado !== "CANCELADO" &&
   (Boolean(shipment.guia?.trim()) || (shipment.guias?.some((g) => Boolean(g.guia?.trim())) ?? false));
 
-/** Espera mínima entre dos "Actualizar": el backend separa sus llamadas a DHL 5 s. */
+/**
+ * Espera mínima entre dos peticiones de rastreo del mismo envío: el backend
+ * separa sus llamadas a DHL 5 s. Es también el `staleTime` de la consulta.
+ */
 export const TRACKING_REFRESH_COOLDOWN_MS = 6_000;
 
-/** Milisegundos que faltan para poder volver a actualizar (0 = ya se puede). */
-export const trackingRefreshCooldownRemaining = (
-  lastRefreshAt: number | null,
-  now: number,
-  cooldownMs: number = TRACKING_REFRESH_COOLDOWN_MS,
-): number => (lastRefreshAt === null ? 0 : Math.max(0, lastRefreshAt + cooldownMs - now));
+/**
+ * Configuración de la consulta del rastreo. `staleTime` = el enfriamiento:
+ * reabrir el diálogo antes de 6 s usa lo cargado y después vuelve a pedirlo.
+ * Sin reintento automático: un reintento a ~1 s caería dentro de la separación
+ * de 5 s del backend y su 503 taparía el error real de la paquetería; se
+ * reintenta con "Reintentar"/"Actualizar", que respetan el enfriamiento.
+ */
+export const SHIPMENT_TRACKING_QUERY_OPTIONS = {
+  staleTime: TRACKING_REFRESH_COOLDOWN_MS,
+  retry: false,
+} as const;
 
 const readable = (text: string | undefined): string | undefined =>
   text?.trim() && !looksLikeHtml(text) ? text : undefined;
@@ -65,8 +76,35 @@ export const shipmentTrackingErrorMessage = (error: unknown): string => {
   return TRACKING_LOAD_FALLBACK;
 };
 
+/**
+ * Mensaje del aviso cuando falla una relectura con el rastreo ya mostrado: el
+ * motivo del backend tal cual, solo si el error es posterior a los datos
+ * (`errorUpdatedAt > dataUpdatedAt`). Una respuesta exitosa posterior lo quita.
+ * `null` si no hay datos (eso lo muestra el error inicial) o no hay falla vigente.
+ */
+export const trackingRefetchErrorMessage = (state: {
+  hasData: boolean;
+  dataUpdatedAt: number;
+  errorUpdatedAt: number;
+  error: unknown;
+}): string | null =>
+  state.hasData && state.error && state.errorUpdatedAt > state.dataUpdatedAt
+    ? shipmentTrackingErrorMessage(state.error)
+    : null;
+
+/**
+ * El estatus de la paquetería cuando la guía no trae eventos (DHL puede dar
+ * solo el estatus): `ultimo_evento` si tiene descripción. Una entrega purgada
+ * (más de 30 días) llega sin descripción: `null`, y se muestra solo su `mensaje`.
+ */
+export const trackingStatusOnlyEvent = (
+  guia: Pick<ShipmentTrackingGuia, "eventos" | "ultimo_evento">,
+): ShipmentTrackingUltimoEvento | null =>
+  guia.eventos.length === 0 && guia.ultimo_evento?.descripcion?.trim() ? guia.ultimo_evento : null;
+
 const NAIVE_DATETIME = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?)?$/;
-const ONE_DIGIT_OFFSET = /([+-])(\d):(\d{2})$/;
+/** Zona al final: `±H:MM`, `±HH:MM`, `±HHMM` o `±HH`. */
+const OFFSET = /([+-])(\d{1,2})(?::?(\d{2}))?$/;
 
 /**
  * Fecha de un evento de rastreo. Con zona horaria se muestra en hora de México
@@ -91,8 +129,12 @@ export const formatTrackingDate = (value: string | null | undefined): string => 
       date.getUTCMinutes() === Number(mm);
     return exact ? formatShortDateTime(date, { timeZone: "UTC" }) : "—";
   }
-  // La spec de DHL documenta zonas de un dígito ("+2:00"), que `Date` no lee.
-  const normalized = text.replace(ONE_DIGIT_OFFSET, (_, sign: string, h: string, min: string) => `${sign}0${h}:${min}`);
+  // `Date` solo lee `±HH:MM` en todos los navegadores (Firefox es estricto); la
+  // spec de DHL documenta zonas como "+2:00", y pueden llegar "+0200" o "+02".
+  const normalized = text.replace(
+    OFFSET,
+    (_, sign: string, h: string, min: string | undefined) => `${sign}${h.padStart(2, "0")}:${min ?? "00"}`,
+  );
   return formatShortDateTime(normalized, { timeZone: MEXICO_TIME_ZONE });
 };
 

@@ -17,9 +17,12 @@ import { useShipmentsFiltros } from "../hooks/useShipmentsTable";
 import { isShipmentCancelled } from "../utils/shipmentCancelAction";
 import { shipmentDisplayStatus } from "../utils/shipmentDelivery";
 
-/** Guías del envío: una por caja (nucleo-erp#1613) o la guía única de antes. */
+/**
+ * Guías distintas del envío: las de sus cajas (nucleo-erp#1613), cada una una
+ * sola vez aunque varias cajas la compartan, o la guía única de antes.
+ */
 export const shipmentGuias = (row: Pick<ShipmentListItem, "guia" | "guias">): string[] =>
-  row.guias && row.guias.length > 0 ? row.guias.map((g) => g.guia) : row.guia ? [row.guia] : [];
+  row.guias && row.guias.length > 0 ? [...new Set(row.guias.map((g) => g.guia))] : row.guia ? [row.guia] : [];
 
 const columnHelper = createColumnHelper<ShipmentListItem>();
 

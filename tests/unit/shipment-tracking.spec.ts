@@ -5,13 +5,17 @@ import type { ShipmentTrackingEstatus } from "@/src/features/shipping/interfaces
 import {
   canTrackShipment,
   formatTrackingDate,
+  SHIPMENT_TRACKING_QUERY_OPTIONS,
   shipmentTrackingErrorMessage,
   TRACKING_LOAD_FALLBACK,
   TRACKING_REFRESH_COOLDOWN_MS,
   trackingGuiaBoxesLabel,
-  trackingRefreshCooldownRemaining,
+  trackingRefetchErrorMessage,
   trackingStatusBadgeConfig,
+  trackingStatusOnlyEvent,
 } from "@/src/features/shipping/utils/shipmentTracking";
+import { createTrackingCooldownStore } from "@/src/features/shipping/utils/shipmentTrackingCooldown";
+import { shipmentGuias } from "@/src/features/shipping/components/ShippingColumns";
 import { formatShortDateTime } from "@/src/utils/formatDate";
 import { MEXICO_TIME_ZONE } from "@/src/utils/mexicoTime";
 import { NETWORK_ERROR_MESSAGE, SERVER_ERROR_MESSAGE } from "@/src/utils/requestFailureMessage";
@@ -110,8 +114,19 @@ test.describe("formatTrackingDate", () => {
     );
   });
 
-  test("zona de un dígito, solo día y valores inválidos", () => {
-    expect(formatTrackingDate("2026-12-15T17:30:00+1:00")).toBe(formatTrackingDate("2026-12-15T10:30:00-06:00"));
+  test("zonas sin dos puntos o de una o dos cifras se leen igual que ±HH:MM", () => {
+    const mexico = formatTrackingDate("2026-12-15T10:30:00-06:00");
+    expect(mexico).toBe(formatShortDateTime("2026-12-15T16:30:00Z", { timeZone: MEXICO_TIME_ZONE }));
+    expect(formatTrackingDate("2026-12-15T18:30:00+0200")).toBe(mexico);
+    expect(formatTrackingDate("2026-12-15T18:30:00+02")).toBe(mexico);
+    expect(formatTrackingDate("2026-12-15T17:30:00+1:00")).toBe(mexico);
+    expect(formatTrackingDate("2026-12-15T10:30:00-0600")).toBe(mexico);
+    expect(formatTrackingDate("2026-12-15T16:30:00Z")).toBe(mexico);
+    // Sin zona: la hora escrita, aunque el navegador esté en otra zona.
+    expect(formatTrackingDate("2026-12-15T10:30:00")).toBe(mexico);
+  });
+
+  test("solo día y valores inválidos", () => {
     expect(formatTrackingDate("2026-12-15")).toBe("15 dic 2026");
     expect(formatTrackingDate("2026-02-30T10:00:00")).toBe("—");
     expect(formatTrackingDate("2026-12-15T25:00:00")).toBe("—");
@@ -134,7 +149,8 @@ test.describe("estatus y cajas", () => {
 
   test("la config cubre los 7 estatus, un tono por valor y nunca azules", () => {
     expect(Object.keys(SHIPMENT_TRACKING_STATUS_CONFIG).sort()).toEqual([...ESTATUS].sort());
-    const hues = ESTATUS.map((e) => /bg-([a-z]+)-500/.exec(SHIPMENT_TRACKING_STATUS_CONFIG[e].dot)?.[1]);
+    const hues = ESTATUS.map((e) => /bg-([a-z]+)-\d{3}/.exec(SHIPMENT_TRACKING_STATUS_CONFIG[e].dot)?.[1]);
+    expect(hues).not.toContain(undefined);
     expect(new Set(hues).size).toBe(ESTATUS.length);
     for (const e of ESTATUS) {
       expect(SHIPMENT_TRACKING_STATUS_CONFIG[e].cls).not.toMatch(/\b(?:bg|text)-(?:sky|blue|indigo|cyan)-/);
@@ -162,13 +178,117 @@ test.describe("estatus y cajas", () => {
   });
 });
 
-test.describe("enfriamiento de Actualizar", () => {
-  test("6 s tras cada uso", () => {
+test.describe("enfriamiento por envío", () => {
+  const fakeTimers = () => {
+    let now = 0;
+    const pending = new Map<number, { at: number; cb: () => void }>();
+    let seq = 0;
+    return {
+      timers: {
+        setTimeout: (cb: () => void, ms: number) => {
+          pending.set(++seq, { at: now + ms, cb });
+          return seq;
+        },
+        clearTimeout: (id: unknown) => {
+          pending.delete(id as number);
+        },
+      },
+      advance: (ms: number) => {
+        now += ms;
+        for (const [id, t] of [...pending]) {
+          if (t.at <= now) {
+            pending.delete(id);
+            t.cb();
+          }
+        }
+      },
+    };
+  };
+
+  test("6 s tras cada petición, por despacho, y avisa al cambiar", () => {
+    const clock = fakeTimers();
+    const store = createTrackingCooldownStore(clock.timers);
+    let notified = 0;
+    const unsubscribe = store.subscribe(() => notified++);
     expect(TRACKING_REFRESH_COOLDOWN_MS).toBe(6_000);
-    expect(trackingRefreshCooldownRemaining(null, 1_000)).toBe(0);
-    expect(trackingRefreshCooldownRemaining(10_000, 10_000)).toBe(6_000);
-    expect(trackingRefreshCooldownRemaining(10_000, 15_999)).toBe(1);
-    expect(trackingRefreshCooldownRemaining(10_000, 16_000)).toBe(0);
-    expect(trackingRefreshCooldownRemaining(10_000, 30_000)).toBe(0);
+    expect(store.isCoolingDown(104)).toBe(false);
+    store.start(104);
+    expect(store.isCoolingDown(104)).toBe(true);
+    expect(store.isCoolingDown(105)).toBe(false);
+    clock.advance(5_999);
+    expect(store.isCoolingDown(104)).toBe(true);
+    clock.advance(1);
+    expect(store.isCoolingDown(104)).toBe(false);
+    expect(notified).toBe(2);
+    unsubscribe();
+  });
+
+  test("una petición nueva reinicia la espera (sobrevive a cerrar y reabrir)", () => {
+    const clock = fakeTimers();
+    const store = createTrackingCooldownStore(clock.timers);
+    store.start(104);
+    clock.advance(4_000);
+    store.start(104);
+    clock.advance(4_000);
+    expect(store.isCoolingDown(104)).toBe(true);
+    clock.advance(2_000);
+    expect(store.isCoolingDown(104)).toBe(false);
+  });
+
+  test("la consulta no se reintenta sola y queda fresca 6 s", () => {
+    expect(SHIPMENT_TRACKING_QUERY_OPTIONS).toEqual({ staleTime: TRACKING_REFRESH_COOLDOWN_MS, retry: false });
+  });
+});
+
+test.describe("relectura fallida y estatus sin eventos", () => {
+  const limite = httpError(503, {
+    detail: "Se alcanzó el límite diario de consultas a la paquetería; se muestra la última consulta guardada.",
+    error: "RASTREO_LIMITE",
+  });
+
+  test("con datos y un error posterior, el motivo del backend tal cual", () => {
+    expect(trackingRefetchErrorMessage({ hasData: true, dataUpdatedAt: 100, errorUpdatedAt: 200, error: limite }))
+      .toBe("Se alcanzó el límite diario de consultas a la paquetería; se muestra la última consulta guardada.");
+  });
+
+  test("sin aviso si no hay datos, el error es anterior o no hay error", () => {
+    expect(trackingRefetchErrorMessage({ hasData: false, dataUpdatedAt: 0, errorUpdatedAt: 200, error: limite })).toBeNull();
+    expect(trackingRefetchErrorMessage({ hasData: true, dataUpdatedAt: 300, errorUpdatedAt: 200, error: limite })).toBeNull();
+    expect(trackingRefetchErrorMessage({ hasData: true, dataUpdatedAt: 100, errorUpdatedAt: 200, error: null })).toBeNull();
+  });
+
+  const ultimo = {
+    fecha: "2026-12-15T10:30:00-06:00",
+    estatus: "PREPARACION" as const,
+    codigo: "pre-transit",
+    descripcion: "Información del envío recibida",
+    ubicacion: "GUADALAJARA - MEXICO",
+  };
+
+  test("sin eventos y con descripción, el estatus como único evento", () => {
+    expect(trackingStatusOnlyEvent({ eventos: [], ultimo_evento: ultimo })).toBe(ultimo);
+  });
+
+  test("con eventos, entrega purgada o sin estatus: nada aparte", () => {
+    expect(trackingStatusOnlyEvent({ eventos: [{ ...ultimo, fecha: "2026-12-15T10:30:00" }], ultimo_evento: ultimo })).toBeNull();
+    expect(trackingStatusOnlyEvent({ eventos: [], ultimo_evento: { ...ultimo, descripcion: "", ubicacion: "" } })).toBeNull();
+    expect(trackingStatusOnlyEvent({ eventos: [], ultimo_evento: null })).toBeNull();
+  });
+});
+
+test.describe("columna Guía del listado", () => {
+  test("cada guía distinta una sola vez", () => {
+    expect(
+      shipmentGuias({
+        guia: "111",
+        guias: [
+          { caja: 1, caja_numero: 1, guia: "111" },
+          { caja: 2, caja_numero: 2, guia: "111" },
+          { caja: 3, caja_numero: 3, guia: "222" },
+        ],
+      }),
+    ).toEqual(["111", "222"]);
+    expect(shipmentGuias({ guia: "333", guias: [] })).toEqual(["333"]);
+    expect(shipmentGuias({ guia: "", guias: [] })).toEqual([]);
   });
 });

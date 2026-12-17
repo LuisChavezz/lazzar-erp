@@ -4,19 +4,20 @@ import { ActivityTimeline, ActivityTimelineItem } from "@/src/components/Activit
 import { Button } from "@/src/components/Button";
 import { SectionTitle } from "@/src/components/DetailDialogPrimitives";
 import { ErrorState } from "@/src/components/ErrorState";
-import { InfoIcon, MapPinIcon, RefreshIcon } from "@/src/components/Icons";
+import { ErrorIcon, InfoIcon, MapPinIcon, RefreshIcon } from "@/src/components/Icons";
 import { Loader } from "@/src/components/Loader";
 import { StatusBadge } from "@/src/components/StatusBadge";
 import { useMinuteNow } from "@/src/hooks/useMinuteNow";
 import { isRetryableLoadError } from "@/src/utils/detailLoadError";
 import { formatRelativeTime } from "@/src/utils/formatRelativeTime";
-import { useShipmentTracking, useTrackingRefreshCooldown } from "../hooks/useShipmentTracking";
+import { useShipmentTracking } from "../hooks/useShipmentTracking";
 import type { ShipmentTrackingGuia } from "../interfaces/shipment-tracking.interface";
 import {
   formatTrackingDate,
   shipmentTrackingErrorMessage,
   trackingGuiaBoxesLabel,
   trackingStatusBadgeConfig,
+  trackingStatusOnlyEvent,
 } from "../utils/shipmentTracking";
 
 interface ShipmentTrackingSectionProps {
@@ -31,13 +32,13 @@ interface ShipmentTrackingSectionProps {
  * propios estados de carga y error. Solo informativo: no toca la entrega.
  */
 export function ShipmentTrackingSection({ shipmentId, open }: ShipmentTrackingSectionProps) {
-  const { tracking, isFetching, isInitialError, error, refetch } = useShipmentTracking(shipmentId, open);
-  const cooldown = useTrackingRefreshCooldown();
-  const refreshDisabled = isFetching || cooldown.coolingDown;
+  const { tracking, isFetching, isInitialError, error, refetchErrorMessage, coolingDown, refetch } =
+    useShipmentTracking(shipmentId, open);
+  // El enfriamiento lo arranca cada petición (también la de abrir el diálogo).
+  const refreshDisabled = isFetching || coolingDown;
 
   const refresh = () => {
     if (refreshDisabled) return;
-    cooldown.start();
     void refetch();
   };
 
@@ -61,6 +62,16 @@ export function ShipmentTrackingSection({ shipmentId, open }: ShipmentTrackingSe
 
       {tracking ? (
         <div className="space-y-3">
+          {/* Falló la relectura: se conserva lo mostrado y el motivo va tal cual. */}
+          {refetchErrorMessage && (
+            <p
+              role="alert"
+              className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-500/20 dark:bg-red-500/10 dark:text-red-300"
+            >
+              <ErrorIcon className="w-4 h-4 shrink-0 mt-px" aria-hidden="true" />
+              {refetchErrorMessage}
+            </p>
+          )}
           {tracking.mensaje && (
             <p
               role="status"
@@ -98,6 +109,7 @@ export function ShipmentTrackingSection({ shipmentId, open }: ShipmentTrackingSe
 
 function TrackingGuiaBlock({ guia }: { guia: ShipmentTrackingGuia }) {
   const now = useMinuteNow();
+  const statusOnly = trackingStatusOnlyEvent(guia);
   const consultado =
     guia.vencido && guia.consultado_en
       ? ((now !== null ? formatRelativeTime(guia.consultado_en, now) : null) ??
@@ -116,6 +128,23 @@ function TrackingGuiaBlock({ guia }: { guia: ShipmentTrackingGuia }) {
         <p className="text-[11px] text-slate-400 dark:text-slate-500">
           Desactualizado · consultado {consultado.charAt(0).toLowerCase() + consultado.slice(1)}
         </p>
+      )}
+      {statusOnly && (
+        // DHL dio solo el estatus, sin eventos: ese estatus como único evento.
+        <div className="pt-1">
+          <ActivityTimeline ariaLabel={`Estatus de la guía ${guia.guia}`}>
+            <ActivityTimelineItem
+              icon={<MapPinIcon className="w-4 h-4" aria-hidden="true" />}
+              title={statusOnly.descripcion}
+              meta={
+                <>
+                  {statusOnly.fecha && <span>{formatTrackingDate(statusOnly.fecha)}</span>}
+                  {statusOnly.ubicacion && <span>{statusOnly.ubicacion}</span>}
+                </>
+              }
+            />
+          </ActivityTimeline>
+        </div>
       )}
       {guia.eventos.length > 0 && (
         <div className="pt-1">

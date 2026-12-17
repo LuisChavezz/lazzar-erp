@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Dialog } from "@radix-ui/themes";
 import { formatShortDate, formatShortDateTime } from "@/src/utils/formatDate";
 import { MEXICO_TIME_ZONE } from "@/src/utils/mexicoTime";
 import { CheckCircleIcon, ChevronRightIcon, EmbarquesIcon, PackingIcon, PedidosIcon } from "@/src/components/Icons";
@@ -162,6 +163,10 @@ export function ShippingDetailDialog({ shipmentId, open, onOpenChange }: Shippin
         </div>
       }
     >
+      {/* Solo para lectores de pantalla: sin descripción, Radix avisa en la consola. */}
+      <Dialog.Description className="sr-only">
+        Datos del envío, su rastreo en la paquetería y las líneas despachadas.
+      </Dialog.Description>
       {shipment ? (
         <ShippingDetailContent shipment={shipment} open={open} />
       ) : hasError ? (
