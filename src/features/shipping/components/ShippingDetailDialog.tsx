@@ -29,6 +29,8 @@ import { canDeliverShipment, isShipmentDelivered, shipmentDisplayStatus } from "
 import { useCanDeliverShipments } from "../hooks/useDeliverShipment";
 import { useShipmentDetail } from "../hooks/useShipmentDetail";
 import { ShipmentDeliverDialog } from "./ShipmentDeliverDialog";
+import { ShipmentTrackingSection } from "./ShipmentTrackingSection";
+import { canTrackShipment } from "../utils/shipmentTracking";
 
 /** Nombre del producto/variante despachado en una línea. Solo uno de los dos
  *  pares viaja no-nulo por línea, nunca ambos. Mismo criterio que
@@ -161,7 +163,7 @@ export function ShippingDetailDialog({ shipmentId, open, onOpenChange }: Shippin
       }
     >
       {shipment ? (
-        <ShippingDetailContent shipment={shipment} />
+        <ShippingDetailContent shipment={shipment} open={open} />
       ) : hasError ? (
         <div className="space-y-3">
           <ErrorState
@@ -201,7 +203,7 @@ export function ShippingDetailDialog({ shipmentId, open, onOpenChange }: Shippin
 }
 
 /** Cuerpo del detalle de un envío. */
-function ShippingDetailContent({ shipment }: { shipment: Shipment }) {
+function ShippingDetailContent({ shipment, open }: { shipment: Shipment; open: boolean }) {
   return (
       <div className="space-y-5">
         {isShipmentCancelled(shipment) && (
@@ -267,6 +269,9 @@ function ShippingDetailContent({ shipment }: { shipment: Shipment }) {
             </>
           )}
         </div>
+
+        {/* Rastreo DHL (EC-1125): consulta aparte, no frena la apertura. */}
+        {canTrackShipment(shipment) && <ShipmentTrackingSection shipmentId={shipment.id} open={open} />}
 
         {/* Packing de origen */}
         <div>
