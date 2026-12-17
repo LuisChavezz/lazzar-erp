@@ -376,8 +376,9 @@ export function PedidoMesaControlEditForm({ pedidoId }: PedidoMesaControlEditFor
             </span>
           </p>
           <p className="text-[11px] text-slate-500 dark:text-slate-400">
-            Suele deberse a servicios extra cuya cantidad no se copió al crear el
-            pedido. Verifica el importe antes de guardar.
+            Al guardar, el servidor recalcula el total con las partidas, el
+            descuento, el IEPS y los cargos actuales; el guardado de hoy puede ser
+            anterior a ese cálculo. Verifica el importe antes de guardar.
           </p>
         </div>
       )}
