@@ -7,6 +7,7 @@ import { buildGoogleEmailAttachment } from "@/src/features/google/utils/googleEm
 import { renderEmailContent, type SendEmailResult } from "@/src/features/google/utils/emailSend.utils";
 import type { GoogleEmailPayload } from "@/src/features/google/interfaces/google.interface";
 import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
+import { sendDocumentEmailErrorMessage } from "@/src/features/google/utils/sendDocumentEmailErrorMessage";
 import { assertEmailSnapshotUnchanged } from "@/src/features/google/utils/sendEmailFlow";
 import { requirePdfCompany, usePdfCompany } from "@/src/hooks/usePdfCompany";
 import { documentPdfFileName } from "@/src/pdfs/shared/documentPdfFileName";
@@ -154,7 +155,7 @@ export const useSendInvoiceEmail = () => {
       toast.success(`Correo enviado a ${recipient.toLocaleLowerCase()}`);
     },
     onError: (error) => {
-      toast.error(extractErrorMessage(error, "No se pudo enviar el correo de la factura."));
+      toast.error(sendDocumentEmailErrorMessage(error, "No se pudo enviar el correo de la factura."));
     },
   });
 };

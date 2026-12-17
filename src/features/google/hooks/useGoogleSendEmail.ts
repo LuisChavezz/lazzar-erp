@@ -11,6 +11,7 @@ import { buildGoogleEmailAttachment } from "../utils/googleEmailAttachment.utils
 import { renderEmailContent, type SendEmailResult } from "../utils/emailSend.utils";
 import type { GoogleEmailPayload } from "../interfaces/google.interface";
 import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
+import { sendDocumentEmailErrorMessage } from "../utils/sendDocumentEmailErrorMessage";
 import { formatEmailRecipients, parseEmailRecipients } from "../utils/emailRecipients";
 import { assertEmailSnapshotUnchanged } from "../utils/sendEmailFlow";
 
@@ -141,7 +142,7 @@ export const useGoogleSendEmail = () => {
       toast.success(`Correo enviado a ${recipient.toLocaleLowerCase()}`);
     },
     onError: (error) => {
-      toast.error(extractErrorMessage(error, "No se pudo enviar el correo de la cotizacion."));
+      toast.error(sendDocumentEmailErrorMessage(error, "No se pudo enviar el correo de la cotizacion."));
     },
   });
 };
