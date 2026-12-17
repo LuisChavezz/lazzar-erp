@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
+import { invalidatePreOrderSync } from "@/src/features/pre-orders/hooks/invalidatePreOrderSync";
 import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
 import type {
   ConsumoPorTalla,
@@ -39,8 +40,9 @@ export const consumoPorTallaMutationKey = (pedidoId: number, lineId: number | nu
 
 /**
  * Guarda la corrección. Escribe la matriz que responde el backend en su
- * consulta (ya corregida) e invalida lo que recalculó: la pre-orden del pedido
- * y su disponibilidad, y el BOM de cada talla. `onServerError` recibe el error
+ * consulta (ya corregida) e invalida lo que recalculó: la pre-orden del pedido,
+ * su disponibilidad y las necesidades de compra (`invalidatePreOrderSync`), y el
+ * BOM de cada talla. `onServerError` recibe el error
  * normalizado, con cada mensaje en su material.
  */
 export const useUpdateConsumoPorTalla = (
@@ -55,8 +57,7 @@ export const useUpdateConsumoPorTalla = (
     mutationFn: (payload: ConsumoPorTallaPatchPayload) => patchConsumoPorTalla(pedidoId, payload),
     onSuccess: (matriz) => {
       queryClient.setQueryData(consumoPorTallaQueryKey(pedidoId, lineId), matriz);
-      queryClient.invalidateQueries({ queryKey: ["pre-orders"] });
-      queryClient.invalidateQueries({ queryKey: ["pre-order-disponibilidad"] });
+      void invalidatePreOrderSync(queryClient);
       queryClient.invalidateQueries({ queryKey: ["bom"] });
       toast.success("Consumo por talla guardado. La pre-orden se recalculó.");
     },

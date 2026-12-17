@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
+import { invalidatePreOrderSync } from "@/src/features/pre-orders/hooks/invalidatePreOrderSync";
 import { deleteBomDetalle } from "../services/actions";
 import type { Bom } from "../interfaces/bom.interface";
 
@@ -44,6 +45,8 @@ export const useDeleteBomDetalle = (queryKey: unknown[]) => {
     },
 
     onSuccess: () => {
+      // BOM de muestra: el backend recalcula la pre-orden de su pedido.
+      void invalidatePreOrderSync(queryClient);
       toast.success("Material eliminado correctamente");
     },
   });
