@@ -31,13 +31,22 @@ export function CustomerFilterPicker({ value, onChange }: EntityFilterPickerProp
       ? undefined
       : (customersById.get(value) ?? (picked?.id === value ? picked : undefined));
   const isResolving = value !== undefined && !applied && !isResolved && !isInitialError;
+  const fallbackLabel = value === undefined ? undefined : `Cliente #${value}`;
+  // Sin fila resuelta (fuera de alcance, inexistente o el `?ids=` falló), el
+  // diálogo fija igual el filtro activo con su texto de respaldo, para que se vea
+  // y se pueda quitar.
+  const pinned: CustomerSelectorItem | null =
+    applied ??
+    (value === undefined || isResolving
+      ? null
+      : { id: value, nombre: `Cliente #${value}`, razon_social: "", rfc: "", clave: null, activo: true });
 
   return (
     <>
       <EntityPickerFilterField
         label="Cliente"
         allLabel="Todos los clientes"
-        appliedLabel={value === undefined ? undefined : (applied?.nombre ?? `Cliente #${value}`)}
+        appliedLabel={applied?.nombre ?? fallbackLabel}
         appliedInactive={applied ? !applied.activo : false}
         isResolving={isResolving}
         error={isInitialError && !applied ? "No se pudo cargar el cliente del filtro." : undefined}
@@ -47,7 +56,7 @@ export function CustomerFilterPicker({ value, onChange }: EntityFilterPickerProp
       <CustomerPickerDialog
         open={open}
         onOpenChange={setOpen}
-        selected={applied ?? null}
+        selected={pinned}
         filters={FILTER_SEARCH}
         subtitle="Filtra el listado por cliente"
         onSelect={(customer) => {

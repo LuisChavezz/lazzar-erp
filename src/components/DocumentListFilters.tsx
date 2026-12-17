@@ -81,9 +81,12 @@ const INVERTED_RANGE_MESSAGE =
 
 /**
  * Barra de filtros de un listado de documentos, arriba de la tabla: fechas,
- * tercero, responsable y "Limpiar filtros". Solo presentación: no consulta
- * datos ni escribe la URL. Cada listado le conecta sus filtros (`useUrlFilters`
- * o `useServerTable`) y sus opciones, y omite los que no tiene.
+ * tercero, responsable y "Limpiar filtros". No escribe la URL: cada listado le
+ * conecta sus filtros (`useUrlFilters` o `useServerTable`) y omite los que no
+ * tiene. Un filtro de tercero o responsable con `options` (`<select>`) es solo
+ * presentación: la barra no consulta nada. Uno con `picker` (EC-1140) monta ese
+ * componente, que sí consulta sus propios datos: busca en el servidor y resuelve
+ * la etiqueta del id aplicado (`CustomerFilterPicker`, `SellerFilterPicker`).
  *
  * Un rango invertido no se aplica. `DateParamInput` devuelve el campo a su
  * valor al salir, así que el aviso se queda hasta que se vacía la fecha

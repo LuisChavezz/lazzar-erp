@@ -26,13 +26,20 @@ export function SellerFilterPicker({ value, onChange }: EntityFilterPickerProps)
       ? undefined
       : (usersById.get(value) ?? (picked?.id === value ? picked : undefined));
   const isResolving = value !== undefined && !applied && !isResolved && !isInitialError;
+  const fallbackLabel = value === undefined ? undefined : `Vendedor #${value}`;
+  // Sin fila resuelta (de otra empresa, inexistente o el `?ids=` falló), el
+  // diálogo fija igual el filtro activo con su texto de respaldo, para que se vea
+  // y se pueda quitar.
+  const pinned: UserSelectorItem | null =
+    applied ??
+    (value === undefined || isResolving ? null : { id: value, nombre_completo: `Vendedor #${value}`, activo: true });
 
   return (
     <>
       <EntityPickerFilterField
         label="Vendedor"
         allLabel="Todos los vendedores"
-        appliedLabel={value === undefined ? undefined : (applied?.nombre_completo ?? `Vendedor #${value}`)}
+        appliedLabel={applied?.nombre_completo ?? fallbackLabel}
         appliedInactive={applied ? !applied.activo : false}
         isResolving={isResolving}
         error={isInitialError && !applied ? "No se pudo cargar el vendedor del filtro." : undefined}
@@ -42,7 +49,7 @@ export function SellerFilterPicker({ value, onChange }: EntityFilterPickerProps)
       <SellerPickerDialog
         open={open}
         onOpenChange={setOpen}
-        selected={applied ?? null}
+        selected={pinned}
         activo="todos"
         onSelect={(seller) => {
           setPicked(seller);

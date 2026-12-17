@@ -35,12 +35,16 @@ import {
   useInvoiceListDocumentActions,
 } from "../hooks/useInvoiceListDocumentActions";
 
+const OPTIONS_ERROR =
+  "No se pudieron cargar las opciones de los filtros de estatus y CFDI. Usa «Actualizar datos».";
+
 /**
  * Listado de facturas. Fechas de emisión, cliente y vendedor filtran en el
  * SERVIDOR y viven en la URL (`INVOICES_TABLE`; la página envuelve la lista en
  * `<Suspense>`). Cliente y vendedor se eligen con selectores que buscan en el
- * servidor (EC-1140), no con opciones sacadas de las facturas. La búsqueda, el orden, la página y los filtros de encabezado
- * (estatus y CFDI) son de la tabla, en memoria: el endpoint no pagina.
+ * servidor (EC-1140), no con opciones sacadas de las facturas. La búsqueda, el
+ * orden, la página y los filtros de encabezado (estatus y CFDI) son de la
+ * tabla, en memoria: el endpoint no pagina.
  *
  * Sin las eliminadas (baja lógica): su página de detalle conserva el aviso.
  */
@@ -164,6 +168,11 @@ export const InvoiceList = () => {
           hasActiveFilters={hasActiveFilters}
           onClear={clearFilters}
         />
+        {isErrorOptions && (
+          <p role="alert" className="ml-1 text-xs font-medium text-red-600 dark:text-red-400">
+            {OPTIONS_ERROR}
+          </p>
+        )}
         {/* Alto FIJO: la tabla no se encoge por los KPIs; la página hace scroll.
             Atenuada mientras aún muestra las filas del filtro anterior. */}
         <div

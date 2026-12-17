@@ -6,11 +6,14 @@ import { bundleForBrowser } from "./support/browserBundle";
  * el servidor. Se montan los componentes REALES (`CustomerFilterPicker`,
  * `SellerFilterPicker`, con sus hooks, el diálogo y la barra); solo se
  * sustituye `v1_api`, que responde los selectores desde datos fijos y anota
- * cada petición en `window.__requests`.
+ * cada petición en `window.__requests`. `window.__idsMode` deja el `?ids=` en
+ * espera (`"hold"`) o lo rechaza con un 403 (`"reject"`).
  */
 
 const STUBS = {
   "@/src/api/v1.api": `
+    var axios = require("axios");
+    var AxiosError = (axios.default || axios).AxiosError;
     var CUSTOMERS = [
       { id: 2, nombre: "BETA", razon_social: "Beta SA", rfc: "BET010101AAA", clave: null, activo: true },
       { id: 5, nombre: "ACME", razon_social: "Acme SA", rfc: "ACM010101AAA", clave: "C5", activo: false },
@@ -24,6 +27,11 @@ const STUBS = {
       get: function (url, config) {
         var params = (config && config.params) || {};
         window.__requests.push([url, params]);
+        if (params.ids && window.__idsMode === "hold") return new Promise(function () {});
+        if (params.ids && window.__idsMode === "reject") {
+          return Promise.reject(new AxiosError("Forbidden", "ERR_BAD_REQUEST", undefined, undefined,
+            { status: 403, data: { detail: "No tienes permiso." }, statusText: "Forbidden", headers: {}, config: {} }));
+        }
         var rows = url === "/terceros/clientes/selector/" ? CUSTOMERS : USERS;
         var results = params.ids
           ? rows.filter(function (row) { return String(params.ids).split(",").indexOf(String(row.id)) >= 0; })
@@ -86,7 +94,7 @@ interface HarnessWindow {
 const ORIGIN = "http://harness.test";
 let script: string | undefined;
 
-const mount = async (page: Page, filters: Filters = {}) => {
+const mount = async (page: Page, filters: Filters = {}, idsMode?: "hold" | "reject") => {
   script ??= bundleForBrowser(
     [
       "react",
@@ -107,7 +115,13 @@ const mount = async (page: Page, filters: Filters = {}) => {
     route.fulfill({ status: 200, contentType: "text/html", body: html }),
   );
   await page.goto(`${ORIGIN}/`);
-  await page.evaluate((f) => (window as unknown as HarnessWindow).__mount(f), filters);
+  await page.evaluate(
+    ([f, mode]) => {
+      (window as unknown as { __idsMode?: string }).__idsMode = mode;
+      (window as unknown as HarnessWindow).__mount(f);
+    },
+    [filters, idsMode] as const,
+  );
 };
 
 const calls = (page: Page) => page.evaluate(() => (window as unknown as HarnessWindow).__calls);
@@ -184,6 +198,40 @@ test.describe("filtros Cliente y Vendedor con selector en el servidor", () => {
     await page.getByRole("button", { name: "Quitar filtro de cliente" }).click();
     await expect(customerField(page)).toHaveAccessibleName("Cliente Todos los clientes");
     await expect(page.getByRole("button", { name: /Quitar filtro/ })).toHaveCount(0);
+    expect(await calls(page)).toEqual([["cliente", null]]);
+  });
+
+  test("mientras se resuelve el id aplicado dice «Cargando…» y no abre", async ({ page }) => {
+    await mount(page, { cliente: 5 }, "hold");
+    await expect(customerField(page)).toHaveAccessibleName("Cliente Cargando…");
+    await expect(customerField(page)).toBeDisabled();
+    // Quitar el filtro sigue disponible.
+    await expect(page.getByRole("button", { name: "Quitar filtro de cliente" })).toBeEnabled();
+  });
+
+  test("si el ?ids= falla, avisa, muestra el respaldo y el diálogo lo fija", async ({ page }) => {
+    await mount(page, { cliente: 5, vendedor: 8 }, "reject");
+    await expect(customerField(page)).toHaveAccessibleName("Cliente Cliente #5");
+    await expect(customerField(page)).toHaveAccessibleDescription("No se pudo cargar el cliente del filtro.");
+    await expect(sellerField(page)).toHaveAccessibleName("Vendedor Vendedor #8");
+    await expect(page.getByText("No se pudo cargar el vendedor del filtro.")).toBeVisible();
+
+    await customerField(page).click();
+    await expect(page.getByRole("button", { name: "Cliente #5", pressed: true })).toBeVisible();
+  });
+
+  test("un id fuera de alcance queda fijo en el diálogo con su respaldo y se puede quitar", async ({ page }) => {
+    await mount(page, { cliente: 99 });
+    await expect(customerField(page)).toHaveAccessibleName("Cliente Cliente #99");
+    await customerField(page).click();
+    const pinned = page.getByRole("button", { name: "Cliente #99", pressed: true });
+    await expect(pinned).toBeVisible();
+    // Quitarlo de la selección tentativa no confirma en vacío.
+    await pinned.click();
+    await expect(page.getByRole("button", { name: "Confirmar selección" })).toBeDisabled();
+    await page.getByRole("button", { name: "Cancelar" }).click();
+    await page.getByRole("button", { name: "Quitar filtro de cliente" }).click();
+    await expect(customerField(page)).toHaveAccessibleName("Cliente Todos los clientes");
     expect(await calls(page)).toEqual([["cliente", null]]);
   });
 });
