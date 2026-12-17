@@ -16,8 +16,11 @@
  *      R-CONTABILIDAD) + `E-FIN-FACTURAS` (`canSendInvoiceEmail`, EC-1106; las
  *      rutas de `src/app/api/**` no pasan por `src/proxy.ts`, así que este
  *      handler necesita su propio chequeo). Es una barrera de la interfaz: el
- *      envío real (`POST /ai/google/gmail/send/`) solo exige sesión en el
- *      backend.
+ *      envío real (`POST /ai/google/gmail/send/`) lleva `documento_tipo:
+ *      "factura"` y su `documento_id`, y con ellos el backend exige los mismos
+ *      códigos (403) y que la factura esté en el alcance del usuario (404)
+ *      (nucleo-erp#1901/#1915). Sin documento, la redacción libre solo exige
+ *      sesión.
  *   2. La forma de `invoice` se valida con `invoiceEmailPayloadSchema` para no
  *      confiar en un payload arbitrario y evitar que un campo faltante rompa el
  *      render.

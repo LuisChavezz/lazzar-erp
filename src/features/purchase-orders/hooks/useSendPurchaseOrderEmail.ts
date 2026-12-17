@@ -9,6 +9,7 @@ import type { GoogleEmailPayload } from "@/src/features/google/interfaces/google
 import { useSendEmailConfirmation } from "@/src/features/google/hooks/useSendEmailConfirmation";
 import { assertEmailSnapshotUnchanged } from "@/src/features/google/utils/sendEmailFlow";
 import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
+import { sendDocumentEmailErrorMessage } from "@/src/features/google/utils/sendDocumentEmailErrorMessage";
 import { selectMutationRecordId } from "@/src/utils/mutationRecordId";
 import { requirePdfCompany, usePdfCompany } from "@/src/hooks/usePdfCompany";
 import { documentPdfFileName } from "@/src/pdfs/shared/documentPdfFileName";
@@ -157,6 +158,9 @@ export const useSendPurchaseOrderEmail = () => {
       await googleSendEmail({
         ...content,
         attachments: [attachment],
+        // nucleo-erp#1915: el backend valida el permiso y el alcance de este documento.
+        documento_tipo: "orden_compra",
+        documento_id: id,
       });
 
       return { recipient: content.to, subject: content.subject };
@@ -165,7 +169,7 @@ export const useSendPurchaseOrderEmail = () => {
       toast.success(`Correo enviado a ${recipient.toLocaleLowerCase()}`);
     },
     onError: (error) => {
-      toast.error(extractErrorMessage(error, "No se pudo enviar el correo de la orden de compra."));
+      toast.error(sendDocumentEmailErrorMessage(error, "No se pudo enviar el correo de la orden de compra."));
     },
   });
 };
