@@ -1,6 +1,8 @@
 import { expect, test } from "@playwright/test";
 import {
   computePedidoMesaControlTotals,
+  isDroppedServiceRow,
+  requiresServiceName,
   toPayloadServiceQuantity,
   withPayloadPrices,
 } from "@/src/features/orders/utils/pedidoMesaControlTotals";
@@ -250,5 +252,36 @@ test.describe("cantidad de servicios extra como el payload (EC-1135)", () => {
     const esperado = backendGranTotal({ lineas: [[1, 100]], descuento: 0, servicios: [[50, 1], [20, 1]], cargos: [] });
     expect(preview.granTotal).toBe(esperado);
     expect(esperado).toBe(197.2);
+  });
+});
+
+test.describe("filas de servicios extra sin nombre (EC-1135)", () => {
+  const BASE = 1; // un servicio guardado en la posición 0
+  const guardado = { nombre: "Flete", monto: 100, cantidad: 1 };
+  const vacia = { nombre: "", monto: 0, cantidad: 1 };
+  const conMonto = { nombre: " ", monto: 50, cantidad: 1 };
+  const conCantidad = { nombre: "", monto: 0, cantidad: 3 };
+
+  test("una nueva con monto (u otra cantidad) y sin nombre bloquea el guardado en su nombre", () => {
+    expect(requiresServiceName(conMonto, 1, BASE)).toBe(true);
+    expect(requiresServiceName(conCantidad, 1, BASE)).toBe(true);
+    expect(isDroppedServiceRow(conMonto, 1, BASE)).toBe(false);
+    // Una guardada vacía también bloquea (no se puede descartar).
+    expect(requiresServiceName(vacia, 0, BASE)).toBe(true);
+  });
+
+  test("una nueva completamente vacía se descarta en el payload y en la vista previa por igual", () => {
+    const filas = [guardado, vacia, { ...vacia, monto: "", cantidad: "" }];
+    expect(filas.map((s, i) => requiresServiceName(s, i, BASE))).toEqual([false, false, false]);
+    const enviadas = filas.filter((s, i) => !isDroppedServiceRow(s, i, BASE));
+    expect(enviadas).toEqual([guardado]);
+    const cargos = { flete: 0, seguros: 0, ieps: 0, envio: 0, programaBordados: 0, bordadoPantalonesExtras: 0, serigrafia: 0, reflejante: 0 };
+    const preview = computePedidoMesaControlTotals(
+      200,
+      { ...cargos, serviciosExtras: enviadas.map((s) => ({ monto: Number(s.monto), cantidad: toPayloadServiceQuantity(s.cantidad) })) },
+      IVA,
+    );
+    const esperado = backendGranTotal({ lineas: [[1, 200]], descuento: 0, servicios: [[100, 1]], cargos: [] });
+    expect(preview.granTotal).toBe(esperado);
   });
 });

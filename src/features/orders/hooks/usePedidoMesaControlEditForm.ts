@@ -80,6 +80,8 @@ import {
 } from "@/src/features/quotes/utils/quoteFormSubtotals";
 import {
   computePedidoMesaControlTotals,
+  isDroppedServiceRow,
+  requiresServiceName,
   toPayloadServiceQuantity,
   withPayloadPrices,
 } from "../utils/pedidoMesaControlTotals";
@@ -1263,13 +1265,17 @@ export function usePedidoMesaControlEditForm(pedidoId: number) {
    * otro servicio, el último. Se corta con el error sobre su propio campo.
    */
   const requireNombresDeServiciosBase = useCallback(() => {
-    const index = extraServices
-      .slice(0, serviciosExtrasBase)
-      .findIndex((service) => !(service.nombre ?? "").trim());
+    // También uno AÑADIDO con monto u otro dato y sin nombre: el payload ya no lo
+    // descarta en silencio (solo descarta filas nuevas vacías, `isDroppedServiceRow`).
+    const index = extraServices.findIndex((service, i) =>
+      requiresServiceName(service, i, serviciosExtrasBase),
+    );
     if (index === -1) return true;
     setFieldError(
       `servicios_extras.${index}.nombre`,
-      "Este servicio ya existe en el pedido: ponle nombre en vez de vaciarlo.",
+      index < serviciosExtrasBase
+        ? "Este servicio ya existe en el pedido: ponle nombre en vez de vaciarlo."
+        : "Ponle nombre a este servicio o quítalo.",
     );
     return false;
   }, [extraServices, serviciosExtrasBase, setFieldError]);
@@ -1493,10 +1499,7 @@ export function usePedidoMesaControlEditForm(pedidoId: number) {
          * que se quede sin nombre se corta antes, en
          * `requireNombresDeServiciosBase`. */
         servicios_extras: parsed.data.servicios_extras
-          .filter(
-            (service, index) =>
-              index < serviciosExtrasBase || (service.nombre ?? "").trim().length > 0,
-          )
+          .filter((service, index) => !isDroppedServiceRow(service, index, serviciosExtrasBase))
           .map((service) => ({
             nombre: (service.nombre ?? "").trim(),
             monto: String((service.monto ?? 0).toFixed(2)),
@@ -1666,7 +1669,9 @@ export function usePedidoMesaControlEditForm(pedidoId: number) {
       : 0;
     const serigrafiaTotal = values.serigrafiaActivo ? Number(values.serigrafia) || 0 : 0;
     const reflejanteTotal = values.reflejanteActivo ? Number(values.reflejante) || 0 : 0;
-    const extraServicesAmounts = extraServices.map((service) => ({
+    const extraServicesAmounts = extraServices
+      .filter((service, index) => !isDroppedServiceRow(service, index, serviciosExtrasBase))
+      .map((service) => ({
       monto: Number(service.monto) || 0,
       cantidad: toPayloadServiceQuantity(service.cantidad),
     }));
@@ -1711,6 +1716,7 @@ export function usePedidoMesaControlEditForm(pedidoId: number) {
     values.seguros,
     values.servicioEnvioActivo,
     extraServices,
+    serviciosExtrasBase,
     storedDescuentoGlobal,
     storedIepsAmount,
   ]);

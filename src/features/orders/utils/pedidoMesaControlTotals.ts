@@ -49,6 +49,34 @@ export const withPayloadPrices = (items: readonly QuoteItem[]): QuoteItem[] =>
 export const toPayloadServiceQuantity = (cantidad: unknown): number =>
   Math.max(1, Number(cantidad ?? 1) || 0);
 
+type ServicioExtraRow = { nombre?: string | null; monto?: unknown; cantidad?: unknown };
+
+/**
+ * ¿El payload descarta esta fila de servicios extra? Solo una AÑADIDA en esta
+ * sesión (`index >= serviciosBase`; las guardadas no se pueden quitar, el
+ * emparejamiento del backend es posicional) y completamente vacía: sin nombre,
+ * con monto 0 y la cantidad con que nace (1). La vista previa la ignora con el
+ * mismo predicado. Una sin nombre pero con datos no se descarta: bloquea el
+ * guardado (`requiresServiceName`).
+ */
+export const isDroppedServiceRow = (
+  service: ServicioExtraRow,
+  index: number,
+  serviciosBase: number,
+): boolean =>
+  index >= serviciosBase &&
+  !(service.nombre ?? "").trim() &&
+  toPayloadCents(Number(service.monto) || 0) === 0 &&
+  toPayloadServiceQuantity(service.cantidad) === 1;
+
+/** Fila que viaja en el payload sin nombre: el backend la rechaza, el formulario la bloquea antes. */
+export const requiresServiceName = (
+  service: ServicioExtraRow,
+  index: number,
+  serviciosBase: number,
+): boolean =>
+  !(service.nombre ?? "").trim() && !isDroppedServiceRow(service, index, serviciosBase);
+
 export interface PedidoMesaControlServicioExtra {
   monto: number;
   cantidad: number;
