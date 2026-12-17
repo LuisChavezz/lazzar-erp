@@ -228,12 +228,14 @@ export interface PedidoMesaControlHeaderInput {
   flete: string;
   seguros: string;
   anticipo: string;
-  subtotal: string;
+  /*
+   * Sin `subtotal` ni `gran_total`: desde nucleo-erp#1915 el servidor los
+   * recalcula en cada guardado e ignora los del cliente.
+   */
   descuento_global: string;
   ieps: string;
   /** Porcentaje ENTERO (p. ej. 16), no un importe. */
   iva: number;
-  gran_total: string;
 }
 
 /** Cuerpo completo del POST. */

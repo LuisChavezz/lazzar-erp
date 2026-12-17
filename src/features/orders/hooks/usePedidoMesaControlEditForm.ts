@@ -1355,13 +1355,16 @@ export function usePedidoMesaControlEditForm(pedidoId: number) {
 
       setErrorTree({});
 
-      // ── Cálculo de importes (client-side; el backend los guarda verbatim) ──
+      // ── Importes de cabecera ──────────────────────────────────────────────
+      // `subtotal` y `gran_total` no viajan: desde nucleo-erp#1915 el servidor
+      // los recalcula de los renglones y cargos en cada guardado e ignora los
+      // del cliente (los dos tienen default en el modelo: son opcionales). Sí
+      // viaja el descuento global, que el servidor no deriva de nada.
       const normalizedItems = (parsed.data.items ?? []).map(normalizeItem);
-      const {
-        subtotal: subtotalAmount,
-        descuentoTotal: descuentoTotalAmount,
-        baseSubtotal: baseSubtotalAmount,
-      } = computeCarriedDiscountSubtotals(normalizedItems, storedDescuentoGlobal);
+      const { descuentoTotal: descuentoTotalAmount } = computeCarriedDiscountSubtotals(
+        normalizedItems,
+        storedDescuentoGlobal,
+      );
 
       const servicioEnvio = parsed.data.servicioEnvioActivo ? (parsed.data.envio ?? 0) : 0;
       const programaBordados = parsed.data.programaBordadosActivo
@@ -1372,22 +1375,6 @@ export function usePedidoMesaControlEditForm(pedidoId: number) {
         : 0;
       const serigrafia = parsed.data.serigrafiaActivo ? (parsed.data.serigrafia ?? 0) : 0;
       const reflejante = parsed.data.reflejanteActivo ? (parsed.data.reflejante ?? 0) : 0;
-      const extraServicesTotal = parsed.data.servicios_extras.reduce(
-        (sum, service) => sum + (service.monto ?? 0) * (service.cantidad ?? 0),
-        0,
-      );
-      const extras =
-        (parsed.data.flete ?? 0) +
-        (parsed.data.seguros ?? 0) +
-        servicioEnvio +
-        programaBordados +
-        bordadoPantalones +
-        serigrafia +
-        reflejante +
-        extraServicesTotal;
-      const ivaRateDecimal = IVA_TASA_FIJA / 100;
-      const ivaTotal = Number(((baseSubtotalAmount + extras) * ivaRateDecimal).toFixed(2));
-      const granTotalAmount = Number((baseSubtotalAmount + extras + ivaTotal).toFixed(2));
 
       const condicion = parsed.data.condicionPago ?? "100_anticipo";
       const resolvedRegimenFiscalPk = resolveRegimenFiscalPk(parsed.data.regimenFiscal);
@@ -1476,14 +1463,12 @@ export function usePedidoMesaControlEditForm(pedidoId: number) {
           flete: parsed.data.flete ? String(parsed.data.flete.toFixed(2)) : "0.00",
           seguros: parsed.data.seguros ? String(parsed.data.seguros.toFixed(2)) : "0.00",
           anticipo: parsed.data.anticipo ? String(parsed.data.anticipo.toFixed(2)) : "0.00",
-          subtotal: String(subtotalAmount.toFixed(2)),
           descuento_global: String(descuentoTotalAmount.toFixed(2)),
           // Arrastre verbatim: el formulario no tiene campo de IEPS (el JSX
           // compartido lo pinta como "$0.00" fijo), así que recalcularlo solo
           // podía borrarlo.
           ieps: storedIeps,
           iva: IVA_TASA_FIJA,
-          gran_total: String(granTotalAmount.toFixed(2)),
         },
         detalle,
         /* `nombre` es `CharField(max_length=150)` requerido y no admite blanco,
