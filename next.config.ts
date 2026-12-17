@@ -11,14 +11,34 @@ const nextConfig: NextConfig = {
   // Referer. `strict-origin` deja solo el origen en todas partes; hacia otros
   // orígenes (backend, Zebra, ngrok) se envía exactamente lo mismo que antes.
   // No `no-referrer`: pondría `Origin: null` en los POST al mismo origen y
-  // rompería cualquier Server Action. Los redirects del proxy (307 a login) sí
-  // la llevan; los de `redirects()` de abajo no, bajo `next start` (sin
-  // verificar en Vercel) (EC-864).
+  // rompería cualquier Server Action. En Vercel la llevan todas las respuestas,
+  // también los 307 del proxy, `/auth/logout` y los 308 de `redirects()`
+  // (verificado en producción con `/wms/dispatch`); bajo `next start` los de
+  // `redirects()` no la llevan (EC-864).
+  //
+  // EC-1138: la app nunca se enmarca a sí misma (los PDF se descargan y
+  // `window.open` solo abre imágenes), así que `DENY`; el iframe `srcdoc` de los
+  // correos no se ve afectado. `nosniff`: todo se sirve ya con su Content-Type.
+  // `Permissions-Policy` cierra las capacidades que nadie usa y deja abiertas
+  // `clipboard-write` (botones de copiar) y el acceso a la red local (Zebra
+  // Browser Print llama a 127.0.0.1:9100/9101): `local-network-access`, que
+  // Chrome 156 ya divide en `local-network` y `loopback-network`. Sin CSP ni `frame-ancestors`
+  // aquí: una CSP en `/:path*` pisaría la que Next pone en `/_next/image`
+  // (pendiente en el issue #453).
   async headers() {
     return [
       {
         source: "/:path*",
-        headers: [{ key: "Referrer-Policy", value: "strict-origin" }],
+        headers: [
+          { key: "Referrer-Policy", value: "strict-origin" },
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          {
+            key: "Permissions-Policy",
+            value:
+              "camera=(), microphone=(), geolocation=(), usb=(), serial=(), hid=(), bluetooth=(), payment=(), display-capture=(), fullscreen=(), browsing-topics=()",
+          },
+        ],
       },
     ];
   },
