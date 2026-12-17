@@ -56,9 +56,10 @@ export interface PastedSkuResolution {
  * - SKU de una sola variante: va por `variante` con su `tipo_linea`. Lo
  *   fabricado va en piezas enteras; lo de compra admite hasta 4 decimales
  *   (`isValidResurtidoQty`). `tipo_linea` `null` no se puede resurtir.
- * - SKU que no aparece (incluye los de producto inactivo, que el alta sí
- *   acepta) o que corresponde a dos variantes: va por `sku`, como antes, y el
- *   backend lo valida al enviar (ahí dice si está repetido en el catálogo).
+ * - SKU que no aparece (incluye los de producto inactivo, que el alta también
+ *   rechaza desde nucleo-erp#1725 con "Producto dado de baja.") o que
+ *   corresponde a dos variantes: va por `sku`, como antes, y el backend lo
+ *   valida al enviar (ahí dice si está repetido en el catálogo).
  *   Sin tipo conocido, se trata como fabricado: piezas enteras.
  */
 export function resolvePastedSkus(

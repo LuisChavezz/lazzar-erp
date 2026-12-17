@@ -258,8 +258,10 @@ const mapLineaToQuoteItem = (
 
   const cantidadTotal = linea.tallas.reduce((sum, talla) => sum + talla.cantidad, 0);
   const precio = Number(linea.precio_unitario) || 0;
-  // `subtotal_linea` es columna muerta (siempre 0), así que el importe se
-  // calcula local — mismo criterio que la edición de cotizaciones.
+  // El importe se calcula local, no se lee de `subtotal_linea`: el formulario
+  // lo recalcula al editar cantidades y precios, y esa columna (que el servidor
+  // llena al guardar desde nucleo-erp#1121) sigue en 0 en los pedidos que no se
+  // han vuelto a guardar. Mismo criterio que la edición de cotizaciones.
   const importe = Number((cantidadTotal * precio).toFixed(2));
   const bordadoConfig = asBordadoConfig(primeraTalla?.bordado_config ?? null);
 
@@ -491,11 +493,14 @@ const mapPedidoDetailToFormValues = (
  * de catálogo. Por eso se ARRASTRA el guardado (antes, abrir y guardar sin
  * tocar nada lo mandaba en 0 y subía el `gran_total` facturado).
  *
- * `subtotal` es BRUTO desde EC-1085 (la convención que la cotización tiene en
- * el servidor desde EC-1084): el descuento se resta antes del IVA, sobre
- * `baseSubtotal`. El `gran_total` es el mismo que antes, cuando el `subtotal`
- * enviado ya venía neto. El pedido aún guarda sus montos tal cual llegan
- * (nucleo-erp#1832) y los copia a su cotización.
+ * `subtotal` es BRUTO y el descuento se resta antes del IVA, sobre
+ * `baseSubtotal`. Desde nucleo-erp#1915 (#1832) el servidor recalcula
+ * `subtotal` y `gran_total` del pedido en cada guardado, con la cuenta de la
+ * cotización, y los copia a su cotización: el formulario ya no los envía, y su
+ * resumen solo los anticipa (`computePedidoMesaControlTotals`). El servidor
+ * rechaza un descuento mayor que el subtotal; el recorte de
+ * `computeCarriedDiscountSubtotals` lo evita y la pantalla avisa cuando aplica
+ * (`getCarriedDiscountAdjustment`).
  */
 
 /**
