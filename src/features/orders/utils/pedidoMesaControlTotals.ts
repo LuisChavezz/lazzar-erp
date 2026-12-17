@@ -41,6 +41,14 @@ export const toPayloadCents = (value: number): number => Number(value.toFixed(2)
 export const withPayloadPrices = (items: readonly QuoteItem[]): QuoteItem[] =>
   items.map((item) => normalizeItem({ ...item, precio: toPayloadCents(Number(item.precio) || 0) }));
 
+/**
+ * La cantidad de un servicio extra como la manda el payload: al menos 1
+ * (`ServicioExtraInputSerializer.cantidad` es `min_value=1, default=1`), así
+ * que una vacía o en 0 viaja como 1. La vista previa usa la misma.
+ */
+export const toPayloadServiceQuantity = (cantidad: unknown): number =>
+  Math.max(1, Number(cantidad ?? 1) || 0);
+
 export interface PedidoMesaControlServicioExtra {
   monto: number;
   cantidad: number;

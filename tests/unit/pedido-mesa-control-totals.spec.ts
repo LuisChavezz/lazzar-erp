@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import {
   computePedidoMesaControlTotals,
+  toPayloadServiceQuantity,
   withPayloadPrices,
 } from "@/src/features/orders/utils/pedidoMesaControlTotals";
 import { computeCarriedDiscountSubtotals } from "@/src/features/quotes/utils/quoteFormSubtotals";
@@ -229,5 +230,25 @@ test.describe("redondeo a centavos como el payload (code review EC-1135)", () =>
     const { subtotal, descuentoTotal } = computeCarriedDiscountSubtotals([item(10, 10.004)], 150);
     expect(subtotal).toBeCloseTo(100.04, 10);
     expect(descuentoTotal).toBeCloseTo(100.04, 10);
+  });
+});
+
+test.describe("cantidad de servicios extra como el payload (EC-1135)", () => {
+  test("vacía y en 0 cuentan como 1 en la vista previa, igual que en el payload", () => {
+    const cargosSin = {
+      flete: 0, seguros: 0, ieps: 0, envio: 0, programaBordados: 0,
+      bordadoPantalonesExtras: 0, serigrafia: 0, reflejante: 0,
+    };
+    // Lo que el payload manda: `cantidad: toPayloadServiceQuantity(service.cantidad)`.
+    const enviados = [undefined, "", 0, 3].map((cantidad) => toPayloadServiceQuantity(cantidad));
+    expect(enviados).toEqual([1, 1, 1, 3]);
+    const preview = computePedidoMesaControlTotals(
+      100,
+      { ...cargosSin, serviciosExtras: [{ monto: 50, cantidad: toPayloadServiceQuantity("") }, { monto: 20, cantidad: toPayloadServiceQuantity(0) }] },
+      IVA,
+    );
+    const esperado = backendGranTotal({ lineas: [[1, 100]], descuento: 0, servicios: [[50, 1], [20, 1]], cargos: [] });
+    expect(preview.granTotal).toBe(esperado);
+    expect(esperado).toBe(197.2);
   });
 });

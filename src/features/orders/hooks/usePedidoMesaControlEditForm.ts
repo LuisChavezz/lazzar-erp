@@ -80,6 +80,7 @@ import {
 } from "@/src/features/quotes/utils/quoteFormSubtotals";
 import {
   computePedidoMesaControlTotals,
+  toPayloadServiceQuantity,
   withPayloadPrices,
 } from "../utils/pedidoMesaControlTotals";
 import type {
@@ -1499,8 +1500,8 @@ export function usePedidoMesaControlEditForm(pedidoId: number) {
           .map((service) => ({
             nombre: (service.nombre ?? "").trim(),
             monto: String((service.monto ?? 0).toFixed(2)),
-            // `min_value=1` en el serializer.
-            cantidad: Math.max(1, service.cantidad ?? 1),
+            // `min_value=1` en el serializer; la vista previa usa la misma regla.
+            cantidad: toPayloadServiceQuantity(service.cantidad),
             visible_en_factura:
               service.id != null
                 ? (extraServicesVisibilityRef.current[service.id] ?? true)
@@ -1667,7 +1668,7 @@ export function usePedidoMesaControlEditForm(pedidoId: number) {
     const reflejanteTotal = values.reflejanteActivo ? Number(values.reflejante) || 0 : 0;
     const extraServicesAmounts = extraServices.map((service) => ({
       monto: Number(service.monto) || 0,
-      cantidad: Number(service.cantidad) || 0,
+      cantidad: toPayloadServiceQuantity(service.cantidad),
     }));
     const { ivaAmount: nextIvaAmount, granTotal: nextGranTotal } = computePedidoMesaControlTotals(
       nextBaseSubtotal,
