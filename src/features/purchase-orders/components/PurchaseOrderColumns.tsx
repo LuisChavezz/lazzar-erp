@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import {
   getPurchaseOrderProgress,
   progressBarClass,
@@ -11,7 +10,6 @@ import {
 } from "../utils/purchaseOrderProgress";
 import { ColumnDef, createColumnHelper } from "@tanstack/react-table";
 import { ActionMenu, type ActionMenuItem } from "@/src/components/ActionMenu";
-import { ConfirmDialog } from "@/src/components/ConfirmDialog";
 import { textOrDash } from "@/src/components/DetailDialogPrimitives";
 import {
   CheckCircleIcon,
@@ -27,11 +25,8 @@ import {
 import { formatQuantityValue } from "@/src/utils/formatCurrency";
 import { formatLocalDate, formatShortDateTime } from "@/src/utils/formatDate";
 import { PurchaseOrder } from "../interfaces/purchase-order.interface";
-import {
-  confirmPurchaseOrderMutationKey,
-  useConfirmPurchaseOrder,
-} from "../hooks/useConfirmPurchaseOrder";
-import { isRecordMutating } from "@/src/utils/mutationRecordId";
+import { confirmBlockedReason } from "../constants/purchaseOrderFaltantes";
+import { PurchaseOrderConfirmDialog } from "./PurchaseOrderConfirmDialog";
 import { usePurchaseOrderEmailStatus } from "../hooks/useSendPurchaseOrderEmail";
 import { usePurchaseOrderRowActionsContext } from "../hooks/purchaseOrderRowActionsContext";
 import {
@@ -70,7 +65,7 @@ const columnHelper = createColumnHelper<PurchaseOrder>();
  * la confirmación del correo— deben sobrevivir a que la celda se desmonte al ordenar, paginar o filtrar. Cancelar en particular CAMBIA el estatus de la fila, así
  * que el refetch puede sacarla de una vista filtrada con el diálogo abierto.
  *
- * Confirmar y Eliminar sí se resuelven aquí, con su `ConfirmDialog` y su hook:
+ * Confirmar y Eliminar sí se resuelven aquí, con su diálogo de confirmación:
  * son mutaciones inmediatas sobre ESTA fila, no un estado que deba sobrevivirle.
  * El "en curso" del correo se lee de la `MutationCache`
  * (`usePurchaseOrderEmailStatus`). "Descargar PDF" ya no está aquí: desde
@@ -92,8 +87,6 @@ const FolioCell = ({
   const { onSendEmail, emailPendingCompany, confirmPendingIds, onDelete, deletePendingIds } =
     usePurchaseOrderRowActionsContext();
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
-  const queryClient = useQueryClient();
-  const { mutate: confirmOrder } = useConfirmPurchaseOrder();
   // Desde la MutationCache (contexto de la vista), no del `isPending` de esta
   // instancia: sobrevive a que la celda se remonte con la confirmación en vuelo.
   const isPending = confirmPendingIds.includes(order.id);
@@ -113,6 +106,8 @@ const FolioCell = ({
   // Borrador o pendiente: la orden aún no se confirma, así que puede
   // confirmarse o eliminarse. Autorizada en adelante, ninguna de las dos.
   const unconfirmed = isPurchaseOrderUnconfirmed(order.estatus);
+  // Lo que le falta para autorizarse, según el backend (`undefined` = nada).
+  const confirmBlocked = confirmBlockedReason(order.faltantes_autorizar);
 
   // Borrador, pendiente o autorizada: la orden puede editarse. Guardar una
   // autorizada la regresa a pendiente (lo avisa el wizard).
@@ -198,8 +193,11 @@ const FolioCell = ({
       permission: "A-COMPRAS-OC",
       // Cross-guard: no permitir confirmar mientras se elimina la misma
       // orden (y viceversa, ver "Eliminar" abajo) — ambas mutaciones no
-      // deben poder correr en paralelo sobre la misma orden.
-      disabled: isPending || isDeletePending,
+      // deben poder correr en paralelo sobre la misma orden. Y deshabilitado
+      // con su motivo si al backend le falta algo para autorizarla
+      // (`faltantes_autorizar`, EC-1137); sin el campo, como siempre.
+      disabled: isPending || isDeletePending || confirmBlocked !== undefined,
+      description: confirmBlocked,
     });
   }
 
@@ -322,21 +320,12 @@ const FolioCell = ({
       </div>
       </div>
       {unconfirmed && (
-        <ConfirmDialog
+        <PurchaseOrderConfirmDialog
+          orderId={order.id}
+          orderLabel={orderLabel}
           open={isConfirmOpen}
           onOpenChange={setIsConfirmOpen}
-          title="Confirmar Orden de Compra"
-          description={`¿Estás seguro de que deseas confirmar la orden de compra ${orderLabel}? Esta acción no se puede deshacer.`}
-          confirmText={isPending ? "Confirmando..." : "Confirmar"}
-          confirmColor="blue"
-          onConfirm={() => {
-            // Candado síncrono: el diálogo pudo abrirse antes de que otra
-            // instancia de esta celda lanzara la misma confirmación.
-            if (!isRecordMutating(queryClient, [confirmPurchaseOrderMutationKey], order.id)) {
-              confirmOrder(order.id);
-            }
-            setIsConfirmOpen(false);
-          }}
+          isPending={isPending}
         />
       )}
     </div>
