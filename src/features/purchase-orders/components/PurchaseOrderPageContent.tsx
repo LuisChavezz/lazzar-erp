@@ -6,6 +6,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { FolioLink } from "@/src/components/FolioLink";
 import { useSession } from "next-auth/react";
+import { useRouteAccess } from "@/src/hooks/useRouteAccess";
 import { PedidoFolioLink } from "@/src/features/orders/components/PedidoFolioLink";
 import { ArrowLeftIcon, ChevronDownIcon, LockIcon, RouteIcon } from "@/src/components/Icons";
 import { DocChevron, DocEstatusBadge } from "@/src/components/DocEstatusBadge";
@@ -674,7 +675,8 @@ export function PurchaseOrderPageContent({
   from,
   backParams,
 }: PurchaseOrderPageContentProps) {
-  const back = resolvePurchaseOrderBack(from, backParams);
+  const routeAccess = useRouteAccess();
+  const back = resolvePurchaseOrderBack(from, backParams ?? {}, routeAccess);
   const numericId = Number(orderId);
   // `Number.isInteger` acota antes de consultar: el segmento de ruta es texto
   // libre, así que "1.5" o "abc" no deben llegar al backend como id.

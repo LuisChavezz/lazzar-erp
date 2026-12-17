@@ -3,7 +3,7 @@
 import { useForm, useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import type { FormFieldError } from "@/src/utils/getFieldError";
 import { buildReceiptFormSchema, type ReceiptFormValues } from "../schemas/receipt.schema";
@@ -22,10 +22,13 @@ import type {
   ReceiptOrderCandidate,
   ReceiptOnboardingParams,
 } from "../interfaces/receipt-onboarding.interface";
+import { almacenesDeSucursal } from "@/src/features/purchase-orders/utils/purchaseOrderDelivery";
 import {
-  almacenesDeSucursal,
-  almacenPreseleccionado,
-} from "@/src/features/purchase-orders/utils/purchaseOrderDelivery";
+  productionOrderWarehouseRule,
+  purchaseOrderWarehouseRule,
+  ruleInitialWarehouseId,
+  type ReceiptWarehouseRule,
+} from "../utils/receiptWarehouse";
 import { recortarCantidades, tieneCantidadRecibida } from "../utils/receiptQuantities";
 import {
   candidateHasLines,
@@ -35,10 +38,7 @@ import {
   refreshCandidate,
 } from "../utils/receiptCandidates";
 import { buildReceiptPayload } from "../utils/buildReceiptPayload";
-import {
-  receiptSeriePreseleccionada,
-  receiptSeriesOfrecidas,
-} from "../utils/receiptSeries";
+import { receiptSeriesOfrecidas } from "../utils/receiptSeries";
 import {
   isReceiptSourceRejection,
   receiptLineErrors,
@@ -175,9 +175,8 @@ export function useReceiptForm({
   // exige ninguna cantidad.
   const conRenglones = candidateHasLines(candidate);
 
-  // Solo las series de la sucursal de la orden (EC-922): la recepción se folia
-  // con la serie de esa sucursal (la de la OC, la OP o la SM). Si la lista del
-  // onboarding pudo venir recortada, RC, RT y RZ (`receiptSeriesOfrecidas`).
+  // Solo las RT y RZ de la sucursal de la orden (EC-922, EC-1124): la recepción
+  // se folia con la serie de esa sucursal (la de la OC, la OP o la SM).
   const seriesDisponibles = receiptSeriesOfrecidas(
     onboardingData?.catalogos.series_recepcion ?? [],
     candidateSucursalId(candidate),
@@ -207,28 +206,25 @@ export function useReceiptForm({
         };
   });
 
-  // Almacén destino elegido en la OC, si está entre los ofrecidos (o el del
-  // encuadre de entrada). Se calcula UNA vez al montar (el formulario se monta
-  // de nuevo con cada orden elegida): un refetch del catálogo nunca pisa lo que
-  // el usuario haya elegido después.
-  // Lo que se recibe de una OP (directa o de maquila) es prenda terminada:
-  // entra siempre a Producto Terminado de la sucursal, sin elegir (salvo que
-  // llegue ligada a un encuadre RFID, que trae su propio almacén).
-  const PRODUCTO_TERMINADO_ALMACEN_ID = 1; // id del almacén Producto Terminado
-  const almacenPT =
-    candidate.type === "produccion" && entry.almacen === null
-      ? (warehouses.find((w) => w.id_almacen === PRODUCTO_TERMINADO_ALMACEN_ID) ??
-        warehouses.find((w) => /PRODUCTO\s+TERMINADO/i.test(w.nombre)) ??
-        null)
-      : null;
-  const almacenFijo = almacenPT !== null;
-  const [almacenInicial] = useState(() =>
-    entry.almacen !== null
-      ? entry.almacen
-      : candidate.type === "compra"
-        ? almacenPreseleccionado(candidate.order.almacen_id, warehouses)
-        : (almacenPT?.id_almacen ?? 0),
-  );
+  // Regla del almacén destino (`receiptWarehouse`, EC-1123/EC-1124): una OC de
+  // producto terminado y lo recibido de una OP (directa o de maquila) entran al
+  // PRODUCTO TERMINADO (ALM-00) de la sucursal, sin elegir; una OC PT sin ALM-00
+  // no se puede recibir. Una OC de materia prima propone su almacén. Con un
+  // encuadre RFID de entrada arranca en el almacén del encuadre (se bloquea
+  // aparte); el de una OC PT ya es el ALM-00 (el backend lo exige al crearlo),
+  // así que la regla de la OC sigue valiendo aunque se quite el encuadre. El de
+  // una OP puede ser otro: ahí manda el encuadre y el almacén queda libre.
+  const warehouseRule: ReceiptWarehouseRule =
+    candidate.type === "compra"
+      ? purchaseOrderWarehouseRule(candidate.order, warehouses)
+      : candidate.type === "produccion" && entry.almacen === null
+        ? productionOrderWarehouseRule(warehouses)
+        : { kind: "choose", initialId: 0 };
+  const almacenFijo = warehouseRule.kind === "fixed";
+  // Se calcula UNA vez al montar (el formulario se monta de nuevo con cada
+  // orden elegida): un refetch del catálogo nunca pisa lo que el usuario haya
+  // elegido después.
+  const [almacenInicial] = useState(() => entry.almacen ?? ruleInitialWarehouseId(warehouseRule));
 
   // ── Encuadre RFID ligado (EC-985) ─────────────────────────────────────
   // `undefined`: se liga solo si hay exactamente uno; un id: ese; `null`: sin
@@ -237,8 +233,6 @@ export function useReceiptForm({
   const [reconciliationChoice, setReconciliationChoice] = useState<ReconciliationChoice>(initialChoice);
   /** Rechazo del backend al ligarlo (`400 {"encuadre_rfid"}`), en el bloque del encuadre. */
   const [reconciliationError, setReconciliationError] = useState<string | null>(null);
-  // Igual con la serie: RC si la sucursal la tiene, o la única que haya.
-  const [serieInicial] = useState(() => receiptSeriePreseleccionada(seriesDisponibles));
 
   // ── Mutación ──────────────────────────────────────────────────────────
   const createReceiptMutation = useCreateReceipt();
@@ -266,13 +260,14 @@ export function useReceiptForm({
   const defaultValues = useMemo<ReceiptFormValues>(
     () => ({
       almacen: almacenInicial,
-      serie_codigo: serieInicial,
+      // Sin serie propuesta (EC-1124): RT o RZ la elige el usuario.
+      serie_codigo: "",
       remision: "",
       facturas_referencia: [""],
       observaciones: "",
       cantidades: {},
     }),
-    [almacenInicial, serieInicial],
+    [almacenInicial],
   );
 
   // ── Limpia error de un campo ──────────────────────────────────────────
@@ -499,6 +494,17 @@ export function useReceiptForm({
   const almacenLocked =
     linkedId !== null || (typeof reconciliationChoice === "number" && offer.isLoading);
 
+  // La regla se recalcula con cada catálogo, el valor inicial no: tras un
+  // refetch (p. ej. después de un 400) la regla puede pasar a `fixed` con el
+  // campo en otro valor. Un select deshabilitado nunca debe quedarse con un
+  // valor que el usuario no puede cambiar: se lleva al ALM-00 de la regla. Con
+  // un encuadre ligado manda su almacén (se bloquea aparte).
+  const fixedWarehouseId = warehouseRule.kind === "fixed" ? warehouseRule.warehouseId : null;
+  useEffect(() => {
+    if (fixedWarehouseId === null || almacenLocked || almacen === fixedWarehouseId) return;
+    form.setFieldValue("almacen", fixedWarehouseId);
+  }, [fixedWarehouseId, almacenLocked, almacen, form]);
+
   /** Elegir un encuadre (`id`) o recibir sin él (`null`). */
   const selectReconciliation = (id: number | null) => {
     setReconciliationChoice(id);
@@ -553,6 +559,7 @@ export function useReceiptForm({
     isBlocked: pendingCreate.isBlocked,
     warehouses,
     almacenFijo,
+    warehouseRule,
     seriesDisponibles,
     conRenglones,
     candidate,

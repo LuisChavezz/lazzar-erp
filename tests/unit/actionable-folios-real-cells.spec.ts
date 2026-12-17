@@ -64,6 +64,28 @@ const CASES: { name: string; origin: string; dest: string; node: () => unknown }
       ),
   },
   {
+    name: "Recepciones → OC de origen (EC-1124)",
+    origin: "R-WMS-RECEPCIONES",
+    dest: "R-COMPRAS-OC",
+    node: () =>
+      cellOf(
+        getReceiptColumns({ tab: "pendientes", onViewDetail: () => {} }) as ColumnDef<unknown, unknown>[],
+        "origen",
+        { tipo_origen: "OC", orden_compra: 7, orden_compra_folio: "OC-7", op: null, op_folio: null },
+      ),
+  },
+  {
+    name: "Recepciones → OP de origen (EC-1124)",
+    origin: "R-WMS-RECEPCIONES",
+    dest: "R-PRODUCCION-OP",
+    node: () =>
+      cellOf(
+        getReceiptColumns({ tab: "pendientes", onViewDetail: () => {} }) as ColumnDef<unknown, unknown>[],
+        "origen",
+        { tipo_origen: "OP", orden_compra: null, orden_compra_folio: null, op: 9, op_folio: "OP-9" },
+      ),
+  },
+  {
     name: "Cliente → pedido",
     origin: "R-CRM-CLIENTES",
     dest: "R-CRM-PEDIDOS",
@@ -134,6 +156,46 @@ const CASES: { name: string; origin: string; dest: string; node: () => unknown }
       }),
   },
 ];
+
+test("Recepciones: el folio de una SM de OB/OR queda en texto aunque se pueda todo (EC-1124)", () => {
+  const node = cellOf(
+    getReceiptColumns({ tab: "pendientes", onViewDetail: () => {} }) as ColumnDef<unknown, unknown>[],
+    "origen",
+    {
+      tipo_origen: "SM", orden_compra: null, orden_compra_folio: null, op: null, op_folio: null,
+      salida_maquila: 3, salida_maquila_folio: "SM-3", salida_maquila_origen_folio: "OB-2",
+    },
+  );
+  const html = render(["R-WMS-RECEPCIONES", "R-COMPRAS-OC", "R-PRODUCCION-OP", "R-PRODUCCION-OB"], node);
+  expect(html).toContain("SM-3");
+  expect(html).not.toContain("<a ");
+});
+
+test("Recepciones: el enlace de origen lleva ?from=receipts y la vista de la lista", () => {
+  const node = cellOf(
+    getReceiptColumns({ tab: "pendientes", onViewDetail: () => {} }) as ColumnDef<unknown, unknown>[],
+    "origen",
+    { tipo_origen: "OP", orden_compra: null, orden_compra_folio: null, op: 9, op_folio: "OP-9" },
+  );
+  const html = renderToStaticMarkup(
+    createElement(
+      Theme,
+      null,
+      createElement(
+        SearchParamsContext.Provider,
+        { value: new URLSearchParams("tab=completas&co_page=2") },
+        createElement(
+          SessionProvider,
+          { session: session(["R-WMS-RECEPCIONES", "R-PRODUCCION-OP"]) } as Parameters<typeof SessionProvider>[0],
+          toReactElement(node) as ReactNode,
+        ),
+      ),
+    ),
+  );
+  expect(html).toContain(
+    `href="/manufacturing/production-orders/9?from=receipts&amp;lista=${encodeURIComponent("tab=completas&co_page=2")}"`,
+  );
+});
 
 test.describe("celdas reales que cruzan módulos", () => {
   for (const c of CASES) {

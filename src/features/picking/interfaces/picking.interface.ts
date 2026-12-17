@@ -374,7 +374,7 @@ export interface CreatePickingPayload {
   /** Programación del pedido a la que abona (BORDADO, EMBARQUE…; nucleo-erp#1279). */
   programacion_destino?: string;
   prioridad: PickingPrioridad;
-  tipo: PickingTipo;
+  // Sin `tipo` (EC-1124): el backend guarda `ORDER_PICKING` si no se envía.
   observaciones?: string;
   oleada?: number | null;
   zona_almacen?: number | null;

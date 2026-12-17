@@ -38,6 +38,12 @@ export interface Receipt extends ReceiptCancellationFields {
   created_at: string;
   updated_at: string;
   orden_compra: number | null;
+  /**
+   * Id de la orden de producción de origen (FK cruda del `__all__` del
+   * listado). `null` en recepciones de OC y de SM de OB/OR; una SM de OP lo
+   * trae junto con `salida_maquila` (EC-1124).
+   */
+  op: number | null;
   empresa: number;
   sucursal: number;
   proveedor: number | null;
@@ -101,7 +107,8 @@ export interface ReceiptsResumen {
 
 // ── Detalle de recepción ───────────────────────────────────────────────────────
 // Forma que devuelve GET /compras/recepciones/{id}/. Es un recurso DISTINTO del
-// listado `Receipt`: no trae los ids `orden_compra`/`op` ni `activo`, y en cambio
+// listado `Receipt` (que sí trae los ids `orden_compra` y `op`): el detalle no
+// trae esos ids ni `activo`, y en cambio
 // agrega `detalles[]`, `estatus_label`, `sucursal_nombre` y `factura_referencia`.
 // Desde EC-879 trae también el folio del origen (`orden_compra_folio` y
 // `op_folio`, el que no corresponde a `tipo_origen` en null). Es un tipo

@@ -13,6 +13,14 @@ export interface ReceiptOnboardingWarehouse {
   // FK nullable en el backend (almacén sin sucursal).
   sucursal_id: number | null;
   requiere_ubicacion: boolean;
+  /**
+   * `TipoAlmacen` del backend (`MP`, `PT`, `PROCESO`, `CUARENTENA`,
+   * `DEVOLUCION`, `TRANSITO`; EC-1123). No identifica el PRODUCTO TERMINADO:
+   * APARTADOS, EMBARQUE, etc. también son `PT`. Para eso, `es_producto_terminado`.
+   */
+  tipo_almacen: string;
+  /** `true` solo en el PRODUCTO TERMINADO (`ALM-00`) de cada sucursal (EC-1123). */
+  es_producto_terminado: boolean;
 }
 
 // Forma mínima que devuelve el endpoint de onboarding — expone `sucursal_id`

@@ -19,7 +19,7 @@ import {
 
 const base = {
   almacen: 1,
-  serie_codigo: "RC",
+  serie_codigo: "RT",
   remision: "",
   facturas_referencia: [""],
   observaciones: "",

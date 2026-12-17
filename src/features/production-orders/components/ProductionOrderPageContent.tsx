@@ -4,6 +4,10 @@ import { BACK_ARROW_CLASS, BACK_BUTTON_CLASS } from "@/src/components/backButton
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouteAccess } from "@/src/hooks/useRouteAccess";
+import {
+  resolveProductionOrderBack,
+  type ProductionOrderBackParams,
+} from "../constants/productionOrderDetailOrigins";
 import { hasProductionPermission } from "@/src/utils/productionPermissions";
 import { permissionGate } from "@/src/utils/permissionGate";
 import { ArrowLeftIcon, ChevronDownIcon, ProduccionIcon, ProductIcon, RouteIcon } from "@/src/components/Icons";
@@ -48,15 +52,6 @@ import { useProductionOrderStatusFlow } from "@/src/features/production-order-st
 import { ProductionOrderStatusMenu } from "@/src/features/production-order-status/components/ProductionOrderStatusMenu";
 import { ProductionOrderStatusDialog } from "@/src/features/production-order-status/components/ProductionOrderStatusDialog";
 
-// Destino del "Volver". Fijo —sin el mapa `?from=` de `PedidoDetailContent`—
-// porque esta ruta NO es neutra: cuelga de `/manufacturing/production-orders`,
-// exige `R-PRODUCCION-OP` (no el `R-PRODUCCION` del módulo, ver
-// `routePermissions`) y hoy solo se alcanza desde el propio módulo, así que un
-// mapa de orígenes tendría una sola entrada idéntica a su default.
-const BACK = {
-  href: "/manufacturing/production-orders",
-  label: "Volver a Órdenes de Producción",
-};
 
 // ── Cabecera ──────────────────────────────────────────────────────────────────
 
@@ -296,10 +291,16 @@ const buildProductoInfo = (
 interface ProductionOrderPageContentProps {
   /** Id de la orden tal cual llega del segmento de ruta (string). */
   orderId: string;
+  /** `?from=` crudo: decide el "Volver" (`resolveProductionOrderBack`). */
+  from?: string;
+  /** Parámetros crudos del origen (`?lista=` de Recepciones), validados al resolver. */
+  backParams?: ProductionOrderBackParams;
 }
 
 export function ProductionOrderPageContent({
   orderId,
+  from,
+  backParams = {},
 }: ProductionOrderPageContentProps) {
   const numericId = Number(orderId);
   // `useProductionOrderOnboarding` toma `number` NO nullable (`0` = consulta
@@ -329,7 +330,10 @@ export function ProductionOrderPageContent({
   // permiso está PENDIENTE: tampoco se ofrece, pero sin decir que falte. La
   // ruta crítica se abre en solo lectura (lo decide su diálogo). El rol
   // "admin" pasa siempre.
-  const { isPending: isAccessPending, user } = useRouteAccess();
+  const { isPending: isAccessPending, user, canOpen } = useRouteAccess();
+  // Destino del "Volver" según el origen (`productionOrderDetailOrigins`):
+  // Recepciones de WMS con su vista (EC-1124) o, por defecto, el listado de OP.
+  const back = resolveProductionOrderBack(from, backParams, { isPending: isAccessPending, canOpen });
   const editAccess = permissionGate(isAccessPending, hasProductionPermission(user, "OP", "E"));
   const statusFlow = useProductionOrderStatusFlow(numericId, { enabled: editAccess === "allowed" });
   // SKU, código y Proscai de cada producto: el onboarding no los trae y el
@@ -383,11 +387,11 @@ export function ProductionOrderPageContent({
 
   const BackLink = (
     <Link
-      href={BACK.href}
+      href={back.href}
       className={BACK_BUTTON_CLASS}
     >
       <ArrowLeftIcon className={BACK_ARROW_CLASS} />
-      <span className="text-sm font-medium">{BACK.label}</span>
+      <span className="text-sm font-medium">{back.label}</span>
     </Link>
   );
 

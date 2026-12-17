@@ -27,6 +27,7 @@ import {
 } from "../hooks/useRfidReconciliationForm";
 import type { RfidReconciliation } from "../interfaces/rfid-reconciliation.interface";
 import { RFID_RECONCILIATION_REFERENCE_MAX } from "../schemas/rfidReconciliation.schema";
+import { SERIES_SUCURSAL_EMPTY_MESSAGE } from "@/src/features/receipts/schemas/receipt.schema";
 
 const STEPS = ["select-order", "details"] as const;
 type Step = (typeof STEPS)[number];
@@ -179,7 +180,7 @@ function DetailsForm({
   onBack: () => void;
   onCreated: (created: RfidReconciliation) => void;
 }) {
-  const { form, warehouses, series, getError, clearFieldErrors, isPending } = useRfidReconciliationForm({
+  const { form, warehouses, warehouseRule, series, getError, clearFieldErrors, isPending } = useRfidReconciliationForm({
     candidate,
     onboardingData,
     onCreated,
@@ -197,52 +198,91 @@ function DetailsForm({
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
         <form.Field name="almacen">
           {(field) => (
-            <FormSelect
-              label="Almacén"
-              name={field.name}
-              value={field.state.value}
-              onChange={(event) => {
-                const next = Number(event.target.value);
-                field.handleChange(Number.isNaN(next) ? 0 : next);
-                clearFieldErrors("almacen");
-              }}
-              onBlur={field.handleBlur}
-              error={getError("almacen")}
-            >
-              <option value="0" disabled>
-                {warehouses.length === 0 ? "No hay almacenes activos en la sucursal de la orden" : "Seleccionar..."}
-              </option>
-              {warehouses.map((w) => (
-                <option key={w.id_almacen} value={w.id_almacen} className="bg-white dark:bg-zinc-900 text-slate-900 dark:text-white">
-                  {w.nombre}
+            <div className="w-full">
+              <FormSelect
+                label="Almacén"
+                name={field.name}
+                value={field.state.value}
+                // Una OC de producto terminado va fija al ALM-00, o no tiene dónde (EC-1124).
+                disabled={warehouseRule.kind !== "choose"}
+                aria-describedby={warehouseRule.kind !== "choose" ? "rfid-almacen-rule" : undefined}
+                onChange={(event) => {
+                  const next = Number(event.target.value);
+                  field.handleChange(Number.isNaN(next) ? 0 : next);
+                  clearFieldErrors("almacen");
+                }}
+                onBlur={field.handleBlur}
+                error={getError("almacen")}
+              >
+                <option value="0" disabled>
+                  {warehouseRule.kind === "unavailable"
+                    ? "Sin almacén PRODUCTO TERMINADO"
+                    : warehouses.length === 0
+                      ? "No hay almacenes activos en la sucursal de la orden"
+                      : "Seleccionar..."}
                 </option>
-              ))}
-            </FormSelect>
+                {warehouseRule.kind !== "unavailable" &&
+                  warehouses.map((w) => (
+                    <option key={w.id_almacen} value={w.id_almacen} className="bg-white dark:bg-zinc-900 text-slate-900 dark:text-white">
+                      {w.nombre}
+                    </option>
+                  ))}
+              </FormSelect>
+              {warehouseRule.kind === "fixed" && (
+                <p id="rfid-almacen-rule" className="mt-1 ml-1 text-xs text-slate-500 dark:text-slate-400">
+                  {warehouseRule.reason}
+                </p>
+              )}
+              {warehouseRule.kind === "unavailable" && (
+                <p
+                  id="rfid-almacen-rule"
+                  role="alert"
+                  className="mt-2 rounded-xl border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-800 dark:text-amber-300"
+                >
+                  {warehouseRule.message}
+                </p>
+              )}
+            </div>
           )}
         </form.Field>
 
         <form.Field name="serie_codigo">
           {(field) => (
-            <FormSelect
-              label="Serie de la recepción"
-              name={field.name}
-              value={field.state.value}
-              onChange={(event) => {
-                field.handleChange(event.target.value);
-                clearFieldErrors("serie_codigo");
-              }}
-              onBlur={field.handleBlur}
-              error={getError("serie_codigo")}
-            >
-              <option value="" disabled>
-                {series.length === 0 ? "La sucursal no tiene series de recepción" : "Seleccionar..."}
-              </option>
-              {series.map((serie) => (
-                <option key={serie} value={serie} className="bg-white dark:bg-zinc-900 text-slate-900 dark:text-white">
-                  {serie}
+            <div className="w-full">
+              <FormSelect
+                label="Serie de la recepción"
+                name={field.name}
+                value={field.state.value}
+                disabled={series.length === 0}
+                aria-describedby={series.length === 0 ? "rfid-serie-empty" : undefined}
+                onChange={(event) => {
+                  field.handleChange(event.target.value);
+                  clearFieldErrors("serie_codigo");
+                }}
+                onBlur={field.handleBlur}
+                error={series.length === 0 ? undefined : getError("serie_codigo")}
+              >
+                <option value="" disabled>
+                  {series.length === 0 ? "Sin serie RT ni RZ" : "Seleccionar..."}
                 </option>
-              ))}
-            </FormSelect>
+                {series.map((serie) => (
+                  <option key={serie} value={serie} className="bg-white dark:bg-zinc-900 text-slate-900 dark:text-white">
+                    {serie}
+                  </option>
+                ))}
+              </FormSelect>
+              {series.length === 0 && (
+                // Como en Nueva Recepción (EC-922/EC-1124): sin RT ni RZ el encuadre no
+                // se puede crear, y se dice antes de enviarlo.
+                <p
+                  id="rfid-serie-empty"
+                  role="alert"
+                  className="mt-2 rounded-xl border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-800 dark:text-amber-300"
+                >
+                  {SERIES_SUCURSAL_EMPTY_MESSAGE} Configúralas en Configuración → Series y Folios.
+                </p>
+              )}
+            </div>
           )}
         </form.Field>
 
@@ -310,7 +350,13 @@ function DetailsForm({
 
       <div className="flex items-center justify-between gap-3 border-t border-slate-200 dark:border-white/10 pt-4">
         <FormSecondaryButton label="Regresar" onClick={onBack} disabled={isPending} />
-        <FormSubmitButton isPending={isPending} loadingLabel="Creando…">
+        <FormSubmitButton
+          isPending={isPending}
+          // Sin ALM-00 (una OC PT) o sin RT/RZ no se puede encuadrar: los avisos
+          // del almacén y de la serie dicen por qué (EC-1124).
+          disabled={warehouseRule.kind === "unavailable" || series.length === 0 || isPending}
+          loadingLabel="Creando…"
+        >
           Crear encuadre
         </FormSubmitButton>
       </div>

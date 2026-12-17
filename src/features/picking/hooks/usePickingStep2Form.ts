@@ -174,7 +174,6 @@ function buildPickingPayload(
     almacen_destino: header.almacen_destino,
     ...(header.programacion_destino && { programacion_destino: header.programacion_destino }),
     prioridad: header.prioridad,
-    tipo: header.tipo,
     picking_detalle: lines,
   };
   const observaciones = header.observaciones.trim();
