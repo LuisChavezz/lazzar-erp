@@ -1,7 +1,10 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { updateProductionOrderCriticalPath } from "../services/actions";
-import type { CriticalPathUpdateBody } from "../interfaces/production-order-critical-path.interface";
+import type {
+  CriticalPathUpdateBody,
+  ProductionOrderCriticalPath,
+} from "../interfaces/production-order-critical-path.interface";
 import { productionOrderOnboardingKey } from "@/src/features/production-orders/hooks/useProductionOrderOnboarding";
 import { productionOrderKpisQueryKey } from "@/src/features/production-orders/hooks/useProductionOrderKpis";
 import { invalidatePedidoProgress } from "@/src/features/orders/hooks/invalidatePedidoProgress";
@@ -22,6 +25,39 @@ export interface UpdateCriticalPathVariables {
   opId: number;
   body: CriticalPathUpdateBody;
 }
+
+/** Opciones de la mutación, aparte del hook para probarlas sin React. */
+export const updateCriticalPathMutationOptions = (
+  queryClient: QueryClient,
+  setFieldError?: SetCriticalPathFieldError
+) => ({
+  mutationKey: updateCriticalPathMutationKey,
+  mutationFn: ({ opId, body }: UpdateCriticalPathVariables) =>
+    updateProductionOrderCriticalPath(opId, body),
+  onSuccess: (data: ProductionOrderCriticalPath, { opId }: UpdateCriticalPathVariables) => {
+    queryClient.setQueryData(productionOrderCriticalPathKey(opId), data);
+    // Los requisitos para pasar a "En producción" salen de esta captura: sin
+    // esto, el menú de estatus seguiría marcando "Requisitos pendientes".
+    void queryClient.invalidateQueries({ queryKey: productionOrderStatusKey(opId) });
+    void queryClient.invalidateQueries({ queryKey: ["production-orders"] });
+    void queryClient.invalidateQueries({ queryKey: productionOrderOnboardingKey(opId) });
+    void queryClient.invalidateQueries({ queryKey: productionOrderKpisQueryKey });
+    void invalidatePedidoProgress(queryClient);
+    void queryClient.invalidateQueries({ queryKey: PRE_ORDERS_KEY });
+    void queryClient.invalidateQueries({ queryKey: ["special-orders"] });
+    toast.success("Ruta crítica actualizada");
+  },
+  onError: (error: unknown, { opId }: UpdateCriticalPathVariables) => {
+    console.error(error);
+    if (isCriticalPathConflictError(error) || isNotFoundError(error)) {
+      void queryClient.invalidateQueries({ queryKey: ["production-orders"] });
+      void queryClient.invalidateQueries({ queryKey: productionOrderOnboardingKey(opId) });
+    }
+    toast.error(
+      handleCriticalPathWriteError(error, "No se pudo guardar la ruta crítica.", setFieldError)
+    );
+  },
+});
 
 /**
  * PATCH de la ruta crítica. No optimista: la respuesta trae los sellos que
@@ -47,33 +83,5 @@ export interface UpdateCriticalPathVariables {
  */
 export const useUpdateProductionOrderCriticalPath = (setFieldError?: SetCriticalPathFieldError) => {
   const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationKey: updateCriticalPathMutationKey,
-    mutationFn: ({ opId, body }: UpdateCriticalPathVariables) =>
-      updateProductionOrderCriticalPath(opId, body),
-    onSuccess: (data, { opId }) => {
-      queryClient.setQueryData(productionOrderCriticalPathKey(opId), data);
-      // Los requisitos para pasar a "En producción" salen de esta captura: sin
-      // esto, el menú de estatus seguiría marcando "Requisitos pendientes".
-      void queryClient.invalidateQueries({ queryKey: productionOrderStatusKey(opId) });
-      void queryClient.invalidateQueries({ queryKey: ["production-orders"] });
-      void queryClient.invalidateQueries({ queryKey: productionOrderOnboardingKey(opId) });
-      void queryClient.invalidateQueries({ queryKey: productionOrderKpisQueryKey });
-      void invalidatePedidoProgress(queryClient);
-      void queryClient.invalidateQueries({ queryKey: PRE_ORDERS_KEY });
-      void queryClient.invalidateQueries({ queryKey: ["special-orders"] });
-      toast.success("Ruta crítica actualizada");
-    },
-    onError: (error, { opId }) => {
-      console.error(error);
-      if (isCriticalPathConflictError(error) || isNotFoundError(error)) {
-        void queryClient.invalidateQueries({ queryKey: ["production-orders"] });
-        void queryClient.invalidateQueries({ queryKey: productionOrderOnboardingKey(opId) });
-      }
-      toast.error(
-        handleCriticalPathWriteError(error, "No se pudo guardar la ruta crítica.", setFieldError)
-      );
-    },
-  });
+  return useMutation(updateCriticalPathMutationOptions(queryClient, setFieldError));
 };
