@@ -33,7 +33,7 @@ const EXPECTED_HEADERS: Record<string, string> = {
 };
 
 for (const [key, value] of Object.entries(EXPECTED_HEADERS)) {
-  test(`headers() declara ${key}: ${value.split(",")[0]}… una sola vez para /:path*`, async () => {
+  test(`headers() declara ${key}: ${value.includes(",") ? `${value.split(",")[0]}…` : value} una sola vez para /:path*`, async () => {
     const rules = await loadRules();
     expect(declarations(rules, key)).toEqual([{ source: "/:path*", value }]);
   });
