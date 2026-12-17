@@ -13,8 +13,11 @@ import {
  * Rol "admin" pasa siempre.
  *
  * Lo usan la acción del detalle, la del menú del listado y el Route Handler
- * que renderiza el correo. No es una frontera de seguridad: el envío real va a
- * `POST /ai/google/gmail/send/`, que en el backend solo exige sesión.
+ * que renderiza el correo. Es la barrera de la interfaz: el envío real va a
+ * `POST /ai/google/gmail/send/` con `documento_tipo: "factura"` y su
+ * `documento_id`, y con ellos el backend exige estos mismos códigos (403) y que
+ * la factura esté en el alcance del usuario (404) (nucleo-erp#1901/#1915). Sin
+ * documento, la redacción libre solo exige sesión.
  */
 export const canSendInvoiceEmail = (user: PermissionContext | null | undefined): boolean =>
   meetsPermissionRequirement(financeSectionReadPermissions("invoicing"), user) &&
