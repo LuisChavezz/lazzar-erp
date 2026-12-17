@@ -3,6 +3,9 @@ import toast from "react-hot-toast";
 import { updateProductionOrderCriticalPath } from "../services/actions";
 import type { CriticalPathUpdateBody } from "../interfaces/production-order-critical-path.interface";
 import { productionOrderOnboardingKey } from "@/src/features/production-orders/hooks/useProductionOrderOnboarding";
+import { productionOrderKpisQueryKey } from "@/src/features/production-orders/hooks/useProductionOrderKpis";
+import { invalidatePedidoProgress } from "@/src/features/orders/hooks/invalidatePedidoProgress";
+import { isNotFoundError } from "@/src/utils/drfWriteErrors";
 import { productionOrderStatusKey } from "@/src/features/production-order-status/hooks/useProductionOrderStatus";
 import { productionOrderCriticalPathKey } from "./useProductionOrderCriticalPath";
 import {
@@ -26,11 +29,19 @@ export interface UpdateCriticalPathVariables {
  * comparten forma, la respuesta se escribe directo en la caché en vez de
  * volver a pedirla.
  *
+ * Desde EC-1130 guardar también cambia la OP: la columna «Ruta crítica» del
+ * listado sale de esta captura, y capturar una etapa en una OP Pendiente la
+ * pasa a Preparación. La respuesta no trae `estatus_op`, así que no se escribe
+ * en caché: se invalidan el listado (`["production-orders"]`, que incluye
+ * pestañas, resúmenes y tablero), el detalle de la OP, los indicadores (cuentan
+ * por estatus) y el avance de los pedidos (kit, trazo y corte son hitos de su
+ * trazabilidad).
+ *
  * Un 409 significa que la OP ya está Completada o Cancelada y que el estatus
- * con que se abrió el diálogo era viejo: se invalidan el listado y el detalle
- * de la OP (llaves de `useProductionOrders` / `useProductionOrderOnboarding`)
- * para que la próxima apertura, desde cualquiera de los dos, ya sea de solo
- * lectura.
+ * con que se abrió el diálogo era viejo; un 404, que la OP se dio de baja con el
+ * diálogo abierto. En los dos se invalidan el listado y el detalle de la OP
+ * (llaves de `useProductionOrders` / `useProductionOrderOnboarding`) para que
+ * dejen de mostrarla como estaba.
  */
 export const useUpdateProductionOrderCriticalPath = (setFieldError?: SetCriticalPathFieldError) => {
   const queryClient = useQueryClient();
@@ -44,11 +55,15 @@ export const useUpdateProductionOrderCriticalPath = (setFieldError?: SetCritical
       // Los requisitos para pasar a "En producción" salen de esta captura: sin
       // esto, el menú de estatus seguiría marcando "Requisitos pendientes".
       void queryClient.invalidateQueries({ queryKey: productionOrderStatusKey(opId) });
+      void queryClient.invalidateQueries({ queryKey: ["production-orders"] });
+      void queryClient.invalidateQueries({ queryKey: productionOrderOnboardingKey(opId) });
+      void queryClient.invalidateQueries({ queryKey: productionOrderKpisQueryKey });
+      void invalidatePedidoProgress(queryClient);
       toast.success("Ruta crítica actualizada");
     },
     onError: (error, { opId }) => {
       console.error(error);
-      if (isCriticalPathConflictError(error)) {
+      if (isCriticalPathConflictError(error) || isNotFoundError(error)) {
         void queryClient.invalidateQueries({ queryKey: ["production-orders"] });
         void queryClient.invalidateQueries({ queryKey: productionOrderOnboardingKey(opId) });
       }

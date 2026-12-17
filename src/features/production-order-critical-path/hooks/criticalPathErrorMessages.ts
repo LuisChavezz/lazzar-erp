@@ -8,7 +8,10 @@ import {
 
 export type SetCriticalPathFieldError = (field: CriticalPathField, message: string) => void;
 
-/** 404: la OP no existe o es de otra empresa (el backend no distingue). */
+/**
+ * 404 sin `msg` propio: la OP no existe o es de otra empresa (el backend no
+ * distingue). El PATCH de una OP dada de baja trae su `msg` y se muestra ese.
+ */
 export const CRITICAL_PATH_NOT_FOUND_MESSAGE =
   "No se encontró la orden de producción. Puede que ya no exista o que no pertenezca a tu empresa.";
 
@@ -20,7 +23,8 @@ export const isCriticalPathConflictError = (error: unknown): boolean =>
  * Error del PATCH. Un 400 pinta cada mensaje bajo su campo y devuelve el del
  * toast; una llave que el formulario no muestra —en particular `permiso`
  * ("Acción disponible solo para producción.")— llega TAL CUAL al toast. Un
- * 404 dice que la OP no se encontró. Un 409 (la OP está Completada o
+ * 404 muestra el `msg` del backend (la OP se dio de baja, EC-1130) o, sin él,
+ * que la OP no se encontró. Un 409 (la OP está Completada o
  * Cancelada; alcanzable si se cerró con el diálogo abierto) muestra el `msg`
  * del backend: se lee aquí porque `handleDrfWriteError` solo atiende 400. Red
  * y 5xx caen al respaldo.
@@ -30,7 +34,7 @@ export const handleCriticalPathWriteError = (
   fallback: string,
   setFieldError?: SetCriticalPathFieldError
 ): string => {
-  if (isNotFoundError(error)) return CRITICAL_PATH_NOT_FOUND_MESSAGE;
+  if (isNotFoundError(error)) return drfFieldMessage(error, "msg") ?? CRITICAL_PATH_NOT_FOUND_MESSAGE;
   if (isCriticalPathConflictError(error)) {
     return drfFieldMessage(error, "msg") ?? fallback;
   }
