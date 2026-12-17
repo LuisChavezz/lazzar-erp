@@ -89,6 +89,7 @@ const RFID_HARNESS = `
   var client = new Query.QueryClient({
     defaultOptions: { queries: { staleTime: 900000, retry: false, refetchOnWindowFocus: false } }
   });
+  window.__client = client;
   ReactDOMClient.createRoot(document.getElementById("root")).render(
     h(Theme, null, h(Query.QueryClientProvider, { client: client },
       h(Dialog, { open: true, onClose: function () {}, onCreated: function () {} }))));
@@ -99,7 +100,7 @@ interface HarnessWindow {
   __ALM00: unknown;
   __TELAS: unknown;
   __creates: number;
-  __client: { invalidateQueries: (filters: { queryKey: unknown[] }) => Promise<void> };
+  __client: { invalidateQueries: (filters?: { queryKey: unknown[] }) => Promise<void> };
 }
 
 const ORIGIN = "http://harness.test";
@@ -228,6 +229,22 @@ test.describe("Nuevo encuadre RFID (EC-1124)", () => {
     await openRfidForm(page, { alm00: true, series: true });
     await expect(page.locator("select[name=serie_codigo]")).toBeEnabled();
     await expect(page.locator("select[name=serie_codigo]")).toHaveValue("");
+    await expect(almacen(page)).toHaveValue("42");
+    await expect(almacen(page)).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Crear encuadre" })).toBeEnabled();
+  });
+
+  test("si un refetch trae el ALM-00, el almacén fijo toma su valor (no se queda en 0)", async ({ page }) => {
+    await openRfidForm(page, { alm00: false, series: true });
+    await expect(almacen(page)).toHaveValue("0");
+    await expect(page.getByRole("button", { name: "Crear encuadre" })).toBeDisabled();
+
+    await page.evaluate(async () => {
+      const w = window as unknown as HarnessWindow;
+      w.__almacenes = [w.__TELAS, w.__ALM00];
+      await w.__client.invalidateQueries();
+    });
+
     await expect(almacen(page)).toHaveValue("42");
     await expect(almacen(page)).toBeDisabled();
     await expect(page.getByRole("button", { name: "Crear encuadre" })).toBeEnabled();

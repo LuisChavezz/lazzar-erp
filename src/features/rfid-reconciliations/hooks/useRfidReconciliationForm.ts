@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { useForm } from "@tanstack/react-form";
+import { useEffect, useState } from "react";
+import { useForm, useStore } from "@tanstack/react-form";
 import { useFormFieldErrors } from "@/src/hooks/useFormFieldErrors";
 import type { ReceiptOnboardingData } from "@/src/features/receipts/interfaces/receipt-onboarding.interface";
 import { candidateSucursalId } from "@/src/features/receipts/utils/receiptCandidates";
@@ -84,6 +84,17 @@ export function useRfidReconciliationForm({ candidate, onboardingData, onCreated
       mutation.mutate(buildCreateRfidReconciliationPayload(candidate, parsed.data));
     },
   });
+
+  // La regla se recalcula con cada catálogo, el valor inicial no: tras un
+  // refetch (p. ej. después de un error al crear) la regla puede pasar a
+  // `fixed` con el campo en otro valor. Un select deshabilitado nunca debe
+  // quedarse con un valor que el usuario no puede cambiar: se lleva al ALM-00.
+  const almacen = useStore(form.store, (state) => state.values.almacen);
+  const fixedWarehouseId = warehouseRule.kind === "fixed" ? warehouseRule.warehouseId : null;
+  useEffect(() => {
+    if (fixedWarehouseId === null || almacen === fixedWarehouseId) return;
+    form.setFieldValue("almacen", fixedWarehouseId);
+  }, [fixedWarehouseId, almacen, form]);
 
   return { form, warehouses, warehouseRule, series, getError, clearFieldErrors, isPending: mutation.isPending };
 }
