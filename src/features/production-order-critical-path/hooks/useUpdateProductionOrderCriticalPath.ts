@@ -6,6 +6,7 @@ import { productionOrderOnboardingKey } from "@/src/features/production-orders/h
 import { productionOrderKpisQueryKey } from "@/src/features/production-orders/hooks/useProductionOrderKpis";
 import { invalidatePedidoProgress } from "@/src/features/orders/hooks/invalidatePedidoProgress";
 import { isNotFoundError } from "@/src/utils/drfWriteErrors";
+import { PRE_ORDERS_KEY } from "@/src/features/pre-orders/constants/preOrdersQueryKeys";
 import { productionOrderStatusKey } from "@/src/features/production-order-status/hooks/useProductionOrderStatus";
 import { productionOrderCriticalPathKey } from "./useProductionOrderCriticalPath";
 import {
@@ -34,8 +35,9 @@ export interface UpdateCriticalPathVariables {
  * pasa a Preparación. La respuesta no trae `estatus_op`, así que no se escribe
  * en caché: se invalidan el listado (`["production-orders"]`, que incluye
  * pestañas, resúmenes y tablero), el detalle de la OP, los indicadores (cuentan
- * por estatus) y el avance de los pedidos (kit, trazo y corte son hitos de su
- * trazabilidad).
+ * por estatus), el avance de los pedidos (kit, trazo y corte son hitos de su
+ * trazabilidad), y las pre-órdenes y los pedidos especiales, que muestran el
+ * estatus de su OP.
  *
  * Un 409 significa que la OP ya está Completada o Cancelada y que el estatus
  * con que se abrió el diálogo era viejo; un 404, que la OP se dio de baja con el
@@ -59,6 +61,8 @@ export const useUpdateProductionOrderCriticalPath = (setFieldError?: SetCritical
       void queryClient.invalidateQueries({ queryKey: productionOrderOnboardingKey(opId) });
       void queryClient.invalidateQueries({ queryKey: productionOrderKpisQueryKey });
       void invalidatePedidoProgress(queryClient);
+      void queryClient.invalidateQueries({ queryKey: PRE_ORDERS_KEY });
+      void queryClient.invalidateQueries({ queryKey: ["special-orders"] });
       toast.success("Ruta crítica actualizada");
     },
     onError: (error, { opId }) => {

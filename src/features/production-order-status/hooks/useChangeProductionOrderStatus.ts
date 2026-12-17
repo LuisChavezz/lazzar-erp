@@ -26,16 +26,17 @@ import { PRE_ORDERS_KEY } from "@/src/features/pre-orders/constants/preOrdersQue
  *
  * Al terminar bien se invalidan:
  * - el listado de OPs y los indicadores (cuentan por estatus);
+ * - las pre-órdenes y los pedidos especiales, que muestran el estatus de su OP;
  * - el detalle de la OP (badge, `fecha_fin`, y si se ofrece "Recalcular
  *   consumos");
  * - su ruta crítica (su modo de solo lectura depende del estatus);
  * - el propio `estatus/`, para traer las opciones nuevas.
  *
  * Al CANCELAR (EC-948), además: las existencias (el material consumido regresa
- * al almacén con una ENTRADA), la pre-orden (su historial registra "OP
- * cancelada" y su `op_estatus` permite cancelarla) y los pedidos especiales
- * que la resumen, y la bitácora (`→ Cancelado`). El consumo vive en el
- * detalle, que ya se invalida.
+ * al almacén con una ENTRADA), el detalle de los pedidos especiales y la
+ * bitácora (`→ Cancelado`). La pre-orden (su historial registra "OP cancelada"
+ * y su `op_estatus` permite cancelarla) ya se invalida en todo cambio. El
+ * consumo vive en el detalle, que ya se invalida.
  *
  * Un error que dice que la página está vieja relee lo que quedó viejo (ver
  * `staleDataAfterStatusError`): solo el estatus en un 409 con `bloqueos`; el
@@ -61,10 +62,10 @@ export const useChangeProductionOrderStatus = (opId: number) => {
       void queryClient.invalidateQueries({ queryKey: productionOrderKpisQueryKey });
       void queryClient.invalidateQueries({ queryKey: productionOrderCriticalPathKey(opId) });
       void invalidatePedidoProgress(queryClient);
+      void queryClient.invalidateQueries({ queryKey: PRE_ORDERS_KEY });
+      void queryClient.invalidateQueries({ queryKey: ["special-orders"] });
       if (response.estatus_op === PRODUCTION_ORDER_STATUS_CODE.CANCELLED) {
         void invalidateStockQueries(queryClient);
-        void queryClient.invalidateQueries({ queryKey: PRE_ORDERS_KEY });
-        void queryClient.invalidateQueries({ queryKey: ["special-orders"] });
         void queryClient.invalidateQueries({ queryKey: ["special-order-detail"] });
         void queryClient.invalidateQueries({ queryKey: DOCUMENT_AUDIT_QUERY_KEY });
       }
