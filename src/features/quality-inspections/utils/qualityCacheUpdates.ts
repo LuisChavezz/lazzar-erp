@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { RECEIPT_DETAIL_QUERY_KEY } from "@/src/features/receipts/hooks/useReceiptDetail";
 import { invalidateStockQueries } from "@/src/features/stock/utils/invalidateStockQueries";
+import { invalidatePreOrderSync } from "@/src/features/pre-orders/hooks/invalidatePreOrderSync";
 import {
   QUALITY_INSPECTIONS_FILTROS_KEY,
   QUALITY_INSPECTIONS_KEY,
@@ -35,6 +36,12 @@ const AFFECTED_QUERY_KEYS: readonly (readonly string[])[] = [
  * Lo común al inspeccionar y al revertir. De Calidad solo se pide el
  * onboarding. El historial y el detalle de la recepción (que el diálogo aún
  * observa al cerrarse) quedan viejos y se leen la próxima vez que se abran.
+ *
+ * Las pre-órdenes y necesidades también, sea cual sea el origen (EC-1139): con
+ * una OC con necesidades se reparte lo recibido (`repartir_recepcion_oc`), la
+ * existencia que entra o sale cambia los faltantes de las pre-órdenes, y la
+ * reversa recalcula las Listas de la sucursal (`recalcular_listas`). Ninguna
+ * respuesta dice si pasó.
  */
 const invalidateAffected = (queryClient: QueryClient) => {
   for (const queryKey of [QUALITY_INSPECTION_ONBOARDING_KEY, ...AFFECTED_QUERY_KEYS]) {
@@ -43,6 +50,7 @@ const invalidateAffected = (queryClient: QueryClient) => {
   for (const queryKey of [QUALITY_INSPECTIONS_KEY, RECEIPT_DETAIL_QUERY_KEY]) {
     void queryClient.invalidateQueries({ queryKey, refetchType: "none" });
   }
+  void invalidatePreOrderSync(queryClient);
 };
 
 /** Cuántas veces ha cargado el contador: se toma ANTES del alta. */
@@ -87,13 +95,15 @@ export const refreshAfterPendingQualityInspection = (queryClient: QueryClient) =
 /**
  * El alta falló porque la recepción ya no está pendiente (otra persona la
  * inspeccionó): sale de la bandeja y hay una inspección que el historial y su
- * contador no tienen.
+ * contador no tienen. Esa otra inspección también movió las pre-órdenes y
+ * necesidades (EC-1139).
  */
 export const refreshAfterStaleReception = (queryClient: QueryClient) => {
   for (const queryKey of [QUALITY_INSPECTION_ONBOARDING_KEY, ["receipts"], QUALITY_INSPECTIONS_KEY]) {
     void queryClient.invalidateQueries({ queryKey });
   }
   void queryClient.invalidateQueries({ queryKey: RECEIPT_DETAIL_QUERY_KEY, refetchType: "none" });
+  void invalidatePreOrderSync(queryClient);
 };
 
 /**

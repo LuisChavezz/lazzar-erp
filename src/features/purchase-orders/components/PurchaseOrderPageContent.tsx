@@ -1200,7 +1200,7 @@ export function PurchaseOrderPageContent({
           anima su cierre aunque la orden ya no ofrezca "Confirmar". */}
       {confirmSession.snapshot && (
         <PurchaseOrderConfirmDialog
-          key={confirmSession.id}
+          key={`confirm-${confirmSession.id}`}
           orderId={confirmSession.snapshot.id}
           orderLabel={confirmSession.snapshot.label}
           open={isConfirmOpen}
@@ -1213,7 +1213,7 @@ export function PurchaseOrderPageContent({
           del PUT en la caché e invalida `["purchase-orders"]`, que incluye
           este detalle. */}
       <PurchaseOrderEditDialog
-        key={editSession.id}
+        key={`edit-${editSession.id}`}
         open={isEditOpen}
         onOpenChange={setIsEditOpen}
         initialData={editSession.snapshot ?? undefined}

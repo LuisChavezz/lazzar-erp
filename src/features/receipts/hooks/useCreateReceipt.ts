@@ -1,6 +1,11 @@
 import type { RefObject } from "react";
 import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { usePendingCreate, type CreateSubmission, type PendingCreate } from "@/src/hooks/usePendingCreate";
+import {
+  usePendingCreate,
+  type CreateSubmission,
+  type PendingCreate,
+  type PendingCreateConfig,
+} from "@/src/hooks/usePendingCreate";
 import { isCreateOutcomeUnknown } from "@/src/utils/actionOutcome";
 import { pendingCreateUnconfirmedMessage } from "@/src/utils/pendingCreateOutcome";
 import { createReceipt } from "../services/actions";
@@ -20,6 +25,7 @@ import {
 import { QUALITY_INSPECTION_ONBOARDING_KEY } from "@/src/features/quality-inspections/hooks/useQualityInspectionOnboarding";
 import { RFID_RECONCILIATIONS_KEY } from "@/src/features/rfid-reconciliations/constants/rfidReconciliations";
 import { reconciliationLinkRejection } from "../utils/receiptReconciliationLink";
+import { invalidatePreOrderSync } from "@/src/features/pre-orders/hooks/invalidatePreOrderSync";
 
 /**
  * Llave fija: el formulario la consulta de forma síncrona (`useMutationLock`)
@@ -34,7 +40,7 @@ export const CREATE_RECEIPT_MUTATION_KEY = ["create-receipt"] as const;
  * OC, OP o SM y si llevaba renglones. Sin respuesta (o tras el reenvío) se
  * relee lo mismo, porque la recepción pudo haberse registrado.
  */
-const refreshAfterReceipt = (queryClient: QueryClient, payload: ReceiptCreatePayload) => {
+export const refreshAfterReceipt = (queryClient: QueryClient, payload: ReceiptCreatePayload) => {
   queryClient.invalidateQueries({ queryKey: ["receipts"] });
   queryClient.invalidateQueries({ queryKey: PURCHASE_ORDER_RECEIPTS_KEY });
   queryClient.invalidateQueries({ queryKey: ["receipt-onboarding-data"] });
@@ -56,6 +62,10 @@ const refreshAfterReceipt = (queryClient: QueryClient, payload: ReceiptCreatePay
     // La recepción cambia el estatus de la OC (parcial/recibida): listado,
     // detalle e historial por proveedor cuelgan de este prefijo.
     queryClient.invalidateQueries({ queryKey: ["purchase-orders"] });
+    // Si la OC tiene necesidades de pre-órdenes, el backend reparte lo recibido
+    // y recalcula sus pre-órdenes (`repartir_recepcion_oc`); la respuesta no
+    // dice si las tenía (EC-1139).
+    void invalidatePreOrderSync(queryClient);
   }
   if ("orden_produccion" in recepcion) {
     // El estatus de la OP (y su detalle) se mueve con lo recibido.
@@ -145,63 +155,82 @@ export interface ReceiptRetryTarget {
 }
 
 /**
+ * El `refresh` del envío pendiente. `usePendingCreate` no le pasa el cuerpo, así
+ * que no sabe el origen: se relee todo lo que puede mover una recepción, sea de
+ * OC, OP o SM, incluidas las pre-órdenes y necesidades que mueve una de OC
+ * (EC-1139).
+ */
+export const refreshAfterPendingReceipt = (queryClient: QueryClient) => {
+  for (const queryKey of [
+    ["receipts"],
+    PURCHASE_ORDER_RECEIPTS_KEY,
+    ["receipt-onboarding-data"],
+    QUALITY_INSPECTION_ONBOARDING_KEY,
+    RFID_RECONCILIATIONS_KEY,
+    INVENTORY_PIPELINE_QUERY_KEY,
+    ["purchase-orders"],
+    ["production-orders"],
+    ["salidas-maquila"],
+    ["facturas-proveedor"],
+  ]) {
+    queryClient.invalidateQueries({ queryKey });
+  }
+  void invalidatePreOrderSync(queryClient);
+};
+
+/** Opciones de `useReceiptPendingCreate`. */
+export interface ReceiptPendingCreateOptions {
+  onDone?: () => void;
+  /** Lo registra `ReceiptForm` mientras está montado. */
+  retryTargetRef?: RefObject<ReceiptRetryTarget | null>;
+}
+
+/** La configuración de `usePendingCreate` del alta de recepción (ver `useReceiptPendingCreate`). */
+export const receiptPendingCreateConfig = (
+  queryClient: QueryClient,
+  { onDone, retryTargetRef }: ReceiptPendingCreateOptions = {},
+): PendingCreateConfig<unknown, ReceiptPendingMeta> => ({
+  mutationKey: CREATE_RECEIPT_MUTATION_KEY,
+  documento: "recepción",
+  send: createReceipt,
+  // `refresh` no recibe el cuerpo (ver `refreshAfterPendingReceipt`).
+  refresh: () => refreshAfterPendingReceipt(queryClient),
+  // `usePendingCreate` no llama a `refresh` cuando el reenvío responde `201`:
+  // se relee aquí, como el alta de calidad (EC-1139).
+  onCreated: () => {
+    refreshAfterPendingReceipt(queryClient);
+    toast.success("Recepción registrada correctamente");
+  },
+  // Un rechazo del reenvío (un `400`: la clave no se consumió). Con el
+  // formulario de ESA orden montado, como el alta normal: el aviso que toque
+  // (sin toast para el encuadre ni para renglones ya ubicados) y el reparto en
+  // el formulario. Si no (otra orden, o el paso 1), solo el toast con el
+  // texto del backend, para que el error nunca quede invisible.
+  onFailed: (error, { payload, source }) => {
+    const target = retryTargetRef?.current;
+    if (target && target.source === source) {
+      reportReceiptCreateError(queryClient, error, payload);
+      target.apply(error, payload);
+      return;
+    }
+    toastDrfError(error, "Error al registrar la recepción");
+    if (isReceiptSourceRejection(error)) {
+      queryClient.invalidateQueries({ queryKey: ["receipt-onboarding-data"] });
+    }
+  },
+  onDone,
+});
+
+/**
  * La recepción PENDIENTE (EC-1098, `usePendingCreate`): vive en `ReceiptView`,
  * fuera del diálogo, así que cerrarlo y volver a abrirlo no la borra.
  * "Reintentar envío" reenvía el mismo cuerpo con la misma clave y responde la
  * recepción ya creada (`200`, como el alta); si quedó registrada, `onDone`
  * cierra el diálogo.
  */
-export const useReceiptPendingCreate = ({
-  onDone,
-  retryTargetRef,
-}: {
-  onDone?: () => void;
-  /** Lo registra `ReceiptForm` mientras está montado. */
-  retryTargetRef?: RefObject<ReceiptRetryTarget | null>;
-} = {}) => {
+export const useReceiptPendingCreate =(options: ReceiptPendingCreateOptions = {}) => {
   const queryClient = useQueryClient();
-  return usePendingCreate<unknown, ReceiptPendingMeta>({
-    mutationKey: CREATE_RECEIPT_MUTATION_KEY,
-    documento: "recepción",
-    send: createReceipt,
-    // `refresh` no recibe el cuerpo: se relee todo lo que puede mover una
-    // recepción, sea de OC, OP o SM.
-    refresh: () => {
-      for (const queryKey of [
-        ["receipts"],
-        PURCHASE_ORDER_RECEIPTS_KEY,
-        ["receipt-onboarding-data"],
-        QUALITY_INSPECTION_ONBOARDING_KEY,
-        RFID_RECONCILIATIONS_KEY,
-        INVENTORY_PIPELINE_QUERY_KEY,
-        ["purchase-orders"],
-        ["production-orders"],
-        ["salidas-maquila"],
-        ["facturas-proveedor"],
-      ]) {
-        queryClient.invalidateQueries({ queryKey });
-      }
-    },
-    onCreated: () => toast.success("Recepción registrada correctamente"),
-    // Un rechazo del reenvío (un `400`: la clave no se consumió). Con el
-    // formulario de ESA orden montado, como el alta normal: el aviso que toque
-    // (sin toast para el encuadre ni para renglones ya ubicados) y el reparto en
-    // el formulario. Si no (otra orden, o el paso 1), solo el toast con el
-    // texto del backend, para que el error nunca quede invisible.
-    onFailed: (error, { payload, source }) => {
-      const target = retryTargetRef?.current;
-      if (target && target.source === source) {
-        reportReceiptCreateError(queryClient, error, payload);
-        target.apply(error, payload);
-        return;
-      }
-      toastDrfError(error, "Error al registrar la recepción");
-      if (isReceiptSourceRejection(error)) {
-        queryClient.invalidateQueries({ queryKey: ["receipt-onboarding-data"] });
-      }
-    },
-    onDone,
-  });
+  return usePendingCreate(receiptPendingCreateConfig(queryClient, options));
 };
 
 export type ReceiptPendingCreate = PendingCreate<unknown, ReceiptPendingMeta>;
