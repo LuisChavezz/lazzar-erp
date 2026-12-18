@@ -135,6 +135,7 @@ export function PackingDetailContent({ packing }: { packing: Packing }) {
               {formatExactQuantityValue(packing.peso_total)} kg
             </span>
           </InfoField>
+          <InfoField label="Almacén de empaque">{textOrDash(packing.almacen_empaque_nombre)}</InfoField>
           {packing.fecha_inicio && (
             <InfoField label="Inicio">
               <span className="tabular-nums">

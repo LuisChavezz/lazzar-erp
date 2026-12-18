@@ -134,6 +134,14 @@ export interface Packing extends WmsCancellationFields {
   picking_estado: string;
   picking_almacen: number;
   picking_almacen_nombre: string | null;
+  /**
+   * Almacén donde se empacó: el actual del surtido al crear el embarque; lo fija
+   * el backend y no cambia (nucleo-erp#1852). `picking_almacen*` es otra cosa: el
+   * almacén del surtido (su origen o el último al que se trasladó). `null` en
+   * embarques cancelados antes de existir el campo o anteriores al 14-nov-2026.
+   */
+  almacen_empaque: number | null;
+  almacen_empaque_nombre: string | null;
   operador: number;
   operador_nombre: string;
   usuario: number;

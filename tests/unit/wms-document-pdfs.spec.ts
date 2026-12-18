@@ -286,6 +286,8 @@ const packing = (overrides: Partial<Packing> = {}): Packing =>
     picking_estado: "Parcial",
     picking_almacen: 1,
     picking_almacen_nombre: "PRODUCTO TERMINADO",
+    almacen_empaque: 28,
+    almacen_empaque_nombre: "EMBARQUE",
     operador: 4,
     operador_nombre: "Luis Alberto Ceja Chavez",
     usuario: 4,
@@ -309,12 +311,30 @@ test.describe("PDF del embarque (packing)", () => {
     expect(doc.card("SURTIDO DE ORIGEN")).toMatchObject({
       Surtido: "PICK-000033",
       "Estatus del surtido": "Parcial",
-      Almacén: "PRODUCTO TERMINADO",
       Pedido: "P-00104-2026",
     });
     expect(doc.card("DATOS DEL EMBARQUE")).toMatchObject({ Cajas: "1", "Peso total": "0 kg" });
     expect(doc.headers).toEqual(["SKU", "Producto", "Color", "Talla", "Solicitada", "Asignada", "Surtida", "Empacada", "Estatus"]);
     expect(doc.cells[0]).toMatchObject({ SKU: "6000100M", Producto: "BATA EJECUTIVA DAMA BLANCO", Color: "BLANCO", Talla: "M", Empacada: "1" });
+  });
+
+  test("almacén de empaque en los datos del embarque, con guion si es nulo; el del surtido no se imprime", () => {
+    const documentOf = (overrides: Partial<Packing> = {}) =>
+      read(PackingPdfDocument({ packing: packing(overrides), company: COMPANY }));
+
+    const doc = documentOf();
+    expect(doc.card("DATOS DEL EMBARQUE")).toMatchObject({ "Almacén de empaque": "EMBARQUE" });
+    expect(Object.keys(doc.card("DATOS DEL EMBARQUE"))).toEqual([
+      "Estatus", "Cajas", "Peso total", "Volumen total", "Almacén de empaque", "Inicio", "Fin",
+    ]);
+
+    const sinAlmacen = documentOf({ almacen_empaque: null, almacen_empaque_nombre: null });
+    expect(sinAlmacen.card("DATOS DEL EMBARQUE")).toMatchObject({ "Almacén de empaque": "—" });
+
+    for (const { cardTitles, card } of [doc, sinAlmacen]) {
+      expect(card("SURTIDO DE ORIGEN")).not.toHaveProperty("Almacén");
+      expect(JSON.stringify(cardTitles.map((title) => card(String(title))))).not.toContain("PRODUCTO TERMINADO");
+    }
   });
 
   test("el volumen sale en m³ con los 6 decimales del backend: una caja de 5×5×5 cm no se vuelve 0", () => {
