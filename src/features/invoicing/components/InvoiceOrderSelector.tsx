@@ -17,10 +17,11 @@ const INVOICE_PEDIDO_FILTERS = { estatus: INVOICEABLE_PEDIDO_ESTATUS };
  * InvoiceOrderSelector
  *
  * Lista buscable de **selección única** de pedidos a facturar (Paso 1 de
- * "Nueva Factura"). Busca en el servidor (`?q=` por folio, OC o cliente) solo
- * entre los pedidos facturables (`INVOICEABLE_PEDIDO_ESTATUS`). NO puede saber si a
- * un pedido aún le quedan piezas por facturar: el listado no lo expone, así
- * que eso lo dice el Paso 2 con el onboarding del pedido.
+ * "Nueva Factura"). Busca en el servidor (`?q=` por folio, OC, cliente o id
+ * exacto del pedido) solo entre los pedidos facturables
+ * (`INVOICEABLE_PEDIDO_ESTATUS`). NO puede saber si a un pedido aún le quedan
+ * piezas por facturar: el listado no lo expone, así que eso lo dice el Paso 2
+ * con el onboarding del pedido.
  */
 export function InvoiceOrderSelector({ selectedOrder, onSelect }: InvoiceOrderSelectorProps) {
   return (
