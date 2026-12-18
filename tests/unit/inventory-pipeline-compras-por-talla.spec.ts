@@ -140,7 +140,7 @@ test.describe("orden de tallas del detalle", () => {
   const mapa = (tallas: string[]) => Object.fromEntries(tallas.map((t) => [t, "1.0000"]));
   // Lo que pinta `TallasTable` (el componente real), con el catálogo en caché.
   const ordenDelDetalle = (item: InventoryPipelineResultadoApi) =>
-    rowSizes(renderTallasTable(mapInventoryPipelineRow(item).tallas, (c) => c.setQueryData(["sizes"], catalog)));
+    rowSizes(renderTallasTable(mapInventoryPipelineRow(item).tallas, (c) => c.setQueryData(["sizes", "all"], catalog)));
 
   test("producto 1000: de chica a grande, no alfabético", () => {
     // Revuelto a propósito: existencia en orden alfabético y sin 4XG, que solo
@@ -197,7 +197,7 @@ test.describe("detalle sin catálogo de tallas", () => {
   const renderTable = (seed: (client: QueryClient) => void) => renderTallasTable(tallas, seed);
 
   test("con el catálogo cargado pinta las filas en su orden", () => {
-    const html = renderTable((client) => client.setQueryData(["sizes"], catalog));
+    const html = renderTable((client) => client.setQueryData(["sizes", "all"], catalog));
     expect(rowSizes(html)).toEqual(["CH", "M", "G"]);
   });
 

@@ -13,7 +13,7 @@ import {
 import { formatExactQuantityValue } from "@/src/utils/formatCurrency";
 import { formatLocalDate } from "@/src/utils/formatDate";
 import { productCodesText, productCodesTitle } from "@/src/utils/productCodes";
-import { useSizes } from "@/src/features/sizes/hooks/useSizes";
+import { useSizeOrderCatalog } from "@/src/features/sizes/hooks/useSizeOrderCatalog";
 import { sortBySizeOrder } from "@/src/features/sizes/utils/sizeOrder";
 import { sizeCatalogGateState } from "@/src/features/sizes/utils/sizeCatalogGate";
 import { SizeCatalogGateNotice } from "@/src/features/sizes/components/SizeCatalogGateNotice";
@@ -47,7 +47,7 @@ export const TallasTable = ({
   /** `false` si la respuesta no trae `compras_por_talla`: sin columna de compras. */
   showCompras: boolean;
 }) => {
-  const { sizes, hasLoaded, isInitialError, isFetching, refetch } = useSizes();
+  const { sizeOrderCatalog, hasLoaded, isInitialError, isFetching, refetch } = useSizeOrderCatalog();
   if (tallas.length === 0 && comprasSinTalla <= 0) {
     return <EmptyLines>Este producto no tiene desglose por talla.</EmptyLines>;
   }
@@ -68,7 +68,7 @@ export const TallasTable = ({
         </>
       }
     >
-      {sortBySizeOrder(tallas, sizes, (talla) => talla.talla).map((talla) => (
+      {sortBySizeOrder(tallas, sizeOrderCatalog, (talla) => talla.talla).map((talla) => (
         <tr key={talla.talla} className="hover:bg-slate-50 dark:hover:bg-white/5 transition-colors">
           <td className="px-3 py-2 text-slate-700 dark:text-slate-200">{talla.talla}</td>
           <td className="px-3 py-2 text-right tabular-nums text-slate-600 dark:text-slate-300">

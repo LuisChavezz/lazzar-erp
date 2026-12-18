@@ -5,7 +5,7 @@ import { keepPreviousData } from "@tanstack/react-query";
 import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
 import { searchResurtidoCatalog } from "../services/actions";
 import type { ResurtidoCatalogItem } from "../interfaces/pre-order.interface";
-import { useSizes } from "@/src/features/sizes/hooks/useSizes";
+import { useSizeOrderCatalog } from "@/src/features/sizes/hooks/useSizeOrderCatalog";
 import { sizeCatalogGateState } from "@/src/features/sizes/utils/sizeCatalogGate";
 import { SizeCatalogGateNotice } from "@/src/features/sizes/components/SizeCatalogGateNotice";
 import { sortResurtidoVariants } from "../utils/resurtidoVariants";
@@ -175,9 +175,9 @@ function PickerEntry({
   // Tallas de chica a grande por el orden del catálogo de tallas: el buscador de
   // resurtido no entrega las variantes en orden de talla. Sin catálogo no hay
   // cuadrícula: solo el aviso de carga o de error con "Reintentar".
-  const { sizes, hasLoaded, isInitialError, isFetching, refetch } = useSizes();
+  const { sizeOrderCatalog, hasLoaded, isInitialError, isFetching, refetch } = useSizeOrderCatalog();
   const catalogState = sizeCatalogGateState({ hasLoaded, isInitialError });
-  const variantes = sortResurtidoVariants(fabricables(item), sizes);
+  const variantes = sortResurtidoVariants(fabricables(item), sizeOrderCatalog);
   // Primero el color, luego las tallas: con muchos colores, la cuadrícula
   // talla × color completa es una letanía. Las piezas capturadas se conservan
   // al cambiar de color.
