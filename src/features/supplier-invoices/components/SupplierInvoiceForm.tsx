@@ -68,7 +68,7 @@ interface SupplierInvoiceFormProps {
 
 /** Copy único de lo que implica registrar, pintado junto a los botones de envío. */
 const REGISTRAR_AVISO =
-  "Registrar genera la cuenta por pagar con el total de esta factura y congela sus importes: después ya no podrá cambiar el total, el proveedor ni la moneda, ni volver a borrador.";
+  "Registrar genera la cuenta por pagar con el total de esta factura y congela sus importes: después ya no podrá cambiar el total, el proveedor, la moneda ni el tipo de cambio, ni volver a borrador.";
 
 /**
  * Paso 2 ("Partidas") del alta de factura de proveedor: datos de la factura,

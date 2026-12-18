@@ -261,7 +261,7 @@ export function SupplierInvoiceDetailDialog({
         {/* Qué significa el estatus para la cuenta por pagar. */}
         <p className="text-xs text-slate-500 dark:text-slate-400 px-1">
           {factura.estatus === "Registrada"
-            ? "Factura registrada: generó su cuenta por pagar y sus importes, proveedor y moneda quedaron congelados."
+            ? "Factura registrada: generó su cuenta por pagar y sus importes, proveedor, moneda y tipo de cambio quedaron congelados."
             : factura.estatus === "Borrador"
               ? "Borrador: todavía no genera cuenta por pagar."
               : "Factura cancelada: no genera cuenta por pagar."}

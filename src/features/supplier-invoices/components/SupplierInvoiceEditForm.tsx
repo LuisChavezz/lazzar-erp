@@ -165,8 +165,8 @@ export default function SupplierInvoiceEditForm({
         <div className="flex flex-col items-end gap-3">
           <p className="max-w-xl text-right text-xs text-slate-500 dark:text-slate-400">
             Registrar genera la cuenta por pagar con el total de esta factura y congela sus
-            importes: después ya no podrá cambiar el total, el proveedor ni la moneda, ni
-            volver a borrador.
+            importes: después ya no podrá cambiar el total, el proveedor, la moneda ni el tipo de
+            cambio, ni volver a borrador.
           </p>
           <div className="flex flex-wrap justify-end gap-3">
             <FormSubmitButton
