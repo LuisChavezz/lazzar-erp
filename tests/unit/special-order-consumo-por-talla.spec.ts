@@ -26,6 +26,9 @@ const MATRIZ: ConsumoPorTalla = {
     {
       componente: 55,
       componente_nombre: "Tela",
+      componente_variante: null,
+      componente_variante_sku: null,
+      componente_variante_color: null,
       unidad: 3,
       unidad_clave: "MTR",
       desperdicio: "10.00",
@@ -34,6 +37,9 @@ const MATRIZ: ConsumoPorTalla = {
     {
       componente: 56,
       componente_nombre: "Botón",
+      componente_variante: null,
+      componente_variante_sku: null,
+      componente_variante_color: null,
       unidad: 12,
       unidad_clave: "pz",
       desperdicio: null,

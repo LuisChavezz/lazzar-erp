@@ -13,7 +13,10 @@
  */
 
 export interface RecalculateConsumptionBody {
-  /** Ids de producto con consumo en la OP. No vacía. */
+  /**
+   * Ids de producto con consumo en la OP. No vacía. No distingue colores: de
+   * cada producto se recalculan todos.
+   */
   productos: number[];
   /**
    * Piezas realmente cortadas, entero > 0. El campo es opcional en el backend
@@ -23,9 +26,11 @@ export interface RecalculateConsumptionBody {
   cantidad_real_corte: number;
 }
 
-/** Un producto cuyo consumo cambió. Cantidades con 4 decimales, como string. */
+/** Un material (producto y color) cuyo consumo cambió. Cantidades con 4 decimales, como string. */
 export interface ConsumptionChange {
   producto_id: number;
+  /** Color del material; `null` sin color. */
+  producto_variante_id: number | null;
   consumido_antes: string;
   consumido_despues: string;
   /** Con signo: negativo cuando el consumo bajó. */
@@ -37,6 +42,6 @@ export interface RecalculateConsumptionResponse {
   cantidad_real_corte: string;
   /** Id del registro de consumo agregado; `null` si nada cambió. */
   consumo_produccion: number | null;
-  /** Solo los productos que cambiaron; `[]` si nada cambió. */
+  /** Solo los materiales que cambiaron, uno por color; `[]` si nada cambió. */
   cambios: ConsumptionChange[];
 }

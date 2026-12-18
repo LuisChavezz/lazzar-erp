@@ -31,6 +31,8 @@ const OP_ID = 52;
 const resumen = (overrides: Partial<ProductionOrderConsumoResumen>): ProductionOrderConsumoResumen => ({
   producto: 1,
   producto_nombre: "GABARDINA",
+  producto_variante: null,
+  producto_variante_sku: null,
   unidad: "M",
   planeado: "120.0000",
   ajustes: "20.0000",
@@ -61,7 +63,7 @@ const op = (consumosResumen: ProductionOrderConsumoResumen[]): ProductionOrderOn
   op_info: "2026-OP-00022",
   productos: [],
   consumos: [
-    { consumo_produccion_id: 22, detalles: [{ producto: 1, producto_nombre: "GABARDINA", cantidad: "120.0000" }] },
+    { consumo_produccion_id: 22, detalles: [{ producto: 1, producto_nombre: "GABARDINA", producto_variante: null, producto_variante_sku: null, cantidad: "120.0000" }] },
   ],
   consumos_resumen: consumosResumen,
 });

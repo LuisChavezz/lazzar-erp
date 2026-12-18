@@ -25,6 +25,8 @@ export interface ProductionOrderOnboardingHabilitacion {
   descripcion: string;
   unidad: string;
   total: number;
+  /** Color del material (id de la variante); `null` sin color. `descripcion` ya lo trae. */
+  variante: number | null;
 }
 
 /**
@@ -38,6 +40,8 @@ export interface ProductionOrderOnboardingHabilitacionConDesperdicio {
   descripcion: string;
   unidad: string;
   total: string;
+  /** Color del material (id de la variante); `null` sin color. `descripcion` ya lo trae. */
+  variante: number | null;
 }
 
 export interface ProductionOrderOnboardingProducto {
@@ -61,6 +65,9 @@ export interface ProductionOrderConsumoDetalle {
    * —o sin resolver— llega en `null`.
    */
   producto_nombre: string | null;
+  /** Color del material (id de la variante); `null` sin color. `producto_nombre` ya lo trae. */
+  producto_variante: number | null;
+  producto_variante_sku: string | null;
   /**
    * String decimal con 4 decimales
    * (`DecimalField(max_digits=18, decimal_places=4)`): es la resolución con que
@@ -77,7 +84,7 @@ export interface ProductionOrderConsumo {
 }
 
 /**
- * Consumo de UN material en la OP (`consumos_resumen`, EC-880), resuelto por el
+ * Consumo de UN material (producto y color) en la OP (`consumos_resumen`, EC-880), resuelto por el
  * backend con la misma regla que usa el recálculo
  * (`produccion/services/consumo_resumen.py`):
  *
@@ -93,6 +100,9 @@ export interface ProductionOrderConsumoResumen {
   producto: number;
   /** `null` si el producto no tiene nombre. */
   producto_nombre: string | null;
+  /** Color del material (id de la variante); `null` sin color. `producto_nombre` ya lo trae. */
+  producto_variante: number | null;
+  producto_variante_sku: string | null;
   /** Clave de la unidad de medida del producto en mayúsculas; `null` si no tiene. */
   unidad: string | null;
   planeado: string;

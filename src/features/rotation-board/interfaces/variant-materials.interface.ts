@@ -9,6 +9,9 @@ import type { RotationLimitante } from "./rotation-board.interface";
  */
 export interface VariantMaterial {
   componente_id: number;
+  /** Color del insumo; `null` sin color. `componente_nombre` ya lo trae. */
+  componente_variante_id: number | null;
+  componente_variante_sku: string | null;
   componente_nombre: string;
   unidad_bom: string | null;
   /** `null` cuando el insumo no tiene unidad de inventario en el catálogo. */

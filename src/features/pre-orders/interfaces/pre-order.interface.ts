@@ -150,8 +150,11 @@ export interface PreOrderLine {
   cantidad: number;
 }
 
+/** Un renglón por material y color: el mismo `producto_id` puede venir en varios. */
 export interface PreOrderMaterial {
   producto_id: number;
+  /** Color que pide el BOM; `null` sin color. `codigo` y `nombre` ya lo traen. */
+  producto_variante_id: number | null;
   codigo: string;
   nombre: string;
   unidad: string | null;
@@ -202,6 +205,8 @@ export interface PurchaseNeed {
   material?: number;
   material_nombre?: string | null;
   material_codigo?: string | null;
+  /** Color de la materia prima o SKU de resurtido; `null` sin variante. */
+  variante?: number | null;
   unidad?: string | null;
   cantidad: number;
   pre_orden?: number | null;
