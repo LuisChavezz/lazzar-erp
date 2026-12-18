@@ -3,8 +3,8 @@ import { satCodeTable, satCodeTableAdapter } from "@/src/features/sat/utils/satC
 import { readServerTableState, serverTableRequest } from "@/src/utils/serverTableParams";
 
 /**
- * EC-1059: listado de claves SAT en modo servidor. El backend no desempata
- * `?ordering=descripcion` (nucleo-erp#1834): el front manda `codigo` detrás.
+ * EC-1059: listado de claves SAT en modo servidor. El backend ya desempata por
+ * código (nucleo-erp#1834); el front lo manda explícito, detrás de `descripcion`.
  */
 
 const request = (qs: string) => {

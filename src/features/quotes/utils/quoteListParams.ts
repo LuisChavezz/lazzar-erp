@@ -28,8 +28,8 @@ export const quoteClienteParam: ServerTableParam<number | typeof SIN_CLIENTE> = 
 
 /**
  * Campos de `?ordering=` que la tabla ofrece, todos en la lista blanca del
- * backend. `importe_sin_iva` ordena agrupando por moneda (código; sin moneda
- * al final en ascendente), como hacía la columna en memoria (EC-618).
+ * backend. `importe_sin_iva` ordena agrupando por moneda (código), sin moneda
+ * al final en los dos sentidos (nucleo-erp#1817).
  */
 export const QUOTE_ORDERING_FIELDS = [
   "id",
@@ -41,9 +41,9 @@ export const QUOTE_ORDERING_FIELDS = [
 
 /**
  * Búsqueda de cotizaciones (`q`): sin el "#" con que se pinta el folio. El
- * backend solo compara el id cuando `q` son puros dígitos, así que "#01850"
- * (copiado de la celda) no encontraba nada; "01850" sí. Lo comparten Ventas y
- * Mesa de Control.
+ * backend busca igual "#01850" que "01850" (nucleo-erp#1864); quitarlo aquí
+ * deja una sola forma en la URL y en la llave de la consulta, y evita buscar un
+ * "#" solo. Lo comparten Ventas y Mesa de Control.
  */
 export const normalizeQuoteSearch = (value: string): string => value.replace(/^#\s*/, "");
 

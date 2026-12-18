@@ -95,9 +95,10 @@ export interface CustomerActiveKpiAvailable {
 }
 
 /**
- * Clientes activos dados de alta en el mes calendario en curso, en hora del
- * centro de México (EC-817). Solo un conteo: sin importes ni drill-down. Los
- * clientes sin fecha de alta (anteriores al historial) no cuentan en ningún mes.
+ * Clientes dados de alta en el mes calendario en curso, en hora del centro de
+ * México (EC-817): no exige compras ni cuenta los dados de baja. Solo un conteo:
+ * sin importes ni drill-down. Los clientes sin fecha de alta (anteriores al
+ * historial) no cuentan en ningún mes.
  */
 export interface CustomerNewKpiAvailable {
   disponible: true;

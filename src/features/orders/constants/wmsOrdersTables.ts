@@ -63,7 +63,7 @@ const ORDERING = {
   tiebreaker: "-id",
 } as const;
 
-/** `?q=`: el backend busca SOLO en folio y `cliente_nombre`. */
+/** `?q=`: el backend busca en folio y `cliente_nombre`, y el id exacto del pedido (con o sin "#", nucleo-erp#1864). */
 const SEARCH = { param: "q" } as const;
 
 export const ETAPAS_SURTIDO_COMPLETO = ["SURTIDO", "DESPACHADO"] as const;

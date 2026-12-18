@@ -61,8 +61,10 @@ export interface ReceiptLineErrors {
 
 /**
  * Subcampos de un renglón que el formulario no manda (ni tiene dónde pintar):
- * `ubicacion` ("La ubicación es requerida para este almacén." es regla del
- * almacén, no del renglón), `lote` y `serie`. Van al toast, no a la fila.
+ * `ubicacion`, `lote` y `serie`. Van al toast, no a la fila. Que falte la
+ * ubicación en un almacén que la exige ya no llega aquí, sino en la raíz, bajo
+ * `almacen` ("El almacén exige ubicación en cada renglón.", nucleo-erp#1629),
+ * que también va al toast; el renglón queda como defensa del backend.
  */
 const FIELDS_NOT_IN_FORM = new Set(["ubicacion", "lote", "serie"]);
 
@@ -76,7 +78,7 @@ const FIELDS_NOT_IN_FORM = new Set(["ubicacion", "lote", "serie"]);
  * (`[{}, {...}]`) se sigue leyendo; ver `readDrfLineErrors`. Desde
  * nucleo-erp#1628 el mensaje ya no repite "El renglón #N (…)": se pinta tal
  * cual junto a la fila.
- * `ubicacion`, `lote` y `serie` también llegan en el renglón, pero el
+ * `ubicacion`, `lote` y `serie` también pueden llegar en el renglón, pero el
  * formulario no los manda: van al toast (`FIELDS_NOT_IN_FORM`).
  * Un mensaje suelto (string o lista de strings, en la lista o en la posición
  * de un renglón) es de la recepción entera, no de una fila: no se ubica. Eso,
