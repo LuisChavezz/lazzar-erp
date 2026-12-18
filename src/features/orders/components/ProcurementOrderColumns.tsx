@@ -4,7 +4,7 @@ import { type ColumnDef } from '@tanstack/react-table';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { ChevronRightIcon } from '@/src/components/Icons';
-import { formatOrderAmountOrDash } from '../utils/orderAmountFormat';
+import { formatOrderAmountWithCurrencyOrDash } from '../utils/orderAmountFormat';
 import type { PedidoListItem } from '../interfaces/order.interface';
 import { getPedidoEstatusBadge } from '../constants/pedidoStatus';
 import { hasMeaningfulOc } from '../utils/pedidoFormat';
@@ -12,9 +12,9 @@ import type { PedidoDetailOrigin } from '../constants/pedidoDetailOrigins';
 import { PedidoFolioLink } from './PedidoFolioLink';
 import { PedidoRetenidoBadge } from './PedidoRetenidoBadge';
 import {
+  PedidoAmountRangeHeaderFilter,
   PedidoCatalogHeaderFilter,
   PedidoEstatusHeaderFilter,
-  PedidoRangeHeaderFilter,
 } from './PedidoHeaderFilters';
 import { GRAN_TOTAL_RANGE_OPTIONS } from '../utils/pedidoListParams';
 import { toMexicoDayLocalDate } from "@/src/utils/mexicoTime";
@@ -190,7 +190,7 @@ export function createProcurementOrderColumns({
       id: 'gran_total',
       accessorKey: 'gran_total',
       header: ({ column }) => (
-        <PedidoRangeHeaderFilter
+        <PedidoAmountRangeHeaderFilter
           column={column}
           title="Total"
           label="rango de total"
@@ -204,14 +204,40 @@ export function createProcurementOrderColumns({
         serverSort: 'gran_total',
         serverFilter: 'rango_gran_total',
       },
-      size: 130,
+      // "MXN 1,234,567.89" en un renglón (EC-1145).
+      size: 150,
       cell: ({ row }) => (
-        <span className="tabular-nums text-[13px] font-semibold text-slate-700 dark:text-slate-200">
-          {formatOrderAmountOrDash(row.original.gran_total)}
+        <span className="whitespace-nowrap tabular-nums text-[13px] font-semibold text-slate-700 dark:text-slate-200">
+          {formatOrderAmountWithCurrencyOrDash(row.original.gran_total, row.original.moneda_codigo)}
         </span>
       ),
     });
   }
+
+  columns.push({
+    // Aparte del bloque de importes: no es un importe, así que se ve y filtra
+    // también sin permiso. Elegir una moneda habilita el rango y el orden por
+    // total (EC-1145). El backend no ordena por ella.
+    id: 'moneda_codigo',
+    accessorKey: 'moneda_codigo',
+    header: ({ column }) => (
+      <PedidoCatalogHeaderFilter
+        column={column}
+        title="Moneda"
+        catalog="moneda"
+        label="moneda"
+        menuAlign="end"
+      />
+    ),
+    meta: { label: 'Moneda', serverFilter: 'moneda', compactPadding: true },
+    // Lo justo para el encabezado con su filtro (~81px) más el relleno.
+    size: 97,
+    cell: ({ row }) => (
+      <span className="text-[13px] text-slate-500 dark:text-slate-400">
+        {row.original.moneda_codigo || '—'}
+      </span>
+    ),
+  });
 
   return columns;
 }

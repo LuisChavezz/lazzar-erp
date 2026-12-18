@@ -9,7 +9,11 @@ import { usePedidoAmountsVisibility, usePedidosTable } from '../hooks/usePedidos
 import { usePedidoKpis } from '../hooks/usePedidoKpis';
 import { useProcurementOrderCsvExport } from '../hooks/useProcurementOrderCsvExport';
 import { useProcurementOrderPdfExport } from '../hooks/useProcurementOrderPdfExport';
-import { MIS_PEDIDOS_TABLE_QUERY_KEY, ORDERS_QUERY_KEY } from '../constants/ordersQueryKeys';
+import {
+  MIS_PEDIDOS_TABLE_QUERY_KEY,
+  ORDERS_QUERY_KEY,
+  pedidoFilterOptionsQueryKey,
+} from '../constants/ordersQueryKeys';
 import type { PedidoDetailOrigin } from '../constants/pedidoDetailOrigins';
 import {
   procurementPedidosTable,
@@ -118,12 +122,18 @@ function ProcurementOrderList({ from, extraRefetchQueryKeys }: ListProps) {
     definition: procurementPedidosTable,
     queryKey: ORDERS_QUERY_KEY,
     puedeVerImportes,
+    requireCurrency: true,
     toastId: 'procurement-pedidos-table-refetch-error',
     // EC-694/695: la vista por defecto se conserva 30 min en caché.
     cacheDefaultView: true,
   });
   const { showAmounts } = table;
-  const onRefetch = useToolbarRefetch(table.tableProps.onRefetch, extraRefetchQueryKeys);
+  // También los catálogos de los filtros: sin el de moneda no hay rango ni
+  // orden por importe.
+  const onRefetch = useToolbarRefetch(table.tableProps.onRefetch, [
+    ...(extraRefetchQueryKeys ?? []),
+    pedidoFilterOptionsQueryKey(false),
+  ]);
 
   // ── Exportar ──────────────────────────────────────────────────────────────
   // TODO lo que cumple los criterios vigentes (búsqueda, filtros y orden), no

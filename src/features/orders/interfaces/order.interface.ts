@@ -258,6 +258,8 @@ export interface PedidoListItem {
   activo: boolean;
   cliente: number;
   moneda: number;
+  /** Código ISO de `moneda` (EC-1149); viene aunque no se vean importes. */
+  moneda_codigo: string | null;
   /** Etiqueta del backend; la UI usa las constantes locales (`pedidoStatus.ts`). */
   estatus_display: string;
   /** Código crudo, igual que en `Order`; se estrecha con `isPedidoClasificacion`. */

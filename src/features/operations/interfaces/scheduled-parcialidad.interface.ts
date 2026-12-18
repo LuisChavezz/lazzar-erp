@@ -34,6 +34,8 @@ export interface ScheduledParcialidad {
   cliente_id: number | null;
   /** Snapshot del pedido (como el listado de pedidos), no el cliente vivo. */
   cliente_razon_social: string | null;
+  /** Nombre congelado en el pedido: lo que se pinta si no hay razón social. */
+  cliente_nombre: string | null;
   clasificacion: string | null;
   clasificacion_display: string | null;
   fecha_entrega_min: string | null;
@@ -46,6 +48,8 @@ export interface ScheduledParcialidad {
    */
   subtotal?: string;
   moneda: number;
+  /** Código ISO de `moneda` (EC-1149); viene aunque no se vean importes. */
+  moneda_codigo: string | null;
 }
 
 /** Sobre paginado del endpoint: `count` (parcialidades) y `total_pedidos` del conjunto filtrado. */
@@ -70,5 +74,7 @@ export interface ScheduledParcialidadesFilterOptions {
   mes_entrega: ScheduledFilterOption[];
   mes_programacion: ScheduledFilterOption[];
   destino: ScheduledFilterOption[];
+  /** `value` = id de la moneda (`?moneda=`); `label` = código, o «COD (Nombre)» si se repite. */
+  moneda: ScheduledFilterOption<number>[];
   puede_ver_importes: boolean;
 }

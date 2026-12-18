@@ -15,7 +15,7 @@ import {
   EyeIcon,
   LockIcon,
 } from "@/src/components/Icons";
-import { formatOrderAmountOrDash } from "@/src/features/orders/utils/orderAmountFormat";
+import { formatOrderAmountWithCurrencyOrDash } from "@/src/features/orders/utils/orderAmountFormat";
 import type { PedidoListItem } from "@/src/features/orders/interfaces/order.interface";
 import {
   canEditPedidoMesaControl,
@@ -34,6 +34,7 @@ import { getPedidoProgramadoProgress } from "@/src/features/orders/utils/pedidoP
 import { pedidoDetailHref, pedidoDetailPath } from "@/src/features/orders/constants/pedidoDetailOrigins";
 import { toMexicoDayLocalDate } from "@/src/utils/mexicoTime";
 import {
+  PedidoAmountRangeHeaderFilter,
   PedidoCatalogHeaderFilter,
   PedidoFolioHeaderFilters,
   PedidoRangeHeaderFilter,
@@ -344,9 +345,16 @@ export function buildOperationsOrderColumns(
       // Punto + folio (`P-00000-2026` en mono) + chevron miden ~124px; con el
       // ancho por defecto (150px, 118 útiles) la celda se partía en dos
       // líneas y el punto quedaba encima del folio. Las etiquetas de abajo
-      // (confirmación, retenido, muestras, OC) se acomodan en renglones.
-      size: 210,
-      meta: { label: "Folio", serverSort: "folio", serverFilter: "confirmado" },
+      // (confirmación, retenido, muestras, OC) se acomodan en renglones; dos
+      // ("Confirmado" y "Solo muestras") caben en uno. Relleno compacto, como
+      // en las demás: así cupo Moneda a 1440px sin scroll (EC-1145).
+      size: 184,
+      meta: {
+        label: "Folio",
+        serverSort: "folio",
+        serverFilter: "confirmado",
+        compactPadding: true,
+      },
       // Dos filtros: confirmación (la clave de la columna) y retención.
       header: ({ column }) => <PedidoFolioHeaderFilters column={column} title="Folio" />,
       cell: ({ row }) => <FolioCell order={row.original} {...callbacks} />,
@@ -354,10 +362,18 @@ export function buildOperationsOrderColumns(
     {
       id: "razon_social",
       accessorKey: "cliente_razon_social",
-      // Trunca con el nombre completo en `title`.
-      size: 165,
+      // Hasta dos renglones de 18px (36px: menos que Folio, así la fila no
+      // crece) y el nombre
+      // completo en `title`. Se lleva todo el ancho que
+      // sobra: las demás ya están en el de su encabezado o su contenido.
+      size: 120,
       // Por id de cliente: dos razones sociales iguales no se mezclan.
-      meta: { label: "Razón social", serverSort: "cliente_razon_social", serverFilter: "cliente" },
+      meta: {
+        label: "Razón social",
+        serverSort: "cliente_razon_social",
+        serverFilter: "cliente",
+        compactPadding: true,
+      },
       header: ({ column }) => (
         <PedidoCatalogHeaderFilter
           column={column}
@@ -369,7 +385,7 @@ export function buildOperationsOrderColumns(
       ),
       cell: ({ row }) => (
         <span
-          className="block text-slate-600 dark:text-slate-300 truncate"
+          className="line-clamp-2 wrap-break-word leading-[18px] text-slate-600 dark:text-slate-300"
           title={row.original.cliente_razon_social ?? undefined}
         >
           {row.original.cliente_razon_social || "—"}
@@ -438,8 +454,13 @@ export function buildOperationsOrderColumns(
       id: "vendedor",
       accessorFn: (order) => order.vendedor_nombre || undefined,
       // Trunca con el nombre completo en `title`.
-      size: 130,
-      meta: { label: "Vendedor", serverSort: "vendedor_nombre", serverFilter: "vendedor" },
+      size: 110,
+      meta: {
+        label: "Vendedor",
+        serverSort: "vendedor_nombre",
+        serverFilter: "vendedor",
+        compactPadding: true,
+      },
       header: ({ column }) => (
         <PedidoCatalogHeaderFilter
           column={column}
@@ -461,8 +482,8 @@ export function buildOperationsOrderColumns(
     {
       id: "created_at",
       accessorKey: "created_at",
-      size: 111,
-      meta: { label: "Fecha", serverSort: "created_at", serverFilter: "mes" },
+      size: 95,
+      meta: { label: "Fecha", serverSort: "created_at", serverFilter: "mes", compactPadding: true },
       header: ({ column }) => (
         <PedidoCatalogHeaderFilter column={column} title="Fecha" catalog="mes" label="mes" />
       ),
@@ -481,7 +502,12 @@ export function buildOperationsOrderColumns(
       // (`getPedidoClasificacionLabel`). Ordena por código.
       id: "clasificacion",
       accessorFn: (order) => order.clasificacion || undefined,
-      meta: { label: "Clasificación", serverSort: "clasificacion", serverFilter: "clasificacion" },
+      meta: {
+        label: "Clasificación",
+        serverSort: "clasificacion",
+        serverFilter: "clasificacion",
+        compactPadding: true,
+      },
       header: ({ column }) => (
         <PedidoCatalogHeaderFilter
           column={column}
@@ -491,7 +517,7 @@ export function buildOperationsOrderColumns(
         />
       ),
       // Etiqueta más larga: "X - Solo para facturar", igual que en Programación.
-      size: 150,
+      size: 134,
       cell: ({ row }) => (
         <span className="text-slate-600 dark:text-slate-300 whitespace-nowrap">
           {getPedidoClasificacionLabel(row.original.clasificacion)}
@@ -504,9 +530,10 @@ export function buildOperationsOrderColumns(
     columns.push({
       id: "importe_sin_iva",
       accessorKey: "subtotal",
-      size: 100,
+      // "MXN 1,234,567.89" en un renglón (EC-1145).
+      size: 132,
       header: ({ column }) => (
-        <PedidoRangeHeaderFilter
+        <PedidoAmountRangeHeaderFilter
           column={column}
           title="Importe sin IVA"
           label="rango de importe"
@@ -522,18 +549,45 @@ export function buildOperationsOrderColumns(
         serverFilter: "rango_subtotal",
       },
       cell: ({ row }) => (
-        <span className="tabular-nums font-semibold text-slate-700 dark:text-slate-200">
-          {formatOrderAmountOrDash(row.original.subtotal)}
+        <span className="whitespace-nowrap tabular-nums font-semibold text-slate-700 dark:text-slate-200">
+          {formatOrderAmountWithCurrencyOrDash(row.original.subtotal, row.original.moneda_codigo)}
         </span>
       ),
     });
   }
 
   columns.push({
+    // Aparte del bloque de importes: no es un importe, así que se ve y filtra
+    // también sin permiso. Elegir una moneda habilita el rango y el orden por
+    // importe (EC-1145). El backend no ordena por ella.
+    id: "moneda_codigo",
+    accessorKey: "moneda_codigo",
+    header: ({ column }) => (
+      <PedidoCatalogHeaderFilter
+        column={column}
+        title="Moneda"
+        catalog="moneda"
+        label="moneda"
+        menuAlign="end"
+      />
+    ),
+    meta: { label: "Moneda", serverFilter: "moneda", compactPadding: true },
+    // Lo justo para el encabezado con su filtro (~81px) más el relleno.
+    size: 97,
+    cell: ({ row }) => (
+      <span className="text-slate-500 dark:text-slate-400">
+        {row.original.moneda_codigo || "—"}
+      </span>
+    ),
+  });
+
+  columns.push({
     // PLACEHOLDER: `PedidoListItem` no expone código postal.
     id: "cp",
     header: "C.P.",
-    size: 60,
+    meta: { label: "C.P.", compactPadding: true },
+    // Cinco dígitos (~38px) más el relleno.
+    size: 54,
     cell: () => <span className="text-slate-400 dark:text-slate-600">—</span>,
   });
 

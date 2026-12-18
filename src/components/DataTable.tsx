@@ -114,6 +114,13 @@ export interface DataTableServerMode {
     value: string;
     /** Lista blanca de campos por los que el endpoint acepta ordenar. */
     fields: readonly string[];
+    /**
+     * Motivo por el que AHORA no se ordena por un campo que no está en
+     * `fields` (campo → texto). El encabezado de la columna que ordena por él
+     * se atenúa y lo explica (tooltip y descripción accesible) en vez de
+     * quedar como una columna sin orden. Omitido, nada cambia.
+     */
+    disabledReasons?: Readonly<Record<string, string>>;
     /** El usuario pulsó el encabezado de la columna que ordena por `field`. */
     onToggle: (field: string) => void;
   };
@@ -919,7 +926,10 @@ export function DataTable<TData, TValue>({
           .flatMap((column) => {
             const { serverSort, serverFilter } = column.columnDef.meta ?? {};
             return [
-              serverSort !== undefined && !serverSorting?.fields.includes(serverSort)
+              serverSort !== undefined &&
+              !serverSorting?.fields.includes(serverSort) &&
+              // Deshabilitado a propósito y con motivo: no es una errata.
+              serverSorting?.disabledReasons?.[serverSort] === undefined
                 ? `columna "${column.id}": meta.serverSort "${serverSort}" no está en los campos de orden de la lista`
                 : null,
               serverFilter !== undefined &&
@@ -1736,6 +1746,12 @@ export function DataTable<TData, TValue>({
                       serverSorting.fields.includes(columnMeta.serverSort)
                         ? columnMeta.serverSort
                         : undefined;
+                    // El campo existe pero ahora no se puede usar: el motivo
+                    // que declara el llamador (`sorting.disabledReasons`).
+                    const sortDisabledReason =
+                      serverSortField === undefined && columnMeta?.serverSort !== undefined
+                        ? serverSorting?.disabledReasons?.[columnMeta.serverSort]
+                        : undefined;
                     // Con la `serverPagination` obsoleta se desactiva el
                     // ordenamiento: solo ordenaría las filas de la página
                     // actual, dando un "top" parcial engañoso respecto al
@@ -1804,6 +1820,8 @@ export function DataTable<TData, TValue>({
                       className={`${paddingClsFor(columnMeta, HEADER_PADDING_CLS[density])} ${hideOnMobileCls} font-semibold transition-colors group/th sticky top-0 z-10 bg-slate-50 dark:bg-zinc-900 ${
                         canSort
                           ? "cursor-pointer select-none hover:text-slate-700 dark:hover:text-slate-300"
+                          : sortDisabledReason !== undefined
+                          ? "cursor-not-allowed select-none text-slate-400 dark:text-slate-500"
                           : ""
                       } has-[[data-filter-active]]:text-sky-600 dark:has-[[data-filter-active]]:text-sky-400 has-[[data-filter-active]]:bg-sky-50 dark:has-[[data-filter-active]]:bg-sky-950 ${
                         dragOverColumnId === header.column.id
@@ -1820,8 +1838,12 @@ export function DataTable<TData, TValue>({
                           handleSortToggle();
                         }
                       }}
-                      tabIndex={canSort ? 0 : -1}
+                      // Con motivo sigue enfocable, para que se pueda leer
+                      // (mismo criterio que `disabledHint` del filtro).
+                      tabIndex={canSort || sortDisabledReason !== undefined ? 0 : -1}
                       aria-sort={canSort ? ariaSortValue : undefined}
+                      aria-disabled={sortDisabledReason !== undefined ? true : undefined}
+                      title={sortDisabledReason}
                       style={{ width: header.getSize() }}
                     >
                       {/* Wrapper flex del encabezado: etiqueta (+ filtro de

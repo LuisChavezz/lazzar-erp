@@ -118,7 +118,9 @@ interface UseServerTableOptions<
    * que esta no usa (la de variante cuando se muestra la de producto). Así una
    * clave huérfana no se queda en la URL sin control visible ni reaparece al
    * volver a la otra definición. `foreignKeys` también se quitan en cada
-   * escritura. Omitido, la URL se trata como siempre.
+   * escritura. Omitido, la URL se trata como siempre. Puede pasar de omitido a
+   * definido cuando ya se conoce la definición que rige (un permiso que tarda
+   * en llegar): la URL se limpia en ese momento.
    */
   canonicalUrl?: { foreignKeys?: readonly string[] };
 }
@@ -230,9 +232,10 @@ export function useServerTable<
     window.history.replaceState(null, "", qs ? `${pathname}?${qs}` : pathname);
   });
   const searchKey = searchParams.toString();
+  const keepsCanonicalUrl = canonicalUrl !== undefined;
   useEffect(() => {
-    canonicalizeUrl();
-  }, [searchKey, definition]);
+    if (keepsCanonicalUrl) canonicalizeUrl();
+  }, [searchKey, definition, keepsCanonicalUrl]);
 
   // ── Escritura en la URL ─────────────────────────────────────────────────
   const commit = (update: (current: ServerTableState<P, S>) => ServerTableState<P, S>) => {
@@ -588,6 +591,7 @@ export function useServerTable<
         ? {
             value: ordering,
             fields: definition.ordering.fields,
+            disabledReasons: definition.ordering.disabledReasons,
             onToggle: (field) =>
               commit((current) => {
                 const next = nextServerTableOrdering(definition, current.ordering, field);

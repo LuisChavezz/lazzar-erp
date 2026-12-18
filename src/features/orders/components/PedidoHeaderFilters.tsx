@@ -4,6 +4,7 @@ import type { Column } from "@tanstack/react-table";
 import {
   ColumnHeaderFilter,
   FilterHeader,
+  useColumnServerFilter,
   type ColumnFilterOption,
 } from "@/src/components/ColumnHeaderFilter";
 import { LockIcon } from "@/src/components/Icons";
@@ -15,6 +16,9 @@ import {
   PEDIDO_ESTATUS_CONFIG,
 } from "../constants/pedidoStatus";
 import {
+  AMOUNT_RANGE_DISABLED_HINT,
+  CURRENCY_FILTER_KEY,
+  hasCurrencySelected,
   PEDIDO_ESTATUS_VALUES,
   SIN_CLASIFICACION,
   type PedidoRangeOption,
@@ -149,12 +153,15 @@ export function PedidoRangeHeaderFilter<TData>({
   label,
   options,
   menuAlign,
+  disabledHint,
 }: {
   column: PedidoColumn<TData>;
   title: string;
   label: string;
   options: readonly PedidoRangeOption[];
   menuAlign?: "start" | "end";
+  /** El filtro no aplica ahora: se atenúa y este texto dice por qué. */
+  disabledHint?: string;
 }) {
   return (
     <FilterHeader
@@ -163,6 +170,25 @@ export function PedidoRangeHeaderFilter<TData>({
       options={[ALL_FILTER_OPTION, ...options.map(({ value, label }) => ({ value, label }))]}
       label={label}
       menuAlign={menuAlign}
+      disabledHint={disabledHint}
+    />
+  );
+}
+
+/**
+ * Rango de IMPORTE: solo con una moneda elegida en la columna Moneda, porque el
+ * backend compara el número sin mirar la moneda (EC-1145). Sin ella el ícono
+ * queda deshabilitado con el motivo; el valor de la URL ya lo descarta la
+ * definición (`currencyGatedTable`).
+ */
+export function PedidoAmountRangeHeaderFilter<TData>(
+  props: Omit<Parameters<typeof PedidoRangeHeaderFilter<TData>>[0], "disabledHint">,
+) {
+  const { value: moneda } = useColumnServerFilter(props.column, CURRENCY_FILTER_KEY);
+  return (
+    <PedidoRangeHeaderFilter
+      {...props}
+      disabledHint={hasCurrencySelected(moneda) ? undefined : AMOUNT_RANGE_DISABLED_HINT}
     />
   );
 }
@@ -184,8 +210,9 @@ const catalogLabel = (catalog: keyof PedidoFilterOptions, value: string, label: 
 
 /**
  * Filtro cuyas opciones salen de `opciones/` (`cliente`, `vendedor`, `mes`,
- * `mes_confirmacion`, `clasificacion`). El valor es el que espera el filtro del
- * mismo nombre: el id del cliente o del vendedor, "AAAA-MM", el código.
+ * `mes_confirmacion`, `clasificacion`, `moneda`). El valor es el que espera el
+ * filtro del mismo nombre: el id del cliente, del vendedor o de la moneda,
+ * "AAAA-MM", el código.
  */
 export function PedidoCatalogHeaderFilter<TData>({
   column,
