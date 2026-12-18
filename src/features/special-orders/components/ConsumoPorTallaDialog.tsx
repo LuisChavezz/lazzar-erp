@@ -12,6 +12,7 @@ import { MainDialog } from "@/src/components/MainDialog";
 import { firstDrfMessage } from "@/src/utils/firstDrfMessage";
 import { sanitizeDecimalInput } from "@/src/utils/decimal";
 import { formatQuantityValue } from "@/src/utils/formatCurrency";
+import { materialNameWithColor } from "@/src/utils/materialVariant";
 import {
   consumoPorTallaMutationKey,
   useConsumoPorTalla,
@@ -29,6 +30,7 @@ import {
   cellText,
   cellValue,
   type ConsumoDraft,
+  consumoMaterialKey,
   consumoMaterialTotal,
   countChanges,
   hasBom,
@@ -141,22 +143,21 @@ function ConsumoPorTallaContent({
   const formError = localError ?? serverError?.formError ?? null;
 
   const setCell = (material: ConsumoPorTallaMaterial, tallaId: number, value: string) => {
-    setDraft((prev) => ({
-      ...prev,
-      [material.componente]: { ...prev[String(material.componente)], [tallaId]: value },
-    }));
+    const key = consumoMaterialKey(material);
+    setDraft((prev) => ({ ...prev, [key]: { ...prev[key], [tallaId]: value } }));
     setLocalError(null);
   };
 
   /** Un tecleo vacío o igual al valor guardado deja de ser cambio. */
   const settleCell = (material: ConsumoPorTallaMaterial, talla: ConsumoPorTallaTalla) => {
-    const typed = draft[String(material.componente)]?.[String(talla.id)];
+    const key = consumoMaterialKey(material);
+    const typed = draft[key]?.[String(talla.id)];
     if (typed === undefined) return;
     if (typed.trim() === "" || !isChangedCell(draft, material, talla)) {
       setDraft((prev) => {
-        const row = { ...prev[String(material.componente)] };
+        const row = { ...prev[key] };
         delete row[String(talla.id)];
-        return { ...prev, [material.componente]: row };
+        return { ...prev, [key]: row };
       });
     }
   };
@@ -288,7 +289,7 @@ function ConsumoMatrix({
   draft: ConsumoDraft;
   canEdit: boolean;
   disabled: boolean;
-  rowErrors: Record<number, string[]>;
+  rowErrors: Record<string, string[]>;
   onChangeCell: (material: ConsumoPorTallaMaterial, tallaId: number, value: string) => void;
   onBlurCell: (material: ConsumoPorTallaMaterial, talla: ConsumoPorTallaTalla) => void;
 }) {
@@ -334,12 +335,16 @@ function ConsumoMatrix({
           </tr>
         </thead>
         {data.materia_prima_detalle.map((material) => {
-          const name = material.componente_nombre ?? `Material #${material.componente}`;
+          const key = consumoMaterialKey(material);
+          const name = materialNameWithColor(
+            material.componente_nombre ?? `Material #${material.componente}`,
+            material.componente_variante_color,
+          );
           const unit = material.unidad_clave ?? "";
           const total = consumoMaterialTotal(data, draft, material);
-          const errors = rowErrors[material.componente] ?? [];
+          const errors = rowErrors[key] ?? [];
           return (
-            <tbody key={material.componente} className="border-t border-slate-200 dark:border-white/10">
+            <tbody key={key} className="border-t border-slate-200 dark:border-white/10">
               <tr>
                 <th
                   scope="row"

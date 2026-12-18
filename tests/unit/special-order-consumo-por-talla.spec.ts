@@ -1,10 +1,11 @@
 import { expect, test } from "@playwright/test";
 import { AxiosError, AxiosHeaders, type AxiosResponse } from "axios";
-import type { ConsumoPorTalla } from "@/src/features/special-orders/interfaces/special-order.interface";
+import type { ConsumoPorTalla, ConsumoPorTallaMaterial } from "@/src/features/special-orders/interfaces/special-order.interface";
 import {
   buildConsumoPatch,
   cellText,
   type ConsumoDraft,
+  consumoMaterialKey,
   consumoMaterialTotal,
   countChanges,
   isChangedCell,
@@ -122,7 +123,7 @@ test.describe("consumo por talla de una línea con SKU", () => {
           },
         },
       }),
-      [55, 56],
+      ["55", "56"],
     );
     expect(parsed.rowErrors).toEqual({
       56: [
@@ -140,7 +141,7 @@ test.describe("consumo por talla de una línea con SKU", () => {
           "0": { componente: ["El material no está en el BOM de esta línea; agrégalo desde el módulo de BOM."] },
         },
       }),
-      [57],
+      ["57"],
     );
     expect(parsed.rowErrors[57]).toEqual([
       "El material no está en el BOM de esta línea; agrégalo desde el módulo de BOM.",
@@ -151,17 +152,82 @@ test.describe("consumo por talla de una línea con SKU", () => {
     expect(
       parseConsumoPorTallaError(
         badRequest({ materia_prima_detalle: ["La talla 2XCH se quedaría sin materiales: todos sus consumos están en 0."] }),
-        [55],
+        ["55"],
       ).formError,
     ).toBe("La talla 2XCH se quedaría sin materiales: todos sus consumos están en 0.");
-    expect(parseConsumoPorTallaError(badRequest({ permiso: "No autorizado." }), [55]).formError).toMatch(
+    expect(parseConsumoPorTallaError(badRequest({ permiso: "No autorizado." }), ["55"]).formError).toMatch(
       /Producción/,
     );
     expect(
-      parseConsumoPorTallaError(badRequest({ pedido: ["El pedido está cancelado."] }), [55]).formError,
+      parseConsumoPorTallaError(badRequest({ pedido: ["El pedido está cancelado."] }), ["55"]).formError,
     ).toBe("El pedido está cancelado.");
-    expect(parseConsumoPorTallaError(new Error("network"), [55]).formError).toBe(
+    expect(parseConsumoPorTallaError(new Error("network"), ["55"]).formError).toBe(
       "No se pudo guardar el consumo por talla.",
     );
+  });
+});
+
+// Dos colores del mismo material y su fila sin color (nucleo-erp#1930): solo la
+// pareja `componente` + `componente_variante` los distingue.
+const shifon = (variante: number | null, color: string | null, cantidad: string): ConsumoPorTallaMaterial => ({
+  componente: 55,
+  componente_nombre: "SHIFON",
+  componente_variante: variante,
+  componente_variante_sku: color && `1SF00-${color.slice(0, 3)}`,
+  componente_variante_color: color,
+  unidad: 3,
+  unidad_clave: "MTR",
+  desperdicio: "0.00",
+  cantidad_por_talla: { "901": cantidad, "902": cantidad },
+});
+const CON_COLOR: ConsumoPorTalla = {
+  ...MATRIZ,
+  tallas: [T2XCH, TM],
+  materia_prima_detalle: [shifon(700, "NEGRO", "2.00"), shifon(701, "GRIS", "1.00"), shifon(null, null, "0.50")],
+};
+const [NEGRO, GRIS, SIN_COLOR] = CON_COLOR.materia_prima_detalle;
+
+test.describe("el mismo material en dos colores y sin color (EC-1151)", () => {
+  test("cada fila tiene su borrador: editar una no toca las otras", () => {
+    const draft: ConsumoDraft = { [consumoMaterialKey(NEGRO)]: { "901": "3" } };
+    expect([NEGRO, GRIS, SIN_COLOR].map((m) => cellText(draft, m, 901))).toEqual(["3", "1.00", "0.50"]);
+    expect(countChanges(CON_COLOR, draft)).toBe(1);
+    expect(consumoMaterialTotal(CON_COLOR, draft, NEGRO)).toBe(2 * 3 + 3 * 2);
+    expect(consumoMaterialTotal(CON_COLOR, draft, GRIS)).toBe(5);
+  });
+
+  test("el PATCH lleva el componente_variante de cada fila; la de sin color no lo lleva", () => {
+    const draft: ConsumoDraft = {
+      [consumoMaterialKey(GRIS)]: { "902": "1.5" },
+      [consumoMaterialKey(SIN_COLOR)]: { "901": "0" },
+    };
+    const patch = buildConsumoPatch(CON_COLOR, draft);
+    expect(patch?.materia_prima_detalle).toEqual([
+      { componente: 55, componente_variante: 701, cantidad_por_talla: { "902": "1.50" } },
+      { componente: 55, cantidad_por_talla: { "901": "0.00" } },
+    ]);
+    expect(Object.keys(patch!.materia_prima_detalle[1])).not.toContain("componente_variante");
+  });
+
+  test("el error de un renglón queda en la fila de su color", () => {
+    const patch = buildConsumoPatch(CON_COLOR, {
+      [consumoMaterialKey(GRIS)]: { "902": "1.5" },
+      [consumoMaterialKey(SIN_COLOR)]: { "901": "9" },
+    })!;
+    const parsed = parseConsumoPorTallaError(
+      badRequest({ materia_prima_detalle: { "0": { cantidad_por_talla: ["Talla M: error A"] }, "1": { componente: ["error B"] } } }),
+      patch.materia_prima_detalle.map(consumoMaterialKey),
+    );
+    expect(parsed.rowErrors[consumoMaterialKey(NEGRO)]).toBeUndefined();
+    expect(parsed.rowErrors[consumoMaterialKey(GRIS)]).toEqual(["Talla M: error A"]);
+    expect(parsed.rowErrors[consumoMaterialKey(SIN_COLOR)]).toEqual(["error B"]);
+  });
+
+  test("una talla no se queda sin materiales si le queda otro color", () => {
+    const cero = (m: ConsumoPorTallaMaterial) => [consumoMaterialKey(m), { "901": "0" }] as const;
+    expect(tallasSinMateriales(CON_COLOR, Object.fromEntries([cero(NEGRO), cero(GRIS)]))).toEqual([]);
+    expect(
+      tallasSinMateriales(CON_COLOR, Object.fromEntries([cero(NEGRO), cero(GRIS), cero(SIN_COLOR)])).map((t) => t.id),
+    ).toEqual([901]);
   });
 });

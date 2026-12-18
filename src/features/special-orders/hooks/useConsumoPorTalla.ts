@@ -8,6 +8,7 @@ import type {
 } from "../interfaces/special-order.interface";
 import { getConsumoPorTalla, patchConsumoPorTalla } from "../services/actions";
 import {
+  consumoMaterialKey,
   type ParsedConsumoPorTallaError,
   parseConsumoPorTallaError,
 } from "../utils/consumoPorTallaEdit";
@@ -43,7 +44,7 @@ export const consumoPorTallaMutationKey = (pedidoId: number, lineId: number | nu
  * consulta (ya corregida) e invalida lo que recalculó: la pre-orden del pedido,
  * su disponibilidad y las necesidades de compra (`invalidatePreOrderSync`), y el
  * BOM de cada talla. `onServerError` recibe el error
- * normalizado, con cada mensaje en su material.
+ * normalizado, con cada mensaje en su fila (material + color).
  */
 export const useUpdateConsumoPorTalla = (
   pedidoId: number,
@@ -62,10 +63,7 @@ export const useUpdateConsumoPorTalla = (
       toast.success("Consumo por talla guardado. La pre-orden se recalculó.");
     },
     onError: (error, payload) => {
-      const parsed = parseConsumoPorTallaError(
-        error,
-        payload.materia_prima_detalle.map((material) => material.componente),
-      );
+      const parsed = parseConsumoPorTallaError(error, payload.materia_prima_detalle.map(consumoMaterialKey));
       onServerError?.(parsed);
       toast.error(parsed.toastMessage);
     },
