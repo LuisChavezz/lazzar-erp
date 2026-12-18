@@ -14,6 +14,7 @@ export type SupplierInvoiceFieldErrorKey =
   | "recepcion"
   | "proveedor"
   | "moneda"
+  | "tipo_cambio"
   | "sucursal"
   | "folio"
   | "fecha_vencimiento"
@@ -52,6 +53,7 @@ const FIELD_KEYS: SupplierInvoiceFieldErrorKey[] = [
   "recepcion",
   "proveedor",
   "moneda",
+  "tipo_cambio",
   "sucursal",
   "folio",
   "fecha_vencimiento",
@@ -108,7 +110,7 @@ const FIELD_HINTS: Partial<
  *  - `factura_proveedor`: reglas de `CuentaPorPagarService` al generar/revivir la
  *    CxP (p. ej. una CxP cancelada con pagos aplicados).
  *  - `subtotal`/`descuento`/`impuestos`/`total`: DERIVADOS de los renglones; el
- *    backend no los valida hoy, pero si algún día lo hace no hay input donde
+ *    backend los rechaza si no cuadran (nucleo-erp#385), pero no hay input donde
  *    mostrarlo.
  */
 const BANNER_KEYS = [

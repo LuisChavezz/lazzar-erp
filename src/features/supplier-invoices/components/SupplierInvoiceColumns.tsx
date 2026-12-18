@@ -100,13 +100,15 @@ function SupplierInvoiceFolioCell({ factura }: { factura: FacturaProveedorLigera
     // lista corta ANTES de abrir la confirmación y explica el motivo y qué
     // hacer. Una opción deshabilitada no puede explicarlo; el aviso sí. Las
     // partidas se cuentan con `num_partidas` de la fila ligera (EC-1015).
+    // Excepción: sin tipo de cambio va DESHABILITADA con su motivo a la vista.
     const bloqueo = motivoBloqueoRegistro(factura);
+    const sinTipoCambio = bloqueo?.tipo === "sin_tipo_cambio";
     menuItems.push({
       label: bloqueo ? `Registrar (${bloqueo.etiqueta})` : "Registrar",
       icon: CheckCircleIcon,
       onSelect: () => callbacks.onRegistrar(factura.id),
-      disabled: writeBlock.disabled,
-      description: writeBlock.description,
+      disabled: writeBlock.disabled || sinTipoCambio,
+      description: writeBlock.description ?? (sinTipoCambio ? bloqueo?.mensaje : undefined),
     });
 
     menuItems.push({

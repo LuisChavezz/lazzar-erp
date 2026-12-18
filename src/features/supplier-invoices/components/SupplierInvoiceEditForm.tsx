@@ -10,10 +10,14 @@ import { COMPACT_FIELD_CLS } from "@/src/constants/formStyles";
 import { formatMoneyValueOrDash } from "@/src/utils/formatCurrency";
 import type { FacturaProveedorBase } from "../interfaces/supplier-invoice.interface";
 import { useSupplierInvoiceEditForm } from "../hooks/useSupplierInvoiceEditForm";
+import { faltaTipoCambioGuardado } from "../schemas/supplier-invoice.schema";
+import { SupplierInvoiceTipoCambioField } from "./SupplierInvoiceTipoCambioField";
 
 interface SupplierInvoiceEditFormProps {
   /** La factura como estaba al abrir la edición (sus valores iniciales). */
   factura: FacturaProveedorBase;
+  /** La misma factura como está guardada hoy (`useSupplierInvoiceDialogRecord`). */
+  facturaViva: FacturaProveedorBase;
   /**
    * Cuántas partidas tiene: del DETALLE si ya llegó, o de la fila ligera
    * (EC-1010). Va aparte de `factura` porque cambia sin que cambien los
@@ -33,6 +37,7 @@ interface SupplierInvoiceEditFormProps {
  */
 export default function SupplierInvoiceEditForm({
   factura,
+  facturaViva,
   numPartidas,
   onSuccess,
 }: SupplierInvoiceEditFormProps) {
@@ -46,7 +51,7 @@ export default function SupplierInvoiceEditForm({
     clearError,
     submitAs,
     handleFormSubmit,
-  } = useSupplierInvoiceEditForm({ factura, numPartidas, onSuccess });
+  } = useSupplierInvoiceEditForm({ factura, facturaViva, numPartidas, onSuccess });
 
   const objetivo = useStore(form.store, (state) => state.values.estatus_objetivo);
 
@@ -127,6 +132,24 @@ export default function SupplierInvoiceEditForm({
               />
             )}
           </form.Field>
+          <form.Field name="tipo_cambio">
+            {(field) => (
+              <SupplierInvoiceTipoCambioField
+                monedaCodigo={factura.moneda_codigo}
+                name={field.name}
+                value={field.state.value}
+                onValueChange={(raw) => {
+                  field.handleChange(raw);
+                  clearError("tipo_cambio");
+                }}
+                error={getError("tipo_cambio")}
+                requeridoAlRegistrar={faltaTipoCambioGuardado(
+                  facturaViva.moneda_codigo,
+                  facturaViva.tipo_cambio ?? null,
+                )}
+              />
+            )}
+          </form.Field>
           <div className="md:col-span-2">
             <form.Field name="observaciones">
               {(field) => (
@@ -150,8 +173,8 @@ export default function SupplierInvoiceEditForm({
         <div className="flex flex-col items-end gap-3">
           <p className="max-w-xl text-right text-xs text-slate-500 dark:text-slate-400">
             Registrar genera la cuenta por pagar con el total de esta factura y congela sus
-            importes: después ya no podrá cambiar el total, el proveedor ni la moneda, ni
-            volver a borrador.
+            importes: después ya no podrá cambiar el total, el proveedor, la moneda ni el tipo de
+            cambio, ni volver a borrador.
           </p>
           <div className="flex flex-wrap justify-end gap-3">
             <FormSubmitButton

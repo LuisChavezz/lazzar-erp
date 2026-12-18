@@ -51,6 +51,7 @@ const ligera = (overrides: Partial<FacturaProveedorLigera> = {}): FacturaProveed
   moneda: 1,
   proveedor_nombre: "PRUEBA",
   moneda_codigo: "MXN",
+  tipo_cambio: null,
   fecha_emision: "2026-11-26",
   fecha_vencimiento: "2026-12-26",
   folio: "EC950-PAGOAPLICADO",

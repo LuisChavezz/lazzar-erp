@@ -1,3 +1,6 @@
+import { isSameTipoCambio } from "@/src/features/invoicing/utils/invoiceCurrency";
+import { normalizeCapturedDecimal } from "@/src/utils/decimal";
+import { requiresTipoCambio } from "@/src/utils/tipoCambio";
 import {
   calcularImportesLinea,
   calcularTotales,
@@ -26,8 +29,8 @@ const optional = (raw: string, uppercase = false): string | null => {
  * Traducciones del formulario → contrato del API:
  *  - los importes de CABECERA (`subtotal`, `descuento`, `impuestos`, `total`) se
  *    DERIVAN de los renglones con `calcularTotales`, la misma función que pinta
- *    el resumen en vivo. El backend no los valida contra nada y la CxP copia el
- *    `total` al registrar, así que tienen que ser la suma exacta de lo facturado.
+ *    el resumen en vivo. El backend responde 400 si no son la suma exacta de los
+ *    renglones (nucleo-erp#385), y la CxP copia el `total` al registrar.
  *  - los importes de cada RENGLÓN (`subtotal`, `impuesto`, `total`) se derivan con
  *    `calcularImportesLinea` a partir de cantidad, precio, descuento y la tasa de
  *    IVA de cabecera. El `subtotal` del renglón viaja BRUTO (`cantidad × precio`,
@@ -41,6 +44,8 @@ const optional = (raw: string, uppercase = false): string | null => {
  *  - `estatus` es el `estatus_objetivo` del botón: `"Registrada"` registra en el
  *    mismo POST (el backend genera la CxP dentro de la misma transacción).
  *  - `fecha_vencimiento` vacía viaja como `null`; `folio` en mayúsculas.
+ *  - `tipo_cambio` solo viaja fuera de MXN y capturado; vacío se OMITE y lo
+ *    resuelve el backend (DOF en USD, o el de la OC).
  *
  * Nunca incluye `empresa` (la resuelve el servidor), `fecha_emision`
  * (default del modelo: el día local de hoy), `created_at`/`updated_at`, `activo`, los calculados
@@ -80,12 +85,17 @@ export function buildSupplierInvoicePayload(
     throw new Error("buildSupplierInvoicePayload: totales incompletos");
   }
 
+  const tipoCambio = requiresTipoCambio(values.moneda_codigo)
+    ? normalizeCapturedDecimal(values.tipo_cambio)
+    : "";
+
   return {
     sucursal: values.sucursal,
     proveedor: values.proveedor,
     oc: values.oc,
     recepcion: values.recepcion,
     moneda: values.moneda,
+    ...(tipoCambio ? { tipo_cambio: tipoCambio } : {}),
     fecha_vencimiento: optional(values.fecha_vencimiento),
     folio: optional(values.folio, true),
     subtotal: centavosAMoneda(totales.subtotalCents),
@@ -99,9 +109,24 @@ export function buildSupplierInvoicePayload(
 }
 
 /**
+ * `tipo_cambio` del PATCH contra el guardado hoy: NADA si no cambió (o en MXN), el
+ * valor si cambió y `null` si se borró, que pide al backend resolverlo otra vez.
+ */
+const tipoCambioUpdate = (
+  values: SupplierInvoiceEditFormValues,
+): Pick<UpdateFacturaProveedorPayload, "tipo_cambio"> => {
+  if (!requiresTipoCambio(values.moneda_codigo)) return {};
+  const saved = values.tipo_cambio_guardado;
+  const captured = normalizeCapturedDecimal(values.tipo_cambio);
+  if (!captured) return saved === null ? {} : { tipo_cambio: null };
+  return isSameTipoCambio(captured, saved) ? {} : { tipo_cambio: captured };
+};
+
+/**
  * Cuerpo del PATCH de edición de CABECERA de un borrador.
  *
- * Solo `folio`, `fecha_vencimiento` y `observaciones`, más `estatus` ÚNICAMENTE
+ * Solo `folio`, `fecha_vencimiento` y `observaciones`, `tipo_cambio` si cambió
+ * respecto del guardado HOY (`tipo_cambio_guardado`), y `estatus` ÚNICAMENTE
  * cuando la intención es registrar. "Guardar cambios" es una edición de cabecera
  * y no escribe estatus: mandar `"Borrador"` sugeriría que el cliente decide ese
  * valor, y contra una foto vieja de una factura que ya cambió de estatus sería un
@@ -115,6 +140,7 @@ export function buildSupplierInvoiceUpdatePayload(
     folio: optional(values.folio, true),
     fecha_vencimiento: optional(values.fecha_vencimiento),
     observaciones: optional(values.observaciones),
+    ...tipoCambioUpdate(values),
     ...(values.estatus_objetivo === "Registrada" ? { estatus: "Registrada" as const } : {}),
   };
 }

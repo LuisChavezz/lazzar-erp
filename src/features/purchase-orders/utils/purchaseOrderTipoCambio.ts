@@ -1,5 +1,5 @@
-import { formatInvoiceTipoCambio } from "@/src/features/invoicing/utils/invoiceCurrency";
 import { requiresTipoCambio } from "@/src/utils/tipoCambio";
+import { tipoCambioLabel } from "@/src/utils/tipoCambioLabel";
 import type { PurchaseOrder } from "../interfaces/purchase-order.interface";
 
 /**
@@ -21,10 +21,4 @@ export const purchaseOrderRequiresTipoCambio = (monedaCodigo: string | null | un
  */
 export const purchaseOrderTipoCambioLabel = (
   order: Pick<PurchaseOrder, "moneda_codigo" | "tipo_cambio">,
-): string | null => {
-  if (!purchaseOrderRequiresTipoCambio(order.moneda_codigo)) return null;
-  const codigo = (order.moneda_codigo ?? "").trim().toUpperCase();
-  return order.tipo_cambio
-    ? `${formatInvoiceTipoCambio(order.tipo_cambio)} MXN por ${codigo}`
-    : "Sin capturar";
-};
+): string | null => tipoCambioLabel(order.moneda_codigo, order.tipo_cambio);

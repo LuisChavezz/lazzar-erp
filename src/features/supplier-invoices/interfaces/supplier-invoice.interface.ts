@@ -23,8 +23,8 @@ import type { DocumentCancellationFields } from "@/src/features/document-cancell
  * registrada (`perform_create`, dentro de la misma transacción atómica que la
  * cabecera y sus renglones) como al pasar `Borrador → Registrada` por PATCH
  * (`perform_update`). Mientras exista una CxP viva (no `Cancelada`), la factura
- * ya no puede cambiar `total`, `proveedor` ni `moneda`, ni volver a `Borrador` o
- * `Cancelada`.
+ * ya no puede cambiar `total`, `proveedor`, `moneda` ni `tipo_cambio`, ni volver
+ * a `Borrador` o `Cancelada`.
  */
 
 /** Estatus de la factura de proveedor, tal cual el enum del backend. */
@@ -107,6 +107,12 @@ export interface FacturaProveedorBase extends DocumentCancellationFields {
   recepcion: number;
   /** FK a `nucleo.Moneda`. */
   moneda: number;
+  /**
+   * Pesos por unidad de `moneda` (nucleo-erp#1854), decimal en texto con 6
+   * decimales ("18.250000"). `null` en MXN y en las facturas anteriores a ese
+   * campo. Lo traen el listado (también el ligero), el detalle y las escrituras.
+   */
+  tipo_cambio: string | null;
   /** Calculado (`source="proveedor.nombre"`), solo lectura. */
   proveedor_nombre: string | null;
   /** Calculado (`source="moneda.codigo_iso"`), solo lectura. */
@@ -141,9 +147,10 @@ export interface FacturaProveedorBase extends DocumentCancellationFields {
   /** Decimal en string. */
   impuestos: string;
   /**
-   * Decimal en string. El backend NO lo valida contra nada —ni contra los
-   * renglones ni contra `subtotal − descuento + impuestos`—: guarda lo que
-   * mande el cliente y la CxP lo copia tal cual.
+   * Decimal en string. El backend lo DERIVA de los renglones, como los demás
+   * importes de cabecera: el alta exige al menos uno y responde `400` si los
+   * enviados no cuadran; `PUT`/`PATCH` no los cambian (nucleo-erp#385). La CxP
+   * lo copia al registrar.
    */
   total: string;
   estatus: FacturaProveedorEstatus;
@@ -317,6 +324,11 @@ export interface CreateFacturaProveedorPayload {
   oc: number;
   recepcion: number;
   moneda: number;
+  /**
+   * Solo fuera de MXN y si se capturó. Sin la llave, el backend lo resuelve: el
+   * del DOF (USD) o el de la OC; sin ninguno, `400` en `tipo_cambio`.
+   */
+  tipo_cambio?: string;
   fecha_vencimiento: string | null;
   folio: string | null;
   subtotal: string;
@@ -347,5 +359,7 @@ export interface UpdateFacturaProveedorPayload {
   folio?: string | null;
   fecha_vencimiento?: string | null;
   observaciones?: string | null;
+  /** Solo si cambió. `null` pide al backend resolverlo otra vez. */
+  tipo_cambio?: string | null;
   estatus?: "Registrada";
 }

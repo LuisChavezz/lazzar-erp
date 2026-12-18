@@ -812,6 +812,7 @@ export default function SupplierInvoiceList() {
           >
             <SupplierInvoiceEditForm
               factura={editTarget}
+              facturaViva={editVivo ?? editTarget}
               numPartidas={editPartidas}
               onSuccess={() => setEditTarget(null)}
             />
@@ -828,7 +829,7 @@ export default function SupplierInvoiceList() {
               pendingUpdateIds.includes(registrarTargetId),
             )}
             title="Registrar Factura de Proveedor"
-            description={`¿Deseas registrar la factura ${etiqueta(registrarTargetId)}? Se generará su cuenta por pagar (CxP) con el total de la factura y sus importes quedarán congelados: después ya no podrá cambiar el total, el proveedor ni la moneda, ni volver a borrador; solo podrá cancelarse con un motivo.`}
+            description={`¿Deseas registrar la factura ${etiqueta(registrarTargetId)}? Se generará su cuenta por pagar (CxP) con el total de la factura y sus importes quedarán congelados: después ya no podrá cambiar el total, el proveedor, la moneda ni el tipo de cambio, ni volver a borrador; solo podrá cancelarse con un motivo.`}
             confirmText={
               rowLock.isPending(registrarTargetId) ? "Registrando..." : "Registrar y generar CxP"
             }

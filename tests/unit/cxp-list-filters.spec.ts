@@ -39,6 +39,7 @@ const raw = (overrides: Partial<CuentaPorPagar> = {}): CuentaPorPagar => ({
   factura_proveedor_folio: "TEST-FOL-190",
   moneda_id: 1,
   moneda_codigo: "MXN",
+  tipo_cambio: null,
   sucursal_id: 3,
   sucursal_nombre: "Matriz",
   sucursal_codigo: "MTZ",

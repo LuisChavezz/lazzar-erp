@@ -59,6 +59,9 @@ export const canContinueFromDocumentStep = (
  * `default=0.00` en el modelo, y en datos reales las OC lo traen así): sembrar
  * ese cero facturaría sin impuesto sin que nadie lo decidiera. En ambos casos
  * queda vacía y el usuario captura la tasa —incluido un 0 explícito—.
+ *
+ * `tipo_cambio` NO se siembra con el de la OC: enviado, contaría como capturado y
+ * el backend dejaría de tomar el del DOF. La vista lo ofrece como referencia.
  */
 export const supplierInvoiceFormFromDocumento = (
   oc: PurchaseOrder,

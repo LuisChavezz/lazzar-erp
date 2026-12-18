@@ -44,6 +44,7 @@ import type {
 } from "../hooks/useCreateSupplierInvoice";
 import { SUPPLIER_INVOICE_PENDING_NOTE_ID } from "../constants/supplierInvoiceWizard";
 import { ReceptionLinesSelectorDialog } from "./ReceptionLinesSelectorDialog";
+import { SupplierInvoiceTipoCambioField } from "./SupplierInvoiceTipoCambioField";
 import { describeVariant } from "@/src/utils/variantLabel";
 
 interface SupplierInvoiceFormProps {
@@ -67,7 +68,7 @@ interface SupplierInvoiceFormProps {
 
 /** Copy único de lo que implica registrar, pintado junto a los botones de envío. */
 const REGISTRAR_AVISO =
-  "Registrar genera la cuenta por pagar con el total de esta factura y congela sus importes: después ya no podrá cambiar el total, el proveedor ni la moneda, ni volver a borrador.";
+  "Registrar genera la cuenta por pagar con el total de esta factura y congela sus importes: después ya no podrá cambiar el total, el proveedor, la moneda ni el tipo de cambio, ni volver a borrador.";
 
 /**
  * Paso 2 ("Partidas") del alta de factura de proveedor: datos de la factura,
@@ -277,6 +278,22 @@ export default function SupplierInvoiceForm({
                     }}
                     error={getError("tasa_iva")}
                     className={COMPACT_FIELD_CLS}
+                  />
+                )}
+              </form.Field>
+
+              <form.Field name="tipo_cambio">
+                {(field) => (
+                  <SupplierInvoiceTipoCambioField
+                    monedaCodigo={monedaCodigo}
+                    name={field.name}
+                    value={field.state.value}
+                    onValueChange={(raw) => {
+                      field.handleChange(raw);
+                      clearError("tipo_cambio");
+                    }}
+                    error={getError("tipo_cambio")}
+                    ocTipoCambio={ordenCompra.tipo_cambio}
                   />
                 )}
               </form.Field>

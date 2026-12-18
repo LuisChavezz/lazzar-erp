@@ -3,7 +3,8 @@ import {
   MONEY_REGEX,
   toCents,
 } from "@/src/features/accounts-receivable/schemas/register-pending-invoice.schema";
-import { stripTrailingDecimalPoint } from "@/src/utils/decimal";
+import { normalizeCapturedDecimal, stripTrailingDecimalPoint } from "@/src/utils/decimal";
+import { getTipoCambioError, requiresTipoCambio } from "@/src/utils/tipoCambio";
 
 /**
  * Esquema del formulario de alta de facturas de proveedor.
@@ -18,14 +19,13 @@ import { stripTrailingDecimalPoint } from "@/src/utils/decimal";
  * `MONEY_REGEX`/`toCents` se reutilizan de CxC: son la fuente de verdad del
  * proyecto para dinero de 2 decimales y comparación en centavos enteros.
  *
- * ─── EL BACKEND NO VALIDA NINGÚN IMPORTE ─────────────────────────────────────
+ * ─── LOS IMPORTES DE CABECERA SE DERIVAN DE LOS RENGLONES ────────────────────
  *
- * No exige que la cabecera cuadre con los renglones, ni que
- * `total = subtotal − descuento + impuestos`, ni cruza los precios contra la OC.
- * Guarda lo que llega y, al registrar, la CxP copia el `total` tal cual. Por eso
- * esta capa NO expone los importes de cabecera como captura libre: se DERIVAN de
- * los renglones (ver `calcularTotales`), de modo que el total que se paga sea
- * por construcción la suma de lo facturado.
+ * El backend exige que la cabecera sea la suma de los renglones y que cada uno
+ * cumpla `total = subtotal − descuento + impuesto` (nucleo-erp#385): si no
+ * cuadran, `400`. Al registrar, la CxP copia el `total`. Por eso esta capa NO
+ * expone los importes de cabecera como captura libre: salen de los renglones
+ * (ver `calcularTotales`), de modo que cuadran por construcción.
  *
  * ─── QUÉ REGLA DEPENDE DE LA INTENCIÓN Y CUÁL NO ─────────────────────────────
  *
@@ -235,6 +235,31 @@ const registrarRefine = (fechaVencimiento: string, ctx: z.RefinementCtx) => {
   }
 };
 
+/**
+ * Tipo de cambio de la factura: OPCIONAL. Vacío, el backend lo resuelve (DOF en
+ * USD, o el de la OC); en MXN no aplica y no se valida. Capturado, sigue la regla
+ * compartida (`getTipoCambioError`): mayor a 0, 12 enteros y 6 decimales.
+ */
+const tipoCambioRefine = (
+  { tipo_cambio, moneda_codigo }: { tipo_cambio: string; moneda_codigo: string | null },
+  ctx: z.RefinementCtx,
+) => {
+  if (!requiresTipoCambio(moneda_codigo) || normalizeCapturedDecimal(tipo_cambio) === "") return;
+  const message = getTipoCambioError(tipo_cambio, moneda_codigo || "unidad");
+  if (message) ctx.addIssue({ code: z.ZodIssueCode.custom, message, path: ["tipo_cambio"] });
+};
+
+const TIPO_CAMBIO_REQUERIDO_MESSAGE =
+  "Captura el tipo de cambio para registrar: la factura no tiene uno guardado";
+
+/**
+ * ¿Un borrador YA guardado está fuera de MXN y sin tipo de cambio? Registrarlo así
+ * dejaría su CxP sin él para siempre: en un PATCH el backend solo lo resuelve si
+ * cambia el tipo de cambio, la moneda o la emisión.
+ */
+export const faltaTipoCambioGuardado = (monedaCodigo: string | null, guardado: string | null): boolean =>
+  requiresTipoCambio(monedaCodigo) && guardado === null;
+
 /** Dinero de captura: el vacío y el punto colgante se normalizan antes de validar. */
 const money = z.preprocess((value) => {
   if (typeof value !== "string") return value;
@@ -404,6 +429,8 @@ export const SupplierInvoiceFormSchema = z
     /** Derivado de la OC. */
     moneda: z.number().int().positive("La orden de compra elegida no tiene moneda"),
     moneda_codigo: z.string(),
+    /** Opcional y solo fuera de MXN (`tipoCambioRefine`). */
+    tipo_cambio: z.string(),
     /** Derivado de la OC: la factura se registra en la sucursal de su orden. */
     sucursal: z.number().int().positive("La orden de compra elegida no tiene sucursal"),
     /** Nombre de esa sucursal, solo para mostrarla (no viaja al API). */
@@ -448,6 +475,8 @@ export const SupplierInvoiceFormSchema = z
       vistas.add(line.recepcion_detalle);
     }
 
+    tipoCambioRefine(data, ctx);
+
     if (data.estatus_objetivo !== "Registrada") return;
 
     // ── Reglas SOLO al registrar ─────────────────────────────────────────────
@@ -460,23 +489,35 @@ export const SupplierInvoiceFormSchema = z
 /**
  * Edición de CABECERA de un borrador ya guardado. Solo los campos que un PATCH
  * puede cambiar con sentido: los renglones son inmutables, y con ellos los
- * importes, la OC, la recepción, el proveedor y la moneda.
+ * importes, la OC, la recepción, el proveedor y la moneda (`moneda_codigo` viaja
+ * en los valores solo para saber si el tipo de cambio aplica).
  */
 export const SupplierInvoiceEditFormSchema = z
   .object({
     folio: z.string().max(30, "El folio no puede exceder 30 caracteres"),
     fecha_vencimiento: z.string(),
     observaciones: z.string(),
+    tipo_cambio: z.string(),
+    moneda_codigo: z.string().nullable(),
+    /** El `tipo_cambio` guardado HOY (registro vivo), no el de al abrir. */
+    tipo_cambio_guardado: z.string().nullable(),
     estatus_objetivo: z.enum(["Borrador", "Registrada"]),
   })
   .superRefine((data, ctx) => {
+    tipoCambioRefine(data, ctx);
     if (data.estatus_objetivo !== "Registrada") return;
+    if (
+      faltaTipoCambioGuardado(data.moneda_codigo, data.tipo_cambio_guardado) &&
+      normalizeCapturedDecimal(data.tipo_cambio) === ""
+    ) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: TIPO_CAMBIO_REQUERIDO_MESSAGE, path: ["tipo_cambio"] });
+    }
     registrarRefine(data.fecha_vencimiento, ctx);
   });
 
 /** Por qué no se puede registrar una factura ya guardada. */
 export interface BloqueoRegistro {
-  tipo: "sin_partidas" | "total_no_positivo" | "sin_vencimiento" | "cabecera_invalida";
+  tipo: "sin_partidas" | "total_no_positivo" | "sin_vencimiento" | "cabecera_invalida" | "sin_tipo_cambio";
   /** Sufijo corto para la opción del menú: "Registrar (…)". */
   etiqueta: string;
   /**
@@ -543,6 +584,9 @@ export type PartidasDeFactura =
  *     acción de fila y el formulario leen una sola definición de esa regla.
  *  4. CABECERA INVÁLIDA. Cualquier otro fallo de ese esquema (p. ej. un folio de
  *     más de 30 caracteres capturado en la edición), con su propio mensaje.
+ *  5. SIN TIPO DE CAMBIO (`faltaTipoCambioGuardado`). Solo si se pasan
+ *     `moneda_codigo` y `tipo_cambio`, los GUARDADOS: la fila. En el alta lo
+ *     resuelve el backend y en la edición lo exige el esquema, en su campo.
  *
  * Los dos primeros NO se aplican al guardado de borradores: un borrador puede
  * guardarse incompleto; esto solo gatea el REGISTRO.
@@ -553,6 +597,8 @@ export const motivoBloqueoRegistro = (
     fecha_vencimiento: string | null;
     observaciones: string | null;
     total: string;
+    moneda_codigo?: string | null;
+    tipo_cambio?: string | null;
   } & PartidasDeFactura,
 ): BloqueoRegistro | null => {
   const partidas =
@@ -590,6 +636,10 @@ export const motivoBloqueoRegistro = (
     folio: factura.folio ?? "",
     fecha_vencimiento: factura.fecha_vencimiento ?? "",
     observaciones: factura.observaciones ?? "",
+    // Se revisa abajo, con lo guardado; lo capturado lo valida el formulario.
+    tipo_cambio: "",
+    moneda_codigo: null,
+    tipo_cambio_guardado: null,
     estatus_objetivo: "Registrada",
   });
   if (!result.success) {
@@ -619,12 +669,26 @@ export const motivoBloqueoRegistro = (
     };
   }
 
+  // Sin la llave (`undefined`) no se sabe: no bloquea.
+  if (factura.tipo_cambio === null && faltaTipoCambioGuardado(factura.moneda_codigo ?? null, null)) {
+    const motivo = TIPO_CAMBIO_REQUERIDO_MESSAGE;
+    return {
+      tipo: "sin_tipo_cambio",
+      etiqueta: "falta tipo de cambio",
+      causa: motivo,
+      motivo,
+      mensaje: `${motivo}. Ábrela con "Editar", captúralo y regístrala desde ahí.`,
+    };
+  }
+
   return null;
 };
 
 export type SupplierInvoiceLineFormValues = z.infer<typeof SupplierInvoiceLineFormSchema>;
 export type SupplierInvoiceFormValues = z.infer<typeof SupplierInvoiceFormSchema>;
 export type SupplierInvoiceEditFormValues = z.infer<typeof SupplierInvoiceEditFormSchema>;
+/** Lo que guarda el formulario: `tipo_cambio_guardado` se lee al enviar. */
+export type SupplierInvoiceEditFormState = Omit<SupplierInvoiceEditFormValues, "tipo_cambio_guardado">;
 
 /**
  * Valores iniciales del alta. OC, recepción y renglones los siembran los
@@ -641,6 +705,7 @@ export const createEmptySupplierInvoiceForm = (): SupplierInvoiceFormValues => (
   proveedor_nombre: "",
   moneda: 0,
   moneda_codigo: "",
+  tipo_cambio: "",
   sucursal: 0,
   sucursal_nombre: "",
   folio: "",

@@ -46,6 +46,12 @@ export interface CuentaPorPagar {
   /** Calculado (`source="factura_proveedor.moneda.codigo_iso"`), solo lectura. */
   moneda_codigo: string | null;
   /**
+   * Pesos por unidad de la moneda, copiado de la factura al nacer la cuenta
+   * (nucleo-erp#1854), decimal en texto. Solo lectura. `null` en MXN, en las
+   * cuentas anteriores a ese campo y si la factura es de otra empresa.
+   */
+  tipo_cambio: string | null;
+  /**
    * Sucursal de la factura de proveedor (nucleo-erp#1634): un pago es de UNA
    * sola (EC-874). Los tres son `null` solo si la factura es de otra empresa
    * (#1518, igual que `moneda_id`). También vienen en las escrituras.

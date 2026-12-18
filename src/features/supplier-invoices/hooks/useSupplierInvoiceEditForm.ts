@@ -6,28 +6,32 @@ import { useForm } from "@tanstack/react-form";
 import toast from "react-hot-toast";
 import type { FormFieldError } from "@/src/utils/getFieldError";
 import { scrollToFirstValidationError } from "@/src/utils/scrollToFirstValidationError";
+import { tipoCambioInputValue } from "@/src/features/invoicing/utils/invoiceCurrency";
 import type { FacturaProveedorBase } from "../interfaces/supplier-invoice.interface";
 import {
   SupplierInvoiceEditFormSchema,
   motivoBloqueoRegistro,
   toastIdBloqueoRegistro,
-  type SupplierInvoiceEditFormValues,
+  type SupplierInvoiceEditFormState,
 } from "../schemas/supplier-invoice.schema";
 import { buildSupplierInvoiceUpdatePayload } from "../utils/buildSupplierInvoicePayload";
 import type { ParsedSupplierInvoiceError } from "../utils/parseSupplierInvoiceError";
 import { useUpdateSupplierInvoice } from "./useUpdateSupplierInvoice";
 
-const valuesFromFactura = (factura: FacturaProveedorBase): SupplierInvoiceEditFormValues => ({
+const valuesFromFactura = (factura: FacturaProveedorBase): SupplierInvoiceEditFormState => ({
   folio: factura.folio ?? "",
   fecha_vencimiento: factura.fecha_vencimiento ?? "",
   observaciones: factura.observaciones ?? "",
+  tipo_cambio: tipoCambioInputValue(factura.tipo_cambio ?? null),
+  moneda_codigo: factura.moneda_codigo,
   estatus_objetivo: "Borrador",
 });
 
 /**
  * Edición de CABECERA de una factura de proveedor en `Borrador`.
  *
- * Solo `folio`, `fecha_vencimiento` y `observaciones`, más la intención
+ * Solo `folio`, `fecha_vencimiento`, `observaciones` y, fuera de MXN,
+ * `tipo_cambio` (sin CxP todavía no está congelado), más la intención
  * (guardar o registrar). Los renglones son de escritura solo en el alta, y con
  * ellos quedan fijos los importes, la OC, la recepción, el proveedor y la moneda:
  * no se ofrecen porque ningún PATCH podría cambiarlos con coherencia.
@@ -38,10 +42,17 @@ const valuesFromFactura = (factura: FacturaProveedorBase): SupplierInvoiceEditFo
  */
 export function useSupplierInvoiceEditForm({
   factura,
+  facturaViva,
   numPartidas,
   onSuccess,
 }: {
+  /** La factura al abrir: los valores iniciales. */
   factura: FacturaProveedorBase;
+  /**
+   * La misma factura como está guardada HOY: se relee tras cada guardado, también
+   * si la respuesta se perdió. `tipo_cambio` se compara contra ella.
+   */
+  facturaViva: FacturaProveedorBase;
   /** Cuántas partidas tiene (del detalle, EC-1010); la guarda de registro lo usa. */
   numPartidas: number;
   onSuccess?: () => void;
@@ -75,7 +86,7 @@ export function useSupplierInvoiceEditForm({
     // Sin renglones en el PATCH, pero un error de un campo que este formulario no
     // pinta (proveedor, moneda...) debe verse igual: se manda al banner.
     const sinCampo = Object.keys(parsed.fieldErrors).filter(
-      (field) => !["folio", "fecha_vencimiento", "observaciones"].includes(field),
+      (field) => !["folio", "fecha_vencimiento", "observaciones", "tipo_cambio"].includes(field),
     );
     const detail =
       parsed.formError ??
@@ -131,7 +142,10 @@ export function useSupplierInvoiceEditForm({
         }
       }
 
-      const parsed = SupplierInvoiceEditFormSchema.safeParse(value);
+      const parsed = SupplierInvoiceEditFormSchema.safeParse({
+        ...value,
+        tipo_cambio_guardado: facturaViva.tipo_cambio ?? null,
+      });
       if (!parsed.success) {
         const nextErrors: Record<string, string> = {};
         parsed.error.issues.forEach((issue) => {
@@ -162,7 +176,7 @@ export function useSupplierInvoiceEditForm({
     },
   });
 
-  const submitAs = (objetivo: SupplierInvoiceEditFormValues["estatus_objetivo"]) => {
+  const submitAs = (objetivo: SupplierInvoiceEditFormState["estatus_objetivo"]) => {
     form.setFieldValue("estatus_objetivo", objetivo);
     void form.handleSubmit();
   };
