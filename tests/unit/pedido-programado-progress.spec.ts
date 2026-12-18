@@ -16,7 +16,6 @@ const order = (
   piezas: 630,
   piezas_programables: 630,
   parcialidades: [],
-  programacion_conf: null,
   ...overrides,
 });
 
@@ -104,26 +103,6 @@ test("un pedido cancelado con X > 0 y Y = 0 tampoco se muestra", () => {
   ).toBe(false);
 });
 
-test("sin parcialidades en el payload suma programacion_conf", () => {
-  const progress = getPedidoProgramadoProgress(
-    order({
-      parcialidades: undefined,
-      programacion_conf: { programaciones: [parcialidad(4), parcialidad(6)] },
-    }),
-  );
-  expect(progress.programado).toBe(10);
-});
-
-test("con parcialidades presentes ignora programacion_conf", () => {
-  const progress = getPedidoProgramadoProgress(
-    order({
-      parcialidades: [parcialidad(2)],
-      programacion_conf: { programaciones: [parcialidad(99)] },
-    }),
-  );
-  expect(progress.programado).toBe(2);
-});
-
 test("ignora cantidades negativas, fraccionarias y no numéricas", () => {
   const invalidas = [
     parcialidad(5),
@@ -133,9 +112,4 @@ test("ignora cantidades negativas, fraccionarias y no numéricas", () => {
     { destino: "EMBARQUE", cantidad: "3" },
   ] as unknown as PedidoProgramacion[];
   expect(getPedidoProgramadoProgress(order({ parcialidades: invalidas })).programado).toBe(5);
-  expect(
-    getPedidoProgramadoProgress(
-      order({ parcialidades: undefined, programacion_conf: { programaciones: invalidas } }),
-    ).programado,
-  ).toBe(5);
 });

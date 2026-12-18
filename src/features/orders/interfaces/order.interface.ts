@@ -231,7 +231,7 @@ export interface Order {
  * Renglón del listado `GET /ventas/pedidos/` (`PedidoListSerializer`).
  *
  * El listado NO reusa `Order`: el backend expone un serializer minimalista,
- * casi todo escalares más `programacion_conf`/`parcialidades` (sin
+ * casi todo escalares más `parcialidades` (sin
  * `detalles`/`tallas`/`servicios_extras`/`documentos`)
  * para que la tabla no pague el shape completo del detalle — mismo precedente
  * que `TransferenciaListItem` vs `TransferenciaDetail`.
@@ -283,8 +283,6 @@ export interface PedidoListItem {
    */
   fecha_entrega_min: string | null;
   fecha_entrega_max: string | null;
-  /** `null`, `{}` o `{ programaciones: [...] }` (ver `PedidoProgramacionConf`). */
-  programacion_conf: PedidoProgramacionConf | null;
   /** Piezas del pedido: todas las tallas, muestras incluidas; 0 sin tallas (EC-571). */
   piezas: number;
   /**
@@ -297,8 +295,9 @@ export interface PedidoListItem {
   /** Piezas de líneas de muestra; 0 si no tiene. Opcional: backend anterior a #913. */
   piezas_muestra?: number;
   /**
-   * `programacion_conf.programaciones` en top-level (`[]` sin programar). Viene
-   * de un `JSONField`: se lee con `getProgramacionesValidas`.
+   * Programación del pedido, la única copia que trae el listado
+   * (nucleo-erp#1924); `[]` sin programar. Viene de un `JSONField`: se lee con
+   * `getProgramacionesValidas`.
    */
   parcialidades?: PedidoProgramacion[];
   /**
@@ -572,9 +571,9 @@ export interface PedidoDetail extends Order {
   folios_picking?: PedidoFolioPicking[];
   /**
    * Programación de Mesa de Control. La traen el DETALLE (`PedidoSerializer`,
-   * `__all__`, de solo lectura) y también el listado (ver
-   * `PedidoListItem.programacion_conf`). Se escribe
-   * únicamente con `PATCH /ventas/pedidos/{id}/programar/`.
+   * `__all__`, de solo lectura) y `programar/`; el listado solo manda
+   * `PedidoListItem.parcialidades`. Se escribe únicamente con
+   * `PATCH /ventas/pedidos/{id}/programar/`.
    *
    * Opcional y nullable: el `JSONField` admite `null`, y un backend anterior a
    * la columna responde sin la clave.

@@ -5,10 +5,9 @@ import { getProgramacionesValidas } from "./pedidoProgramacion";
 /**
  * "Programado X de Y" de un renglón del listado de pedidos (EC-737).
  *
- * - `programado` (X): suma de `parcialidades[].cantidad`, o de
- *   `programacion_conf.programaciones` si el backend no manda `parcialidades`.
- *   Solo suman cantidades enteras positivas (lo único que acepta el PATCH); un
- *   renglón inválido del `JSONField` no suma.
+ * - `programado` (X): suma de `parcialidades[].cantidad`. Solo suman cantidades
+ *   enteras positivas (lo único que acepta el PATCH); un renglón inválido del
+ *   `JSONField` no suma.
  * - `total` (Y): `piezas_programables`, o `piezas` si el backend no lo manda.
  *   Muestras incluidas, igual que el techo de `PATCH .../programar/`.
  * - `excedente`: lo que X pasa de Y (0 si no se pasa).
@@ -24,17 +23,13 @@ export interface PedidoProgramadoProgress {
 
 type PedidoProgramadoSource = Pick<
   PedidoListItem,
-  "estatus" | "piezas" | "piezas_programables" | "parcialidades" | "programacion_conf"
+  "estatus" | "piezas" | "piezas_programables" | "parcialidades"
 >;
 
 export const getPedidoProgramadoProgress = (
   order: PedidoProgramadoSource,
 ): PedidoProgramadoProgress => {
-  const programaciones =
-    order.parcialidades !== undefined
-      ? { programaciones: order.parcialidades }
-      : order.programacion_conf;
-  const programado = getProgramacionesValidas(programaciones).reduce(
+  const programado = getProgramacionesValidas({ programaciones: order.parcialidades }).reduce(
     (sum, parcialidad) =>
       Number.isInteger(parcialidad.cantidad) && parcialidad.cantidad > 0
         ? sum + parcialidad.cantidad
