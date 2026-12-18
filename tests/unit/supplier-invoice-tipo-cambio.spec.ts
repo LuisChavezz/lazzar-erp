@@ -102,11 +102,14 @@ test.describe("edición del borrador", () => {
     observaciones: "",
     tipo_cambio,
     moneda_codigo: "USD",
+    tipo_cambio_guardado: null,
     estatus_objetivo: "Borrador",
     ...overrides,
   });
   const patch = (values: SupplierInvoiceEditFormValues, tipo_cambio: string | null) =>
-    buildSupplierInvoiceUpdatePayload(SupplierInvoiceEditFormSchema.parse(values), { tipo_cambio });
+    buildSupplierInvoiceUpdatePayload(
+      SupplierInvoiceEditFormSchema.parse({ ...values, tipo_cambio_guardado: tipo_cambio }),
+    );
 
   test("sin cambio no viaja, aunque se escriba con otros ceros", () => {
     expect(patch(edicion("18.25"), "18.250000")).not.toHaveProperty("tipo_cambio");
@@ -125,6 +128,14 @@ test.describe("edición del borrador", () => {
 
   test("borrado viaja como null", () => {
     expect(patch(edicion(""), "18.250000").tipo_cambio).toBeNull();
+  });
+
+  test("compara contra lo guardado hoy, no contra lo que había al abrir", () => {
+    // Abrió con 18.25 y el servidor ya tiene 19.10 (respuesta perdida u otro usuario).
+    expect(patch(edicion("18.25", { estatus_objetivo: "Registrada" }), "19.100000").tipo_cambio).toBe("18.25");
+    // Abrió sin tipo de cambio y hoy tiene uno: el campo vacío lo borra.
+    expect(patch(edicion(""), "19.100000").tipo_cambio).toBeNull();
+    expect(patch(edicion("19.1"), "19.100000")).not.toHaveProperty("tipo_cambio");
   });
 
   test("en MXN no viaja", () => {

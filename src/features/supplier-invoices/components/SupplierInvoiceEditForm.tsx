@@ -15,6 +15,8 @@ import { SupplierInvoiceTipoCambioField } from "./SupplierInvoiceTipoCambioField
 interface SupplierInvoiceEditFormProps {
   /** La factura como estaba al abrir la edición (sus valores iniciales). */
   factura: FacturaProveedorBase;
+  /** La misma factura como está guardada hoy (`useSupplierInvoiceDialogRecord`). */
+  facturaViva: FacturaProveedorBase;
   /**
    * Cuántas partidas tiene: del DETALLE si ya llegó, o de la fila ligera
    * (EC-1010). Va aparte de `factura` porque cambia sin que cambien los
@@ -34,6 +36,7 @@ interface SupplierInvoiceEditFormProps {
  */
 export default function SupplierInvoiceEditForm({
   factura,
+  facturaViva,
   numPartidas,
   onSuccess,
 }: SupplierInvoiceEditFormProps) {
@@ -47,7 +50,7 @@ export default function SupplierInvoiceEditForm({
     clearError,
     submitAs,
     handleFormSubmit,
-  } = useSupplierInvoiceEditForm({ factura, numPartidas, onSuccess });
+  } = useSupplierInvoiceEditForm({ factura, facturaViva, numPartidas, onSuccess });
 
   const objetivo = useStore(form.store, (state) => state.values.estatus_objetivo);
 

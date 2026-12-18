@@ -12,7 +12,6 @@ import {
 import type {
   CreateFacturaProveedorDetallePayload,
   CreateFacturaProveedorPayload,
-  FacturaProveedorBase,
   UpdateFacturaProveedorPayload,
 } from "../interfaces/supplier-invoice.interface";
 
@@ -110,14 +109,14 @@ export function buildSupplierInvoicePayload(
 }
 
 /**
- * `tipo_cambio` del PATCH contra el guardado: NADA si no cambió (o en MXN), el
+ * `tipo_cambio` del PATCH contra el guardado hoy: NADA si no cambió (o en MXN), el
  * valor si cambió y `null` si se borró, que pide al backend resolverlo otra vez.
  */
 const tipoCambioUpdate = (
   values: SupplierInvoiceEditFormValues,
-  saved: string | null,
 ): Pick<UpdateFacturaProveedorPayload, "tipo_cambio"> => {
   if (!requiresTipoCambio(values.moneda_codigo)) return {};
+  const saved = values.tipo_cambio_guardado;
   const captured = normalizeCapturedDecimal(values.tipo_cambio);
   if (!captured) return saved === null ? {} : { tipo_cambio: null };
   return isSameTipoCambio(captured, saved) ? {} : { tipo_cambio: captured };
@@ -127,7 +126,7 @@ const tipoCambioUpdate = (
  * Cuerpo del PATCH de edición de CABECERA de un borrador.
  *
  * Solo `folio`, `fecha_vencimiento` y `observaciones`, `tipo_cambio` si cambió
- * respecto de `saved` (la factura al abrir la edición), y `estatus` ÚNICAMENTE
+ * respecto del guardado HOY (`tipo_cambio_guardado`), y `estatus` ÚNICAMENTE
  * cuando la intención es registrar. "Guardar cambios" es una edición de cabecera
  * y no escribe estatus: mandar `"Borrador"` sugeriría que el cliente decide ese
  * valor, y contra una foto vieja de una factura que ya cambió de estatus sería un
@@ -136,13 +135,12 @@ const tipoCambioUpdate = (
  */
 export function buildSupplierInvoiceUpdatePayload(
   values: SupplierInvoiceEditFormValues,
-  saved: Pick<FacturaProveedorBase, "tipo_cambio">,
 ): UpdateFacturaProveedorPayload {
   return {
     folio: optional(values.folio, true),
     fecha_vencimiento: optional(values.fecha_vencimiento),
     observaciones: optional(values.observaciones),
-    ...tipoCambioUpdate(values, saved.tipo_cambio ?? null),
+    ...tipoCambioUpdate(values),
     ...(values.estatus_objetivo === "Registrada" ? { estatus: "Registrada" as const } : {}),
   };
 }

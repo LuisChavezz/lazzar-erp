@@ -488,6 +488,8 @@ export const SupplierInvoiceEditFormSchema = z
     observaciones: z.string(),
     tipo_cambio: z.string(),
     moneda_codigo: z.string().nullable(),
+    /** El `tipo_cambio` guardado HOY (registro vivo), no el de al abrir. */
+    tipo_cambio_guardado: z.string().nullable(),
     estatus_objetivo: z.enum(["Borrador", "Registrada"]),
   })
   .superRefine((data, ctx) => {
@@ -616,6 +618,7 @@ export const motivoBloqueoRegistro = (
     // el propio formulario, en su campo.
     tipo_cambio: "",
     moneda_codigo: null,
+    tipo_cambio_guardado: null,
     estatus_objetivo: "Registrada",
   });
   if (!result.success) {
@@ -651,6 +654,8 @@ export const motivoBloqueoRegistro = (
 export type SupplierInvoiceLineFormValues = z.infer<typeof SupplierInvoiceLineFormSchema>;
 export type SupplierInvoiceFormValues = z.infer<typeof SupplierInvoiceFormSchema>;
 export type SupplierInvoiceEditFormValues = z.infer<typeof SupplierInvoiceEditFormSchema>;
+/** Lo que guarda el formulario: `tipo_cambio_guardado` se lee al enviar. */
+export type SupplierInvoiceEditFormState = Omit<SupplierInvoiceEditFormValues, "tipo_cambio_guardado">;
 
 /**
  * Valores iniciales del alta. OC, recepción y renglones los siembran los

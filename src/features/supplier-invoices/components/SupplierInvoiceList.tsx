@@ -812,6 +812,7 @@ export default function SupplierInvoiceList() {
           >
             <SupplierInvoiceEditForm
               factura={editTarget}
+              facturaViva={editVivo ?? editTarget}
               numPartidas={editPartidas}
               onSuccess={() => setEditTarget(null)}
             />
