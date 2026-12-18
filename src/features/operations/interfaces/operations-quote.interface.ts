@@ -18,11 +18,6 @@ export interface OperationsQuote extends Quote {
   vendedor: number | null;
   /** Nombre del vendedor (o su correo); `null` sin vendedor. */
   vendedor_nombre: string | null;
-  /**
-   * C.P. de ENVÍO de la cotización (EC-1081), tal como se capturó: puede venir
-   * sucio (espacios, letras). `null` sin capturar.
-   */
-  codigo_postal: string | null;
   motivo_rechazo: string | null;
 }
 

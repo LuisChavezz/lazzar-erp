@@ -248,6 +248,14 @@ export interface PedidoListItem {
   oc: string | null;
   cliente_razon_social: string | null;
   cliente_nombre: string | null;
+  /**
+   * C.P. de ENVÍO capturado en el pedido, el de la columna «C.P.»; viene aunque
+   * no se vean importes. Un dato viejo puede traer `""` o texto sucio: se pinta
+   * con `textOrDash`.
+   */
+  codigo_postal: string | null;
+  /** C.P. FISCAL del cliente congelado en el pedido, el del CFDI; no es el de envío. */
+  cliente_codigo_postal: string | null;
   /** Ausente sin permiso de importes (ver arriba). */
   gran_total?: string;
   /** Ausente sin permiso de importes (ver arriba). */

@@ -60,6 +60,11 @@ export interface Quote {
   cliente_razon_social: string | null;
   oc: string;
   uso_cfdi: string;
+  /**
+   * C.P. de ENVÍO de la cotización (EC-1081), tal como se capturó: puede venir
+   * sucio (espacios, letras) o en `""` en un dato viejo. `null` sin capturar.
+   */
+  codigo_postal: string | null;
   gran_total: string;
   /**
    * Importe sin IVA. Llega como NÚMERO (`SerializerMethodField` con un
