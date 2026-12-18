@@ -10,6 +10,7 @@ import {
   SectionTitle,
   textOrDash,
 } from "@/src/components/DetailDialogPrimitives";
+import { TipoCambioTiles } from "@/src/components/TipoCambioTiles";
 import { CxpIcon, InfoIcon } from "@/src/components/Icons";
 import { formatMoneyValueOrDash } from "@/src/utils/formatCurrency";
 import { formatShortDate } from "@/src/utils/formatDate";
@@ -103,6 +104,14 @@ export function AccountsPayableDetailDialog({
             {formatShortDate(cuenta.fecha_ultimo_pago, { timeZone: "UTC" })}
           </InfoTile>
           <InfoTile label="Moneda">{textOrDash(cuenta.moneda_codigo)}</InfoTile>
+          <TipoCambioTiles
+            monedaCodigo={cuenta.moneda_codigo}
+            tipoCambio={cuenta.tipo_cambio}
+            amounts={[
+              { label: "Total", value: cuenta.total },
+              { label: "Saldo", value: cuenta.saldo },
+            ]}
+          />
           <InfoTile label="Factura">
             <span className="font-mono">
               {getFacturaProveedorLabel(cuenta)}

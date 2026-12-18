@@ -12,6 +12,7 @@ import {
   SectionTitle,
   textOrDash,
 } from "@/src/components/DetailDialogPrimitives";
+import { TipoCambioTiles } from "@/src/components/TipoCambioTiles";
 import { Button } from "@/src/components/Button";
 import {
   DownloadIcon,
@@ -239,6 +240,11 @@ export function SupplierInvoiceDetailDialog({
             <span className="font-mono">{factura.recepcion_folio}</span>
           </InfoTile>
           <InfoTile label="Moneda">{textOrDash(factura.moneda_codigo)}</InfoTile>
+          <TipoCambioTiles
+            monedaCodigo={factura.moneda_codigo}
+            tipoCambio={factura.tipo_cambio}
+            amounts={[{ label: "Total", value: factura.total }]}
+          />
           <InfoTile label="Emisión">{fecha(factura.fecha_emision)}</InfoTile>
           <InfoTile label="Vencimiento">{fecha(factura.fecha_vencimiento)}</InfoTile>
           <InfoTile label="Subtotal">
