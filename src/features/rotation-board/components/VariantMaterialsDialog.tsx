@@ -19,6 +19,7 @@ import { useDebounce } from "@/src/hooks/useDebounce";
 import { useDialogSession } from "@/src/hooks/useDialogSession";
 import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
 import { formatExactQuantityValue } from "@/src/utils/formatCurrency";
+import { materialVariantKey } from "@/src/utils/materialVariant";
 import { ROTATION_ESTADO_CONFIG } from "../constants/rotationBoardStatus";
 import { useVariantMaterialNeeds } from "../hooks/useVariantMaterialNeeds";
 import type { RotationBoardRow } from "../interfaces/rotation-board.interface";
@@ -230,7 +231,10 @@ function MaterialsContent({ row, sucursal }: MaterialsContentProps) {
               }
             >
               {needs.materiales.map((material) => (
-                <MaterialRow key={material.componente_id} material={material} />
+                <MaterialRow
+                  key={materialVariantKey(material.componente_id, material.componente_variante_id)}
+                  material={material}
+                />
               ))}
             </LineItemsTable>
           </div>

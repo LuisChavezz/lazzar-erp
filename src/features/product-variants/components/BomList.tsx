@@ -8,6 +8,7 @@ import { usePatchBomMateriaPrima } from "@/src/features/bom/hooks/usePatchBomMat
 import type { BomDetalle } from "@/src/features/bom/interfaces/bom.interface";
 import { useUnitsOfMeasure } from "@/src/features/units-of-measure/hooks/useUnitsOfMeasure";
 import type { UnitOfMeasure } from "@/src/features/units-of-measure/interfaces/unit-of-measure.interface";
+import { materialNameWithColor } from "@/src/utils/materialVariant";
 import { Button } from "@/src/components/Button";
 import { DeleteIcon } from "@/src/components/Icons";
 import { ErrorState } from "../../../components/ErrorState";
@@ -121,7 +122,7 @@ const DetalleTable = ({
                 className="hover:bg-slate-50 dark:hover:bg-white/5 transition-colors"
               >
                 <td className="px-3 py-2 text-slate-700 dark:text-slate-200">
-                  {item.componente_nombre ?? "—"}
+                  {materialNameWithColor(item.componente_nombre ?? "—", item.componente_variante_color)}
                 </td>
                 <td className="px-3 py-2 text-right tabular-nums text-slate-600 dark:text-slate-300">
                   {isEditing ? (
@@ -272,7 +273,8 @@ export default function BomList({
   }
 
   // Guarda el estado completo deseado del detalle (el PATCH reemplaza todo el
-  // arreglo). Se opera sobre la BOM primaria de la variante (1 BOM por variante).
+  // arreglo): cada renglón viaja entero (`...item`), también su
+  // `componente_variante`; sin él, el material perdería su color. Se opera sobre la BOM primaria de la variante (1 BOM por variante).
   const handleSave = () => {
     const targetBom = bom[0];
     if (!targetBom) return;

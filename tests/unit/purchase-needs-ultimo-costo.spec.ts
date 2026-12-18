@@ -62,3 +62,19 @@ test("dos variantes del mismo material y sucursal: llaves distintas, cada una co
   expect(open.has(a.key)).toBe(true);
   expect(open.has(b.key)).toBe(false);
 });
+
+test("el SKU que repite el código del material no se muestra; el de resurtido sí (EC-1151)", () => {
+  const negro = normalizeNeedGroup(
+    raw({ variante: 700, sku: "1SF00-NEG", material_codigo: "1SF00-NEG", material_nombre: "SHIFON - NEGRO" }),
+  );
+  const gris = normalizeNeedGroup(
+    raw({ variante: 701, sku: "1SF00-GRI", material_codigo: "1SF00-GRI", material_nombre: "SHIFON - GRIS" }),
+  );
+  const sinColor = normalizeNeedGroup(raw({ variante: null, sku: null, material_codigo: "1SF00", material_nombre: "SHIFON" }));
+  expect([negro.sku, gris.sku, sinColor.sku]).toEqual([null, null, null]);
+  expect(new Set([negro.key, gris.key, sinColor.key]).size).toBe(3);
+  // Resurtido: el código es el del producto y el SKU dice cuál variante.
+  expect(normalizeNeedGroup(raw({ variante: 501, sku: "PL1093CH", material_codigo: "PL1093" })).sku).toBe("PL1093CH");
+  // Color cuyo código Proscai no es su SKU: son dos datos distintos.
+  expect(normalizeNeedGroup(raw({ variante: 702, sku: "MP-9", material_codigo: "1SF00-AZU" })).sku).toBe("MP-9");
+});
