@@ -6,11 +6,14 @@ import { FilterHeader, type ColumnFilterOption } from "@/src/components/ColumnHe
 import { ChevronRightIcon } from "@/src/components/Icons";
 import { ALL_FILTER_OPTION } from "@/src/utils/columnFilterOptions";
 import { formatShortCalendarDateRange, formatShortDate } from "@/src/utils/formatDate";
-import { formatOrderAmountOrDash } from "@/src/features/orders/utils/orderAmountFormat";
+import { formatOrderAmountWithCurrencyOrDash } from "@/src/features/orders/utils/orderAmountFormat";
 import { formatPiezas } from "@/src/utils/formatWorkOrderProgramado";
 import { hasMeaningfulOc } from "@/src/features/orders/utils/pedidoFormat";
 import { PedidoFolioLink } from "@/src/features/orders/components/PedidoFolioLink";
-import { PedidoRangeHeaderFilter } from "@/src/features/orders/components/PedidoHeaderFilters";
+import {
+  PedidoAmountRangeHeaderFilter,
+  PedidoRangeHeaderFilter,
+} from "@/src/features/orders/components/PedidoHeaderFilters";
 import { SUBTOTAL_RANGE_OPTIONS } from "@/src/features/orders/utils/pedidoListParams";
 import {
   getPedidoClasificacionLabel,
@@ -49,6 +52,10 @@ import { ACTIONABLE_TEXT_CLASS } from "@/src/components/folioStyles";
 
 const getDestinoLabel = (row: ScheduledParcialidad): string =>
   row.destino ? getPedidoProgramacionDestinoLabel(row.destino) : "—";
+
+/** Razón social del pedido o, vacía, su nombre de cliente (nucleo-erp#1763). */
+const getClienteLabel = (row: ScheduledParcialidad): string | null =>
+  row.cliente_razon_social || row.cliente_nombre;
 
 /** Comentario de la parcialidad, o `null` si está vacío o solo trae espacios. */
 const getComentarios = (row: ScheduledParcialidad): string | null =>
@@ -134,7 +141,7 @@ const catalogOptions = (
 
 /**
  * Filtro cuyas opciones salen de `parcialidades/opciones/`. El valor es el que
- * espera el filtro del mismo nombre: el id del cliente, el código, "AAAA-MM" o
+ * espera el filtro del mismo nombre: el id del cliente o de la moneda, el código, "AAAA-MM" o
  * `"sin_fecha"`.
  */
 function ScheduledCatalogHeaderFilter({
@@ -143,6 +150,7 @@ function ScheduledCatalogHeaderFilter({
   catalog,
   label,
   searchPlaceholder,
+  menuAlign,
 }: {
   column: ScheduledColumn;
   title: string;
@@ -150,6 +158,7 @@ function ScheduledCatalogHeaderFilter({
   label: string;
   /** Con él, el menú lleva buscador (catálogos largos: clientes). */
   searchPlaceholder?: string;
+  menuAlign?: "start" | "end";
 }) {
   const { data, isLoading, isInitialError } = useScheduledOrderFilterOptions();
   return (
@@ -161,6 +170,7 @@ function ScheduledCatalogHeaderFilter({
       searchable={searchPlaceholder ? { placeholder: searchPlaceholder } : undefined}
       isLoading={isLoading}
       isError={isInitialError}
+      menuAlign={menuAlign}
     />
   );
 }
@@ -182,13 +192,14 @@ export function getScheduledOrderColumns({
       id: "folio",
       accessorKey: "folio",
       header: "Folio",
-      meta: { label: "Folio", serverSort: "folio" },
+      meta: { label: "Folio", serverSort: "folio", compactPadding: true },
       // Folio arriba; debajo, estatus y OC (como el folio de Mesa de Control).
       // En un solo renglón que se partía, la fila saltaba de ~54 a ~80px según
       // el largo de la OC; ahora la OC se recorta (completa en `title`) en vez
       // de bajar a un tercer renglón (EC-1070). El folio con su chevron mide
-      // ~124px.
-      size: 162,
+      // ~124px. Relleno compacto, como en las demás: así cupo Moneda a 1440px
+      // sin scroll (EC-1145).
+      size: 140,
       cell: ({ row }) => {
         const parcialidad = row.original;
         const estatus = getPedidoEstatusConfig(parcialidad.estatus);
@@ -257,9 +268,14 @@ export function getScheduledOrderColumns({
       header: ({ column }) => (
         <ScheduledCatalogHeaderFilter column={column} title="Destino" catalog="destino" label="destino" />
       ),
-      meta: { label: "Destino", serverSort: "destino", serverFilter: "destino" },
+      meta: {
+        label: "Destino",
+        serverSort: "destino",
+        serverFilter: "destino",
+        compactPadding: true,
+      },
       // El destino más largo, "Corte de manga" (~96px), más el relleno.
-      size: 130,
+      size: 112,
       cell: ({ row }) => (
         <span className="text-slate-700 dark:text-slate-200 whitespace-nowrap">
           {getDestinoLabel(row.original)}
@@ -334,15 +350,20 @@ export function getScheduledOrderColumns({
           searchPlaceholder="Buscar cliente…"
         />
       ),
-      meta: { label: "Razón social", serverSort: "cliente", serverFilter: "cliente" },
+      meta: {
+        label: "Razón social",
+        serverSort: "cliente",
+        serverFilter: "cliente",
+        compactPadding: true,
+      },
       // Trunca con el nombre completo en `title`; cede ancho a Importe.
-      size: 117,
+      size: 102,
       cell: ({ row }) => (
         <span
           className="block text-slate-600 dark:text-slate-300 truncate max-w-55"
-          title={row.original.cliente_razon_social || undefined}
+          title={getClienteLabel(row.original) || undefined}
         >
-          {row.original.cliente_razon_social || "—"}
+          {getClienteLabel(row.original) || "—"}
         </span>
       ),
     },
@@ -357,12 +378,17 @@ export function getScheduledOrderColumns({
           label="mes de entrega"
         />
       ),
-      meta: { label: "Entrega", serverSort: "entrega", serverFilter: "mes_entrega" },
-      // Rango compacto, sin repetir mes ni año: "26 feb – 12 mar 2027" (~125px a
-      // 13px) cabe en un renglón. Uno entre dos años ("30 dic 2026 – 13 ene
-      // 2027", ~154px) no cabe y se parte tras el guion, solo en esa fila;
-      // cada fecha queda entera (EC-1070).
-      size: 158,
+      meta: {
+        label: "Entrega",
+        serverSort: "entrega",
+        serverFilter: "mes_entrega",
+        compactPadding: true,
+      },
+      // Rango compacto, sin repetir mes ni año: "15 – 29 dic 2026" cabe en un
+      // renglón. Uno entre dos meses o dos años ("26 feb – 12 mar 2027", ~125px
+      // a 13px) no cabe y se parte tras el guion, con cada fecha entera; la
+      // fila no crece: Folio ya ocupa dos renglones (EC-1070, EC-1145).
+      size: 120,
       cell: ({ row }) => {
         const { fecha_entrega_min, fecha_entrega_max } = row.original;
         const [desde, hasta] = formatShortCalendarDateRange(
@@ -426,10 +452,11 @@ export function getScheduledOrderColumns({
         label: "Programación guardada",
         serverSort: "programacion",
         serverFilter: "mes_programacion",
+        compactPadding: true,
       },
       // Lo que pide el encabezado ("PROGRAMACIÓN" + su filtro): la fecha
       // ("04 dic 2026") cabe de sobra y el usuario trunca con `title`.
-      size: 163,
+      size: 147,
       cell: ({ row }) => {
         const { ultima_programacion, ultima_programacion_usuario } = row.original;
         if (!ultima_programacion) return DASH;
@@ -474,7 +501,7 @@ export function getScheduledOrderColumns({
       id: "importe_sin_iva",
       accessorKey: "subtotal",
       header: ({ column }) => (
-        <PedidoRangeHeaderFilter
+        <PedidoAmountRangeHeaderFilter
           column={column}
           title="Importe del pedido"
           label="rango de importe"
@@ -489,15 +516,41 @@ export function getScheduledOrderColumns({
         serverFilter: "rango_subtotal",
         compactPadding: true,
       },
-      // "IMPORTE DEL PEDIDO" con su orden y su filtro, en dos renglones.
-      size: 120,
+      // "MXN 1,234,567.89" en un renglón (EC-1145); el encabezado, con su orden
+      // y su filtro, en dos.
+      size: 132,
       cell: ({ row }) => (
-        <span className="tabular-nums font-semibold text-slate-700 dark:text-slate-200">
-          {formatOrderAmountOrDash(row.original.subtotal)}
+        <span className="whitespace-nowrap tabular-nums font-semibold text-slate-700 dark:text-slate-200">
+          {formatOrderAmountWithCurrencyOrDash(row.original.subtotal, row.original.moneda_codigo)}
         </span>
       ),
     });
   }
+
+  columns.push({
+    // Aparte del bloque de importes: no es un importe, así que se ve y filtra
+    // también sin permiso. Elegir una moneda habilita el rango y el orden por
+    // importe (EC-1145). El backend no ordena por ella.
+    id: "moneda_codigo",
+    accessorKey: "moneda_codigo",
+    header: ({ column }) => (
+      <ScheduledCatalogHeaderFilter
+        column={column}
+        title="Moneda"
+        catalog="moneda"
+        label="moneda"
+        menuAlign="end"
+      />
+    ),
+    meta: { label: "Moneda", serverFilter: "moneda", compactPadding: true },
+    // Lo justo para el encabezado con su filtro (~81px) más el relleno.
+    size: 97,
+    cell: ({ row }) => (
+      <span className="text-slate-500 dark:text-slate-400">
+        {row.original.moneda_codigo || "—"}
+      </span>
+    ),
+  });
 
   return columns;
 }

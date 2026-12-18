@@ -9,7 +9,8 @@ import {
 import { PEDIDO_CLASIFICACIONES } from "@/src/features/orders/constants/pedidoStatus";
 import { PEDIDO_PROGRAMACION_DESTINOS } from "@/src/features/orders/constants/pedidoProgramacion";
 import {
-  definitionForAmounts,
+  currencyGatedTable,
+  dropAmountsWithoutCurrency,
   SUBTOTAL_RANGE_OPTIONS,
   type PedidoRangeOption,
 } from "@/src/features/orders/utils/pedidoListParams";
@@ -72,6 +73,7 @@ export const scheduledParcialidadesTable = defineServerTable({
     comentarios: enumParam(COMENTARIOS_VALUES),
     rango_cantidad: rangeParam(CANTIDAD_RANGE_OPTIONS),
     rango_subtotal: rangeParam(SUBTOTAL_RANGE_OPTIONS),
+    moneda: positiveIdParam,
   },
   search: { param: "search" },
   ordering: {
@@ -91,26 +93,30 @@ export const scheduledParcialidadesTable = defineServerTable({
 });
 
 /**
- * La definición según `puede_ver_importes`: completa SOLO con `true`. Con
- * `false` o `undefined` (aún no se sabe, o `opciones/` falló) el rango y el
- * orden por importe de la URL se tratan como ausentes: sin la columna de importe
- * montada no deben filtrar ni ordenar a escondidas. Misma regla que las listas
- * de pedidos (`definitionForAmounts`).
+ * La definición y la limpieza de la URL según `puede_ver_importes` y la moneda
+ * de la URL. El rango y el orden por importe rigen SOLO con `true` y una moneda
+ * elegida (EC-1145). Con `false` o `undefined` (aún no se sabe, o `opciones/`
+ * falló) se tratan como ausentes: sin la columna de importe montada no deben
+ * filtrar ni ordenar a escondidas. Misma regla que Mesa y Compras
+ * (`currencyGatedTable`).
  */
-export const scheduledParcialidadesDefinition = (puedeVerImportes: boolean | undefined) =>
-  definitionForAmounts(scheduledParcialidadesTable, puedeVerImportes);
+export const scheduledParcialidadesGate = (
+  puedeVerImportes: boolean | undefined,
+  moneda: string | null | undefined,
+) => currencyGatedTable(scheduledParcialidadesTable, puedeVerImportes, moneda);
 
 /**
  * Parámetros de la tabla → parámetros del endpoint: cada `rango_*` se sustituye
  * por sus `*_min` / `*_max` y el resto pasa igual (paginación, orden, búsqueda y
  * filtros ya usan los nombres del endpoint). Una opción de rango que no existe
- * se descarta (su codec ya no la deja llegar aquí).
+ * se descarta (su codec ya no la deja llegar aquí), igual que los criterios de
+ * importe sin moneda (`dropAmountsWithoutCurrency`).
  */
 export const toScheduledParcialidadesApiParams = <T extends string | number>(
   params: Readonly<Record<string, T>>,
 ): Record<string, T | string> => {
   const apiParams: Record<string, T | string> = {};
-  for (const [key, value] of Object.entries(params)) {
+  for (const [key, value] of Object.entries(dropAmountsWithoutCurrency(params))) {
     const options = RANGE_FILTERS[key];
     if (!options) {
       apiParams[key] = value;

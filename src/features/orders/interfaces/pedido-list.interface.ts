@@ -74,6 +74,8 @@ export interface PedidoFilterOptions {
   mes_confirmacion: PedidoFilterOption<string>[];
   /** `value` = código de clasificación (A–F, X) (`?clasificacion=`). */
   clasificacion: PedidoFilterOption<string>[];
+  /** `value` = id de la moneda (`?moneda=`); `label` = código, o «COD (Nombre)» si se repite. */
+  moneda: PedidoFilterOption<number>[];
 }
 
 /**

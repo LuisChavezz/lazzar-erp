@@ -240,6 +240,129 @@ export const definitionForAmounts = <P extends ServerTableFilterParams>(
 ): ServerTableDefinition<P> =>
   amountsVisible(puedeVerImportes) ? definition : withoutAmountCriteria(definition);
 
+// ─── Moneda obligatoria para los criterios de importe (EC-1145) ──────────────
+
+/**
+ * Clave del filtro de moneda en la URL y en el endpoint: el ID de la moneda
+ * (`value` de `opciones/`), no su código como en las cotizaciones.
+ */
+export const CURRENCY_FILTER_KEY = "moneda";
+
+/** Motivo del rango de importe deshabilitado. */
+export const AMOUNT_RANGE_DISABLED_HINT =
+  "Elige una moneda en la columna Moneda para filtrar por importe";
+/** Motivo del orden por importe deshabilitado. */
+export const AMOUNT_SORT_DISABLED_HINT =
+  "Elige una moneda en la columna Moneda para ordenar por importe";
+
+/** ¿`moneda` (texto crudo de la URL) es un id de moneda válido? */
+export const hasCurrencySelected = (moneda: string | number | null | undefined): boolean =>
+  moneda !== null && moneda !== undefined && positiveIdParam.parse(String(moneda)) !== null;
+
+/** Un filtro que nunca es válido: su valor de la URL se trata como ausente. */
+const neverParam: ServerTableParam<string> = {
+  parse: () => null,
+  serialize: (value) => value,
+};
+
+const sinMoneda = new WeakMap<ServerTableDefinition, ServerTableDefinition>();
+
+/**
+ * La misma definición mientras NO hay moneda elegida: el rango de importe
+ * siempre inválido y el orden por importe deshabilitado con su motivo. El
+ * backend compara y ordena el número sin mirar la moneda, así que sin acotar a
+ * una mezclaría pesos con dólares.
+ *
+ * A diferencia de `withoutAmountCriteria`, conserva las claves de los rangos:
+ * la columna sigue montada (con su control deshabilitado) y la URL canónica
+ * borra un `rango_*` huérfano. Misma referencia en cada llamada.
+ */
+const withoutCurrencyCriteria = <P extends ServerTableFilterParams>(
+  definition: ServerTableDefinition<P>,
+): ServerTableDefinition<P> => {
+  const cached = sinMoneda.get(definition);
+  if (cached) return cached as ServerTableDefinition<P>;
+  const filters = Object.fromEntries(
+    Object.entries(definition.filters).map(([key, param]) => [
+      key,
+      AMOUNT_FILTER_KEYS.includes(key) ? neverParam : param,
+    ]),
+  ) as P;
+  const { ordering } = definition;
+  const gated: ServerTableDefinition<P> = {
+    ...definition,
+    filters,
+    ...(ordering
+      ? {
+          ordering: {
+            ...ordering,
+            fields: ordering.fields.filter((field) => !AMOUNT_SORT_FIELDS.includes(field)),
+            disabledReasons: Object.fromEntries(
+              ordering.fields
+                .filter((field) => AMOUNT_SORT_FIELDS.includes(field))
+                .map((field) => [field, AMOUNT_SORT_DISABLED_HINT]),
+            ),
+          },
+        }
+      : {}),
+  };
+  sinMoneda.set(definition, gated);
+  return gated;
+};
+
+/**
+ * `definitionForAmounts` más la regla de moneda: con permiso de importes, el
+ * rango y el orden por importe exigen una moneda elegida. Es OPT-IN: la usan
+ * Mesa › Pedidos, Compras › Pedidos (`requireCurrency` de `usePedidosTable`) y
+ * Pedidos programados; Mis pedidos se queda con `definitionForAmounts`.
+ *
+ * `canonicalUrl` es la opción de `useServerTable`. `undefined` mientras no se
+ * sabe si el usuario ve importes: hasta entonces los criterios de importe no se
+ * envían, pero tampoco se borran, o un enlace guardado con un orden válido lo
+ * perdería antes de que llegue el permiso.
+ */
+export const currencyGatedTable = <P extends ServerTableFilterParams>(
+  definition: ServerTableDefinition<P>,
+  puedeVerImportes: boolean | undefined,
+  moneda: string | null | undefined,
+): {
+  definition: ServerTableDefinition<P>;
+  canonicalUrl: { foreignKeys: readonly string[] } | undefined;
+} => {
+  const allowed = definitionForAmounts(definition, puedeVerImportes);
+  return {
+    definition:
+      amountsVisible(puedeVerImportes) && !hasCurrencySelected(moneda)
+        ? withoutCurrencyCriteria(allowed)
+        : allowed,
+    canonicalUrl:
+      puedeVerImportes === undefined
+        ? undefined
+        : // Sin permiso la definición no conoce los rangos: se quitan aparte.
+          { foreignKeys: puedeVerImportes ? [] : AMOUNT_FILTER_KEYS },
+  };
+};
+
+/**
+ * Parámetros de la tabla sin rango ni orden por importe si no llevan una
+ * moneda válida. La definición ya lo evita; esto lo garantiza también cuando
+ * los parámetros se arman con la URL del momento (la exportación, justo después
+ * de quitar la moneda). Va ANTES de traducir los `rango_*`.
+ */
+export const dropAmountsWithoutCurrency = <T extends string | number>(
+  params: Readonly<Record<string, T>>,
+): Record<string, T> => {
+  if (hasCurrencySelected(params[CURRENCY_FILTER_KEY])) return { ...params };
+  return Object.fromEntries(
+    Object.entries(params).filter(([key, value]) => {
+      if (key === CURRENCY_FILTER_KEY || AMOUNT_FILTER_KEYS.includes(key)) return false;
+      if (key !== "ordering") return true;
+      const fields = String(value).split(",").map((field) => field.replace(/^-/, ""));
+      return !fields.some((field) => AMOUNT_SORT_FIELDS.includes(field));
+    }),
+  );
+};
+
 // Ordenar por estos campos existe en el backend (`ordering`) y coincide con lo
 // que pinta la celda (anotaciones de `PedidoListSerializer`). "Programado" NO:
 // la celda suma las parcialidades válidas (enteras positivas) y el backend
@@ -257,6 +380,7 @@ export const mesaPedidosTable = defineServerTable({
     clasificacion: csvEnumParam(PEDIDO_CLASIFICACIONES),
     rango_piezas: rangeParam(PIEZAS_RANGE_OPTIONS),
     rango_subtotal: rangeParam(SUBTOTAL_RANGE_OPTIONS),
+    moneda: positiveIdParam,
     // Retención de Mesa de Control (nucleo-erp#1352): con sus dos valores.
     retenido: booleanParam,
     // Programados sin picking vivo: solo encendido (ver `SIN_SURTIR_FILTER_OPTIONS`).
@@ -287,6 +411,7 @@ export const procurementPedidosTable = defineServerTable({
     mes: monthParam,
     mes_confirmacion: mesConfirmacionParam,
     rango_gran_total: rangeParam(GRAN_TOTAL_RANGE_OPTIONS),
+    moneda: positiveIdParam,
   },
   search: { param: "q" },
   ordering: {

@@ -4,7 +4,10 @@ import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import KpiGrid, { KpiGridSkeleton } from '@/src/components/KpiGrid';
 import { SectionErrorNotice } from '@/src/components/SectionErrorNotice';
-import { ORDERS_QUERY_KEY } from '@/src/features/orders/constants/ordersQueryKeys';
+import {
+  ORDERS_QUERY_KEY,
+  pedidoFilterOptionsQueryKey,
+} from '@/src/features/orders/constants/ordersQueryKeys';
 import { usePedidoKpisMesa, usePedidosTable } from '@/src/features/orders/hooks/usePedidosTable';
 import type { PedidoListItem } from '@/src/features/orders/interfaces/order.interface';
 import { mesaPedidosTable } from '@/src/features/orders/utils/pedidoListParams';
@@ -37,6 +40,7 @@ export function OperationsOrderPanel() {
     definition: mesaPedidosTable,
     queryKey: ORDERS_QUERY_KEY,
     puedeVerImportes,
+    requireCurrency: true,
     toastId: 'mesa-pedidos-table-refetch-error',
     // EC-694/695: la vista por defecto se conserva 30 min en caché.
     cacheDefaultView: true,
@@ -63,13 +67,15 @@ export function OperationsOrderPanel() {
     useState<PedidoListItem | null>(null);
 
   // "Actualizar datos" relee la lista y los indicadores juntos, para que
-  // tarjetas y tabla no muestren cifras de momentos distintos.
+  // tarjetas y tabla no muestren cifras de momentos distintos, y los catálogos
+  // de los filtros: sin el de moneda no hay rango ni orden por importe.
   const { onRefetch } = table.tableProps;
   const handleRefetch = onRefetch
     ? () =>
         Promise.all([
           onRefetch(),
           queryClient.invalidateQueries({ queryKey: [...ORDERS_QUERY_KEY, 'kpis-mesa'] }),
+          queryClient.invalidateQueries({ queryKey: pedidoFilterOptionsQueryKey(false) }),
         ])
     : undefined;
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
 import { useServerTable, type ServerTableRequest } from "@/src/hooks/useServerTable";
 import { limitOffsetAdapter } from "@/src/utils/serverListAdapters";
@@ -15,8 +16,9 @@ import type {
   ScheduledParcialidad,
   ScheduledParcialidadesPage,
 } from "../interfaces/scheduled-parcialidad.interface";
+import { CURRENCY_FILTER_KEY } from "@/src/features/orders/utils/pedidoListParams";
 import {
-  scheduledParcialidadesDefinition,
+  scheduledParcialidadesGate,
   toScheduledParcialidadesApiParams,
 } from "../utils/scheduledParcialidadesParams";
 
@@ -39,12 +41,16 @@ const fetchScheduledParcialidadesPage = (params: ServerTableRequest) =>
  * `puedeVerImportes`: el `puede_ver_importes` de `opciones/`. Solo con `true`
  * se envían el rango y el orden por importe de la URL; con `false` o
  * `undefined` (aún no se sabe, o `opciones/` falló) se tratan como ausentes
- * (`scheduledParcialidadesDefinition`). Así, sin la columna de importe montada,
+ * (`scheduledParcialidadesGate`). Así, sin la columna de importe montada,
  * nunca quedan filas filtradas por importe sin un control visible que lo diga.
+ * Además exigen una moneda elegida en la URL (EC-1145).
  */
-export const useScheduledOrdersTable = (puedeVerImportes: boolean | undefined) =>
-  useServerTable({
-    definition: scheduledParcialidadesDefinition(puedeVerImportes),
+export const useScheduledOrdersTable = (puedeVerImportes: boolean | undefined) => {
+  const moneda = useSearchParams().get(CURRENCY_FILTER_KEY);
+  const { definition, canonicalUrl } = scheduledParcialidadesGate(puedeVerImportes, moneda);
+  return useServerTable({
+    definition,
+    canonicalUrl,
     queryKey: SCHEDULED_PARCIALIDADES_QUERY_KEY,
     queryFn: fetchScheduledParcialidadesPage,
     adapter: scheduledParcialidadesAdapter,
@@ -55,6 +61,7 @@ export const useScheduledOrdersTable = (puedeVerImportes: boolean | undefined) =
     // La vista por defecto se conserva 30 min en caché, como la lista anterior.
     cacheDefaultView: true,
   });
+};
 
 /**
  * Catálogos de los filtros de encabezado (`parcialidades/opciones/`) de todo el

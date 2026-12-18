@@ -1,6 +1,7 @@
 "use client";
 
 import { keepPreviousData, type QueryKey } from "@tanstack/react-query";
+import { useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
 import { useServerTable, type ServerTableRequest } from "@/src/hooks/useServerTable";
@@ -29,7 +30,10 @@ import {
   toPedidoKpisApiParams,
   toPedidoListApiParams,
   amountsVisible,
+  CURRENCY_FILTER_KEY,
+  currencyGatedTable,
   definitionForAmounts,
+  dropAmountsWithoutCurrency,
   type PedidoVirtualFilterValues,
 } from "../utils/pedidoListParams";
 
@@ -56,6 +60,12 @@ interface UsePedidosTableOptions<P extends ServerTableFilterParams> {
    */
   puedeVerImportes?: boolean;
   /**
+   * `true`: el rango y el orden por importe exigen una moneda elegida
+   * (`currencyGatedTable`, EC-1145); la definición debe tener el filtro
+   * `moneda`. Por defecto `false`: Mis pedidos no la exige.
+   */
+  requireCurrency?: boolean;
+  /**
    * Valores virtuales de los filtros de ESTA lista (`toPedidoListApiParams`),
    * p. ej. `SALES_VIRTUAL_FILTER_VALUES` en Mis pedidos. Sin ellos, ninguno.
    */
@@ -78,22 +88,35 @@ export const usePedidosTable = <P extends ServerTableFilterParams>({
   toastId,
   cacheDefaultView,
   puedeVerImportes,
+  requireCurrency = false,
   virtualFilterValues,
 }: UsePedidosTableOptions<P>) => {
   const scope = misPedidos ? MIS_PEDIDOS_PARAM : undefined;
-  const definition = definitionForAmounts(fullDefinition, puedeVerImportes);
+  const moneda = useSearchParams().get(CURRENCY_FILTER_KEY);
+  const { definition, canonicalUrl } = requireCurrency
+    ? currencyGatedTable(fullDefinition, puedeVerImportes, moneda)
+    : {
+        definition: definitionForAmounts(fullDefinition, puedeVerImportes),
+        canonicalUrl: undefined,
+      };
+  const toApiParams = <T extends string | number>(params: Readonly<Record<string, T>>) =>
+    toPedidoListApiParams(
+      requireCurrency ? dropAmountsWithoutCurrency(params) : params,
+      virtualFilterValues,
+    );
   const table = useServerTable({
     definition,
     queryKey,
     // Los `rango_*` de la URL se traducen aquí, así que también los traduce la
     // exportación por páginas (`fetchAllRows` pasa por esta misma función).
     queryFn: (params: ServerTableRequest) =>
-      getOrdersPage({ ...toPedidoListApiParams(params, virtualFilterValues), ...scope }),
+      getOrdersPage({ ...toApiParams(params), ...scope }),
     adapter: pedidosAdapter,
     toastId,
     refetchErrorMessage: "No se pudieron actualizar los pedidos. Se muestran los datos anteriores.",
     loadErrorMessage: "No se pudieron cargar los pedidos.",
     cacheDefaultView,
+    canonicalUrl,
   });
 
   /**
@@ -105,10 +128,7 @@ export const usePedidosTable = <P extends ServerTableFilterParams>({
     const currentQuery = new URLSearchParams(window.location.search);
     const current = readServerTableState(definition, (key) => currentQuery.get(key));
     return exportOrders({
-      ...(toPedidoListApiParams(
-        toServerTableCriteria(definition, current),
-        virtualFilterValues,
-      ) as Record<string, string>),
+      ...toApiParams(toServerTableCriteria(definition, current)),
       ...scope,
     });
   };

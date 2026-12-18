@@ -240,6 +240,13 @@ export interface ServerTableDefinition<
      * defecto `false`: el comportamiento de siempre.
      */
     omitDefault?: boolean;
+    /**
+     * Campos por los que AHORA no se puede ordenar (no están en `fields`) y el
+     * motivo que muestra el encabezado, p. ej. el importe mientras no hay una
+     * moneda elegida. Un campo fuera de `fields` y sin motivo aquí simplemente
+     * no ordena, como siempre.
+     */
+    disabledReasons?: Readonly<Record<string, string>>;
   };
   /**
    * Pares de filtros de fecha (`dateParam`) que forman un RANGO: `from` no

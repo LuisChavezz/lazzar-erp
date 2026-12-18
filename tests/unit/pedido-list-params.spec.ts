@@ -226,6 +226,7 @@ test.describe("Mesa de Control y Compras no cambian con EC-755", () => {
       "clasificacion",
       "rango_piezas",
       "rango_subtotal",
+      "moneda",
       "retenido",
       "sin_surtir",
     ]);
@@ -245,6 +246,7 @@ test.describe("Mesa de Control y Compras no cambian con EC-755", () => {
       "mes",
       "mes_confirmacion",
       "rango_gran_total",
+      "moneda",
     ]);
     expect(procurementPedidosTable.ordering?.fields).toEqual([
       "folio",
