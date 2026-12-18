@@ -33,7 +33,8 @@ export const pdfDateTime = (value: string | null | undefined): string => formatS
  * Renglones "Moneda" y, fuera de MXN, "Tipo de cambio" (pesos por unidad, de
  * la respuesta; "Sin capturar" si viene `null`). En MXN el tipo de cambio es 1
  * y no se imprime, como en el detalle de la factura. Solo para documentos que
- * TRAEN tipo de cambio (factura, nota de crédito, cobro); el pago no lo tiene.
+ * TRAEN tipo de cambio (factura, nota de crédito, factura de proveedor, cobro);
+ * el pago no lo tiene.
  */
 export const pdfCurrencyItems = (
   monedaCodigo: string | null | undefined,

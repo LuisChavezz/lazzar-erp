@@ -390,6 +390,7 @@ const facturaProveedor = (overrides: Partial<FacturaProveedor> = {}): FacturaPro
   moneda: 2,
   proveedor_nombre: "TEXTILES DEL BAJIO",
   moneda_codigo: "USD",
+  tipo_cambio: "18.250000",
   oc_folio: "OC-00010-2026",
   recepcion_folio: "RC-00011",
   fecha_emision: "2026-11-10",
@@ -436,6 +437,17 @@ test.describe("PDF de la factura de proveedor", () => {
       "RENGLONES",
     );
     expect(sinCodigo.headers[0]).toBe("Producto");
+  });
+
+  test("dice su tipo de cambio fuera de MXN (EC-1136)", () => {
+    const datos = (overrides: Partial<FacturaProveedor>) =>
+      read(
+        SupplierInvoicePdfDocument({ factura: facturaProveedor(overrides), company: COMPANY }),
+        "RENGLONES",
+      ).card("DATOS DE LA FACTURA");
+    expect(datos({})).toMatchObject({ Moneda: "USD", "Tipo de cambio": "18.25 MXN por USD" });
+    expect(datos({ tipo_cambio: null })).toMatchObject({ "Tipo de cambio": "Sin capturar" });
+    expect(datos({ moneda_codigo: "MXN", tipo_cambio: null })).not.toHaveProperty("Tipo de cambio");
   });
 
   test("el código Proscai sale solo (catálogo oficial) o junto al código (EC-1065)", () => {

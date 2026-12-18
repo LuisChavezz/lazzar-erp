@@ -5,9 +5,9 @@
  * ─── CONTENIDO ───────────────────────────────────────────────────────────────
  * Lo que trae `GET /finanzas/facturas-proveedor/{id}/` (EC-904), tal cual:
  *
- * - Proveedor y datos de la factura: estatus, emisión, vencimiento, moneda,
- *   orden de compra y recepción de origen. Las facturas de proveedor no
- *   registran tipo de cambio ni UUID.
+ * - Proveedor y datos de la factura: estatus, emisión, vencimiento, moneda (y
+ *   tipo de cambio fuera de MXN), orden de compra y recepción de origen. Las
+ *   facturas de proveedor no registran UUID.
  * - Renglones: códigos del producto (`codigo` y `cod_proscai`, solo si algún
  *   renglón trae alguno), producto,
  *   cantidad, precio, descuento, impuesto e importe (`total` del renglón).
@@ -37,7 +37,7 @@ import {
 } from "./shared/DocumentPdfLayout";
 import { conditionalColumn } from "./shared/documentPdfColumns";
 import type { PdfCompany } from "./shared/documentPdfModel";
-import { pdfDate, pdfMoney } from "./shared/financeDocumentPdf";
+import { pdfCurrencyItems, pdfDate, pdfMoney } from "./shared/financeDocumentPdf";
 import { facturaLineaProducto, SIN_OC_LABEL } from "@/src/features/supplier-invoices/utils/supplierInvoiceLabels";
 import { productCodesText } from "@/src/utils/productCodes";
 
@@ -93,7 +93,7 @@ export const SupplierInvoicePdfDocument = ({ factura, company }: SupplierInvoice
             { label: "Proveedor", value: proveedor },
             { label: "Estatus", value: factura.estatus },
             { label: "Vencimiento", value: pdfDate(factura.fecha_vencimiento) },
-            { label: "Moneda", value: textOrDash(factura.moneda_codigo) },
+            ...pdfCurrencyItems(factura.moneda_codigo, factura.tipo_cambio),
           ]}
         />
         <PdfInfoCard
