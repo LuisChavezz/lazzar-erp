@@ -16,6 +16,7 @@ import type {
 } from "@/src/features/production-orders/interfaces/production-order.interface";
 import {
   consumptionProductName,
+  hasPlannedConsumption,
   labelConsumptionRecords,
   productFallbackName,
 } from "../utils/consumptionRecords";
@@ -29,7 +30,7 @@ interface ProductionOrderConsumptionSectionProps {
   consumos: ProductionOrderConsumo[];
   /** `consumos_resumen` del backend (EC-880): una fila por material. */
   products: ProductionOrderConsumoResumen[];
-  /** Cuántos de `products` puede recalcular el backend (`recalculableConsumptionProducts`). */
+  /** Cuántos materiales puede recalcular el backend (los de `recalculationMaterials` sin bloquear). */
   recalculableCount: number;
   /** La OP está Completada o Cancelada: el backend ya no admite el recálculo. */
   isClosed: boolean;
@@ -75,7 +76,10 @@ export function ProductionOrderConsumptionSection({
     : products.length === 0
       ? "La orden no tiene consumos que recalcular."
       : recalculableCount === 0
-        ? "Ningún material tiene consumo planeado: no hay nada que recalcular."
+        ? // Con planeado en algún renglón, lo que bloquea es otro color del material.
+          products.some(hasPlannedConsumption)
+          ? "Ningún material se puede recalcular: alguno de sus colores no tiene consumo planeado."
+          : "Ningún material tiene consumo planeado: no hay nada que recalcular."
       : undefined;
 
   return (

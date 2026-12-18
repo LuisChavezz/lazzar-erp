@@ -45,7 +45,7 @@ import { visibleProductionOrderStatusOptions } from "../utils/productionOrderPer
 import type { ProductionOrderOnboardingProducto } from "../interfaces/production-order.interface";
 import { ProductionOrderCriticalPathDialog } from "@/src/features/production-order-critical-path/components/ProductionOrderCriticalPathDialog";
 import type { CriticalPathTarget } from "@/src/features/production-order-critical-path/interfaces/production-order-critical-path.interface";
-import { recalculableConsumptionProducts } from "@/src/features/production-order-consumption/utils/consumptionRecords";
+import { recalculationMaterials } from "@/src/features/production-order-consumption/utils/consumptionRecords";
 import { ProductionOrderConsumptionSection } from "@/src/features/production-order-consumption/components/ProductionOrderConsumptionSection";
 import { RecalculateConsumptionDialog } from "@/src/features/production-order-consumption/components/RecalculateConsumptionDialog";
 import { useProductionOrderStatusFlow } from "@/src/features/production-order-status/hooks/useProductionOrderStatusFlow";
@@ -354,8 +354,9 @@ export function ProductionOrderPageContent({
   // lo comparten la sección y el selector del diálogo. Un refetch fallido
   // conserva `data` (y la página), así que sigue disponible.
   const consumptionProducts = data?.consumos_resumen ?? [];
-  // El diálogo solo ofrece lo que el backend acepta recalcular (planeado ≠ 0).
-  const recalculableProducts = recalculableConsumptionProducts(consumptionProducts);
+  // Uno por producto, con sus colores; los que el backend rechazaría por un color
+  // sin planeado van bloqueados y no cuentan como recalculables.
+  const materialsToRecalculate = recalculationMaterials(consumptionProducts);
 
   // El diálogo de recálculo va FUERA de las ramas de carga/error/éxito, en la
   // misma posición en todas (segundo hijo del fragmento de `withPageDialogs`):
@@ -372,7 +373,7 @@ export function ProductionOrderPageContent({
         onOpenChange={setIsRecalculateOpen}
         opId={numericId}
         folio={data?.folio_op ?? ""}
-        products={recalculableProducts}
+        materials={materialsToRecalculate}
       />
       <ProductionOrderStatusDialog
         flow={statusFlow}
@@ -600,7 +601,7 @@ export function ProductionOrderPageContent({
       <ProductionOrderConsumptionSection
         consumos={data.consumos}
         products={consumptionProducts}
-        recalculableCount={recalculableProducts.length}
+        recalculableCount={materialsToRecalculate.filter((material) => material.unplanned.length === 0).length}
         isClosed={isClosedProductionOrderStatus(data.estatus_op)}
         recalculateAccess={editAccess}
         onRecalculate={() => setIsRecalculateOpen(true)}

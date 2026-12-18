@@ -3,7 +3,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { AxiosError, type AxiosResponse } from "axios";
 import {
   labelConsumptionRecords,
-  recalculableConsumptionProducts,
+  recalculationMaterials,
 } from "@/src/features/production-order-consumption/utils/consumptionRecords";
 import { productionOrderOnboardingKey } from "@/src/features/production-orders/hooks/useProductionOrderOnboarding";
 import type {
@@ -276,9 +276,9 @@ test.describe("consumos: el resumen del backend", () => {
   });
 
   test("Recalcular solo ofrece materiales con planeado, la regla con que el backend responde 400", () => {
-    expect(recalculableConsumptionProducts(resumen).map((row) => row.producto)).toEqual([10575]);
+    expect(recalculationMaterials(resumen).map((row) => row.producto)).toEqual([10575]);
     expect(
-      recalculableConsumptionProducts([
+      recalculationMaterials([
         { ...resumen[1], planeado: "0" },
         { ...resumen[1], producto: 1, planeado: "-0.0000" },
         { ...resumen[1], producto: 2, planeado: "no-numero" },

@@ -1,5 +1,6 @@
 "use client";
 
+import { useId } from "react";
 import { useIsMutating } from "@tanstack/react-query";
 import { MainDialog } from "@/src/components/MainDialog";
 import { Loader } from "@/src/components/Loader";
@@ -23,8 +24,14 @@ import { toCantidadValue } from "@/src/features/production-order-critical-path/u
 import { recalculateConsumptionMutationKey } from "../hooks/useRecalculateProductionOrderConsumption";
 import { useRecalculateConsumptionForm } from "../hooks/useRecalculateConsumptionForm";
 import type { RecalculateConsumptionResponse } from "../interfaces/production-order-consumption.interface";
-import type { ProductionOrderConsumoResumen } from "@/src/features/production-orders/interfaces/production-order.interface";
-import { consumptionProductName, productFallbackName } from "../utils/consumptionRecords";
+import { materialVariantKey } from "@/src/utils/materialVariant";
+import {
+  consumptionChangeName,
+  consumptionProductName,
+  productFallbackName,
+  recalculationBlockedReason,
+  type RecalculationMaterial,
+} from "../utils/consumptionRecords";
 import {
   formatBackendQuantity,
   formatSignedBackendQuantity,
@@ -36,11 +43,10 @@ interface RecalculateConsumptionDialogProps {
   opId: number;
   folio: string;
   /**
-   * Materiales que se pueden recalcular: los de `consumos_resumen` con consumo
-   * planeado (`recalculableConsumptionProducts`); los de planeado 0 el backend
-   * los rechaza. Se copian al abrir.
+   * Materiales de `consumos_resumen`, uno por producto con sus colores
+   * (`recalculationMaterials`). Se copian al abrir.
    */
-  products: ProductionOrderConsumoResumen[];
+  materials: RecalculationMaterial[];
 }
 
 /**
@@ -58,9 +64,9 @@ export function RecalculateConsumptionDialog({
   onOpenChange,
   opId,
   folio,
-  products,
+  materials,
 }: RecalculateConsumptionDialogProps) {
-  const session = useDialogSession(open, products);
+  const session = useDialogSession(open, materials);
   const isRecalculating =
     useIsMutating({ mutationKey: recalculateConsumptionMutationKey(opId) }) > 0;
 
@@ -81,7 +87,7 @@ export function RecalculateConsumptionDialog({
       <RecalculateConsumptionContent
         key={session.id}
         opId={opId}
-        products={session.snapshot}
+        materials={session.snapshot}
         onClose={() => handleOpenChange(false)}
       />
     </MainDialog>
@@ -92,7 +98,7 @@ export function RecalculateConsumptionDialog({
 
 interface RecalculateConsumptionContentProps {
   opId: number;
-  products: ProductionOrderConsumoResumen[];
+  materials: RecalculationMaterial[];
   onClose: () => void;
 }
 
@@ -103,7 +109,7 @@ interface RecalculateConsumptionContentProps {
  */
 function RecalculateConsumptionContent({
   opId,
-  products,
+  materials,
   onClose,
 }: RecalculateConsumptionContentProps) {
   const validId = isValidOpId(opId);
@@ -159,7 +165,7 @@ function RecalculateConsumptionContent({
   return (
     <RecalculateConsumptionSteps
       opId={opId}
-      products={products}
+      materials={materials}
       // "100.00" → "100", con la MISMA regla que el formulario de la ruta
       // crítica: una fracción real ("120.50") se deja y la validación la pide.
       initialCantidad={toCantidadValue(data.cantidad_real_corte)}
@@ -172,14 +178,14 @@ function RecalculateConsumptionContent({
 
 interface RecalculateConsumptionStepsProps {
   opId: number;
-  products: ProductionOrderConsumoResumen[];
+  materials: RecalculationMaterial[];
   initialCantidad: string;
   onClose: () => void;
 }
 
 function RecalculateConsumptionSteps({
   opId,
-  products,
+  materials,
   initialCantidad,
   onClose,
 }: RecalculateConsumptionStepsProps) {
@@ -188,7 +194,7 @@ function RecalculateConsumptionSteps({
     step,
     confirmedBody,
     result,
-    submittedProducts,
+    submittedMaterials,
     formMessage,
     isPending,
     getError,
@@ -197,13 +203,14 @@ function RecalculateConsumptionSteps({
     handleFormSubmit,
     backToForm,
     confirm,
-  } = useRecalculateConsumptionForm({ opId, initialCantidad, products });
+  } = useRecalculateConsumptionForm({ opId, initialCantidad, materials });
 
-  const nameIn = (list: ProductionOrderConsumoResumen[]) => (producto: number) => {
-    const product = list.find((candidate) => candidate.producto === producto);
-    return product ? consumptionProductName(product) : productFallbackName(producto);
-  };
-  const productName = nameIn(products);
+  /** Todos los colores que se recalculan con el producto, por su nombre. */
+  const materialNames = (producto: number) =>
+    materials
+      .find((material) => material.producto === producto)
+      ?.rows.map(consumptionProductName)
+      .join(", ") ?? productFallbackName(producto);
 
   return (
     <>
@@ -270,37 +277,16 @@ function RecalculateConsumptionSteps({
                     Marca los productos cuyo consumo debe ajustarse a lo cortado.
                   </p>
                   <div className="space-y-2">
-                    {products.map((product) => {
-                      const checked = selected.includes(product.producto);
-                      return (
-                        <label
-                          key={product.producto}
-                          className="flex items-center gap-3 p-3 rounded-xl border border-slate-200 dark:border-white/10 hover:border-sky-500 dark:hover:border-sky-500 cursor-pointer transition-colors bg-slate-50/50 dark:bg-white/5"
-                        >
-                          <input
-                            type="checkbox"
-                            name={field.name}
-                            checked={checked}
-                            onChange={(event) => toggle(product.producto, event.target.checked)}
-                            onBlur={field.handleBlur}
-                            className="w-4 h-4 text-sky-600 rounded border-slate-300 focus:ring-sky-500"
-                          />
-                          <span className="min-w-0 flex-1 text-sm text-slate-700 dark:text-slate-200">
-                            {consumptionProductName(product)}
-                          </span>
-                          <span className="shrink-0 text-xs text-slate-500 dark:text-slate-400 tabular-nums text-right">
-                            Planeado{" "}
-                            <span className="font-medium text-slate-700 dark:text-slate-200">
-                              {formatBackendQuantity(product.planeado)}
-                            </span>
-                            {" · "}Actual{" "}
-                            <span className="font-medium text-slate-700 dark:text-slate-200">
-                              {formatBackendQuantity(product.actual)}
-                            </span>
-                          </span>
-                        </label>
-                      );
-                    })}
+                    {materials.map((material) => (
+                      <RecalculationMaterialOption
+                        key={material.producto}
+                        material={material}
+                        name={field.name}
+                        checked={selected.includes(material.producto)}
+                        onToggle={(checked) => toggle(material.producto, checked)}
+                        onBlur={field.handleBlur}
+                      />
+                    ))}
                   </div>
                   {fieldError && (
                     <p role="alert" className="ml-1 mt-2 text-xs text-red-600 font-medium">
@@ -339,7 +325,7 @@ function RecalculateConsumptionSteps({
           </div>
           <ul className="ml-1 space-y-1 text-sm text-slate-700 dark:text-slate-200 list-disc list-inside">
             {confirmedBody.productos.map((producto) => (
-              <li key={producto}>{productName(producto)}</li>
+              <li key={producto}>{materialNames(producto)}</li>
             ))}
           </ul>
           <div className="flex justify-end gap-3 pt-4 mt-1 border-t border-slate-100 dark:border-white/10">
@@ -359,7 +345,7 @@ function RecalculateConsumptionSteps({
       {step === "result" && result && (
         <RecalculateConsumptionResult
           result={result}
-          productName={nameIn(submittedProducts)}
+          materials={submittedMaterials}
           onClose={onClose}
         />
       )}
@@ -367,18 +353,88 @@ function RecalculateConsumptionSteps({
   );
 }
 
+/**
+ * Una casilla por producto, con un renglón por color: el backend recalcula
+ * todos los colores del producto marcado, no uno solo. Si alguno no tiene
+ * consumo planeado se queda a la vista, sin poderse marcar y con el motivo.
+ */
+export function RecalculationMaterialOption({
+  material,
+  name,
+  checked,
+  onToggle,
+  onBlur,
+}: {
+  material: RecalculationMaterial;
+  name: string;
+  checked: boolean;
+  onToggle: (checked: boolean) => void;
+  onBlur: () => void;
+}) {
+  const reasonId = useId();
+  const blockedReason = recalculationBlockedReason(material);
+  const isBlocked = blockedReason !== undefined;
+  return (
+    <label
+      className={`flex items-center gap-3 p-3 rounded-xl border border-slate-200 dark:border-white/10 transition-colors bg-slate-50/50 dark:bg-white/5 ${
+        isBlocked ? "cursor-not-allowed" : "cursor-pointer hover:border-sky-500 dark:hover:border-sky-500"
+      }`}
+    >
+      <input
+        type="checkbox"
+        name={name}
+        checked={checked}
+        disabled={isBlocked}
+        aria-describedby={isBlocked ? reasonId : undefined}
+        onChange={(event) => onToggle(event.target.checked)}
+        onBlur={onBlur}
+        className="w-4 h-4 text-sky-600 rounded border-slate-300 focus:ring-sky-500 disabled:cursor-not-allowed"
+      />
+      <span className="min-w-0 flex-1 space-y-1">
+        {material.rows.map((row) => (
+          <span
+            key={materialVariantKey(row.producto, row.producto_variante)}
+            className={`flex items-center gap-3 ${isBlocked ? "opacity-60" : ""}`}
+          >
+            <span className="min-w-0 flex-1 text-sm text-slate-700 dark:text-slate-200">
+              {consumptionProductName(row)}
+            </span>
+            <span className="shrink-0 text-xs text-slate-500 dark:text-slate-400 tabular-nums text-right">
+              Planeado{" "}
+              <span className="font-medium text-slate-700 dark:text-slate-200">
+                {formatBackendQuantity(row.planeado)}
+              </span>
+              {" · "}Actual{" "}
+              <span className="font-medium text-slate-700 dark:text-slate-200">
+                {formatBackendQuantity(row.actual)}
+              </span>
+            </span>
+          </span>
+        ))}
+        {isBlocked && (
+          <span id={reasonId} className="block text-xs text-slate-600 dark:text-slate-300">
+            {blockedReason}
+          </span>
+        )}
+      </span>
+    </label>
+  );
+}
+
 // ── Resultado ─────────────────────────────────────────────────────────────────
 
-function RecalculateConsumptionResult({
+export function RecalculateConsumptionResult({
   result,
-  productName,
+  materials,
   onClose,
 }: {
   result: RecalculateConsumptionResponse;
-  productName: (producto: number) => string;
+  /** Los materiales que se enviaron: cada cambio toma de ahí el nombre de su color. */
+  materials: RecalculationMaterial[];
   onClose: () => void;
 }) {
   const cantidad = formatBackendQuantity(result.cantidad_real_corte);
+  const rows = materials.flatMap((material) => material.rows);
 
   return (
     <div className="space-y-4">
@@ -407,9 +463,9 @@ function RecalculateConsumptionResult({
           }
         >
           {result.cambios.map((cambio) => (
-            <tr key={cambio.producto_id}>
+            <tr key={materialVariantKey(cambio.producto_id, cambio.producto_variante_id)}>
               <td className="px-3 py-2 text-slate-700 dark:text-slate-200">
-                {productName(cambio.producto_id)}
+                {consumptionChangeName(rows, cambio)}
               </td>
               <td className="px-3 py-2 text-right tabular-nums text-slate-600 dark:text-slate-300">
                 {formatBackendQuantity(cambio.consumido_antes)}
