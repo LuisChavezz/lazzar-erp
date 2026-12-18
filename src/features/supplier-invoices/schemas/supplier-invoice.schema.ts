@@ -3,7 +3,8 @@ import {
   MONEY_REGEX,
   toCents,
 } from "@/src/features/accounts-receivable/schemas/register-pending-invoice.schema";
-import { stripTrailingDecimalPoint } from "@/src/utils/decimal";
+import { normalizeCapturedDecimal, stripTrailingDecimalPoint } from "@/src/utils/decimal";
+import { getTipoCambioError, requiresTipoCambio } from "@/src/utils/tipoCambio";
 
 /**
  * Esquema del formulario de alta de facturas de proveedor.
@@ -235,6 +236,20 @@ const registrarRefine = (fechaVencimiento: string, ctx: z.RefinementCtx) => {
   }
 };
 
+/**
+ * Tipo de cambio de la factura: OPCIONAL. Vacío, el backend lo resuelve (DOF en
+ * USD, o el de la OC); en MXN no aplica y no se valida. Capturado, sigue la regla
+ * compartida (`getTipoCambioError`): mayor a 0, 12 enteros y 6 decimales.
+ */
+const tipoCambioRefine = (
+  { tipo_cambio, moneda_codigo }: { tipo_cambio: string; moneda_codigo: string | null },
+  ctx: z.RefinementCtx,
+) => {
+  if (!requiresTipoCambio(moneda_codigo) || normalizeCapturedDecimal(tipo_cambio) === "") return;
+  const message = getTipoCambioError(tipo_cambio, moneda_codigo || "unidad");
+  if (message) ctx.addIssue({ code: z.ZodIssueCode.custom, message, path: ["tipo_cambio"] });
+};
+
 /** Dinero de captura: el vacío y el punto colgante se normalizan antes de validar. */
 const money = z.preprocess((value) => {
   if (typeof value !== "string") return value;
@@ -404,6 +419,8 @@ export const SupplierInvoiceFormSchema = z
     /** Derivado de la OC. */
     moneda: z.number().int().positive("La orden de compra elegida no tiene moneda"),
     moneda_codigo: z.string(),
+    /** Opcional y solo fuera de MXN (`tipoCambioRefine`). */
+    tipo_cambio: z.string(),
     /** Derivado de la OC: la factura se registra en la sucursal de su orden. */
     sucursal: z.number().int().positive("La orden de compra elegida no tiene sucursal"),
     /** Nombre de esa sucursal, solo para mostrarla (no viaja al API). */
@@ -448,6 +465,8 @@ export const SupplierInvoiceFormSchema = z
       vistas.add(line.recepcion_detalle);
     }
 
+    tipoCambioRefine(data, ctx);
+
     if (data.estatus_objetivo !== "Registrada") return;
 
     // ── Reglas SOLO al registrar ─────────────────────────────────────────────
@@ -460,16 +479,20 @@ export const SupplierInvoiceFormSchema = z
 /**
  * Edición de CABECERA de un borrador ya guardado. Solo los campos que un PATCH
  * puede cambiar con sentido: los renglones son inmutables, y con ellos los
- * importes, la OC, la recepción, el proveedor y la moneda.
+ * importes, la OC, la recepción, el proveedor y la moneda (`moneda_codigo` viaja
+ * en los valores solo para saber si el tipo de cambio aplica).
  */
 export const SupplierInvoiceEditFormSchema = z
   .object({
     folio: z.string().max(30, "El folio no puede exceder 30 caracteres"),
     fecha_vencimiento: z.string(),
     observaciones: z.string(),
+    tipo_cambio: z.string(),
+    moneda_codigo: z.string().nullable(),
     estatus_objetivo: z.enum(["Borrador", "Registrada"]),
   })
   .superRefine((data, ctx) => {
+    tipoCambioRefine(data, ctx);
     if (data.estatus_objetivo !== "Registrada") return;
     registrarRefine(data.fecha_vencimiento, ctx);
   });
@@ -590,6 +613,10 @@ export const motivoBloqueoRegistro = (
     folio: factura.folio ?? "",
     fecha_vencimiento: factura.fecha_vencimiento ?? "",
     observaciones: factura.observaciones ?? "",
+    // No es motivo de bloqueo: lo guardado ya es válido y lo capturado lo valida
+    // el propio formulario, en su campo.
+    tipo_cambio: "",
+    moneda_codigo: null,
     estatus_objetivo: "Registrada",
   });
   if (!result.success) {
@@ -641,6 +668,7 @@ export const createEmptySupplierInvoiceForm = (): SupplierInvoiceFormValues => (
   proveedor_nombre: "",
   moneda: 0,
   moneda_codigo: "",
+  tipo_cambio: "",
   sucursal: 0,
   sucursal_nombre: "",
   folio: "",

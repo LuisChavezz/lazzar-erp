@@ -10,6 +10,7 @@ import { COMPACT_FIELD_CLS } from "@/src/constants/formStyles";
 import { formatMoneyValueOrDash } from "@/src/utils/formatCurrency";
 import type { FacturaProveedorBase } from "../interfaces/supplier-invoice.interface";
 import { useSupplierInvoiceEditForm } from "../hooks/useSupplierInvoiceEditForm";
+import { SupplierInvoiceTipoCambioField } from "./SupplierInvoiceTipoCambioField";
 
 interface SupplierInvoiceEditFormProps {
   /** La factura como estaba al abrir la edición (sus valores iniciales). */
@@ -124,6 +125,20 @@ export default function SupplierInvoiceEditForm({
                 }}
                 error={getError("fecha_vencimiento")}
                 className={COMPACT_FIELD_CLS}
+              />
+            )}
+          </form.Field>
+          <form.Field name="tipo_cambio">
+            {(field) => (
+              <SupplierInvoiceTipoCambioField
+                monedaCodigo={factura.moneda_codigo}
+                name={field.name}
+                value={field.state.value}
+                onValueChange={(raw) => {
+                  field.handleChange(raw);
+                  clearError("tipo_cambio");
+                }}
+                error={getError("tipo_cambio")}
               />
             )}
           </form.Field>

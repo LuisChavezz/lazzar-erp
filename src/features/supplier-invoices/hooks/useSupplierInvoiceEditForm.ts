@@ -6,6 +6,7 @@ import { useForm } from "@tanstack/react-form";
 import toast from "react-hot-toast";
 import type { FormFieldError } from "@/src/utils/getFieldError";
 import { scrollToFirstValidationError } from "@/src/utils/scrollToFirstValidationError";
+import { tipoCambioInputValue } from "@/src/features/invoicing/utils/invoiceCurrency";
 import type { FacturaProveedorBase } from "../interfaces/supplier-invoice.interface";
 import {
   SupplierInvoiceEditFormSchema,
@@ -21,13 +22,16 @@ const valuesFromFactura = (factura: FacturaProveedorBase): SupplierInvoiceEditFo
   folio: factura.folio ?? "",
   fecha_vencimiento: factura.fecha_vencimiento ?? "",
   observaciones: factura.observaciones ?? "",
+  tipo_cambio: tipoCambioInputValue(factura.tipo_cambio ?? null),
+  moneda_codigo: factura.moneda_codigo,
   estatus_objetivo: "Borrador",
 });
 
 /**
  * Edición de CABECERA de una factura de proveedor en `Borrador`.
  *
- * Solo `folio`, `fecha_vencimiento` y `observaciones`, más la intención
+ * Solo `folio`, `fecha_vencimiento`, `observaciones` y, fuera de MXN,
+ * `tipo_cambio` (sin CxP todavía no está congelado), más la intención
  * (guardar o registrar). Los renglones son de escritura solo en el alta, y con
  * ellos quedan fijos los importes, la OC, la recepción, el proveedor y la moneda:
  * no se ofrecen porque ningún PATCH podría cambiarlos con coherencia.
@@ -75,7 +79,7 @@ export function useSupplierInvoiceEditForm({
     // Sin renglones en el PATCH, pero un error de un campo que este formulario no
     // pinta (proveedor, moneda...) debe verse igual: se manda al banner.
     const sinCampo = Object.keys(parsed.fieldErrors).filter(
-      (field) => !["folio", "fecha_vencimiento", "observaciones"].includes(field),
+      (field) => !["folio", "fecha_vencimiento", "observaciones", "tipo_cambio"].includes(field),
     );
     const detail =
       parsed.formError ??
@@ -150,7 +154,7 @@ export function useSupplierInvoiceEditForm({
       try {
         await updateMutation({
           id: factura.id,
-          payload: buildSupplierInvoiceUpdatePayload(parsed.data),
+          payload: buildSupplierInvoiceUpdatePayload(parsed.data, factura),
         });
         onSuccess?.();
       } catch {

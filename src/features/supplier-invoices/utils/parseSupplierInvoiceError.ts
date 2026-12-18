@@ -14,6 +14,7 @@ export type SupplierInvoiceFieldErrorKey =
   | "recepcion"
   | "proveedor"
   | "moneda"
+  | "tipo_cambio"
   | "sucursal"
   | "folio"
   | "fecha_vencimiento"
@@ -52,6 +53,7 @@ const FIELD_KEYS: SupplierInvoiceFieldErrorKey[] = [
   "recepcion",
   "proveedor",
   "moneda",
+  "tipo_cambio",
   "sucursal",
   "folio",
   "fecha_vencimiento",

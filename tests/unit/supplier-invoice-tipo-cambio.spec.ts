@@ -1,0 +1,173 @@
+import { expect, test } from "@playwright/test";
+import { AxiosError, AxiosHeaders, type AxiosResponse } from "axios";
+import type {
+  PurchaseOrder,
+  PurchaseOrderReceipt,
+} from "@/src/features/purchase-orders/interfaces/purchase-order.interface";
+import {
+  SupplierInvoiceEditFormSchema,
+  SupplierInvoiceFormSchema,
+  motivoBloqueoRegistro,
+  type SupplierInvoiceEditFormValues,
+  type SupplierInvoiceFormValues,
+} from "@/src/features/supplier-invoices/schemas/supplier-invoice.schema";
+import {
+  buildSupplierInvoicePayload,
+  buildSupplierInvoiceUpdatePayload,
+} from "@/src/features/supplier-invoices/utils/buildSupplierInvoicePayload";
+import { parseSupplierInvoiceError } from "@/src/features/supplier-invoices/utils/parseSupplierInvoiceError";
+import { supplierInvoiceFormFromDocumento } from "@/src/features/supplier-invoices/utils/supplierInvoiceDocument";
+import { tipoCambioLabel } from "@/src/utils/tipoCambioLabel";
+
+/** EC-1136: `tipo_cambio` de la factura de proveedor (nucleo-erp#1854). */
+
+const oc = (moneda_codigo: string, tipo_cambio: string | null) =>
+  ({
+    id: 501,
+    folio: "OC-00501",
+    proveedor: 9,
+    proveedor_nombre: "TEXTILES DEL NORTE",
+    moneda: 7,
+    moneda_codigo,
+    tipo_cambio,
+    sucursal: 3,
+    sucursal_nombre: "Matriz",
+    porcentaje_iva: "16.00",
+  }) as unknown as PurchaseOrder;
+
+const recepcion = { id: 901, folio: "RC-901" } as unknown as PurchaseOrderReceipt;
+
+const alta = (moneda: string, tipo_cambio?: string): SupplierInvoiceFormValues => ({
+  ...supplierInvoiceFormFromDocumento(oc(moneda, moneda === "MXN" ? null : "18.250000"), recepcion),
+  ...(tipo_cambio === undefined ? {} : { tipo_cambio }),
+  factura_proveedor_detalles: [
+    {
+      recepcion_detalle: 11,
+      oc_detalle: 21,
+      producto: 31,
+      producto_nombre: "PLAYERA",
+      cantidad_recibida: "10.0000",
+      cantidad_facturada_previa: "0",
+      precio_oc_oculto: false,
+      cantidad: "2",
+      precio_unitario: "100.00",
+      descuento_manual_requerido: false,
+      descuento: "",
+    },
+  ],
+});
+
+const payload = (values: SupplierInvoiceFormValues) =>
+  buildSupplierInvoicePayload(SupplierInvoiceFormSchema.parse(values));
+
+const tipoCambioIssue = (result: { success: boolean; error?: { issues: { path: PropertyKey[]; message: string }[] } }) =>
+  result.error?.issues.find((issue) => issue.path.join(".") === "tipo_cambio")?.message;
+
+test.describe("alta", () => {
+  test("el campo nace vacío aunque la OC tenga tasa, y vacío no se envía", () => {
+    expect(alta("USD").tipo_cambio).toBe("");
+    expect(payload(alta("USD"))).not.toHaveProperty("tipo_cambio");
+    expect(payload(alta("USD", "  "))).not.toHaveProperty("tipo_cambio");
+  });
+
+  test("en USD viaja lo capturado, en forma canónica", () => {
+    expect(payload(alta("USD", "18.123456")).tipo_cambio).toBe("18.123456");
+    expect(payload(alta("USD", "18.")).tipo_cambio).toBe("18");
+    expect(payload(alta("USD", ".5")).tipo_cambio).toBe("0.5");
+  });
+
+  test("en MXN nunca se envía ni se valida", () => {
+    expect(payload(alta("MXN"))).not.toHaveProperty("tipo_cambio");
+    expect(payload(alta("MXN", "18.25"))).not.toHaveProperty("tipo_cambio");
+    expect(payload(alta("MXN", "0"))).not.toHaveProperty("tipo_cambio");
+  });
+
+  test("un valor capturado inválido se marca en su campo", () => {
+    for (const valor of ["0", "18.1234567", "1234567890123"]) {
+      expect(tipoCambioIssue(SupplierInvoiceFormSchema.safeParse(alta("USD", valor)))).toContain(
+        "Tipo de cambio inválido",
+      );
+    }
+    expect(tipoCambioIssue(SupplierInvoiceFormSchema.safeParse(alta("USD", "123456789012.123456")))).toBeUndefined();
+  });
+});
+
+test.describe("edición del borrador", () => {
+  const edicion = (
+    tipo_cambio: string,
+    overrides: Partial<SupplierInvoiceEditFormValues> = {},
+  ): SupplierInvoiceEditFormValues => ({
+    folio: "A-1",
+    fecha_vencimiento: "2026-12-31",
+    observaciones: "",
+    tipo_cambio,
+    moneda_codigo: "USD",
+    estatus_objetivo: "Borrador",
+    ...overrides,
+  });
+  const patch = (values: SupplierInvoiceEditFormValues, tipo_cambio: string | null) =>
+    buildSupplierInvoiceUpdatePayload(SupplierInvoiceEditFormSchema.parse(values), { tipo_cambio });
+
+  test("sin cambio no viaja, aunque se escriba con otros ceros", () => {
+    expect(patch(edicion("18.25"), "18.250000")).not.toHaveProperty("tipo_cambio");
+    expect(patch(edicion("18.2500"), "18.250000")).not.toHaveProperty("tipo_cambio");
+    expect(patch(edicion(""), null)).not.toHaveProperty("tipo_cambio");
+  });
+
+  test("con cambio viaja el valor; también al registrar", () => {
+    expect(patch(edicion("19.1"), "18.250000").tipo_cambio).toBe("19.1");
+    expect(patch(edicion("19.1"), null).tipo_cambio).toBe("19.1");
+    expect(patch(edicion("19.1", { estatus_objetivo: "Registrada" }), "18.250000")).toMatchObject({
+      tipo_cambio: "19.1",
+      estatus: "Registrada",
+    });
+  });
+
+  test("borrado viaja como null", () => {
+    expect(patch(edicion(""), "18.250000").tipo_cambio).toBeNull();
+  });
+
+  test("en MXN no viaja", () => {
+    expect(patch(edicion("", { moneda_codigo: "MXN" }), null)).not.toHaveProperty("tipo_cambio");
+  });
+
+  test("un valor inválido se marca en su campo", () => {
+    expect(tipoCambioIssue(SupplierInvoiceEditFormSchema.safeParse(edicion("0")))).toContain("Tipo de cambio inválido");
+  });
+
+  test("no tener tipo de cambio no bloquea el registro", () => {
+    expect(
+      motivoBloqueoRegistro({
+        folio: "A-1",
+        fecha_vencimiento: "2026-12-31",
+        observaciones: null,
+        total: "100.00",
+        num_partidas: 1,
+      }),
+    ).toBeNull();
+  });
+});
+
+test("el 400 del backend va bajo el campo, tal cual", () => {
+  const message = "La factura está en USD: captura su tipo de cambio (pesos por USD).";
+  const config = { headers: new AxiosHeaders() };
+  const response = {
+    status: 400,
+    statusText: "",
+    headers: {},
+    config,
+    data: { tipo_cambio: [message] },
+  } as AxiosResponse;
+  const parsed = parseSupplierInvoiceError(
+    new AxiosError("Request failed", "ERR_BAD_REQUEST", config, undefined, response),
+  );
+  expect(parsed.fieldErrors).toEqual({ tipo_cambio: message });
+  expect(parsed.formError).toBeUndefined();
+});
+
+test("etiqueta del tipo de cambio en los detalles", () => {
+  expect(tipoCambioLabel("USD", "18.250000")).toBe("18.25 MXN por USD");
+  expect(tipoCambioLabel("USD", null)).toBe("Sin capturar");
+  expect(tipoCambioLabel("MXN", null)).toBeNull();
+  expect(tipoCambioLabel(null, null)).toBeNull();
+});

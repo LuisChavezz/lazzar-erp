@@ -44,6 +44,7 @@ import type {
 } from "../hooks/useCreateSupplierInvoice";
 import { SUPPLIER_INVOICE_PENDING_NOTE_ID } from "../constants/supplierInvoiceWizard";
 import { ReceptionLinesSelectorDialog } from "./ReceptionLinesSelectorDialog";
+import { SupplierInvoiceTipoCambioField } from "./SupplierInvoiceTipoCambioField";
 import { describeVariant } from "@/src/utils/variantLabel";
 
 interface SupplierInvoiceFormProps {
@@ -277,6 +278,22 @@ export default function SupplierInvoiceForm({
                     }}
                     error={getError("tasa_iva")}
                     className={COMPACT_FIELD_CLS}
+                  />
+                )}
+              </form.Field>
+
+              <form.Field name="tipo_cambio">
+                {(field) => (
+                  <SupplierInvoiceTipoCambioField
+                    monedaCodigo={monedaCodigo}
+                    name={field.name}
+                    value={field.state.value}
+                    onValueChange={(raw) => {
+                      field.handleChange(raw);
+                      clearError("tipo_cambio");
+                    }}
+                    error={getError("tipo_cambio")}
+                    ocTipoCambio={ordenCompra.tipo_cambio}
                   />
                 )}
               </form.Field>
