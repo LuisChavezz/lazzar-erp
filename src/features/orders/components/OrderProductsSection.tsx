@@ -1,9 +1,5 @@
 "use client";
 
-import { useQueryClient } from "@tanstack/react-query";
-import type { Size } from "@/src/features/sizes/interfaces/size.interface";
-import { sortBySizeOrder } from "@/src/features/sizes/utils/sizeOrder";
-
 import { getTipoPedidoConfig, TIPO_PEDIDO } from "../constants/pedidoStatus";
 import type { PedidoDetalleLinea } from "../interfaces/order.interface";
 import { centsToDecimalString, summarizeLinePrice } from "../utils/orderAccounting";
@@ -220,7 +216,6 @@ export function OrderProductsSection({
   sampleSkus,
 }: OrderProductsSectionProps) {
   const { formatMoney } = useOrderMoney();
-  const queryClient = useQueryClient();
   // Mismo badge que la tabla de captura de la cotización y que la columna
   // "Tipo" del listado, para que todas las vistas nombren igual a la muestra.
   const muestraBadge = getTipoPedidoConfig(TIPO_PEDIDO.MUESTRA);
@@ -265,27 +260,12 @@ export function OrderProductsSection({
           runProgress={sampleSkus.runProgress}
           outcome={outcome}
           hasPendingSingle={sampleSkus.hasPendingSingle}
-          onLinkAll={() => {
-            // La cola sigue lo que se ve: las partidas en el orden de la tabla
-            // (`linkableLines` ya lo trae) y, dentro de cada una, las tallas en
-            // el orden del catálogo, que es el del diálogo. El catálogo se lee
-            // de la caché AL PULSAR (la página lo pide al cargar un pedido con
-            // muestras); si aún no está, queda el orden del pedido.
-            const catalogSizes = queryClient.getQueryData<Size[]>(["sizes"]) ?? [];
-            sampleSkus.onLinkAll(
-              linkableLines.map(({ lineaId, tallaIds }) => {
-                const tallas = lineas.find((linea) => linea.id === lineaId)?.tallas ?? [];
-                return {
-                  lineaId,
-                  tallaIds: sortBySizeOrder(
-                    tallas.filter((talla) => tallaIds.includes(talla.id)),
-                    catalogSizes,
-                    (talla) => talla.talla,
-                  ).map((talla) => talla.id),
-                };
-              }),
-            );
-          }}
+          // La cola sigue lo que se ve: las partidas en el orden de la tabla y,
+          // dentro de cada una, las tallas en el orden del pedido, que es el del
+          // diálogo.
+          onLinkAll={() =>
+            sampleSkus.onLinkAll(linkableLines.map(({ lineaId, tallaIds }) => ({ lineaId, tallaIds })))
+          }
         />
       )}
       <div className="overflow-x-auto -mx-6 md:-mx-8 px-6 md:px-8 pb-2 border-b border-slate-200 dark:border-slate-800">

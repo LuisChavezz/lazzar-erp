@@ -2,7 +2,8 @@ import type { Size } from "../interfaces/size.interface";
 
 /**
  * Orden de tallas de chica a grande SIN escala propia: la posición de cada talla
- * en el catálogo `GET /catalogo/talla/` (`useSizes`, llave `["sizes"]`), que el
+ * en el catálogo completo `GET /catalogo/talla/?activo=todos`
+ * (`useSizeOrderCatalog`, llave `["sizes", "all"]`; nucleo-erp#1924), que el
  * backend entrega en su orden canónico (`talla_sort_key`: …2XCH, XCH, CH, M, G,
  * XG, 2XG…, pares, impares, `UNI`, desconocidas; EC-1080). El backend es la única
  * fuente del orden: el front no mantiene una escala.
@@ -12,15 +13,14 @@ import type { Size } from "../interfaces/size.interface";
  * entrega en orden de talla (detalle de pedido y cotización, Programar pedido,
  * órdenes de producción, Stock digital) se pinta tal cual llega.
  *
- * Limitaciones conocidas:
- * - El orden necesita el catálogo cargado. Mientras carga, o si falla, todas las
- *   tallas empatan y queda el orden de llegada; por eso las vistas donde ese
- *   orden sería engañoso esperan a `useSizes` (`sizeCatalogGateState`,
- *   `SizeCatalogGateNotice`).
- * - `/catalogo/talla/` solo devuelve tallas ACTIVAS, así que una talla dada de
- *   baja que siga en existencias, en una lectura RFID o en una variante cae al
- *   final, aunque el backend la ordene en su lugar. Falta que el backend permita
- *   pedir el catálogo completo (nucleo-erp#1831).
+ * Ese catálogo incluye las tallas INACTIVAS en su lugar: una talla dada de baja
+ * que siga en existencias, en una lectura RFID o en una variante se ordena igual
+ * que las demás. `useSizes` trae solo las activas y es para selectores y filtros.
+ *
+ * Limitación conocida: el orden necesita el catálogo cargado. Mientras carga, o si
+ * falla, todas las tallas empatan y queda el orden de llegada; por eso las vistas
+ * donde ese orden sería engañoso esperan a `useSizeOrderCatalog`
+ * (`sizeCatalogGateState`, `SizeCatalogGateNotice`).
  */
 
 /** Una talla por su id de catálogo (`number`) o por su nombre (`string`). */
@@ -36,7 +36,7 @@ const normalizeName = (nombre: string) => nombre.trim().toUpperCase();
 
 /**
  * Posición de una talla en el catálogo. Una talla nula, vacía o que no está en el
- * catálogo (inactiva, `"N/A"`) da el mismo rango, el último, así que un `sort`
+ * catálogo (`"N/A"`) da el mismo rango, el último, así que un `sort`
  * (estable) la deja al final en su orden de entrada. Sin catálogo (`[]`, aún no
  * carga o falló) todo empata y se conserva el orden de entrada.
  */

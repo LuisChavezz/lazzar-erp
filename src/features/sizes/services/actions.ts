@@ -8,6 +8,17 @@ export const getSizes = async (): Promise<Size[]> => {
 };
 
 /**
+ * Catálogo COMPLETO de tallas, activas e inactivas, en el orden canónico del
+ * backend (nucleo-erp#1924). Solo para ORDENAR (`useSizeOrderCatalog`): las filas
+ * no dicen cuáles están inactivas, así que nunca debe alimentar un selector ni un
+ * filtro. Sin `ordering`, que reemplazaría el orden canónico.
+ */
+export const getAllSizes = async (): Promise<Size[]> => {
+  const response = await v1_api.get<Size[]>("/catalogo/talla/", { params: { activo: "todos" } });
+  return response.data;
+};
+
+/**
  * Tallas activas permitidas para una categoría de producto
  * (`GET /catalogo/talla/?categoria_producto=<id>`). Sin categoría se pide el
  * catálogo completo.

@@ -3,7 +3,7 @@
 import { useRef } from "react";
 import { ChevronLeftIcon, ChevronRightIcon } from "@/src/components/Icons";
 import { Loader } from "@/src/components/Loader";
-import { useSizes } from "@/src/features/sizes/hooks/useSizes";
+import { useSizeOrderCatalog } from "@/src/features/sizes/hooks/useSizeOrderCatalog";
 import { compareBySizeOrder } from "@/src/features/sizes/utils/sizeOrder";
 import type { StockDigitalFila } from "../interfaces/digital-stock.interface";
 import { buildDigitalStockMatrix } from "../utils/digitalStockMatrix";
@@ -49,8 +49,8 @@ export function DigitalStockMatrixView({
   // Las columnas de talla van en el orden del catálogo; mientras carga, el orden
   // de llegada (por SKU) las pondría alfabéticas, así que se espera. Si falla, se
   // pinta con el orden de llegada en vez de bloquear la pantalla.
-  const { sizes, isLoading: isSizesLoading } = useSizes();
-  const compareSize = compareBySizeOrder(sizes);
+  const { sizeOrderCatalog, isLoading: isSizeOrderLoading } = useSizeOrderCatalog();
+  const compareSize = compareBySizeOrder(sizeOrderCatalog);
   // El paginador está al final de una lista larga: al cambiar de página se
   // vuelve al inicio, o el usuario se quedaría viendo el último producto.
   const topRef = useRef<HTMLDivElement>(null);
@@ -59,7 +59,7 @@ export function DigitalStockMatrixView({
     topRef.current?.scrollIntoView({ block: "start" });
   };
 
-  if (isLoading || isSizesLoading) {
+  if (isLoading || isSizeOrderLoading) {
     return <Loader className="py-20" title="Cargando stock digital..." />;
   }
 

@@ -231,7 +231,7 @@ export const rfidScanColumns = [
  * (`sizeSortingFn`): al pulsar el encabezado ordena de chica a grande, no
  * alfabéticamente.
  */
-export const getRfidScanColumns = (sizes: readonly Size[]) =>
+export const getRfidScanColumns = (sizeOrderCatalog: readonly Size[]) =>
   rfidScanColumns.map((column) =>
-    column.id === "talla" ? { ...column, sortingFn: sizeSortingFn<RfidScan>(sizes) } : column,
+    column.id === "talla" ? { ...column, sortingFn: sizeSortingFn<RfidScan>(sizeOrderCatalog) } : column,
   );

@@ -93,7 +93,7 @@ import { PedidoRetencionNotice } from "./PedidoRetencionNotice";
 import { pedidoRetencionAction } from "../utils/pedidoRetencion";
 import { PedidoPdfButton } from "./PedidoPdfButton";
 import { CUSTOMERS_LIST_PATH } from "@/src/features/customers/constants/customerRoutes";
-import { SampleSkuLinkDialog, SampleSkuSizeCatalogPrefetch } from "./SampleSkuLinkDialog";
+import { SampleSkuLinkDialog } from "./SampleSkuLinkDialog";
 import {
   hasOrderDocumentDialog,
   ORDER_DOCUMENT_DIALOGS,
@@ -712,11 +712,6 @@ export function PedidoDetailContent({
       ) : (
         <OrderHistorySheet pedido={data} history={history} />
       )}
-
-      {/* El diálogo de SKU de muestra ordena sus filas con el catálogo de
-          tallas: se pide desde que carga el pedido (solo si tiene muestras)
-          para que esté listo al abrirlo. */}
-      {data.detalles.some(isSampleLine) && <SampleSkuSizeCatalogPrefetch />}
 
       {/* SKU de muestra por talla de una línea (se monta solo al abrir). */}
       {sampleSkuLine && (
