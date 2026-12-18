@@ -30,8 +30,8 @@ const optional = (raw: string, uppercase = false): string | null => {
  * Traducciones del formulario → contrato del API:
  *  - los importes de CABECERA (`subtotal`, `descuento`, `impuestos`, `total`) se
  *    DERIVAN de los renglones con `calcularTotales`, la misma función que pinta
- *    el resumen en vivo. El backend no los valida contra nada y la CxP copia el
- *    `total` al registrar, así que tienen que ser la suma exacta de lo facturado.
+ *    el resumen en vivo. El backend responde 400 si no son la suma exacta de los
+ *    renglones (nucleo-erp#385), y la CxP copia el `total` al registrar.
  *  - los importes de cada RENGLÓN (`subtotal`, `impuesto`, `total`) se derivan con
  *    `calcularImportesLinea` a partir de cantidad, precio, descuento y la tasa de
  *    IVA de cabecera. El `subtotal` del renglón viaja BRUTO (`cantidad × precio`,

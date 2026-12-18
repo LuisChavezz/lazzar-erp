@@ -19,14 +19,13 @@ import { getTipoCambioError, requiresTipoCambio } from "@/src/utils/tipoCambio";
  * `MONEY_REGEX`/`toCents` se reutilizan de CxC: son la fuente de verdad del
  * proyecto para dinero de 2 decimales y comparación en centavos enteros.
  *
- * ─── EL BACKEND NO VALIDA NINGÚN IMPORTE ─────────────────────────────────────
+ * ─── LOS IMPORTES DE CABECERA SE DERIVAN DE LOS RENGLONES ────────────────────
  *
- * No exige que la cabecera cuadre con los renglones, ni que
- * `total = subtotal − descuento + impuestos`, ni cruza los precios contra la OC.
- * Guarda lo que llega y, al registrar, la CxP copia el `total` tal cual. Por eso
- * esta capa NO expone los importes de cabecera como captura libre: se DERIVAN de
- * los renglones (ver `calcularTotales`), de modo que el total que se paga sea
- * por construcción la suma de lo facturado.
+ * El backend exige que la cabecera sea la suma de los renglones y que cada uno
+ * cumpla `total = subtotal − descuento + impuesto` (nucleo-erp#385): si no
+ * cuadran, `400`. Al registrar, la CxP copia el `total`. Por eso esta capa NO
+ * expone los importes de cabecera como captura libre: salen de los renglones
+ * (ver `calcularTotales`), de modo que cuadran por construcción.
  *
  * ─── QUÉ REGLA DEPENDE DE LA INTENCIÓN Y CUÁL NO ─────────────────────────────
  *

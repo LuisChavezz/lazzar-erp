@@ -147,9 +147,10 @@ export interface FacturaProveedorBase extends DocumentCancellationFields {
   /** Decimal en string. */
   impuestos: string;
   /**
-   * Decimal en string. El backend NO lo valida contra nada —ni contra los
-   * renglones ni contra `subtotal − descuento + impuestos`—: guarda lo que
-   * mande el cliente y la CxP lo copia tal cual.
+   * Decimal en string. El backend lo DERIVA de los renglones, como los demás
+   * importes de cabecera: el alta exige al menos uno y responde `400` si los
+   * enviados no cuadran; `PUT`/`PATCH` no los cambian (nucleo-erp#385). La CxP
+   * lo copia al registrar.
    */
   total: string;
   estatus: FacturaProveedorEstatus;
