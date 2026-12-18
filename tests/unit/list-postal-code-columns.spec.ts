@@ -62,21 +62,23 @@ test("Mesa de Control: un valor largo se trunca y queda completo en el title", (
   expect(renderCp(mesaColumns(), "  ")).not.toContain("title=");
 });
 
-test("Cotizaciones: el CSV y el PDF llevan el C.P. de envío", () => {
+test("Cotizaciones: el CSV lleva el C.P. como texto para Excel y el PDF, tal cual", () => {
   const { id, accessorFn } = cpColumn(getQuoteColumns());
   const columns: DataTableVisibleColumn<Quote>[] = [{ id: id ?? "", header: "C.P.", accessorFn }];
-  const quotes = ["01234", ...BLANK_VALUES].map(
+  const quotes = ["06500", "64000", ...BLANK_VALUES].map(
     (codigo_postal, index) => ({ id: index + 1, codigo_postal, moneda_codigo: "MXN" }) as Quote,
   );
 
   expect(buildQuotesCsv(quotes, columns).split("\n")).toEqual([
     "C.P.,Moneda",
-    "01234,MXN",
+    // `="06500"` con las comillas escapadas del CSV: Excel conserva el cero.
+    '"=""06500""",MXN',
+    '"=""64000""",MXN',
     "—,MXN",
     "—,MXN",
     "—,MXN",
   ]);
   expect(quotesPdfProps(quotes, columns, new Date("2026-12-18T18:00:00Z")).rows).toEqual([
-    ["01234"], ["—"], ["—"], ["—"],
+    ["06500"], ["64000"], ["—"], ["—"], ["—"],
   ]);
 });
