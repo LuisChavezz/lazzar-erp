@@ -9,22 +9,15 @@ export interface EmployeeOption {
 
 type EmployeeLike = Pick<
   Employee,
-  "id" | "sucursal" | "activo" | "nombre" | "apellido_paterno" | "apellido_materno"
+  "id" | "activo" | "nombre" | "apellido_paterno" | "apellido_materno"
 >;
 
 /**
  * Opciones de empleado para un selector o un filtro: activos E inactivos,
  * estos últimos con "(inactivo)", ordenados por nombre.
- *
- * Con `sucursalIds` solo entran los empleados de esas sucursales (las del
- * usuario, de `/nucleo/mis-sucursales/`); sin él, todos.
  */
-export const buildEmployeeOptions = (
-  employees: readonly EmployeeLike[],
-  sucursalIds?: ReadonlySet<number>
-): EmployeeOption[] =>
+export const buildEmployeeOptions = (employees: readonly EmployeeLike[]): EmployeeOption[] =>
   employees
-    .filter((employee) => !sucursalIds || sucursalIds.has(employee.sucursal))
     .map((employee) => ({
       id: employee.id,
       label: employee.activo

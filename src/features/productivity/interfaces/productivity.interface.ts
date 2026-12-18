@@ -3,10 +3,8 @@ import type { EstadoProductividad } from "../constants/productivityChoices";
 /**
  * Registro de productividad de un empleado (`/hr/productividad/`).
  *
- * Listado y detalle comparten esta forma. Los FK llegan como ID crudo; el de
- * empleado, departamento y usuario con su nombre de solo lectura (EC-1036).
- * `meta_unidad` NO trae nombre: se resuelve en cliente contra el catálogo de
- * unidades de medida. El backend no calcula nada
+ * Listado y detalle comparten esta forma. Los FK llegan como ID crudo, cada uno
+ * con su nombre de solo lectura (EC-1036, EC-1147). El backend no calcula nada
  * (el cumplimiento es solo de vista, ver `utils/compliance.ts`).
  */
 export interface Productivity {
@@ -34,6 +32,8 @@ export interface Productivity {
   meta: string | null;
   /** PK del catálogo global `/nucleo/unidades-medida/`. */
   meta_unidad: number;
+  /** SOLO LECTURA (EC-1147): nombre de la unidad, también si ya está desactivada. */
+  meta_unidad_nombre: string;
   /** Decimal(10,2) como string (`"95.50"`). */
   resultado: string | null;
   descripcion: string | null;

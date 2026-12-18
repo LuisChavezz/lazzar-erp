@@ -46,7 +46,6 @@ export function useIncidentForm({ onSuccess, incidentToEdit }: UseIncidentFormPa
   const {
     activeEmployees,
     employeeById,
-    overflow: employeeOverflow,
     isLoading: isLoadingEmployees,
     isInitialError: isErrorEmployees,
   } = useActiveEmployeeOptions([incidentToEdit?.empleado]);
@@ -344,7 +343,6 @@ export function useIncidentForm({ onSuccess, incidentToEdit }: UseIncidentFormPa
     employeeOptions,
     isLoadingEmployees,
     isErrorEmployees,
-    employeeOverflow,
     getError,
     clearFieldErrors,
     revalidateAccionesTomadas,

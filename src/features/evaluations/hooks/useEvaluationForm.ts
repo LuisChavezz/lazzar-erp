@@ -55,7 +55,6 @@ export function useEvaluationForm({ onSuccess, evaluationToEdit }: UseEvaluation
   const {
     activeEmployees,
     employeeById,
-    overflow: employeeOverflow,
     isLoading: isLoadingEmployees,
     isInitialError: isErrorEmployees,
   } = useActiveEmployeeOptions([evaluationToEdit?.empleado, evaluationToEdit?.evaluador]);
@@ -365,7 +364,6 @@ export function useEvaluationForm({ onSuccess, evaluationToEdit }: UseEvaluation
     evaluadorOptions,
     isLoadingEmployees,
     isErrorEmployees,
-    employeeOverflow,
     getError,
     clearFieldErrors,
     revalidateCrossRules,

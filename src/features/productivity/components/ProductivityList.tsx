@@ -20,7 +20,6 @@ import {
   getStaleRowDialogNotice,
   type StaleRowDialogNotice,
 } from "@/src/utils/staleRowDialogNotice";
-import { useUnitsOfMeasure } from "@/src/features/units-of-measure/hooks/useUnitsOfMeasure";
 import { getColumns, PRODUCTIVITY_HEADER_FILTERS } from "./ProductivityColumns";
 import { Productivity } from "../interfaces/productivity.interface";
 import {
@@ -75,7 +74,6 @@ export default function ProductivityList() {
   const busyIds = usePendingProductivityIds();
 
   const { records, isLoading, isInitialError, error } = useProductivity();
-  const { units } = useUnitsOfMeasure();
   const { mutate: deleteRecord } = useDeleteProductivity();
   const { mutate: changeEstado, isPending: isChangingEstado } = useChangeProductivityEstado();
   const { data: session } = useSession();
@@ -94,13 +92,7 @@ export default function ProductivityList() {
     setIsFormOpen(true);
   };
 
-  // Empleado y departamento llegan con su nombre en la respuesta (EC-1036).
-  // `meta_unidad` no: se resuelve contra `/nucleo/unidades-medida/`, que solo
-  // lista las activas, así que una unidad desactivada cae al respaldo
-  // "Unidad #id". La unidad se incorpora a la FILA, no al accessor: la llegada
-  // tardía del catálogo produce un `data` nuevo y TanStack recalcula todo.
-  const unitNameById = new Map(units.map((unit) => [unit.id, unit.nombre]));
-  const rows = buildProductivityRows(records, unitNameById);
+  const rows = buildProductivityRows(records);
 
   // El filtro de empleado marca a los dados de baja con el `empleado_activo`
   // de cada fila (ver `employeeHeaderFilter`).

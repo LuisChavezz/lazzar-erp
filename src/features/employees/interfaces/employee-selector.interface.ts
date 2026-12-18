@@ -33,8 +33,11 @@ export interface EmployeeSelectorParams {
   /** Cada palabra en nombre, apellidos o número de empleado (nunca CURP, RFC ni NSS). */
   q?: string;
   activo?: EmployeeSelectorActivo;
-  /** UN id de sucursal (el backend no acepta varios). */
-  sucursal?: number;
+  /**
+   * Ids de sucursal (viajan como `1,3`). OJO: el backend lee un `sucursal`
+   * vacío como "sin filtro" y devuelve a toda la empresa.
+   */
+  sucursal?: readonly number[];
   /**
    * Resuelve estos ids (máx. 500) aunque estén inactivos; el backend ignora
    * entonces `q` y los filtros, y sin `limit` los devuelve todos en una página.
@@ -43,3 +46,6 @@ export interface EmployeeSelectorParams {
   limit?: number;
   offset?: number;
 }
+
+/** Filtros de la petición del selector COMPLETO (`limit=all`). */
+export type EmployeeSelectorFilters = Pick<EmployeeSelectorParams, "q" | "activo" | "sucursal">;

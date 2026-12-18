@@ -34,11 +34,8 @@ export interface Attendance {
   empleado: number;
   /** SOLO LECTURA (EC-1036): `Empleado.nombre_completo`. */
   empleado_nombre: string;
-  /**
-   * SOLO LECTURA (EC-1036): número del empleado. Ojo: aquí se llama
-   * `empleado_numero`; en el selector de empleados, `numero_empleado`.
-   */
-  empleado_numero: string;
+  /** SOLO LECTURA: número del empleado, con el mismo nombre que en el selector (EC-1147). */
+  numero_empleado: string;
   /** SOLO LECTURA (EC-1036): ¿el empleado sigue activo? */
   empleado_activo: boolean;
   turno: number;

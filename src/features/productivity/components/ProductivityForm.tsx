@@ -1,6 +1,5 @@
 "use client";
 
-import SelectorOverflowNotice from "@/src/components/SelectorOverflowNotice";
 import { useEffect } from "react";
 import { FormInput } from "@/src/components/FormInput";
 import { FormSelect } from "@/src/components/FormSelect";
@@ -38,7 +37,6 @@ export default function ProductivityForm({
     departamentoLabel,
     isLoadingEmployees,
     isErrorEmployees,
-    employeeOverflow,
     isLoadingUnits,
     isErrorUnits,
     getError,
@@ -111,7 +109,6 @@ export default function ProductivityForm({
                 </FormSelect>
               )}
             </form.Field>
-            <SelectorOverflowNotice overflow={employeeOverflow} noun="empleados activos" />
             {isErrorEmployees && (
               <p className="mt-1 ml-1 text-[11px] text-red-600 dark:text-red-400">
                 No se pudo cargar el catálogo de empleados. Revisa tu conexión e intenta
