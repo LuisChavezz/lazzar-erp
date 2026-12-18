@@ -2,7 +2,8 @@ import { expect, test } from "@playwright/test";
 import { sizeRankOf, sortBySizeOrder } from "@/src/features/sizes/utils/sizeOrder";
 
 /**
- * EC-1077: el orden de tallas del front es la posición en `GET /catalogo/talla/`,
+ * EC-1077: el orden de tallas del front es la posición en el catálogo completo
+ * (`GET /catalogo/talla/?activo=todos`, EC-1148),
  * que el backend entrega en su orden canónico (`talla_sort_key`). Este catálogo
  * es un recorte de la respuesta real de producción (2026-12-10), en su orden:
  * letras de chica a grande, pares, impares, `UNI` y las desconocidas al final.
@@ -89,5 +90,18 @@ test.describe("orden de tallas por el catálogo", () => {
     expect(rank("XCH")).toBeLessThan(rank("CH"));
     expect(rank("N/A")).toBe(rank(null));
     expect(rank(9999)).toBe(rank("N/A"));
+  });
+
+  test("EC-1148: una talla inactiva va en su posición canónica con el catálogo completo, no al final", () => {
+    // `XCH` y `23` dadas de baja: `?activo=todos` las trae en su lugar; el
+    // catálogo de solo activas (`useSizes`) no las trae y por eso caían al final.
+    const inactivas = ["XCH", "23"];
+    const soloActivas = catalog.filter((t) => !inactivas.includes(t.nombre));
+    const tallas = ["25", "CH", "23", "G", "XCH", "2XCH", "22"];
+    expect(sortBySizeOrder(tallas, catalog, (t) => t)).toEqual(["2XCH", "XCH", "CH", "G", "22", "23", "25"]);
+    expect(sortBySizeOrder(tallas, soloActivas, (t) => t)).toEqual(["2XCH", "CH", "G", "22", "25", "23", "XCH"]);
+    // También por id, como la matriz de Stock digital.
+    const ids = ["CH", "XCH", "2XCH"].map(byName);
+    expect(sortBySizeOrder(ids, catalog, (id) => id)).toEqual(["2XCH", "XCH", "CH"].map(byName));
   });
 });
