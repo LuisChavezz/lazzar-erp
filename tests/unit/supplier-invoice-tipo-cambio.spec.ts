@@ -146,16 +146,34 @@ test.describe("edición del borrador", () => {
     expect(tipoCambioIssue(SupplierInvoiceEditFormSchema.safeParse(edicion("0")))).toContain("Tipo de cambio inválido");
   });
 
-  test("no tener tipo de cambio no bloquea el registro", () => {
-    expect(
+  test("registrar sin uno guardado exige capturarlo; guardar el borrador no", () => {
+    const issue = (overrides: Partial<SupplierInvoiceEditFormValues>, tipo_cambio = "") =>
+      tipoCambioIssue(
+        SupplierInvoiceEditFormSchema.safeParse(edicion(tipo_cambio, { estatus_objetivo: "Registrada", ...overrides })),
+      );
+    expect(issue({})).toContain("Captura el tipo de cambio para registrar");
+    expect(issue({ estatus_objetivo: "Borrador" })).toBeUndefined();
+    expect(issue({}, "18.25")).toBeUndefined();
+    expect(issue({ tipo_cambio_guardado: "18.250000" })).toBeUndefined();
+    expect(issue({ moneda_codigo: "MXN" })).toBeUndefined();
+  });
+
+  test("la acción de fila se bloquea sin tipo de cambio guardado", () => {
+    const bloqueo = (guardados: { moneda_codigo?: string | null; tipo_cambio?: string | null }, fecha = "2026-12-31") =>
       motivoBloqueoRegistro({
         folio: "A-1",
-        fecha_vencimiento: "2026-12-31",
+        fecha_vencimiento: fecha || null,
         observaciones: null,
         total: "100.00",
         num_partidas: 1,
-      }),
-    ).toBeNull();
+        ...guardados,
+      })?.tipo;
+    expect(bloqueo({ moneda_codigo: "USD", tipo_cambio: null })).toBe("sin_tipo_cambio");
+    expect(bloqueo({ moneda_codigo: "USD", tipo_cambio: null }, "")).toBe("sin_vencimiento");
+    expect(bloqueo({ moneda_codigo: "USD", tipo_cambio: "18.250000" })).toBeUndefined();
+    expect(bloqueo({ moneda_codigo: "MXN", tipo_cambio: null })).toBeUndefined();
+    // El alta no los pasa: ahí lo resuelve el backend.
+    expect(bloqueo({})).toBeUndefined();
   });
 });
 
