@@ -22,6 +22,11 @@ interface SupplierInvoiceTipoCambioFieldProps {
    * Sin ella (edición, u OC sin tasa) no se ofrece.
    */
   ocTipoCambio?: string | null;
+  /**
+   * Borrador guardado SIN tipo de cambio: vacío no se resuelve solo y hay que
+   * capturarlo para registrar (`faltaTipoCambioGuardado`).
+   */
+  requeridoAlRegistrar?: boolean;
 }
 
 /**
@@ -35,6 +40,7 @@ export function SupplierInvoiceTipoCambioField({
   onValueChange,
   error,
   ocTipoCambio = null,
+  requeridoAlRegistrar = false,
 }: SupplierInvoiceTipoCambioFieldProps) {
   const id = useId();
   const helpId = useId();
@@ -56,8 +62,9 @@ export function SupplierInvoiceTipoCambioField({
         onValueChange={(raw) => onValueChange(sanitizeDecimalInput(raw, 6))}
       />
       <p id={helpId} className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-        Opcional. Captura el que aparece en el CFDI del proveedor; si lo dejas vacío, el sistema
-        lo resuelve automáticamente.
+        {requeridoAlRegistrar
+          ? "Captura el que aparece en el CFDI del proveedor. Opcional en borrador; requerido para registrar."
+          : "Opcional. Captura el que aparece en el CFDI del proveedor; si lo dejas vacío, se intentará usar el del DOF (solo USD) o el de la orden de compra."}
       </p>
       {ocTipoCambio && (
         <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-slate-500 dark:text-slate-400">

@@ -10,6 +10,7 @@ import { COMPACT_FIELD_CLS } from "@/src/constants/formStyles";
 import { formatMoneyValueOrDash } from "@/src/utils/formatCurrency";
 import type { FacturaProveedorBase } from "../interfaces/supplier-invoice.interface";
 import { useSupplierInvoiceEditForm } from "../hooks/useSupplierInvoiceEditForm";
+import { faltaTipoCambioGuardado } from "../schemas/supplier-invoice.schema";
 import { SupplierInvoiceTipoCambioField } from "./SupplierInvoiceTipoCambioField";
 
 interface SupplierInvoiceEditFormProps {
@@ -142,6 +143,10 @@ export default function SupplierInvoiceEditForm({
                   clearError("tipo_cambio");
                 }}
                 error={getError("tipo_cambio")}
+                requeridoAlRegistrar={faltaTipoCambioGuardado(
+                  facturaViva.moneda_codigo,
+                  facturaViva.tipo_cambio ?? null,
+                )}
               />
             )}
           </form.Field>
