@@ -60,7 +60,7 @@ const record = (id: number, overrides: Partial<Attendance> = {}): Attendance => 
   horas_extra: null,
   empleado: 1,
   empleado_nombre: EMPLOYEE_NAMES[overrides.empleado ?? 1] ?? `SIN NOMBRE ${overrides.empleado}`,
-  empleado_numero: `E-${overrides.empleado ?? 1}`,
+  numero_empleado: `E-${overrides.empleado ?? 1}`,
   empleado_activo: true,
   turno: 1,
   turno_nombre: "MATUTINO",

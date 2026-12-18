@@ -13,7 +13,6 @@ import { buildActiveEmployeeOptions } from "@/src/features/employees/utils/emplo
 import { useDepartments } from "@/src/features/departments/hooks/useDepartments";
 import { useSessionCompanyId } from "@/src/features/workspace/hooks/useSessionCompany";
 import { useUnitsOfMeasure } from "@/src/features/units-of-measure/hooks/useUnitsOfMeasure";
-import type { UnitOfMeasure } from "@/src/features/units-of-measure/interfaces/unit-of-measure.interface";
 import {
   ProductivityFormFields,
   ProductivityFormSchema,
@@ -29,6 +28,7 @@ import {
   PRODUCTIVITY_GONE_MESSAGE,
   productivityEstadoChangedMessage,
 } from "./productivityErrorMessages";
+import { buildUnitOptions } from "../utils/unitOptions";
 
 interface UseProductivityFormParams {
   onSuccess: () => void;
@@ -38,30 +38,9 @@ interface UseProductivityFormParams {
 
 type ProductivityFormField = keyof ProductivityFormValues;
 
-export interface SelectOption {
-  id: number;
-  label: string;
-}
-
 export const SIN_DEPARTAMENTO_MESSAGE =
   "El empleado no tiene departamento asignado. Asígnale uno en Capital Humano → Empleados antes de registrar su productividad.";
 const SIN_EMPRESA_MESSAGE = "No se pudo determinar la empresa del empleado.";
-
-/**
- * Opciones de unidad de medida: el catálogo solo lista ACTIVAS. Al editar, la
- * unidad guardada que ya no aparece (desactivada) se conserva con "Unidad #id".
- */
-const buildUnitOptions = (units: UnitOfMeasure[], currentId: number | null): SelectOption[] => {
-  const options = units
-    .filter((unit) => unit.activo)
-    .map((unit) => ({ id: unit.id, label: `${unit.nombre} (${unit.clave})` }));
-
-  if (currentId && !options.some((option) => option.id === currentId)) {
-    options.unshift({ id: currentId, label: `Unidad #${currentId}` });
-  }
-
-  return options;
-};
 
 /** `empresa` y `departamento` de un registro: nunca son campos del formulario. */
 interface DerivedOwnership {
@@ -76,7 +55,6 @@ export function useProductivityForm({ onSuccess, recordToEdit }: UseProductivity
   const {
     activeEmployees,
     employeeById,
-    overflow: employeeOverflow,
     isLoading: isLoadingEmployees,
     isInitialError: isErrorEmployees,
   } = useActiveEmployeeOptions([recordToEdit?.empleado]);
@@ -90,7 +68,7 @@ export function useProductivityForm({ onSuccess, recordToEdit }: UseProductivity
   // La empresa es la de la sesión: el selector solo devuelve empleados de la
   // empresa activa y no trae `empresa`.
   const companyId = useSessionCompanyId();
-  const unidadOptions = buildUnitOptions(units, recordToEdit?.meta_unidad ?? null);
+  const unidadOptions = buildUnitOptions(units, recordToEdit);
 
   const formRef = useRef<HTMLFormElement | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -396,7 +374,6 @@ export function useProductivityForm({ onSuccess, recordToEdit }: UseProductivity
     departamentoLabel,
     isLoadingEmployees,
     isErrorEmployees,
-    employeeOverflow,
     isLoadingUnits,
     isErrorUnits,
     getError,

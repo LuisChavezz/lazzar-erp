@@ -40,8 +40,8 @@ interface ProductivityDetailDialogProps {
 /**
  * Detalle de un registro de productividad: datos del registro, medición
  * (meta, resultado y cumplimiento calculado en cliente) y quién lo capturó.
- * Los nombres de empleado, departamento y capturista llegan en la respuesta
- * (EC-1036); la unidad, con su respaldo "Unidad #N", desde `ProductivityList`.
+ * Los nombres de empleado, departamento, unidad y capturista llegan en la
+ * respuesta (EC-1036, EC-1147).
  */
 export function ProductivityDetailDialog({ record, open, onOpenChange }: ProductivityDetailDialogProps) {
   return (
@@ -80,7 +80,7 @@ export function ProductivityDetailDialog({ record, open, onOpenChange }: Product
           <SectionTitle>Medición</SectionTitle>
           <div className="px-4 py-3 rounded-xl border border-slate-100 dark:border-white/10">
             <InfoGrid>
-              <InfoField label="Unidad de medida">{record.unidad_nombre}</InfoField>
+              <InfoField label="Unidad de medida">{record.meta_unidad_nombre}</InfoField>
               <InfoField label="Meta">
                 <span className="tabular-nums">{decimalOrMissing(record.meta)}</span>
               </InfoField>

@@ -8,13 +8,15 @@ import {
   type ProductivityRow,
 } from "@/src/features/productivity/components/ProductivityColumns";
 import { buildProductivityRows } from "@/src/features/productivity/utils/productivityRows";
+import { buildUnitOptions } from "@/src/features/productivity/utils/unitOptions";
+import type { UnitOfMeasure } from "@/src/features/units-of-measure/interfaces/unit-of-measure.interface";
 import { PRODUCTIVITY_STALE_MESSAGES } from "@/src/features/productivity/hooks/productivityErrorMessages";
 import type { Productivity } from "@/src/features/productivity/interfaces/productivity.interface";
 
 /**
  * Pruebas unitarias de EC-636 sobre productividad: estatus en su columna con
- * su filtro, empleado, departamento y unidad con opciones de las filas (respaldo `#N`
- * compartido con la celda) y el cierre con aviso de confirmar / devolver /
+ * su filtro, empleado, departamento y unidad con opciones de las filas (con el
+ * nombre de la respuesta, EC-1147) y el cierre con aviso de confirmar / devolver /
  * eliminar.
  */
 
@@ -32,6 +34,7 @@ const record = (id: number, overrides: Partial<Productivity> = {}): Productivity
   fecha: "2026-10-05",
   meta: "100.00",
   meta_unidad: 5,
+  meta_unidad_nombre: "PIEZAS",
   resultado: "90.00",
   descripcion: null,
   ...overrides,
@@ -40,10 +43,16 @@ const record = (id: number, overrides: Partial<Productivity> = {}): Productivity
 const rows = buildProductivityRows(
   [
     record(1),
-    record(2, { estado: "confirmado", departamento: 77, departamento_nombre: "CALIDAD", meta_unidad: 8 }),
+    // Unidad DESACTIVADA: el catálogo no la lista, el registro trae su nombre.
+    record(2, {
+      estado: "confirmado",
+      departamento: 77,
+      departamento_nombre: "CALIDAD",
+      meta_unidad: 8,
+      meta_unidad_nombre: "DOCENAS",
+    }),
     record(3, { estado: "archivado" as Productivity["estado"] }),
   ],
-  new Map([[5, "PIEZAS"]]),
 );
 
 const columns = withHeaderFilters(
@@ -86,14 +95,34 @@ test.describe("productividad › columnas y filtros", () => {
     expect(matching("estado", "confirmado")).toEqual([2]);
   });
 
-  test("departamento con el nombre de la respuesta; unidad con su respaldo `#N`", () => {
+  test("departamento y unidad con el nombre de la respuesta, también la desactivada", () => {
     expect(headerProps("departamento_nombre").options.map((o) => o.label)).toEqual([
       "Todos",
       "CALIDAD",
       "PRODUCCIÓN",
     ]);
-    expect(headerProps("unidad_nombre").options.map((o) => o.label)).toEqual(["Todos", "PIEZAS", "Unidad #8"]);
+    expect(headerProps("meta_unidad_nombre").options.map((o) => o.label)).toEqual(["Todos", "DOCENAS", "PIEZAS"]);
+    expect(matching("meta_unidad_nombre", "8")).toEqual([2]);
     expect(matching("departamento_nombre", "77")).toEqual([2]);
+  });
+});
+
+test.describe("productividad › opciones de unidad del formulario", () => {
+  const units = [{ id: 5, clave: "PZA", nombre: "PIEZAS", activo: true }] as UnitOfMeasure[];
+
+  test("alta: solo el catálogo", () => {
+    expect(buildUnitOptions(units, null)).toEqual([{ id: 5, label: "PIEZAS (PZA)" }]);
+  });
+
+  test("edición: la unidad desactivada se conserva con el nombre del registro", () => {
+    expect(buildUnitOptions(units, { meta_unidad: 8, meta_unidad_nombre: "DOCENAS" })).toEqual([
+      { id: 8, label: "DOCENAS" },
+      { id: 5, label: "PIEZAS (PZA)" },
+    ]);
+  });
+
+  test("edición: la unidad activa no se duplica", () => {
+    expect(buildUnitOptions(units, { meta_unidad: 5, meta_unidad_nombre: "PIEZAS" })).toHaveLength(1);
   });
 });
 

@@ -58,7 +58,6 @@ export function useAbsenceForm({ onSuccess, absenceToEdit }: UseAbsenceFormParam
   const {
     activeEmployees,
     employeeById,
-    overflow: employeeOverflow,
     isLoading: isLoadingEmployees,
     isInitialError: isErrorEmployees,
   } = useActiveEmployeeOptions([absenceToEdit?.empleado]);
@@ -405,7 +404,6 @@ export function useAbsenceForm({ onSuccess, absenceToEdit }: UseAbsenceFormParam
     empleadoOptions,
     isLoadingEmployees,
     isErrorEmployees,
-    employeeOverflow,
     getError,
     changeRuleInput,
     changeTipo,

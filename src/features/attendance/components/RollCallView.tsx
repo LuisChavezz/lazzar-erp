@@ -54,8 +54,8 @@ export function RollCallView({ fecha, today, showAll, setParams }: RollCallViewP
   const permissions = useAttendancePermissions();
   const pending = usePendingAttendanceTargets();
 
-  // Padrón: TODOS los empleados activos, página por página del selector ligero
-  // (EC-1037), sin datos sensibles. Un dado de baja con registro ese día sale
+  // Padrón: TODOS los empleados activos, en una petición al selector ligero
+  // (EC-1147), sin datos sensibles. Un dado de baja con registro ese día sale
   // del propio registro (ver `buildRollCallRows`).
   const {
     employees,

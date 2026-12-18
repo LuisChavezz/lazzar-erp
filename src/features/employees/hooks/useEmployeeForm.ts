@@ -87,7 +87,6 @@ export function useEmployeeForm({ onSuccess, employeeToEdit }: UseEmployeeFormPa
   const {
     activePositions,
     positionById,
-    overflow: positionOverflow,
     isLoading: isLoadingPositions,
     isInitialError: isErrorPositions,
   } = useActivePositionOptions(employeeToEdit?.puesto);
@@ -457,7 +456,6 @@ export function useEmployeeForm({ onSuccess, employeeToEdit }: UseEmployeeFormPa
     isLoadingDepartments,
     isErrorDepartments,
     positions,
-    positionOverflow,
     isLoadingPositions,
     isErrorPositions,
     shifts,

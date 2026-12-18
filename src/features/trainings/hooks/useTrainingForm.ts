@@ -64,7 +64,6 @@ export function useTrainingForm({ onSuccess, trainingToEdit }: UseTrainingFormPa
   const {
     activeEmployees,
     employeeById,
-    overflow: employeeOverflow,
     isLoading: isLoadingEmployees,
     isInitialError: isErrorEmployees,
   } = useActiveEmployeeOptions([trainingToEdit?.empleado]);
@@ -430,7 +429,6 @@ export function useTrainingForm({ onSuccess, trainingToEdit }: UseTrainingFormPa
     employeeOptions,
     isLoadingEmployees,
     isErrorEmployees,
-    employeeOverflow,
     getError,
     clearFieldErrors,
     revalidateFechaRange,

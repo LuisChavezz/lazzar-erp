@@ -3,6 +3,7 @@ import type { PaginatedListResponse } from "@/src/utils/serverListAdapters";
 import { toCatalogSelectorQuery } from "@/src/utils/catalogSelectorQuery";
 import type { Employee, EmployeePayload } from "../interfaces/employee.interface";
 import type {
+  EmployeeSelectorFilters,
   EmployeeSelectorItem,
   EmployeeSelectorParams,
 } from "../interfaces/employee-selector.interface";
@@ -27,6 +28,21 @@ export const getEmployeeSelector = async (
   const { data } = await v1_api.get<PaginatedListResponse<EmployeeSelectorItem>>(
     "/hr/empleados/selector/",
     { params: toCatalogSelectorQuery(params) },
+  );
+  return data;
+};
+
+/**
+ * TODOS los empleados que cumplen los filtros, en una sola petición
+ * (`limit=all`, EC-1147). Solo lo aceptan los selectores de RH: los demás
+ * `selector/` del ERP responden 400, por eso `"all"` no está en sus parámetros.
+ */
+export const getAllEmployeeSelector = async (
+  filters: EmployeeSelectorFilters,
+): Promise<PaginatedListResponse<EmployeeSelectorItem>> => {
+  const { data } = await v1_api.get<PaginatedListResponse<EmployeeSelectorItem>>(
+    "/hr/empleados/selector/",
+    { params: { ...toCatalogSelectorQuery(filters), limit: "all" } },
   );
   return data;
 };

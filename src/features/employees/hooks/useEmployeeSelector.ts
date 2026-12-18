@@ -1,11 +1,11 @@
 import { createCatalogSelectorHooks } from "@/src/hooks/createCatalogSelectorHooks";
 import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
-import { CATALOG_SELECTOR_MAX_IDS, toCatalogSelectorQuery } from "@/src/utils/catalogSelectorQuery";
-import { fetchAllSelectorPages, getSelectorOverflow } from "@/src/utils/fetchAllSelectorPages";
+import { toCatalogSelectorQuery } from "@/src/utils/catalogSelectorQuery";
 import { retryUnlessClientError } from "@/src/utils/retryUnlessClientError";
 import { mergeSelectorOptionsState } from "@/src/utils/selectorOptionsState";
-import { getEmployeeSelector } from "../services/actions";
+import { getAllEmployeeSelector, getEmployeeSelector } from "../services/actions";
 import type {
+  EmployeeSelectorFilters,
   EmployeeSelectorItem,
   EmployeeSelectorParams,
 } from "../interfaces/employee-selector.interface";
@@ -21,12 +21,25 @@ import type {
 export const employeeSelectorQueryKey = (params: EmployeeSelectorParams) =>
   ["employees", "selector", toCatalogSelectorQuery(params)] as const;
 
-/** Llave del conjunto COMPLETO (todas las páginas) para unos filtros. */
-export const allEmployeesSelectorQueryKey = (
-  filters: Omit<EmployeeSelectorParams, "ids" | "limit" | "offset">,
-) => ["employees", "selector", "all", toCatalogSelectorQuery(filters)] as const;
+/**
+ * `sucursal: []` es "ninguna sucursal", pero `toCatalogSelectorQuery` omite los
+ * arreglos vacíos y el backend lee esa ausencia como "toda la empresa".
+ */
+const hasNoSucursales = ({ sucursal }: EmployeeSelectorFilters) => sucursal?.length === 0;
 
-type EmployeeSelectorFilters = Pick<EmployeeSelectorParams, "activo" | "sucursal">;
+/**
+ * Llave del conjunto COMPLETO (`limit=all`) para unos filtros. Sin sucursales
+ * lleva una propia: no debe leer de la caché a toda la empresa.
+ */
+export const allEmployeesSelectorQueryKey = (filters: EmployeeSelectorFilters) =>
+  [
+    "employees",
+    "selector",
+    "all",
+    hasNoSucursales(filters)
+      ? { ...toCatalogSelectorQuery(filters), sucursal: "none" }
+      : toCatalogSelectorQuery(filters),
+  ] as const;
 
 const employeeSelector = createCatalogSelectorHooks<EmployeeSelectorItem, EmployeeSelectorParams>({
   queryKey: employeeSelectorQueryKey,
@@ -50,76 +63,17 @@ export const useEmployeesByIds = (ids: readonly number[]) => {
 };
 
 /**
- * UNA página llena del selector (500, el tope del backend) para un `<select>`
- * precargado, sin descargar el listado completo de `/hr/empleados/`. Si hay
- * más filas que las cargadas, `overflow` trae ambos números para avisarlo
- * (nunca se recorta en silencio).
- */
-export const useEmployeeSelectorPage = (
-  filters: EmployeeSelectorFilters = {},
-  { enabled = true }: { enabled?: boolean } = {},
-) => {
-  const params: EmployeeSelectorParams = { ...filters, limit: CATALOG_SELECTOR_MAX_IDS };
-  const { data, hasLoaded, isLoading, isInitialError, error, refetch } = useGuardedQuery(
-    {
-      queryKey: employeeSelectorQueryKey(params),
-      queryFn: () => getEmployeeSelector(params),
-      retry: retryUnlessClientError,
-      enabled,
-    },
-    { toastId: "employee-options-refetch-error" },
-  );
-
-  return {
-    employees: data?.results ?? [],
-    overflow: getSelectorOverflow(data),
-    hasLoaded,
-    isLoading,
-    isInitialError,
-    error,
-    refetch,
-  };
-};
-
-/**
- * Opciones de empleado de un formulario: los ACTIVOS (una página llena) y, en
- * paralelo, los ya guardados en el registro por `?ids=` (un empleado dado de
- * baja no viene entre los activos, y uno fuera de la página tampoco).
- * `employeeById` junta los dos; `isLoading` espera a ambos para que el valor
- * guardado no aparezca primero como `Empleado #N`, e `isInitialError` falla
- * si cualquiera de los dos nunca cargó.
- */
-export const useActiveEmployeeOptions = (currentIds: readonly (number | null | undefined)[] = []) => {
-  const active = useEmployeeSelectorPage({ activo: "true" });
-  const savedIds = currentIds.filter((id): id is number => typeof id === "number" && id > 0);
-  const saved = useEmployeesByIds(savedIds);
-
-  const employeeById = new Map<number, EmployeeSelectorItem>(saved.employeesById);
-  for (const employee of active.employees) employeeById.set(employee.id, employee);
-
-  return {
-    activeEmployees: active.employees,
-    employeeById,
-    overflow: active.overflow,
-    ...mergeSelectorOptionsState(
-      active,
-      saved,
-      savedIds.length > 0,
-      savedIds.some((id) => !active.employees.some((employee) => employee.id === id)),
-    ),
-  };
-};
-
-/**
- * TODAS las páginas del selector para unos filtros (el pase de lista necesita
- * a cada empleado, no una página). `total` es el `count` del backend.
+ * TODOS los empleados del selector para unos filtros, en una petición
+ * (`limit=all`, EC-1147). `total` es el `count` del backend. Con
+ * `sucursal: []` no consulta y devuelve la lista vacía.
  */
 export const useAllEmployeesSelector = (filters: EmployeeSelectorFilters = {}) => {
   const { data, hasLoaded, isLoading, isInitialError, error, refetch } = useGuardedQuery(
     {
       queryKey: allEmployeesSelectorQueryKey(filters),
-      queryFn: () => fetchAllSelectorPages(getEmployeeSelector, filters),
+      queryFn: () => getAllEmployeeSelector(filters),
       retry: retryUnlessClientError,
+      enabled: !hasNoSucursales(filters),
     },
     { toastId: "all-employees-refetch-error" },
   );
@@ -132,5 +86,33 @@ export const useAllEmployeesSelector = (filters: EmployeeSelectorFilters = {}) =
     isInitialError,
     error,
     refetch,
+  };
+};
+
+/**
+ * Opciones de empleado de un formulario: TODOS los ACTIVOS y, en
+ * paralelo, los ya guardados en el registro por `?ids=` (un empleado dado de
+ * baja no viene entre los activos).
+ * `employeeById` junta los dos; `isLoading` espera a ambos para que el valor
+ * guardado no aparezca primero como `Empleado #N`, e `isInitialError` falla
+ * si cualquiera de los dos nunca cargó.
+ */
+export const useActiveEmployeeOptions = (currentIds: readonly (number | null | undefined)[] = []) => {
+  const active = useAllEmployeesSelector({ activo: "true" });
+  const savedIds = currentIds.filter((id): id is number => typeof id === "number" && id > 0);
+  const saved = useEmployeesByIds(savedIds);
+
+  const employeeById = new Map<number, EmployeeSelectorItem>(saved.employeesById);
+  for (const employee of active.employees) employeeById.set(employee.id, employee);
+
+  return {
+    activeEmployees: active.employees,
+    employeeById,
+    ...mergeSelectorOptionsState(
+      active,
+      saved,
+      savedIds.length > 0,
+      savedIds.some((id) => !active.employees.some((employee) => employee.id === id)),
+    ),
   };
 };

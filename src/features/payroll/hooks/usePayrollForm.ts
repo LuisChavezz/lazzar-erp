@@ -18,7 +18,7 @@ import {
   toQuincenaKey,
   type Quincena,
 } from "@/src/utils/quincena";
-import { useEmployeeSelectorPage } from "@/src/features/employees/hooks/useEmployeeSelector";
+import { useAllEmployeesSelector } from "@/src/features/employees/hooks/useEmployeeSelector";
 import type { EmployeeSelectorItem } from "@/src/features/employees/interfaces/employee-selector.interface";
 import { useContracts } from "@/src/features/contracts/hooks/useContracts";
 import {
@@ -147,19 +147,21 @@ export function usePayrollForm({ onSuccess, payrollToEdit, defaultQuincena }: Us
   // ── Catálogos ────────────────────────────────────────────────────────────
   const { sessionCompany, name: companyName } = useSessionCompanyDetails();
   const companyId = sessionCompany.companyId;
-  // Empleados del selector ligero (EC-1037), activos E inactivos: una página
-  // llena; `employeeOverflow` avisa si hay más de los que caben.
-  const {
-    employees,
-    overflow: employeeOverflow,
-    isLoading: isLoadingEmployees,
-    isInitialError: isErrorEmployees,
-  } = useEmployeeSelectorPage({ activo: "todos" });
   const {
     branches,
     isLoading: isLoadingBranches,
     isInitialError: isErrorBranches,
   } = useCompanyBranches(companyId);
+  // Empleados de las sucursales del usuario, activos E inactivos, en una
+  // petición (EC-1147). Mientras no se conozcan las sucursales, o si no tiene
+  // ninguna, la lista va vacía y el hook no consulta: sin ese filtro el backend
+  // devolvería a toda la empresa.
+  const sucursalIds = branches.map((branch) => branch.id).sort((a, b) => a - b);
+  const {
+    employees,
+    isLoading: isLoadingEmployees,
+    isInitialError: isErrorEmployees,
+  } = useAllEmployeesSelector({ activo: "todos", sucursal: sucursalIds });
   const {
     contracts,
     isLoading: isLoadingContracts,
@@ -173,10 +175,7 @@ export function usePayrollForm({ onSuccess, payrollToEdit, defaultQuincena }: Us
   const isLoadingCatalogs = isLoadingEmployees || isLoadingBranches || isLoadingContracts;
   const isErrorEmployeeCatalogs = isErrorEmployees || isErrorBranches;
 
-  // Las sucursales del usuario filtran EN CLIENTE la página cargada: el
-  // selector solo acepta UNA `sucursal`.
-  const sucursalIds = new Set(branches.map((branch) => branch.id));
-  const empleadoOptions = buildEmployeeOptions(employees, sucursalIds);
+  const empleadoOptions = buildEmployeeOptions(employees);
   const branchNameById = new Map(branches.map((branch) => [branch.id, branch.nombre]));
   const employeeById = new Map(employees.map((employee) => [employee.id, employee]));
 
@@ -537,7 +536,6 @@ export function usePayrollForm({ onSuccess, payrollToEdit, defaultQuincena }: Us
     totals,
     empleadoOptions,
     editingEmployeeName,
-    employeeOverflow,
     sucursalLabel,
     empresaLabel,
     salaryInfo,

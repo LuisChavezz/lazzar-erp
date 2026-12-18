@@ -23,11 +23,10 @@ import { useProductivityRowActionsContext } from "../hooks/useProductivityRowAct
 
 /**
  * Fila de la tabla: el registro tal como llega del backend (con los nombres
- * de empleado y departamento, EC-1036) más la unidad y el cumplimiento
- * resueltos en cliente (ver `buildProductivityRows`).
+ * de empleado, departamento y unidad) más el cumplimiento calculado en cliente
+ * (ver `buildProductivityRows`).
  */
 export type ProductivityRow = Productivity & {
-  unidad_nombre: string;
   /** `resultado / meta × 100`, o `null` (ver `getCumplimiento`). */
   cumplimiento: number | null;
 };
@@ -191,8 +190,8 @@ export const getColumns = (permissions: ProductivityColumnPermissions) =>
         </span>
       ),
     }),
-    columnHelper.accessor("unidad_nombre", {
-      id: "unidad_nombre",
+    columnHelper.accessor("meta_unidad_nombre", {
+      id: "meta_unidad_nombre",
       header: "Unidad",
       cell: (info) => (
         <span className="text-slate-500 dark:text-slate-400">{info.getValue()}</span>
@@ -244,5 +243,9 @@ export const PRODUCTIVITY_HEADER_FILTERS: Partial<
     get: (r) => r.departamento,
     label: (r) => r.departamento_nombre,
   },
-  unidad_nombre: { type: "distinct", get: (r) => r.meta_unidad, label: (r) => r.unidad_nombre },
+  meta_unidad_nombre: {
+    type: "distinct",
+    get: (r) => r.meta_unidad,
+    label: (r) => r.meta_unidad_nombre,
+  },
 };

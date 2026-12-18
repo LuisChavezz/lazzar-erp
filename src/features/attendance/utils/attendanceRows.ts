@@ -64,7 +64,7 @@ export type RollCallEmployee = Pick<
 >;
 
 export interface RollCallCatalogs {
-  /** Padrón: los empleados ACTIVOS (todas las páginas del selector). */
+  /** Padrón: los empleados ACTIVOS (el selector completo). */
   employees: readonly RollCallEmployee[];
   /** Turnos: `dias_laborales` y el nombre del turno actual de quien no ha checado. */
   shifts: readonly Shift[];
@@ -196,7 +196,7 @@ export const buildRollCallRows = (
       pushRow(
         record.empleado,
         record.empleado_nombre,
-        record.empleado_numero,
+        record.numero_empleado,
         record.empleado_activo,
         null,
         false,

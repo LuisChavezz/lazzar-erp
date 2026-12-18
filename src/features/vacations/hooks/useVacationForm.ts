@@ -69,7 +69,6 @@ export function useVacationForm({ onSuccess, vacationToEdit }: UseVacationFormPa
   const {
     activeEmployees,
     employeeById,
-    overflow: employeeOverflow,
     isLoading: isLoadingEmployees,
     isInitialError: isErrorEmployees,
   } = useActiveEmployeeOptions([vacationToEdit?.empleado]);
@@ -527,7 +526,6 @@ export function useVacationForm({ onSuccess, vacationToEdit }: UseVacationFormPa
     empleadoOptions,
     isLoadingEmployees,
     isErrorEmployees,
-    employeeOverflow,
     isLoadingShifts,
     isErrorShifts,
     getError,

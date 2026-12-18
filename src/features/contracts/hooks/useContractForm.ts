@@ -47,7 +47,6 @@ export function useContractForm({ onSuccess, contractToEdit }: UseContractFormPa
   const {
     activeEmployees,
     employeeById,
-    overflow: employeeOverflow,
     isLoading: isLoadingEmployees,
     isInitialError: isErrorEmployees,
   } = useActiveEmployeeOptions([contractToEdit?.empleado]);
@@ -360,7 +359,6 @@ export function useContractForm({ onSuccess, contractToEdit }: UseContractFormPa
     employeeOptions,
     isLoadingEmployees,
     isErrorEmployees,
-    employeeOverflow,
     getError,
     clearFieldErrors,
     revalidateFechaRange,

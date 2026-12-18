@@ -26,3 +26,6 @@ export interface PositionSelectorParams {
   limit?: number;
   offset?: number;
 }
+
+/** Filtros de la petición del selector COMPLETO (`limit=all`). */
+export type PositionSelectorFilters = Pick<PositionSelectorParams, "q" | "activo">;

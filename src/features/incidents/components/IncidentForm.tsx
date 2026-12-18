@@ -1,6 +1,5 @@
 "use client";
 
-import SelectorOverflowNotice from "@/src/components/SelectorOverflowNotice";
 import { FormInput } from "@/src/components/FormInput";
 import { FormSelect } from "@/src/components/FormSelect";
 import { FormTextarea } from "@/src/components/FormTextarea";
@@ -30,7 +29,6 @@ export default function IncidentForm({ onSuccess, incidentToEdit }: IncidentForm
     employeeOptions,
     isLoadingEmployees,
     isErrorEmployees,
-    employeeOverflow,
     getError,
     clearFieldErrors,
     revalidateAccionesTomadas,
@@ -97,7 +95,6 @@ export default function IncidentForm({ onSuccess, incidentToEdit }: IncidentForm
                 </FormSelect>
               )}
             </form.Field>
-            <SelectorOverflowNotice overflow={employeeOverflow} noun="empleados activos" />
             {isErrorEmployees && (
               <p className="mt-1 ml-1 text-[11px] text-red-600 dark:text-red-400">
                 No se pudo cargar el catálogo de empleados. Revisa tu conexión e intenta

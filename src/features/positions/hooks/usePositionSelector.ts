@@ -1,11 +1,11 @@
 import { createCatalogSelectorHooks } from "@/src/hooks/createCatalogSelectorHooks";
 import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
-import { CATALOG_SELECTOR_MAX_IDS, toCatalogSelectorQuery } from "@/src/utils/catalogSelectorQuery";
-import { getSelectorOverflow } from "@/src/utils/fetchAllSelectorPages";
+import { toCatalogSelectorQuery } from "@/src/utils/catalogSelectorQuery";
 import { retryUnlessClientError } from "@/src/utils/retryUnlessClientError";
 import { mergeSelectorOptionsState } from "@/src/utils/selectorOptionsState";
-import { getPositionSelector } from "../services/actions";
+import { getAllPositionSelector, getPositionSelector } from "../services/actions";
 import type {
+  PositionSelectorFilters,
   PositionSelectorItem,
   PositionSelectorParams,
 } from "../interfaces/position-selector.interface";
@@ -18,6 +18,12 @@ import type {
  */
 export const positionSelectorQueryKey = (params: PositionSelectorParams) =>
   ["positions", "selector", toCatalogSelectorQuery(params)] as const;
+
+/** Llave del conjunto COMPLETO (`limit=all`) para unos filtros. */
+export const allPositionsSelectorQueryKey = (filters: PositionSelectorFilters) =>
+  ["positions", "selector", "all", toCatalogSelectorQuery(filters)] as const;
+
+const ACTIVE_POSITIONS: PositionSelectorFilters = { activo: "true" };
 
 const positionSelector = createCatalogSelectorHooks<PositionSelectorItem, PositionSelectorParams>({
   queryKey: positionSelectorQueryKey,
@@ -32,16 +38,15 @@ const positionSelector = createCatalogSelectorHooks<PositionSelectorItem, Positi
 });
 
 /**
- * Opciones de puesto de un formulario: los ACTIVOS (una página llena, 500) y,
- * en paralelo, el guardado por `?ids=` aunque ya esté inactivo. `overflow`
- * avisa si hay más puestos activos que los cargados.
+ * Opciones de puesto de un formulario: TODOS los ACTIVOS, en una petición
+ * (`limit=all`, EC-1147), y en paralelo el guardado por `?ids=` aunque ya esté
+ * inactivo.
  */
 export const useActivePositionOptions = (currentId: number | null | undefined) => {
-  const params: PositionSelectorParams = { activo: "true", limit: CATALOG_SELECTOR_MAX_IDS };
   const active = useGuardedQuery(
     {
-      queryKey: positionSelectorQueryKey(params),
-      queryFn: () => getPositionSelector(params),
+      queryKey: allPositionsSelectorQueryKey(ACTIVE_POSITIONS),
+      queryFn: () => getAllPositionSelector(ACTIVE_POSITIONS),
       retry: retryUnlessClientError,
     },
     { toastId: "position-options-refetch-error" },
@@ -56,7 +61,6 @@ export const useActivePositionOptions = (currentId: number | null | undefined) =
   return {
     activePositions,
     positionById,
-    overflow: getSelectorOverflow(active.data),
     ...mergeSelectorOptionsState(
       active,
       saved,
