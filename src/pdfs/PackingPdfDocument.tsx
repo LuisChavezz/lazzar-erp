@@ -5,9 +5,11 @@
  * ─── CONTENIDO ───────────────────────────────────────────────────────────────
  * Lo que trae `GET /wms/packings/{id}/` (EC-882), tal cual:
  *
- * - Datos del embarque: estatus, cajas, peso y volumen totales, inicio, fin,
- *   operador y quién lo registró.
- * - Surtido de origen (folio, estatus y almacén del picking) y pedido.
+ * - Datos del embarque: estatus, cajas, peso y volumen totales, almacén de
+ *   empaque (EC-1146), inicio y fin.
+ * - Surtido de origen (folio y estatus del picking), pedido, operador y quién
+ *   registró el embarque. El almacén del picking no se imprime: puede no ser
+ *   donde se empacó.
  * - El cliente del pedido (`pedido_vinculado.cliente`, forma de EC-880); la
  *   tarjeta se omite si la respuesta no trae la clave.
  * - Renglones con SKU, producto, color y talla del backend (líneas de muestra
@@ -96,6 +98,7 @@ export const PackingPdfDocument = ({ packing, company }: PackingPdfDocumentProps
             { label: "Peso total", value: `${formatExactQuantityValue(packing.peso_total)} kg` },
             // m³ con 6 decimales (nucleo-erp#1499): con 4, una caja chica saldría en 0.
             { label: "Volumen total", value: `${formatExactQuantityValue(packing.volumen_total, 6)} m³` },
+            { label: "Almacén de empaque", value: textOrDash(packing.almacen_empaque_nombre) },
             { label: "Inicio", value: formatShortDateTime(packing.fecha_inicio) },
             { label: "Fin", value: formatShortDateTime(packing.fecha_fin) },
           ]}
@@ -105,7 +108,6 @@ export const PackingPdfDocument = ({ packing, company }: PackingPdfDocumentProps
           items={[
             { label: "Surtido", value: textOrDash(packing.picking_folio) },
             { label: "Estatus del surtido", value: textOrDash(packing.picking_estado) },
-            { label: "Almacén", value: textOrDash(packing.picking_almacen_nombre) },
             { label: "Pedido", value: textOrDash(packing.pedido_vinculado?.folio ?? packing.pedido_folio) },
             { label: "Operador", value: textOrDash(packing.operador_nombre) },
             { label: "Registró", value: textOrDash(packing.usuario_nombre) },
