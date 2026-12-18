@@ -36,7 +36,8 @@ export const SURTIDO_ESTATUS_DEFAULT_LABEL = "Autorizados y en proceso";
 
 /**
  * Contrato del listado con `GET /wms/surtido-pedidos/` (nucleo-erp #1223):
- * - `q`: folio o cliente (contiene, sin distinguir mayúsculas).
+ * - `q`: folio o cliente (contiene, sin distinguir mayúsculas), o el id exacto
+ *   del pedido, con o sin "#" (nucleo-erp#1864).
  * - `estatus`: ver `SURTIDO_ESTATUS_VALUES`.
  * - `pendientes`: el backend acepta `1` o `true`; la URL usa `true`
  *   (`booleanFlagParam`) y su ausencia significa "todos".

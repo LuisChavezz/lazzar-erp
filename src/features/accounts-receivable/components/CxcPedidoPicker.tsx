@@ -18,10 +18,10 @@ interface CxcPedidoPickerProps {
 
 /**
  * Pedido (opcional) de una factura pendiente por cobrar. Busca EN EL SERVIDOR
- * (`?q=` por folio, OC o cliente) solo entre los pedidos del cliente y la
- * moneda elegidos (`?cliente=&moneda=`), en vez de descargar la lista completa
- * de pedidos y filtrarla en memoria. El listado ya excluye los pedidos dados
- * de baja o cancelados (`activo=False`).
+ * (`?q=` por folio, OC, cliente o id exacto del pedido) solo entre los pedidos
+ * del cliente y la moneda elegidos (`?cliente=&moneda=`), en vez de descargar
+ * la lista completa de pedidos y filtrarla en memoria. El listado ya excluye los
+ * pedidos dados de baja o cancelados (`activo=False`).
  */
 export function CxcPedidoPicker({
   cliente,

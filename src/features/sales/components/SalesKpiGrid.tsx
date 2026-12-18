@@ -36,9 +36,9 @@ import { formatCalendarMonth } from "@/src/utils/formatDate";
  * clientes con `activo=true` dados de alta en el mes calendario que fija el
  * backend. Con "Clientes activos" comparte solo el alcance de visibilidad
  * (`clientes_visibles`), no la regla de actividad por venta real: no exige
- * compras (el `criterio` del backend dice "activos"; ver nucleo-erp#1862). Antes mostraba el total de clientes
- * y bajaba la lista completa para contarlos. "Pedidos críticos" no se muestra
- * aquí: ver la nota en `SalesKpiGrid`.
+ * compras, y así lo dice su `criterio` (nucleo-erp#1862). Antes mostraba el
+ * total de clientes y bajaba la lista completa para contarlos. "Pedidos
+ * críticos" no se muestra aquí: ver la nota en `SalesKpiGrid`.
  */
 
 /**

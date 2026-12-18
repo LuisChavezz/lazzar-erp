@@ -33,6 +33,7 @@ import { getProgramacionesValidas } from "@/src/features/orders/utils/pedidoProg
 import { getPedidoProgramadoProgress } from "@/src/features/orders/utils/pedidoProgramadoProgress";
 import { pedidoDetailHref, pedidoDetailPath } from "@/src/features/orders/constants/pedidoDetailOrigins";
 import { toMexicoDayLocalDate } from "@/src/utils/mexicoTime";
+import { textOrDash } from "@/src/utils/textOrDash";
 import {
   PedidoAmountRangeHeaderFilter,
   PedidoCatalogHeaderFilter,
@@ -62,9 +63,9 @@ export interface OperationsOrderColumnCallbacks {
 }
 
 /**
- * Piezas ya programadas: suma de `cantidad` de las parcialidades guardadas en
- * `programacion_conf` (lo mismo que lista "Pedidos programados"). `null` si el
- * pedido no tiene programación. Se compara contra `piezas_programables`, no
+ * Piezas ya programadas: suma de `cantidad` de las `parcialidades` guardadas
+ * (lo mismo que lista "Pedidos programados"). `null` si el pedido no tiene
+ * programación. Se compara contra `piezas_programables`, no
  * contra `piezas`: es el total que el backend permite programar.
  */
 export const getPiezasProgramadas = (order: PedidoListItem) => {
@@ -124,11 +125,9 @@ const SurtidoCell = ({ order }: { order: PedidoListItem }) => {
  */
 const ProgramadoCell = ({ order }: { order: PedidoListItem }) => {
   // Mismo cálculo que el resto del módulo (`getPedidoProgramadoProgress`):
-  // lee `parcialidades` o `programacion_conf` y no pinta nada en cancelados.
+  // lee `parcialidades` y no pinta nada en cancelados.
   const { programado: programadas, total, visible } = getPedidoProgramadoProgress(order);
-  const parcialidades = getProgramacionesValidas(
-    order.parcialidades !== undefined ? { programaciones: order.parcialidades } : order.programacion_conf,
-  ).length;
+  const parcialidades = getProgramacionesValidas({ programaciones: order.parcialidades }).length;
 
   if (!visible) {
     return <span className="text-slate-400 dark:text-slate-600">—</span>;
@@ -582,13 +581,21 @@ export function buildOperationsOrderColumns(
   });
 
   columns.push({
-    // PLACEHOLDER: `PedidoListItem` no expone código postal.
+    // C.P. de envío tal como se capturó: un valor sucio más largo que cinco
+    // dígitos se trunca (completo en el `title`) y no ensancha la columna.
     id: "cp",
     header: "C.P.",
     meta: { label: "C.P.", compactPadding: true },
     // Cinco dígitos (~38px) más el relleno.
     size: 54,
-    cell: () => <span className="text-slate-400 dark:text-slate-600">—</span>,
+    cell: ({ row }) => (
+      <span
+        className="block truncate text-slate-500 dark:text-slate-400"
+        title={row.original.codigo_postal?.trim() || undefined}
+      >
+        {textOrDash(row.original.codigo_postal)}
+      </span>
+    ),
   });
 
   return columns;

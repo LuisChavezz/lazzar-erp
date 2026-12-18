@@ -4,6 +4,7 @@ import { Quote } from "../interfaces/quote.interface";
 import type { DataTableVisibleColumn } from "@/src/components/DataTable";
 import { useServerExport } from "@/src/hooks/useServerExport";
 import { downloadBlob } from "@/src/utils/downloadBlob";
+import { excelTextCell } from "@/src/utils/listExport";
 
 const escapeCsv = (value: string | number | boolean | null | undefined) => {
   if (value === null || value === undefined) return "";
@@ -56,6 +57,9 @@ const isCurrencyColumn = (column: DataTableVisibleColumn<Quote>) => {
   return key.startsWith("totals.") || CURRENCY_FIELD_KEYS.has(key);
 };
 
+/** Códigos de dígitos que Excel no debe convertir a número (`excelTextCell`). */
+const TEXT_FIELD_KEYS = new Set(["codigo_postal"]);
+
 /** Encabezado de la columna con el código de moneda de cada cotización. */
 export const QUOTE_CSV_CURRENCY_HEADER = "Moneda";
 
@@ -74,6 +78,7 @@ const formatAmountCell = (value: unknown): string => {
 const formatValue = (value: unknown, column: DataTableVisibleColumn<Quote>) => {
   if (value === null || value === undefined) return "";
   if (isCurrencyColumn(column)) return formatAmountCell(value);
+  if (TEXT_FIELD_KEYS.has(column.accessorKey ?? column.id)) return excelTextCell(String(value));
   return String(value);
 };
 

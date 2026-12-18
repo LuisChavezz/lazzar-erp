@@ -4,6 +4,7 @@ import { ColumnDef, createColumnHelper } from "@tanstack/react-table";
 import { FolioActionMenu } from "@/src/components/FolioActionMenu";
 import { StatusBadge } from "@/src/components/StatusBadge";
 import { Quote } from "../interfaces/quote.interface";
+import { textOrDash } from "@/src/utils/textOrDash";
 import { formatQuoteDateTime, formatQuoteAmountOrDash } from "../utils/quoteDetailsFormatters";
 import {
   getQuoteStatusLabel,
@@ -59,12 +60,12 @@ function QuoteIdCell({ quote }: { quote: Quote }) {
 }
 
 /**
- * Clasificación / C.P. son PLACEHOLDER a propósito, pedidos explícitamente
- * para previsualizar el layout final: `Quote` (listado de
- * `GET /ventas/cotizaciones/`) no expone esos campos todavía. Su celda
+ * Clasificación es PLACEHOLDER a propósito, pedida explícitamente para
+ * previsualizar el layout final: `Quote` (listado de
+ * `GET /ventas/cotizaciones/`) no expone ese campo todavía. Su celda
  * (`PendingDataCell`) no lee ningún dato — es fija en TODAS las filas hasta
- * que el backend los agregue al listado; ese día, reemplazarla por un `cell`
- * normal con `accessorKey` en cada una.
+ * que el backend lo agregue al listado; ese día, reemplazarla por un `cell`
+ * normal con `accessorKey`.
  */
 function PendingDataCell() {
   return <span className="text-slate-400 dark:text-slate-600">—</span>;
@@ -166,10 +167,14 @@ export const getQuoteColumns = () =>
         </span>
       ),
     }),
-    columnHelper.display({
-      id: "codigoPostal",
+    // C.P. de envío: el VALOR ya es el texto de pantalla ("—" si falta o está en
+    // blanco), porque es el que leen las exportaciones CSV/PDF (`accessorFn`).
+    columnHelper.accessor((row) => textOrDash(row.codigo_postal), {
+      id: "codigo_postal",
       header: "C.P.",
       size: 80,
-      cell: PendingDataCell,
+      cell: (info) => (
+        <span className="text-slate-500 dark:text-slate-400">{info.getValue()}</span>
+      ),
     }),
   ] as ColumnDef<Quote>[];

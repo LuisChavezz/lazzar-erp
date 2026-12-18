@@ -711,8 +711,9 @@ export interface EmbroideryOnboardingDetalle {
  * quedan en 0. (Antes no se excluía nada; ahora sí — un pedido cubierto al
  * 100% ya no es candidato.)
  *
- * `folio`, `cliente_nombre` y `sucursal_nombre` pueden ser `null`
- * (`Pedido.folio` es nullable y los nombres se leen con `getattr(..., None)`).
+ * `folio`, `cliente_nombre` y `sucursal_nombre` pueden ser `null`.
+ * `cliente_nombre` es el nombre guardado en el PEDIDO y, solo si está vacío, el
+ * del catálogo de clientes (nucleo-erp#1870).
  */
 export interface EmbroideryOnboardingPedido {
   id: number;

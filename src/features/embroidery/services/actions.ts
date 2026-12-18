@@ -89,8 +89,9 @@ export const getEmbroideryOnboardingPedido = async (
 /**
  * Pedidos que se pueden elegir para una orden de bordado, con búsqueda en el
  * servidor (`GET /produccion/orden-bordado/onboarding/pedidos/`, EC-1096):
- * `q` (folio y cliente), `limit`/`offset` e `ids` (lo ya elegido, sin `q` ni
- * la elegibilidad). Fila ligera, sin `detalles`. Pide `R-PRODUCCION-OB`.
+ * `q` (folio, cliente o id exacto del pedido, con o sin "#", nucleo-erp#1864),
+ * `limit`/`offset` e `ids` (lo ya elegido, sin `q` ni la elegibilidad). Fila
+ * ligera, sin `detalles`. Pide `R-PRODUCCION-OB`.
  */
 export const getEmbroideryPedidoSelector = async (
   params: CatalogSelectorParams,

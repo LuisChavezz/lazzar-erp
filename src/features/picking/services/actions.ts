@@ -83,8 +83,9 @@ export const getPickingOnboardingCatalog = async (): Promise<PickingOnboardingCa
 /**
  * Pedidos por surtir con búsqueda en el servidor
  * (`GET /wms/pickings/onboarding/pedidos/`, EC-1096): los mismos que ofrecía
- * el onboarding, sin su tope de 50. `q` (folio y cliente), `limit`/`offset` e
- * `ids` (lo ya elegido, sin `q` ni la elegibilidad). Pide `C-WMS-PICKING`.
+ * el onboarding, sin su tope de 50. `q` (folio, cliente o id exacto del pedido,
+ * con o sin "#", nucleo-erp#1864), `limit`/`offset` e `ids` (lo ya elegido, sin
+ * `q` ni la elegibilidad). Pide `C-WMS-PICKING`.
  */
 export const getPickingPedidoSelector = async (
   params: CatalogSelectorParams,

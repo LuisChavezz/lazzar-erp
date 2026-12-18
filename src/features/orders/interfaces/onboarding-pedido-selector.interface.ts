@@ -4,8 +4,9 @@
  * (`wms/pickings/`) y de OB, OR y OCM (`produccion/orden-*`). Contrato de los
  * `selector/`: `q`, `limit`/`offset` e `ids`, siempre `{count, next, previous, results}`.
  *
- * `cliente_nombre` es el nombre del CATÁLOGO de clientes (no la foto del
- * pedido). `folio` y los nombres pueden ser `null`.
+ * `cliente_nombre` es el nombre guardado en el PEDIDO y, solo si está vacío, el
+ * del catálogo de clientes (nucleo-erp#1870). `folio` y los nombres pueden ser
+ * `null`.
  */
 export interface OnboardingPedidoSelectorRow {
   id: number;

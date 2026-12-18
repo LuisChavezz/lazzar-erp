@@ -13,6 +13,7 @@ import { hasMeaningfulOc } from '../utils/pedidoFormat';
 import { PedidoRetenidoBadge } from './PedidoRetenidoBadge';
 import { pedidoDetailHref, type PedidoDetailOrigin } from '../constants/pedidoDetailOrigins';
 import { toMexicoDayLocalDate } from "@/src/utils/mexicoTime";
+import { textOrDash } from "@/src/utils/textOrDash";
 import {
   getPedidoClasificacionLabel,
   getPedidoEstatusBadge,
@@ -48,11 +49,9 @@ import {
  *
  * Piezas, Vendedor y Clasificación leen `PedidoListItem` (`piezas`,
  * `vendedor_nombre`, `clasificacion`; la clasificación con la misma etiqueta
- * que el detalle, `getPedidoClasificacionLabel`) y se pueden ordenar. C.P. sigue
- * siendo PLACEHOLDER a propósito, pedido explícitamente para previsualizar el
- * layout final: su celda (`PendingDataCell`) no lee ningún dato — C.P. no viene
- * en el listado y traerlo por fila con un fetch de detalle aparte (N+1) no vale
- * la pena solo por la columna. Las columnas secundarias llevan
+ * que el detalle, `getPedidoClasificacionLabel`) y se pueden ordenar. C.P. es el
+ * de ENVÍO (`codigo_postal`), no el fiscal, y no se ordena ni se filtra: el
+ * backend no lo ofrece. Las columnas secundarias llevan
  * `meta: { hideOnMobile: true }` para no competir por espacio en pantallas
  * angostas; Confirmado no, porque es la única que muestra y filtra la
  * confirmación.
@@ -132,10 +131,6 @@ function PedidoConfirmacionCell({ order }: { order: PedidoListItem }) {
       {confirmed ? 'Confirmado' : 'Por confirmar'}
     </span>
   );
-}
-
-function PendingDataCell() {
-  return <span className="text-[13px] text-slate-300 dark:text-slate-600">—</span>;
 }
 
 export function createSalesOrderColumns({
@@ -283,7 +278,11 @@ export function createSalesOrderColumns({
       header: 'C.P.',
       size: 80,
       meta: { hideOnMobile: true },
-      cell: PendingDataCell,
+      cell: ({ row }) => (
+        <span className="text-[13px] text-slate-700 dark:text-slate-200">
+          {textOrDash(row.original.codigo_postal)}
+        </span>
+      ),
     },
   ];
 

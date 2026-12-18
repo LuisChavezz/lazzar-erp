@@ -65,8 +65,9 @@ export const getLineSizeNames = (line: SpecialOrderLine): string[] => [
  * Categorías que admiten todas las tallas de la línea (`getLineSizeNames`).
  *
  * La categoría trae los ids de sus `Talla` y la línea solo sus nombres, así que
- * los ids se traducen con el catálogo de tallas (`GET /catalogo/talla/`, que
- * solo devuelve ACTIVAS y no tiene forma de pedir las inactivas). Una categoría
+ * los ids se traducen con el catálogo de tallas (`GET /catalogo/talla/`, que por
+ * defecto solo devuelve ACTIVAS; con `?activo=todos` también daría las
+ * inactivas, nucleo-erp#1831, pero aquí no se piden). Una categoría
  * sin ninguna talla activa (`categoryHasSizes`, la misma regla que el selector
  * de muestras de la cotización) no cubre ninguna línea: sin tallas el backend
  * la rechaza con `400 {"alta_catalogo": "La categoría X no tiene tallas

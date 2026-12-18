@@ -1,6 +1,7 @@
 import { parseAmountOrNull } from "@/src/utils/formatCurrency";
 import { formatShortCalendarDate, formatShortDate } from "@/src/utils/formatDate";
 import { MEXICO_TIME_ZONE } from "@/src/utils/mexicoTime";
+import { EMPTY_VALUE } from "@/src/utils/textOrDash";
 
 /**
  * Columna de la exportación (Excel y PDF) de un listado: lo mismo que muestra
@@ -19,6 +20,15 @@ export const buildListCsv = <T>(columns: readonly ListExportColumn<T>[], rows: r
   `﻿${[columns.map((c) => c.header), ...rows.map((row) => columns.map((c) => c.text(row)))]
     .map((line) => line.map(escapeCsv).join(","))
     .join("\n")}`;
+
+/**
+ * Celda de CSV que Excel debe leer como TEXTO: `="06500"`. Sin esto, al abrir el
+ * archivo con doble clic un código de puros dígitos pasa a número y pierde los
+ * ceros iniciales. Un valor vacío o el guion de `textOrDash` van tal cual. Falta
+ * escaparla como cualquier otra celda.
+ */
+export const excelTextCell = (value: string): string =>
+  value.trim() === "" || value === EMPTY_VALUE ? value : `="${value.replace(/"/g, '""')}"`;
 
 /** Número leído con tolerancia (`null`, `""`, decimales como texto) → 0. */
 export const exportNum = (value: unknown): number => Number(value) || 0;

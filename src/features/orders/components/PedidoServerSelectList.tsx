@@ -29,9 +29,10 @@ interface PedidoServerSelectListProps {
 
 /**
  * Lista de SELECCIÓN ÚNICA de pedidos que busca EN EL SERVIDOR (`?q=` por folio,
- * OC o cliente, más los filtros fijos y `?limit=`), en vez de descargar la lista
- * completa. La comparten el Paso 1 de "Nueva Factura" (`InvoiceOrderSelector`)
- * y el pedido de una factura pendiente por cobrar (`CxcPedidoPicker`).
+ * OC, cliente o id exacto del pedido, más los filtros fijos y `?limit=`), en vez
+ * de descargar la lista completa. La comparten el Paso 1 de "Nueva Factura"
+ * (`InvoiceOrderSelector`) y el pedido de una factura pendiente por cobrar
+ * (`CxcPedidoPicker`).
  */
 export function PedidoServerSelectList({
   filters,

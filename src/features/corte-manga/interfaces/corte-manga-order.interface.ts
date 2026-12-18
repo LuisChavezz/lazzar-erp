@@ -273,8 +273,9 @@ export type CorteMangaOrderListRow = Omit<CorteMangaOrder, "detalles"> & { num_p
  * otro usuario crea la orden entre la carga del catálogo y el envío—, y es el
  * caso que atiende el bloque ámbar de `CorteMangaOrderStep2`.
  *
- * `folio`, `cliente_nombre` y `sucursal_nombre` pueden ser `null`
- * (`Pedido.folio` es nullable y los nombres se leen con `getattr(..., None)`).
+ * `folio`, `cliente_nombre` y `sucursal_nombre` pueden ser `null`.
+ * `cliente_nombre` es el nombre guardado en el PEDIDO y, solo si está vacío, el
+ * del catálogo de clientes (nucleo-erp#1870).
  */
 /**
  * Renglón de `CorteMangaOnboardingPedido.detalles`: una talla del pedido marcada

@@ -478,8 +478,9 @@ export interface ReflectiveOnboardingDetalle {
  * solo se evalúa en el POST SIN `detalles_override`, que el asistente ya no
  * emite (ver `CreateReflectiveOrderPayload`).
  *
- * `folio`, `cliente_nombre` y `sucursal_nombre` pueden ser `null`
- * (`Pedido.folio` es nullable y los nombres se leen con `getattr(..., None)`).
+ * `folio`, `cliente_nombre` y `sucursal_nombre` pueden ser `null`.
+ * `cliente_nombre` es el nombre guardado en el PEDIDO y, solo si está vacío, el
+ * del catálogo de clientes (nucleo-erp#1870).
  */
 export interface ReflectiveOnboardingPedido {
   id: number;
