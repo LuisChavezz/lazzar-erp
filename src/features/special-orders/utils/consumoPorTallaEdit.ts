@@ -1,6 +1,7 @@
 import { AxiosError } from "axios";
 import { firstDrfMessage } from "@/src/utils/firstDrfMessage";
 import { readDrfLineErrors } from "@/src/utils/drfLineErrors";
+import { materialVariantKey } from "@/src/utils/materialVariant";
 import type {
   ConsumoPorTalla,
   ConsumoPorTallaMaterial,
@@ -12,8 +13,8 @@ import { SAMPLE_SKU_ONBOARDING_FORBIDDEN_MESSAGE } from "./parseSampleSkuOnboard
 /**
  * Edición de la matriz material × talla de una línea con SKU (nucleo-erp#1894).
  *
- * El borrador guarda SOLO lo que el usuario tecleó, por `componente` y
- * `tallas[].id` (texto, como se captura); lo demás se lee de la matriz del
+ * El borrador guarda SOLO lo que el usuario tecleó, por material + color
+ * (`consumoMaterialKey`) y `tallas[].id` (texto, como se captura); lo demás se lee de la matriz del
  * servidor. Así, un refetch mientras se edita no borra lo capturado y el
  * cambio siempre se mide contra el valor vigente.
  */
@@ -29,8 +30,16 @@ const parseDecimal = (value: string | undefined): number | null => {
   return Number.isFinite(parsed) ? parsed : null;
 };
 
+/**
+ * Llave de una fila de la matriz: material + color. Dos colores del mismo
+ * `componente` y su fila sin color se editan y reciben errores por separado.
+ */
+export const consumoMaterialKey = (
+  material: Pick<ConsumoPorTallaMaterial, "componente"> & { componente_variante?: number | null },
+): string => materialVariantKey(material.componente, material.componente_variante);
+
 const draftOf = (draft: ConsumoDraft, material: ConsumoPorTallaMaterial, tallaId: number) =>
-  draft[String(material.componente)]?.[String(tallaId)];
+  draft[consumoMaterialKey(material)]?.[String(tallaId)];
 
 /** La talla tiene BOM: el material trae su consumo (aunque sea `"0.00"`). */
 export const hasBom = (material: ConsumoPorTallaMaterial, tallaId: number): boolean =>
@@ -84,6 +93,8 @@ export const countChanges = (data: ConsumoPorTalla, draft: ConsumoDraft): number
 /**
  * Cuerpo del `PATCH`: por material, solo las tallas editables que cambian,
  * con 2 decimales; los materiales sin cambios no viajan. `null` sin cambios.
+ * `componente_variante` elige la fila de ese color; la fila sin color no lo
+ * lleva (el backend lo toma como `null`).
  */
 export const buildConsumoPatch = (
   data: ConsumoPorTalla,
@@ -96,7 +107,15 @@ export const buildConsumoPatch = (
         : [],
     );
     return entries.length > 0
-      ? [{ componente: material.componente, cantidad_por_talla: Object.fromEntries(entries) }]
+      ? [
+          {
+            componente: material.componente,
+            ...(material.componente_variante === null
+              ? {}
+              : { componente_variante: material.componente_variante }),
+            cantidad_por_talla: Object.fromEntries(entries),
+          },
+        ]
       : [];
   });
   return materiales.length > 0
@@ -148,8 +167,8 @@ export const CONSUMO_POR_TALLA_GENERIC_ERROR = "No se pudo guardar el consumo po
 export interface ParsedConsumoPorTallaError {
   /** Aviso del diálogo: no pertenece a un material. */
   formError?: string;
-  /** Todos los mensajes de cada material, por `componente`. */
-  rowErrors: Record<number, string[]>;
+  /** Todos los mensajes de cada fila, por material + color (`consumoMaterialKey`). */
+  rowErrors: Record<string, string[]>;
   toastMessage: string;
 }
 
@@ -164,17 +183,17 @@ const allMessages = (value: unknown): string[] => {
 /**
  * Normaliza el error del `PATCH`. Los renglones de `materia_prima_detalle`
  * vienen por su posición EN LO ENVIADO (solo los materiales con cambios), así
- * que `componentesEnviados` traduce la posición a material. Un material junta
- * todos sus mensajes (`componente` y `cantidad_por_talla`, ya con el nombre de
- * la talla). La lista entera (una talla sin materiales) y lo demás van al aviso.
+ * que `filasEnviadas` (`consumoMaterialKey` de cada renglón) traduce la posición
+ * a su fila. Una fila junta todos sus mensajes (`componente` y
+ * `cantidad_por_talla`, ya con el nombre de la talla). La lista entera (una talla sin materiales) y lo demás van al aviso.
  */
 export function parseConsumoPorTallaError(
   error: unknown,
-  componentesEnviados: readonly number[],
+  filasEnviadas: readonly string[],
 ): ParsedConsumoPorTallaError {
   const response = error instanceof AxiosError ? error.response : undefined;
   const data: unknown = response?.data;
-  const rowErrors: Record<number, string[]> = {};
+  const rowErrors: Record<string, string[]> = {};
   const notices: string[] = [];
 
   const record =
@@ -190,10 +209,10 @@ export function parseConsumoPorTallaError(
         const { lines, listMessages } = readDrfLineErrors(value);
         notices.push(...listMessages);
         for (const { index, error: lineError } of lines) {
-          const componente = componentesEnviados[index];
+          const fila = filasEnviadas[index];
           const messages = allMessages(lineError);
-          if (componente === undefined) notices.push(...messages);
-          else rowErrors[componente] = [...(rowErrors[componente] ?? []), ...messages];
+          if (fila === undefined) notices.push(...messages);
+          else rowErrors[fila] = [...(rowErrors[fila] ?? []), ...messages];
         }
       } else {
         const message = firstDrfMessage(value);

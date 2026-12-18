@@ -69,12 +69,16 @@ export interface ProductionOrderPdfHabilitacionRow {
   total_con_desperdicio?: string | null;
 }
 
-const habilitacionKey = (row: { codigo: string; descripcion: string; unidad: string }) =>
-  JSON.stringify([row.codigo, row.descripcion, row.unidad]);
+const habilitacionKey = (row: {
+  codigo: string;
+  descripcion: string;
+  unidad: string;
+  variante?: number | null;
+}) => JSON.stringify([row.codigo, row.descripcion, row.unidad, row.variante ?? null]);
 
 /**
  * Habilitación de un producto para el PDF. Las dos listas del backend tienen la
- * misma llave por material (`codigo`, `descripcion`, `unidad`), así que el
+ * misma llave por material (`codigo`, `descripcion`, `unidad`, `variante`), así que el
  * total con desperdicio se BUSCA por esa llave; no se calcula nada.
  */
 export const productionOrderPdfHabilitacion = (

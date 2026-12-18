@@ -20,6 +20,7 @@ import {
   SheetSection,
 } from "@/src/features/orders/components/OrderSheetPrimitives";
 import { formatQuantityValue } from "@/src/utils/formatCurrency";
+import { materialVariantKey } from "@/src/utils/materialVariant";
 import { formatShortCalendarDate } from "@/src/utils/formatDate";
 import { usePreOrderDetail } from "../hooks/usePreOrders";
 import { usePreOrderActions } from "../hooks/usePreOrderActions";
@@ -38,6 +39,7 @@ import {
 import type { PreOrderDetail } from "../interfaces/pre-order.interface";
 import { PreOrderCreateOpDialog } from "./PreOrderCreateOpDialog";
 import { isResurtido, preOrderReference } from "../utils/preOrderOrigin";
+import { draftOcQtyOf } from "../utils/draftOcQty";
 import { pedidoOmisionLabel } from "../utils/pedidosOmitidos";
 import { PreOrderRejectDialog } from "./PreOrderRejectDialog";
 import { PedidoVinculadoFolio } from "@/src/features/orders/components/PedidoVinculadoFolio";
@@ -103,7 +105,7 @@ function PreOrderSheetContent({ data }: { data: PreOrderDetail }) {
   // autorice. Sin restarlo, el material se vería como "falta pedir".
   const enBorrador = usePreOrderDraftOcQty(data.ordenes_compra);
   const sinPedir = (m: PreOrderDetail["materiales"][number]) =>
-    Math.max(0, faltaReal(m) - (enBorrador[m.producto_id]?.cantidad ?? 0));
+    Math.max(0, faltaReal(m) - draftOcQtyOf(enBorrador, m));
   // Ya convertida en OP: el material se surtió y la OP lo consumió. El backend
   // recalcula contra la existencia de HOY, así que su "faltante" ya no
   // significa nada (lo comprado y consumido vuelve a verse como faltante).
@@ -295,7 +297,7 @@ function PreOrderSheetContent({ data }: { data: PreOrderDetail }) {
               }
             >
               {data.materiales.map((m) => (
-                <tr key={m.producto_id} className={!convertida && sinPedir(m) > 0 ? "bg-rose-50/50 dark:bg-rose-500/5" : undefined}>
+                <tr key={materialVariantKey(m.producto_id, m.producto_variante_id)} className={!convertida && sinPedir(m) > 0 ? "bg-rose-50/50 dark:bg-rose-500/5" : undefined}>
                   <td className="px-3 py-2">
                     <span className="block font-medium text-slate-800 dark:text-white">{m.nombre}</span>
                     <span className="font-mono text-[11px] text-slate-400">{m.codigo}</span>
@@ -316,7 +318,7 @@ function PreOrderSheetContent({ data }: { data: PreOrderDetail }) {
                     <MaterialEstado
                       surtido={convertida}
                       falta={faltaReal(m)}
-                      enBorrador={Math.min(faltaReal(m), enBorrador[m.producto_id]?.cantidad ?? 0)}
+                      enBorrador={Math.min(faltaReal(m), draftOcQtyOf(enBorrador, m))}
                       unidad={m.unidad}
                     />
                   </td>

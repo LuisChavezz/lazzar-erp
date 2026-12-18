@@ -332,10 +332,18 @@ export interface ConsumoPorTallaTalla {
   editable: boolean;
 }
 
-/** Un material de la línea, con su consumo por pieza en cada talla con BOM. */
+/**
+ * Un material de la línea, con su consumo por pieza en cada talla con BOM. Una
+ * fila por material y color: el mismo `componente` puede venir en varias.
+ */
 export interface ConsumoPorTallaMaterial {
   componente: number;
   componente_nombre: string | null;
+  /** Color del material (variante del `componente`, nucleo-erp#1930); `null` sin color. */
+  componente_variante: number | null;
+  componente_variante_sku: string | null;
+  /** Nombre del color. `componente_nombre` no lo incluye (`materialNameWithColor`). */
+  componente_variante_color: string | null;
   unidad: number;
   unidad_clave: string | null;
   /** `null` si cambia entre tallas. */
@@ -357,8 +365,13 @@ export interface ConsumoPorTalla {
 /**
  * Cuerpo del `PATCH`: por material, solo las tallas que cambian. `"0"` quita el
  * material de esa talla; un valor > 0 en una talla que no lo tenía lo agrega.
+ * `componente_variante` elige la fila de ese color; sin él, la fila sin color.
  */
 export interface ConsumoPorTallaPatchPayload {
   pedido_detalle_id: number;
-  materia_prima_detalle: { componente: number; cantidad_por_talla: Record<string, string> }[];
+  materia_prima_detalle: {
+    componente: number;
+    componente_variante?: number;
+    cantidad_por_talla: Record<string, string>;
+  }[];
 }

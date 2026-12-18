@@ -3,7 +3,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { AxiosError, type AxiosResponse } from "axios";
 import {
   labelConsumptionRecords,
-  recalculableConsumptionProducts,
+  recalculationMaterials,
 } from "@/src/features/production-order-consumption/utils/consumptionRecords";
 import { productionOrderOnboardingKey } from "@/src/features/production-orders/hooks/useProductionOrderOnboarding";
 import type {
@@ -75,12 +75,12 @@ const op = (overrides: Partial<ProductionOrderOnboarding> = {}): ProductionOrder
       nombre: "CHAMARRA",
       cantidades: { total: 7, tallas: [{ talla: "CH", color: "NEGRO", cantidad: 7 }] },
       habilitacion: [
-        { codigo: "2CES85AMA", descripcion: "CIERRE", unidad: "PZ", total: 14 },
-        { codigo: "2EL14-BLA", descripcion: "ELASTICO", unidad: "M", total: 7 },
+        { codigo: "2CES85AMA", descripcion: "CIERRE", unidad: "PZ", total: 14, variante: null },
+        { codigo: "2EL14-BLA", descripcion: "ELASTICO", unidad: "M", total: 7, variante: null },
       ],
       habilitacion_con_desperdicio: [
-        { codigo: "2CES85AMA", descripcion: "CIERRE", unidad: "PZ", total: "14.0000" },
-        { codigo: "2EL14-BLA", descripcion: "ELASTICO", unidad: "M", total: "7.3500" },
+        { codigo: "2CES85AMA", descripcion: "CIERRE", unidad: "PZ", total: "14.0000", variante: null },
+        { codigo: "2EL14-BLA", descripcion: "ELASTICO", unidad: "M", total: "7.3500", variante: null },
       ],
     },
   ],
@@ -237,18 +237,18 @@ test.describe("habilitación con desperdicio", () => {
 test.describe("consumos: el resumen del backend", () => {
   // Registros con un ajuste y un material que SOLO aparece en un ajuste.
   const consumos = [
-    { consumo_produccion_id: 22, detalles: [{ producto: 10575, producto_nombre: "GABARDINA", cantidad: "120.0000" }] },
+    { consumo_produccion_id: 22, detalles: [{ producto: 10575, producto_nombre: "GABARDINA", producto_variante: null, producto_variante_sku: null, cantidad: "120.0000" }] },
     {
       consumo_produccion_id: 23,
       detalles: [
-        { producto: 10575, producto_nombre: "GABARDINA", cantidad: "20.0000" },
-        { producto: 999, producto_nombre: null, cantidad: "5.0000" },
+        { producto: 10575, producto_nombre: "GABARDINA", producto_variante: null, producto_variante_sku: null, cantidad: "20.0000" },
+        { producto: 999, producto_nombre: null, producto_variante: null, producto_variante_sku: null, cantidad: "5.0000" },
       ],
     },
   ];
   const resumen: ProductionOrderConsumoResumen[] = [
-    { producto: 10575, producto_nombre: "GABARDINA", unidad: "M", planeado: "120.0000", ajustes: "20.0000", actual: "140.0000" },
-    { producto: 999, producto_nombre: null, unidad: null, planeado: "0.0000", ajustes: "5.0000", actual: "5.0000" },
+    { producto: 10575, producto_nombre: "GABARDINA", producto_variante: null, producto_variante_sku: null, unidad: "M", planeado: "120.0000", ajustes: "20.0000", actual: "140.0000" },
+    { producto: 999, producto_nombre: null, producto_variante: null, producto_variante_sku: null, unidad: null, planeado: "0.0000", ajustes: "5.0000", actual: "5.0000" },
   ];
 
   test("la tabla imprime consumos_resumen tal cual, con unidad y signo en ajustes", () => {
@@ -264,7 +264,7 @@ test.describe("consumos: el resumen del backend", () => {
 
   test("no recalcula: si los registros dijeran otra cosa, manda el resumen", () => {
     const distinto: ProductionOrderConsumoResumen[] = [
-      { producto: 10575, producto_nombre: "GABARDINA", unidad: "M", planeado: "1.0000", ajustes: "-0.5000", actual: "0.5000" },
+      { producto: 10575, producto_nombre: "GABARDINA", producto_variante: null, producto_variante_sku: null, unidad: "M", planeado: "1.0000", ajustes: "-0.5000", actual: "0.5000" },
     ];
     const table = pdfTable<ProductionOrderConsumoResumen>(
       documentOf(op({ consumos, consumos_resumen: distinto })).elements,
@@ -276,9 +276,9 @@ test.describe("consumos: el resumen del backend", () => {
   });
 
   test("Recalcular solo ofrece materiales con planeado, la regla con que el backend responde 400", () => {
-    expect(recalculableConsumptionProducts(resumen).map((row) => row.producto)).toEqual([10575]);
+    expect(recalculationMaterials(resumen).map((row) => row.producto)).toEqual([10575]);
     expect(
-      recalculableConsumptionProducts([
+      recalculationMaterials([
         { ...resumen[1], planeado: "0" },
         { ...resumen[1], producto: 1, planeado: "-0.0000" },
         { ...resumen[1], producto: 2, planeado: "no-numero" },

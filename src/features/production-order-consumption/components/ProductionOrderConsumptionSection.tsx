@@ -9,6 +9,7 @@ import { Button } from "@/src/components/Button";
 import { StatusBadge, type StatusBadgeConfigEntry } from "@/src/components/StatusBadge";
 import { EmptyLines, LineItemsTable, textOrDash } from "@/src/components/DetailDialogPrimitives";
 import { LayersIcon } from "@/src/components/Icons";
+import { materialVariantKey } from "@/src/utils/materialVariant";
 import { OrderChip, SheetSection } from "@/src/features/orders/components/OrderSheetPrimitives";
 import type {
   ProductionOrderConsumo,
@@ -16,6 +17,7 @@ import type {
 } from "@/src/features/production-orders/interfaces/production-order.interface";
 import {
   consumptionProductName,
+  hasPlannedConsumption,
   labelConsumptionRecords,
   productFallbackName,
 } from "../utils/consumptionRecords";
@@ -27,9 +29,9 @@ import {
 interface ProductionOrderConsumptionSectionProps {
   /** Registros en bruto de `onboarding?op_id=`, para el historial. */
   consumos: ProductionOrderConsumo[];
-  /** `consumos_resumen` del backend (EC-880): una fila por material. */
+  /** `consumos_resumen` del backend (EC-880): una fila por material y color. */
   products: ProductionOrderConsumoResumen[];
-  /** Cuántos de `products` puede recalcular el backend (`recalculableConsumptionProducts`). */
+  /** Cuántos materiales puede recalcular el backend (los de `recalculationMaterials` sin bloquear). */
   recalculableCount: number;
   /** La OP está Completada o Cancelada: el backend ya no admite el recálculo. */
   isClosed: boolean;
@@ -43,7 +45,7 @@ interface ProductionOrderConsumptionSectionProps {
 }
 
 /**
- * Sección "Consumos" del detalle de OP: una fila por PRODUCTO (planeado,
+ * Sección "Consumos" del detalle de OP: una fila por PRODUCTO y color (planeado,
  * ajustes, actual) y, plegado, el historial de registros tal como llegan.
  *
  * Las filas son `consumos_resumen` TAL CUAL las resuelve el backend (EC-880),
@@ -75,7 +77,10 @@ export function ProductionOrderConsumptionSection({
     : products.length === 0
       ? "La orden no tiene consumos que recalcular."
       : recalculableCount === 0
-        ? "Ningún material tiene consumo planeado: no hay nada que recalcular."
+        ? // Con planeado en algún renglón, lo que bloquea es otro color del material.
+          products.some(hasPlannedConsumption)
+          ? "Ningún material se puede recalcular: alguno de sus colores no tiene consumo planeado."
+          : "Ningún material tiene consumo planeado: no hay nada que recalcular."
       : undefined;
 
   return (
@@ -122,7 +127,7 @@ export function ProductionOrderConsumptionSection({
               }
             >
               {products.map((product) => (
-                <tr key={product.producto}>
+                <tr key={materialVariantKey(product.producto, product.producto_variante)}>
                   <td className="px-3 py-2 text-slate-700 dark:text-slate-200">
                     {consumptionProductName(product)}
                   </td>

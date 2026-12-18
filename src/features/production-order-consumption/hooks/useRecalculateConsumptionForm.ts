@@ -14,7 +14,7 @@ import {
   type RecalculateConsumptionField,
   type RecalculateConsumptionValues,
 } from "../schemas/recalculate-consumption.schema";
-import type { ProductionOrderConsumoResumen } from "@/src/features/production-orders/interfaces/production-order.interface";
+import type { RecalculationMaterial } from "../utils/consumptionRecords";
 import { handleRecalculateConsumptionError } from "./recalculateConsumptionErrorMessages";
 import { useRecalculateProductionOrderConsumption } from "./useRecalculateProductionOrderConsumption";
 
@@ -25,8 +25,8 @@ interface UseRecalculateConsumptionFormParams {
   opId: number;
   /** `cantidad_real_corte` de la ruta crítica, ya como texto del input ("" si no hay). */
   initialCantidad: string;
-  /** Productos que ofrece el diálogo; se copian al enviar para rotular el resultado. */
-  products: ProductionOrderConsumoResumen[];
+  /** Materiales que ofrece el diálogo; se copian al enviar para rotular el resultado. */
+  materials: RecalculationMaterial[];
 }
 
 /**
@@ -45,15 +45,15 @@ interface UseRecalculateConsumptionFormParams {
 export function useRecalculateConsumptionForm({
   opId,
   initialCantidad,
-  products,
+  materials,
 }: UseRecalculateConsumptionFormParams) {
   const [step, setStep] = useState<RecalculateConsumptionStep>("form");
   const [confirmedBody, setConfirmedBody] = useState<RecalculateConsumptionBody | null>(null);
   const [result, setResult] = useState<RecalculateConsumptionResponse | null>(null);
-  // Foto de los productos al ENVIAR: el resultado traduce `producto_id` a
-  // nombre con ella, sin depender de nada que la página pueda perder si su
+  // Foto de los materiales al ENVIAR: el resultado traduce cada producto + color
+  // a su nombre con ella, sin depender de nada que la página pueda perder si su
   // refetch del detalle falla justo después del recálculo.
-  const [submittedProducts, setSubmittedProducts] = useState<ProductionOrderConsumoResumen[]>([]);
+  const [submittedMaterials, setSubmittedMaterials] = useState<RecalculationMaterial[]>([]);
   const [formMessage, setFormMessage] = useState<string | undefined>(undefined);
   // Envío en curso, síncrono: `isPending` llega hasta el siguiente render y el
   // POST no es idempotente en efectos (mueve inventario).
@@ -134,7 +134,7 @@ export function useRecalculateConsumptionForm({
     submittingRef.current = true;
     clearServerErrors();
     setFormMessage(undefined);
-    setSubmittedProducts(products);
+    setSubmittedMaterials(materials);
     try {
       const response = await mutateAsync(confirmedBody);
       setResult(response);
@@ -152,7 +152,7 @@ export function useRecalculateConsumptionForm({
     step,
     confirmedBody,
     result,
-    submittedProducts,
+    submittedMaterials,
     formMessage,
     isPending,
     getError,

@@ -27,6 +27,8 @@ export interface ProductVariantSelectorParams {
   q?: string;
   /** Solo variantes con (`true`) o sin (`false`) BOM activo. */
   tiene_bom?: boolean;
+  /** Solo las variantes de este producto. */
+  producto?: number;
   /**
    * Resuelve estos ids (máx. 500) aunque estén inactivos; el backend ignora
    * entonces `q` y los filtros, y sin `limit` los devuelve todos en una página.

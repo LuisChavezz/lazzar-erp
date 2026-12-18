@@ -32,6 +32,8 @@ export type RotationAgrupar = (typeof ROTATION_AGRUPAR)[number];
 /** Insumo que menos alcanza en el BOM de la variante. */
 export interface RotationLimitante {
   componente_id: number;
+  /** Color del insumo; `null` sin color. `componente_nombre` ya lo trae. */
+  componente_variante_id: number | null;
   componente_nombre: string;
 }
 

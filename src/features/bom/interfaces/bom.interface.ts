@@ -23,6 +23,11 @@ export interface BomDetalle {
   componente: number;
   /** Nombre legible del componente — resuelto por el backend */
   componente_nombre: string | null;
+  /** Color del material (variante del `componente`, nucleo-erp#1930); `null` sin color. */
+  componente_variante: number | null;
+  componente_variante_sku: string | null;
+  /** Nombre del color. `componente_nombre` no lo incluye (`materialNameWithColor`). */
+  componente_variante_color: string | null;
   /** Identificador de la unidad de medida */
   unidad: number;
   /** Clave legible de la unidad de medida — resuelta por el backend */
@@ -87,6 +92,11 @@ export interface BomBulkDetalle {
   bom: number;
   variante_produccion: number | null;
   componente: number;
+  /** Color del material (variante del `componente`, nucleo-erp#1930); `null` sin color. */
+  componente_variante: number | null;
+  componente_variante_sku: string | null;
+  /** Nombre del color. `componente_nombre` no lo incluye (`materialNameWithColor`). */
+  componente_variante_color: string | null;
   unidad: number;
 }
 
