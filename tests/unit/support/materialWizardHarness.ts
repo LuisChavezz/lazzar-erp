@@ -2,15 +2,26 @@ import type { Page } from "@playwright/test";
 import { bundleForBrowser } from "./browserBundle";
 
 /**
- * Asistentes de lista de materiales (alta de BOM y alta de SKU de muestra) con
- * sus componentes y hooks REALES en Chromium. Solo se sustituyen `v1_api` (un
- * backend en memoria que anota cada petición) y la empresa de la sesión.
+ * Asistentes de lista de materiales (alta de BOM y alta de SKU de muestra) y la
+ * edición de una BOM, con sus componentes y hooks REALES en Chromium. Solo se
+ * sustituyen `v1_api` (un backend en memoria que anota cada petición), la sesión
+ * con su empresa y `next/link`.
  *
  * Catálogo: SHIFON (#1) con NEGRO (901, con existencia) y GRIS (902, sin
  * existencia); GABARDINA (#2) sin colores activos; HILO (#3) con un solo color.
  */
 
 const STUBS = {
+  "next-auth/react": `
+    exports.useSession = function () {
+      return { data: { user: { role: "user", permissions: window.__permissions } }, status: "authenticated" };
+    };
+  `,
+  "next/link": `
+    var React = require("react");
+    exports.__esModule = true;
+    exports.default = function (props) { return React.createElement("a", props); };
+  `,
   "@/src/features/workspace/hooks/useSessionCompany": `
     exports.useSessionCompany = function () { return { status: "ready", companyId: 1 }; };
     exports.useSessionCompanyId = function () { return 1; };
@@ -45,21 +56,26 @@ const STUBS = {
         var id = Number(new URLSearchParams(url.split("?")[1]).get("producto_variante_id"));
         return reply(id === 902 ? [{ cantidad: "0.0000" }] : [{ cantidad: "0.0000" }, { cantidad: "5.5000" }]);
       }
-      if (url.indexOf("/produccion/lista-material") === 0) return reply(window.__savedBom);
+      if (url.indexOf("/produccion/lista-material") === 0) {
+        // La primera lectura es la de la pantalla; las demás ven lo que cambió después.
+        window.__bomReads = (window.__bomReads || 0) + 1;
+        if (window.__bomReads > 1 && window.__fail.freshBom) return Promise.reject(new Error("sin red"));
+        return reply(window.__bomReads > 1 && window.__freshBom ? window.__freshBom : window.__savedBom);
+      }
       if (/unidad/.test(url)) return reply([{ id: 12, clave: "MTR", nombre: "Metro", activo: true }]);
       if (/color/.test(url)) return reply([]);
       return reply([]);
     };
-    var post = function (url, body) {
-      window.__requests.push({ method: "post", url: url, body: JSON.parse(JSON.stringify(body)) });
+    var write = function (method) { return function (url, body) {
+      window.__requests.push({ method: method, url: url, body: JSON.parse(JSON.stringify(body)) });
       if (window.__postError) {
         var axios = require("axios");
         var response = { status: 400, statusText: "", headers: {}, config: {}, data: window.__postError };
         return Promise.reject(new axios.AxiosError("Request failed", "ERR_BAD_REQUEST", undefined, undefined, response));
       }
       return reply([]);
-    };
-    exports.v1_api = { get: get, post: post };
+    }; };
+    exports.v1_api = { get: get, post: write("post"), patch: write("patch") };
   `,
 };
 
@@ -69,8 +85,11 @@ const scripts = new Map<string, string>();
 /** Lo que cambia el backend falso; se fija antes de montar. */
 export interface WizardBackend {
   savedBom?: unknown[];
+  /** Lo que responde la BOM desde la segunda lectura. */
+  freshBom?: unknown[];
+  permissions?: string[];
   postError?: unknown;
-  fail?: { colors?: boolean; stock?: boolean };
+  fail?: { colors?: boolean; stock?: boolean; freshBom?: boolean };
   holdColors?: boolean;
 }
 
@@ -90,6 +109,8 @@ export const mountWizard = async (
   }
   const setup = `
     window.__savedBom = ${JSON.stringify(backend.savedBom ?? [])};
+    window.__freshBom = ${JSON.stringify(backend.freshBom ?? null)};
+    window.__permissions = ${JSON.stringify(backend.permissions ?? [])};
     window.__postError = ${JSON.stringify(backend.postError ?? null)};
     window.__fail = ${JSON.stringify(backend.fail ?? {})};
     window.__holdColors = ${Boolean(backend.holdColors)};
@@ -119,7 +140,7 @@ export const mountWizard = async (
 };
 
 export interface WizardRequest {
-  method: "get" | "post";
+  method: "get" | "post" | "patch";
   url: string;
   params?: Record<string, unknown>;
   body?: Record<string, unknown> & { materia_prima_detalle: Record<string, unknown>[] };
@@ -128,11 +149,11 @@ export interface WizardRequest {
 export const requestsOf = (page: Page): Promise<WizardRequest[]> =>
   page.evaluate(() => (window as unknown as { __requests: WizardRequest[] }).__requests);
 
-/** Cuerpo del último POST; falla si no hubo. */
+/** Cuerpo del último POST o PATCH; falla si no hubo. */
 export const lastPost = async (page: Page) => {
-  const post = (await requestsOf(page)).findLast((request) => request.method === "post");
-  if (!post?.body) throw new Error("No se envió ningún POST");
-  return post.body;
+  const write = (await requestsOf(page)).findLast((request) => request.method !== "get");
+  if (!write?.body) throw new Error("No se envió nada");
+  return write.body;
 };
 
 /** Paso 1: marca (o desmarca) estos materiales y continúa. */

@@ -1,7 +1,7 @@
 import { isAxiosError } from "axios";
 import { lineFieldMessages, readDrfLineErrors } from "@/src/utils/drfLineErrors";
 
-/** Campos de un material con input propio en el Paso 2 del alta de BOM. */
+/** Campos de un material con input propio en el alta y en la edición de la BOM. */
 const MATERIAL_INPUT_FIELDS = [
   "cantidad",
   "unidad",
@@ -11,14 +11,14 @@ const MATERIAL_INPUT_FIELDS = [
 ];
 
 /**
- * Errores por renglón del 400 de `POST /produccion/lista-material/`
+ * Errores por renglón del 400 de `lista-material/` (`POST` del alta y `PATCH` de la edición)
  * (`{"materia_prima_detalle": {"1": {"componente_variante": ["..."]}}}`), con las
  * mismas llaves que la validación del cliente: `materia_prima_detalle.{i}.{campo}`,
  * o `materia_prima_detalle.{i}` si el campo no tiene input (`componente`, donde
  * llega "Material repetido"). El índice es el del arreglo enviado, el orden en
  * pantalla. Vacío si el rechazo no es de un renglón: ese lo dice el toast.
  */
-export function bomCreateFieldErrors(error: unknown): Record<string, string> {
+export function bomFieldErrors(error: unknown): Record<string, string> {
   if (!isAxiosError(error) || error.response?.status !== 400) return {};
   const data: unknown = error.response.data;
   if (!data || typeof data !== "object") return {};

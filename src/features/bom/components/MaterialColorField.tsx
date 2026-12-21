@@ -3,7 +3,7 @@
 import { FormSelect } from "@/src/components/FormSelect";
 import { PlusIcon } from "@/src/components/Icons";
 import type { FormFieldError } from "@/src/utils/getFieldError";
-import type { MaterialColorsState } from "../hooks/useMaterialColors";
+import type { MaterialColorOption, MaterialColorsState } from "../hooks/useMaterialColors";
 import { useVariantStock } from "../hooks/useVariantStock";
 import {
   colorMixWarning,
@@ -41,17 +41,26 @@ interface MaterialColorFieldProps {
   colors: MaterialColorsState;
   /** Renglones de la BOM ya guardada con la que se fusionará el alta. */
   savedRows?: readonly SavedMaterialRow[];
+  /**
+   * Edición de una BOM: el color con que el renglón está guardado. Se puede
+   * conservar o volver a elegir aunque su variante ya no esté activa, y no se
+   * revisa su existencia: el aviso es para un color recién elegido.
+   */
+  currentColor?: MaterialColorOption;
+  /** `false`: no avisar de la mezcla con y sin color (nada cambió en el material). */
+  warnColorMix?: boolean;
   error?: FormFieldError;
   disabled?: boolean;
   onChange: (variantId: number | null) => void;
-  onAddColor: () => void;
-  onRemove: () => void;
+  /** Sin ellos no se ofrece agregar ni quitar renglones (edición de una BOM). */
+  onAddColor?: () => void;
+  onRemove?: () => void;
   onRetryColors: () => void;
 }
 
 /**
  * Color de un renglón de material en el Paso 2 de los asistentes de BOM y de SKU
- * de muestra: el select, "Agregar otro color" (en el último renglón del material)
+ * de muestra, y en la edición de una BOM: el select, "Agregar otro color" (en el último renglón del material)
  * y los avisos, que nunca bloquean. El color es opcional: "Sin color" es lo de siempre.
  *
  * Un color ya usado en otro renglón del mismo material sale deshabilitado con su
@@ -65,6 +74,8 @@ export function MaterialColorField({
   index,
   colors,
   savedRows,
+  currentColor,
+  warnColorMix = true,
   error,
   disabled = false,
   onChange,
@@ -73,7 +84,7 @@ export function MaterialColorField({
   onRetryColors,
 }: MaterialColorFieldProps) {
   const { componente, componente_variante: value } = rows[index];
-  const stock = useVariantStock(value);
+  const stock = useVariantStock(value === currentColor?.id ? null : value);
 
   const options = colors.status === "ready" ? colors.options : [];
   const taken = takenColors(rows, index);
@@ -89,10 +100,18 @@ export function MaterialColorField({
     : options.length > 0 && !hasUnusedColor
       ? ALL_COLORS_USED_HINT
       : null;
-  const mixWarning = isLast ? colorMixWarning(rows, componente, materialName, savedRows) : null;
+  const mixWarning =
+    warnColorMix && isLast ? colorMixWarning(rows, componente, materialName, savedRows) : null;
+  // El color guardado que el catálogo ya no ofrece (su variante se dio de baja).
+  const retiredColor =
+    currentColor && !options.some((option) => option.id === currentColor.id) ? currentColor : null;
   // Elegido pero fuera de la lista (aún carga, falló o se dio de baja): el select
   // debe seguir diciendo que hay un color, no brincar a otra opción.
-  const isMissing = value !== null && value !== COLOR_PENDING && !options.some((o) => o.id === value);
+  const isMissing =
+    value !== null &&
+    value !== COLOR_PENDING &&
+    value !== retiredColor?.id &&
+    !options.some((o) => o.id === value);
 
   const usedSuffix = (variant: number | null) => (taken.has(variant) ? " (ya está en otro renglón)" : "");
 
@@ -106,7 +125,7 @@ export function MaterialColorField({
             aria-label={`Color de ${materialName}, renglón ${index + 1}`}
             value={value === null ? WITHOUT_COLOR : String(value)}
             // Sin colores que ofrecer, un color ya elegido aún se puede quitar.
-            disabled={disabled || colors.status !== "ready" || (noColors && !isMissing)}
+            disabled={disabled || colors.status !== "ready" || (noColors && !isMissing && !retiredColor)}
             onChange={(event) =>
               onChange(event.target.value === WITHOUT_COLOR ? null : Number(event.target.value))
             }
@@ -120,6 +139,17 @@ export function MaterialColorField({
             <option value={WITHOUT_COLOR} disabled={taken.has(null)} className={OPTION_CLASS}>
               {colors.status === "loading" ? "Cargando colores..." : `Sin color${usedSuffix(null)}`}
             </option>
+            {retiredColor && (
+              <option
+                value={retiredColor.id}
+                disabled={taken.has(retiredColor.id)}
+                className={OPTION_CLASS}
+              >
+                {retiredColor.label}
+                {colors.status === "ready" ? " (inactivo)" : ""}
+                {usedSuffix(retiredColor.id)}
+              </option>
+            )}
             {isMissing && (
               <option value={String(value)} className={OPTION_CLASS}>
                 {colors.status === "ready" ? "Color no disponible" : "Color ya elegido"}
@@ -138,7 +168,7 @@ export function MaterialColorField({
             ))}
           </FormSelect>
         </div>
-        {isRepeated && (
+        {onRemove && isRepeated && (
           <button
             type="button"
             onClick={onRemove}
@@ -173,7 +203,7 @@ export function MaterialColorField({
           {mixWarning}
         </p>
       )}
-      {isLast && !noColors && (
+      {onAddColor && isLast && !noColors && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <button
             type="button"

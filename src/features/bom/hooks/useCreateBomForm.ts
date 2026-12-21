@@ -11,7 +11,7 @@ import {
   type MateriaPrimaDetalleFormValues,
 } from "@/src/features/bom/schemas/bom.schema";
 import { useCreateListaMaterial } from "@/src/features/bom/hooks/useCreateListaMaterial";
-import { bomCreateFieldErrors } from "@/src/features/bom/utils/bomCreateFieldErrors";
+import { bomFieldErrors } from "@/src/features/bom/utils/bomFieldErrors";
 import {
   createMaterialRowActions,
   keepMaterialRows,
@@ -52,7 +52,7 @@ const newMaterialRow = (
  * Validation errors are keyed by their Zod issue path joined with "." — e.g.
  * `materia_prima_detalle.0.cantidad` — so per-item fields can look up their own
  * error. Los del servidor por renglón llegan con esas mismas llaves
- * (`bomCreateFieldErrors`).
+ * (`bomFieldErrors`).
  *
  * Vive en el orquestador del asistente (`BomStepManager`), no en un paso: los
  * pasos se desmontan al cambiar, y así regresar al Paso 1 conserva lo capturado
@@ -114,7 +114,7 @@ export function useCreateBomForm({
         onSuccess();
       } catch (error) {
         // El toast de error lo maneja el hook de mutación; aquí, su renglón.
-        setErrors(bomCreateFieldErrors(error));
+        setErrors(bomFieldErrors(error));
       }
     },
   });
