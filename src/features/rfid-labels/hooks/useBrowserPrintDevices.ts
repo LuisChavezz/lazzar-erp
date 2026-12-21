@@ -176,4 +176,4 @@ export function useBrowserPrintDevices(): UseBrowserPrintDevicesResult {
   };
 }
 
-export { deviceKey, errorToText };
+export { deviceKey };

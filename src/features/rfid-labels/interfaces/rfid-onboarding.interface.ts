@@ -11,7 +11,8 @@
  * - GET con error de validación → 400 con `{...forma vacía, error}`.
  * - POST → registra la impresión (mismo `store_impresion` que
  *   `registrar-impresion`, así que hereda los arreglos de EPC-duplicado (409) y
- *   sucursal-requerida (400)); responde `EtiquetaRFIDSerializer` (`EtiquetaRFID`).
+ *   sucursal-requerida (400)); responde la fila ligera del listado
+ *   (`EtiquetaRFIDRow`), sin `etiquetas` ni `zpl_enviado` (nucleo-erp#1488).
  */
 
 /** Un resultado del buscador. `tipo` distingue si se imprime por variante (SKU
