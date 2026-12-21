@@ -11,7 +11,12 @@ import {
   type MateriaPrimaDetalleFormValues,
 } from "@/src/features/bom/schemas/bom.schema";
 import { useCreateListaMaterial } from "@/src/features/bom/hooks/useCreateListaMaterial";
-import { keepMaterialRows } from "@/src/features/bom/utils/materialColorRows";
+import { bomCreateFieldErrors } from "@/src/features/bom/utils/bomCreateFieldErrors";
+import {
+  createMaterialRowActions,
+  keepMaterialRows,
+  withColorOnlyIfChosen,
+} from "@/src/features/bom/utils/materialColorRows";
 import toast from "react-hot-toast";
 import { getSessionCompanyBlockMessage } from "@/src/features/workspace/utils/sessionCompanyMessages";
 
@@ -28,6 +33,7 @@ const newMaterialRow = (
 ): MateriaPrimaDetalleFormValues => ({
   variante_produccion: null,
   componente,
+  componente_variante: null,
   cantidad: 1,
   // La unidad del catálogo, si el material ya tiene; si no, se elige.
   unidad: unidad ?? 0,
@@ -45,7 +51,8 @@ const newMaterialRow = (
  *
  * Validation errors are keyed by their Zod issue path joined with "." — e.g.
  * `materia_prima_detalle.0.cantidad` — so per-item fields can look up their own
- * error.
+ * error. Los del servidor por renglón llegan con esas mismas llaves
+ * (`bomCreateFieldErrors`).
  *
  * Vive en el orquestador del asistente (`BomStepManager`), no en un paso: los
  * pasos se desmontan al cambiar, y así regresar al Paso 1 conserva lo capturado
@@ -100,10 +107,14 @@ export function useCreateBomForm({
       setErrors({});
 
       try {
-        await createListaMaterial(parsed.data);
+        await createListaMaterial({
+          ...parsed.data,
+          materia_prima_detalle: parsed.data.materia_prima_detalle.map(withColorOnlyIfChosen),
+        });
         onSuccess();
-      } catch {
-        // El toast de error lo maneja el hook de mutación.
+      } catch (error) {
+        // El toast de error lo maneja el hook de mutación; aquí, su renglón.
+        setErrors(bomCreateFieldErrors(error));
       }
     },
   });
@@ -127,7 +138,7 @@ export function useCreateBomForm({
 
   /**
    * Fija los materiales elegidos en el Paso 1. Los que siguen seleccionados
-   * CONSERVAN lo ya capturado; los nuevos entran con los defaults. Se limpian los
+   * CONSERVAN lo ya capturado, con todos sus colores; los nuevos entran con los defaults. Se limpian los
    * errores: los índices por renglón dejan de corresponder.
    */
   const setMaterials = (
@@ -143,6 +154,14 @@ export function useCreateBomForm({
     setErrors({});
   };
 
+  const rowActions = createMaterialRowActions<MateriaPrimaDetalleFormValues>({
+    getRows: () => form.getFieldValue("materia_prima_detalle"),
+    setRows: (rows) => form.setFieldValue("materia_prima_detalle", rows),
+    // La unidad es la del material: la ya elegida vale para sus otros colores.
+    makeRow: (source) => newMaterialRow(source.componente, source.unidad),
+    onIndexesShifted: () => setErrors({}),
+  });
+
   // Delega el submit del <form> en TanStack Form.
   const handleFormSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -156,6 +175,7 @@ export function useCreateBomForm({
     getError,
     clearError,
     setMaterials,
+    ...rowActions,
     handleFormSubmit,
   };
 }

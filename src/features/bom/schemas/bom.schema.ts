@@ -1,4 +1,8 @@
 import { z } from "zod";
+import {
+  componenteVarianteSchema,
+  refineUniqueMaterialColors,
+} from "../utils/materialColorRows";
 
 /**
  * Renglón de materia prima dentro de la lista de materiales.
@@ -6,11 +10,13 @@ import { z } from "zod";
  * `variante_produccion` siempre viaja como `null` desde este formulario.
  * `unidad` usa `0` como centinela de "sin seleccionar" (mismo criterio que los
  * selectores de producto/color/talla en el resto de la app), por lo que se
- * exige un entero positivo.
+ * exige un entero positivo. `componente_variante` es el color del material:
+ * `null` sin color; en el payload solo viaja si se eligió uno.
  */
 export const MateriaPrimaDetalleFormSchema = z.object({
   variante_produccion: z.null(),
   componente: z.number().int().positive("El componente es requerido"),
+  componente_variante: componenteVarianteSchema,
   cantidad: z.number().positive("La cantidad debe ser mayor a 0"),
   unidad: z.number().int().positive("La unidad es requerida"),
   obligatorio: z.boolean(),
@@ -32,7 +38,8 @@ export const ListaMaterialFormSchema = z.object({
   observaciones: z.string(),
   materia_prima_detalle: z
     .array(MateriaPrimaDetalleFormSchema)
-    .min(1, "Agrega al menos un material"),
+    .min(1, "Agrega al menos un material")
+    .superRefine(refineUniqueMaterialColors),
 });
 
 export type MateriaPrimaDetalleFormValues = z.infer<

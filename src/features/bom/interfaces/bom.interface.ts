@@ -60,6 +60,8 @@ export interface Bom {
 export interface MateriaPrimaDetalleCreate {
   variante_produccion: number | null;
   componente: number;
+  /** Color del material (variante del `componente`). Se omite sin color. */
+  componente_variante?: number;
   cantidad: number;
   unidad: number;
   obligatorio: boolean;

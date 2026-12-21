@@ -145,3 +145,42 @@ export const colorMixWarning = (
       : materialNameWithColor(materialName, opposite.componente_variante_color);
   return `La lista de materiales guardada ya tiene ${savedName}: la OP consumirá los dos renglones.`;
 };
+
+interface MaterialRowActionsParams<T extends MaterialColorRow> {
+  getRows: () => readonly T[];
+  setRows: (rows: T[]) => void;
+  /** Renglón con los defaults del asistente para el mismo material que `source`. */
+  makeRow: (source: T) => T;
+  /** Entró o salió un renglón: los errores por índice dejan de corresponder. */
+  onIndexesShifted: () => void;
+}
+
+/** Lo que `MaterialColorField` hace sobre los renglones, igual en los dos asistentes. */
+export const createMaterialRowActions = <T extends MaterialColorRow>({
+  getRows,
+  setRows,
+  makeRow,
+  onIndexesShifted,
+}: MaterialRowActionsParams<T>) => ({
+  /** "Agregar otro color": otro renglón del mismo material, con el color por elegir. */
+  addColorRow: (index: number) => {
+    const source = getRows()[index];
+    if (!source) return;
+    setRows(insertMaterialRow(getRows(), { ...makeRow(source), componente_variante: COLOR_PENDING }));
+    onIndexesShifted();
+  },
+  /** Quita un renglón de un material repetido. El último se quita desde el Paso 1. */
+  removeRow: (index: number) => {
+    const rows = getRows();
+    if (!rows[index] || countMaterialRows(rows, rows[index].componente) < 2) return;
+    setRows(rows.filter((_, position) => position !== index));
+    onIndexesShifted();
+  },
+  setRowColor: (index: number, variantId: number | null) => {
+    setRows(
+      getRows().map((row, position) =>
+        position === index ? { ...row, componente_variante: variantId } : row,
+      ),
+    );
+  },
+});

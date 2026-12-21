@@ -84,5 +84,9 @@ export const useMaterialColors = (materialIds: readonly number[]) => {
     return { status: isInitialError ? "error" : "loading" };
   };
 
-  return { colorsOf, refetch };
+  /** Nombre del color de una variante; `null` sin color o si aún no se conoce. */
+  const colorLabel = (materialId: number, variantId: number | null): string | null =>
+    data?.byMaterial.get(materialId)?.find((option) => option.id === variantId)?.label ?? null;
+
+  return { colorsOf, colorLabel, refetch };
 };
