@@ -8,8 +8,7 @@ export type SendZplResult =
 /** Espera máxima por etiqueta antes de darla por no-confirmada. El SDK de
  *  Browser Print no pone timeout ni garantiza que se invoque alguno de sus dos
  *  callbacks (si el agente acepta la conexión y nunca responde, no llega nada),
- *  así que la espera la acota quien lo usa. Misma disciplina que el botón de
- *  reimpresión del historial. */
+ *  así que la espera la acota quien lo usa. */
 export const SEND_LABEL_TIMEOUT_MS = 15000;
 
 /**
@@ -51,10 +50,20 @@ export function sendZplToDevice(
       timeoutMs,
     );
 
-    device.send(
-      zpl,
-      () => finish({ ok: true }),
-      (detail) => finish({ ok: false, detail: errorToText(detail), timedOut: false }),
-    );
+    // Si el SDK lanza en vez de llamar a sus callbacks, es un fallo más: dejarlo
+    // salir rechazaría la promesa y dejaría vivo el watchdog.
+    try {
+      device.send(
+        zpl,
+        () => finish({ ok: true }),
+        (detail) => finish({ ok: false, detail: errorToText(detail), timedOut: false }),
+      );
+    } catch (error) {
+      finish({
+        ok: false,
+        detail: error instanceof Error ? error.message : errorToText(error),
+        timedOut: false,
+      });
+    }
   });
 }
