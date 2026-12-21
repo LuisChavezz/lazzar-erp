@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import Script from "next/script";
 import toast from "react-hot-toast";
 import {
@@ -23,18 +23,15 @@ import {
   deviceLabel,
   DETECTION_TONE,
   detectionMessage,
-  errorToText as errorDetailToText,
   useBrowserPrintDevices,
 } from "../hooks/useBrowserPrintDevices";
 import { RfidLabelBarcodeGraphic } from "./RfidLabelBarcodeGraphic";
 import { RfidLabelZplBlock } from "./RfidLabelZplBlock";
+import { RfidLabelSelector } from "./RfidLabelSelector";
 import { useRfidLabelDetail } from "../hooks/useRfidLabelDetail";
+import { useRfidLabelReprint, type RfidLabelReprint } from "../hooks/useRfidLabelReprint";
+import { LABEL_ZPL_REJECTION_MESSAGE, printedEpc } from "../utils/rebuildLabelZpl";
 import type { EtiquetaRFID } from "../interfaces/rfid-label.interface";
-
-/** Única redacción para "este registro no trae ZPL": la comparten el estado
- *  vacío de la sección de ZPL y el motivo por el que se bloquea la impresión.
- *  Es la misma condición, no debe decirse de dos maneras. */
-const SIN_ZPL_MESSAGE = "Sin ZPL registrado para esta impresión.";
 
 const BROWSER_PRINT_SDK_SRC = "/vendor/browser-print/BrowserPrint-3.1.250.min.js";
 const BROWSER_PRINT_ZEBRA_SDK_SRC =
@@ -44,46 +41,22 @@ const BROWSER_PRINT_ZEBRA_SDK_SRC =
  * Sección de impresión Zebra: detección REAL de impresoras contra el agente
  * local de Browser Print (`127.0.0.1`), sin backend de por medio.
  *
- * "Imprimir etiqueta" REENVÍA el ZPL ya almacenado de ESTE evento histórico
- * (`zpl_enviado`) a la impresora seleccionada. No es una impresión nueva: no
- * se registra nada en el backend, no se generan EPCs y no se llama a
- * `POST /registrar-impresion/` —los EPCs de `etiquetas[]` ya se usaron una vez
- * y volver a registrarlos chocaría con el rechazo de EPC duplicado—. El caso
- * de uso es "la etiqueta física se dañó, sácala otra vez".
+ * "Imprimir" REPONE las etiquetas elegidas de ESTE evento histórico, cada una
+ * con su propio EPC (`useRfidLabelReprint`, EC-1156); una impresión sin RFID
+ * reenvía su ZPL guardado tal cual. No es una impresión nueva: no se registra
+ * nada en el backend, no se generan EPCs y no se llama a
+ * `POST /registrar-impresion/`. El caso de uso es "la etiqueta física se dañó,
+ * sácala otra vez". Exige `C-WMS-ETIQUETAS`, igual que "Copiar".
  *
  * El ZPL de la sección de arriba con su botón de copiar sigue siendo la
- * salida manual cuando no hay agente —el mismo patrón de degradación que usa
+ * salida manual cuando no hay agente —el mismo patrón de degradación que usaba
  * el workspace de QA en `nucleo-erp`.
  */
-function BrowserPrintSection({ zpl }: { zpl: string | null }) {
+function BrowserPrintSection({ reprint }: { reprint: RfidLabelReprint }) {
   // El SDK de Zebra depende de que `BrowserPrint` ya exista (usa
   // `BrowserPrint.Device`), y `next/script` no garantiza orden entre dos
   // scripts: el segundo se monta hasta que el primero terminó de cargar.
   const [coreLoaded, setCoreLoaded] = useState(false);
-  const [isSending, setIsSending] = useState(false);
-
-  // Esta sección se desmonta al cerrarse el diálogo (Radix desmonta su
-  // contenido) y los callbacks del SDK no se pueden cancelar. Sin esto, un
-  // envío en vuelo mostraría su toast cuando el usuario ya cerró el diálogo o
-  // está viendo otra etiqueta. Mismo patrón que el `aliveRef` de
-  // `useBrowserPrintDevices`, que existe por esta misma razón.
-  const aliveRef = useRef(true);
-  // Token del envío en vuelo (`null` = ninguno). Hace dos trabajos:
-  //   1. Guarda contra doble clic — `disabled` solo surte efecto tras el
-  //      re-render, así que dos clics en el mismo tick pasarían los dos.
-  //   2. Token de resolución — el watchdog y los callbacks reales del SDK
-  //      compiten por el mismo token y solo el primero en llegar resuelve. Sin
-  //      esto, un callback tardío del SDK contradice al toast del watchdog
-  //      ("no se confirmó" seguido de "enviada").
-  const pendingSendRef = useRef<object | null>(null);
-  const watchdogRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => {
-    aliveRef.current = true;
-    return () => {
-      aliveRef.current = false;
-      if (watchdogRef.current) clearTimeout(watchdogRef.current);
-    };
-  }, []);
 
   const {
     status,
@@ -97,83 +70,16 @@ function BrowserPrintSection({ zpl }: { zpl: string | null }) {
     handleSdkError,
   } = useBrowserPrintDevices();
 
+  const { zpls, blockedReason, progress, failure, send } = reprint;
+  const isSending = progress !== null;
   const tone = DETECTION_TONE[status];
   const hasDevices = devices.length > 0;
 
-  const printerReady = status === "detectado" && selectedDevice !== null;
+  const printer = status === "detectado" ? selectedDevice : null;
   // Motivo por el que NO se puede imprimir, o `null` si sí se puede. Se usa
-  // tanto para deshabilitar como para explicarlo en el `title`.
-  const printBlockedReason = !zpl
-    ? SIN_ZPL_MESSAGE
-    : !printerReady
-      ? "Necesitas una impresora detectada por Browser Print."
-      : null;
-
-  /**
-   * Cierra el envío identificado por `token`, si sigue siendo el que está en
-   * vuelo y el diálogo sigue montado. Devuelve `false` cuando otro camino ya
-   * lo resolvió (watchdog vs. callback real) o cuando el diálogo se cerró: en
-   * ambos casos quien llama NO debe mostrar feedback, porque sería un toast
-   * contradictorio o huérfano.
-   */
-  const resolveSend = (token: object) => {
-    if (!aliveRef.current || pendingSendRef.current !== token) return false;
-    pendingSendRef.current = null;
-    if (watchdogRef.current) {
-      clearTimeout(watchdogRef.current);
-      watchdogRef.current = null;
-    }
-    setIsSending(false);
-    return true;
-  };
-
-  const handlePrint = () => {
-    if (pendingSendRef.current || !zpl || !selectedDevice) return;
-    if (typeof selectedDevice.send !== "function") {
-      toast.error("La impresora detectada no expone el método de envío del SDK.");
-      return;
-    }
-
-    const token = {};
-    pendingSendRef.current = token;
-    setIsSending(true);
-
-    // El SDK no pone timeout ni garantiza que alguno de los dos callbacks se
-    // invoque (si el agente acepta la conexión y nunca responde, o si ni
-    // siquiera pudo crear el XHR, no llega nada). Sin esto el botón se
-    // quedaría en "Enviando..." hasta cerrar el diálogo. NO se afirma que
-    // haya fallado: el XHR ya salió y no se puede cancelar, así que la
-    // etiqueta pudo imprimirse igual — el mensaje lo dice explícitamente para
-    // que el usuario revise antes de reintentar y no saque dos etiquetas.
-    watchdogRef.current = setTimeout(() => {
-      if (!resolveSend(token)) return;
-      toast.error(
-        "Browser Print no confirmó el envío. La etiqueta pudo imprimirse de todos modos: revisa la impresora antes de reintentar."
-      );
-    }, 15000);
-
-    // El ZPL va tal cual: el SDK lo serializa por dentro (ver
-    // `browser-print.d.ts`). Mismo uso que el workspace de QA en `nucleo-erp`.
-    selectedDevice.send(
-      zpl,
-      () => {
-        if (!resolveSend(token)) return;
-        toast.success(`Etiqueta enviada a ${deviceLabel(selectedDevice)}`);
-      },
-      (detail) => {
-        // El log sí es incondicional: es diagnóstico, no feedback al usuario,
-        // y un fallo tardío o post-cierre sigue siendo información útil.
-        console.error("[BrowserPrint] envío fallido", detail);
-        if (!resolveSend(token)) return;
-        const extra = errorDetailToText(detail);
-        toast.error(
-          extra
-            ? `No se pudo imprimir la etiqueta: ${extra}`
-            : "No se pudo imprimir la etiqueta. Revisa Browser Print y la impresora."
-        );
-      }
-    );
-  };
+  // tanto para deshabilitar como para explicarlo.
+  const printBlockedReason =
+    blockedReason ?? (printer ? null : "Necesitas una impresora detectada por Browser Print.");
 
   return (
     <div>
@@ -208,7 +114,7 @@ function BrowserPrintSection({ zpl }: { zpl: string | null }) {
             <FormSelect
               label="Impresora detectada"
               value={selectedKey ?? ""}
-              disabled={!hasDevices}
+              disabled={!hasDevices || isSending}
               onChange={(event) => selectDevice(event.target.value)}
               options={
                 hasDevices
@@ -244,14 +150,17 @@ function BrowserPrintSection({ zpl }: { zpl: string | null }) {
               <button
                 type="button"
                 onClick={retry}
-                className="text-xs font-medium text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 transition-colors cursor-pointer"
+                disabled={isSending}
+                className="text-xs font-medium text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Reintentar detección
               </button>
             )}
             <Button
               variant="primary"
-              onClick={handlePrint}
+              onClick={() => {
+                if (printer) void send(printer);
+              }}
               disabled={printBlockedReason !== null || isSending}
               title={printBlockedReason ?? undefined}
               leftIcon={
@@ -262,24 +171,40 @@ function BrowserPrintSection({ zpl }: { zpl: string | null }) {
                 )
               }
             >
-              {isSending ? "Enviando..." : "Imprimir etiqueta"}
+              {isSending
+                ? progress.total > 1
+                  ? `Enviando ${progress.current} de ${progress.total}...`
+                  : "Enviando..."
+                : zpls.length > 1
+                  ? `Imprimir ${zpls.length} etiquetas`
+                  : "Imprimir etiqueta"}
             </Button>
           </div>
         </div>
 
-        {/* Motivo del bloqueo cuando es por el ZPL: el de "no hay impresora"
-            ya lo explican los mensajes de estado de abajo, no se repite. */}
-        {!zpl && (
+        {/* Motivo del bloqueo a la vista: el de "no hay impresora" ya lo
+            explican los mensajes de estado, no se repite. */}
+        {blockedReason !== null && !isSending && (
           <p className="mt-2 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-            {SIN_ZPL_MESSAGE} No hay nada que reenviar a la impresora.
+            No se puede imprimir: {blockedReason}
+          </p>
+        )}
+
+        {failure && (
+          <p
+            role="alert"
+            className="mt-3 rounded-xl border border-amber-200 dark:border-amber-500/25 bg-amber-50 dark:bg-amber-500/10 px-4 py-3 text-xs text-amber-800 dark:text-amber-300 break-words"
+          >
+            {failure}
           </p>
         )}
 
         {status === "no-detectado" && (
           <p className="mt-2 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
             No se pudo contactar al agente local de Zebra Browser Print en este equipo.
-            Verifica que esté instalado y en ejecución. Mientras tanto puedes copiar el
-            ZPL de arriba y enviarlo a la impresora por otro medio.
+            Verifica que esté instalado y en ejecución.
+            {blockedReason === null &&
+              " Mientras tanto puedes copiar el ZPL de arriba y enviarlo a la impresora por otro medio."}
             {errorDetail && (
               <span className="block mt-1 font-mono text-slate-400 dark:text-slate-500 break-all">
                 {errorDetail}
@@ -330,6 +255,58 @@ const RfidLabelPreview = ({ etiqueta }: { etiqueta: EtiquetaRFID }) => {
   );
 };
 
+/**
+ * Elegir etiquetas, ver y copiar su ZPL, e imprimirlas. Las tres secciones
+ * comparten la misma selección. El selector solo sale si hay algo que elegir:
+ * sin RFID no hay EPC, y sin ZPL no hay de dónde reconstruir.
+ */
+function RfidLabelReprintPanel({
+  etiqueta,
+  onSendingChange,
+}: {
+  etiqueta: EtiquetaRFID;
+  onSendingChange: (isSending: boolean) => void;
+}) {
+  const reprint = useRfidLabelReprint(etiqueta, onSendingChange);
+  const { labels, selectedIds, preview, zpls, blockedReason } = reprint;
+
+  const previewNote = () => {
+    if (labels.length === 0) return null;
+    if (preview.label) {
+      const { numero, etiqueta: tag } = preview.label;
+      return (
+        `ZPL de la etiqueta ${numero} (EPC: ${printedEpc(tag.epc)})` +
+        (selectedIds.size > 1 ? `, la primera de las ${selectedIds.size} seleccionadas.` : ".")
+      );
+    }
+    return (
+      "Es solo una muestra" +
+      (preview.sampleNumber ? `: el ZPL de la etiqueta ${preview.sampleNumber}` : "") +
+      ". Cada etiqueta sale con su propio EPC."
+    );
+  };
+  const note = previewNote();
+
+  return (
+    <>
+      {labels.length > 0 && etiqueta.zpl_enviado && <RfidLabelSelector reprint={reprint} />}
+
+      <RfidLabelZplBlock
+        zpl={preview.zpl}
+        emptyMessage={LABEL_ZPL_REJECTION_MESSAGE["sin-zpl"]}
+        note={
+          note && (
+            <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400 italic">{note}</p>
+          )
+        }
+        copy={{ zpls, blockedReason }}
+      />
+
+      <BrowserPrintSection reprint={reprint} />
+    </>
+  );
+}
+
 interface RfidLabelDetailDialogProps {
   /** Id de la impresión; `null` mantiene la consulta apagada. */
   etiquetaId: number | null;
@@ -339,16 +316,16 @@ interface RfidLabelDetailDialogProps {
 
 /**
  * Detalle de un evento de impresión de etiqueta RFID: resumen + vista previa
- * + ZPL enviado + detección de impresoras Zebra.
+ * + etiquetas a reimprimir + ZPL + detección de impresoras Zebra.
  *
  * Lee `GET /wms/etiquetas-rfid/{id}/` (`useRfidLabelDetail`): desde EC-989 el
  * listado ya no trae `etiquetas` ni `zpl_enviado`, así que `codigo_producto`,
  * el código de barras y el ZPL (el que se muestra y el que se reimprime) salen
  * SOLO del detalle, nunca de la fila.
  *
- * La sección "Impresión Zebra" (`BrowserPrintSection`) detecta impresoras con
- * el agente local de Browser Print, y su botón "Imprimir etiqueta" reenvía el
- * `zpl_enviado` del detalle a la impresora elegida.
+ * Las etiquetas elegidas se copian o se reimprimen con su propio EPC
+ * (`RfidLabelReprintPanel`). Mientras se envían, el diálogo no se puede cerrar:
+ * el usuario perdería de vista cuáles salieron y cuáles no.
  */
 export function RfidLabelDetailDialog({
   etiquetaId,
@@ -358,11 +335,24 @@ export function RfidLabelDetailDialog({
   const id = etiquetaId ?? 0;
   const { data: etiqueta, isLoading, isFetching, isInitialError, isNotFound, error, refetch } =
     useRfidLabelDetail(id, open);
+  const [isSending, setIsSending] = useState(false);
+
+  const handleOpenChange = (next: boolean) => {
+    if (!next && isSending) {
+      // `id` fijo: pulsar Esc/X varias veces reemplaza el aviso en vez de apilarlo.
+      toast("Espera a que termine el envío a la impresora.", {
+        id: "rfid-reprint-close-blocked",
+        icon: "⏳",
+      });
+      return;
+    }
+    onOpenChange(next);
+  };
 
   return (
     <MainDialog
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={handleOpenChange}
       maxWidth="720px"
       showCloseButton={true}
       title={
@@ -437,12 +427,11 @@ export function RfidLabelDetailDialog({
             <RfidLabelPreview etiqueta={etiqueta} />
           </div>
 
-          {/* ZPL */}
-          <RfidLabelZplBlock zpl={etiqueta.zpl_enviado} emptyMessage={SIN_ZPL_MESSAGE} />
-
-          {/* Impresión Zebra. Reenvía el `zpl_enviado` del DETALLE, sin
-              cambiar nada de lo que se manda. */}
-          <BrowserPrintSection zpl={etiqueta.zpl_enviado} />
+          <RfidLabelReprintPanel
+            key={etiqueta.id}
+            etiqueta={etiqueta}
+            onSendingChange={setIsSending}
+          />
         </div>
       )}
     </MainDialog>
