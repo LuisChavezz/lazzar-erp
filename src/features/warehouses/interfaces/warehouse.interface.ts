@@ -25,4 +25,7 @@ export interface WarehouseCreate {
   nombre: string;
 }
 
+/** Edición (PATCH): solo los campos que cambiaron. */
+export type WarehousePatch = Partial<WarehouseCreate>;
+
 type WarehouseStatus = "ACTIVO" | "INACTIVO"

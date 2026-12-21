@@ -6,6 +6,10 @@ import { FormCancelButton, FormSubmitButton } from "../../../components/FormButt
 import { BuildingIcon, MapPinIcon } from "../../../components/Icons";
 import { Warehouse } from "../interfaces/warehouse.interface";
 import { useWarehouseForm } from "../hooks/useWarehouseForm";
+import { branchSelectOptions, NO_BRANCH } from "../utils/warehouseFormValues";
+
+/** Texto bajo el select de sucursal mientras carga la lista o si falló. */
+const BRANCH_STATUS_ID = "warehouse-branch-status";
 
 interface WarehouseFormProps {
   onSuccess: () => void;
@@ -15,11 +19,13 @@ interface WarehouseFormProps {
 export default function WarehouseForm({ onSuccess, warehouseToEdit }: WarehouseFormProps) {
   const {
     form,
-    formKey,
     isEditing,
     isPending,
     branches,
-    isLoadingBranches,
+    hasLoadedBranches,
+    isErrorBranches,
+    refetchBranches,
+    originalBranchId,
     getError,
     clearFieldErrors,
     validateField,
@@ -31,7 +37,7 @@ export default function WarehouseForm({ onSuccess, warehouseToEdit }: WarehouseF
   });
 
   return (
-    <form key={formKey} onSubmit={handleFormSubmit} className="w-full">
+    <form onSubmit={handleFormSubmit} className="w-full">
       <fieldset disabled={isPending} className="group-disabled:opacity-50">
         <section className="bg-white dark:bg-zinc-900 rounded-3xl border border-slate-200 dark:border-white/5 shadow-sm dark:shadow-none overflow-hidden hover:shadow-lg transition-shadow duration-300 mb-8">
           <div className="px-8 py-5 border-b border-slate-100 dark:border-white/5 flex items-center gap-3 bg-slate-50/50 dark:bg-white/2">
@@ -116,33 +122,68 @@ export default function WarehouseForm({ onSuccess, warehouseToEdit }: WarehouseF
             <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
               <form.Field name="sucursal">
                 {(field) => (
-                  <FormSelect
-                    name={field.name}
-                    value={String(field.state.value)}
-                    onChange={(event) => {
-                      field.handleChange(Number(event.target.value));
-                      clearFieldErrors("sucursal");
-                    }}
-                    onBlur={() => {
-                      field.handleBlur();
-                      validateField("sucursal", field.state.value);
-                    }}
-                    label="Sucursal"
-                    error={getError("sucursal")}
-                  >
-                    <option value="0" disabled>
-                      {isLoadingBranches ? "Cargando sucursales..." : "Seleccionar..."}
-                    </option>
-                    {branches.map((branch) => (
-                      <option
-                        key={branch.id}
-                        value={branch.id}
-                        className="bg-white dark:bg-zinc-900 text-slate-900 dark:text-white"
-                      >
-                        {branch.codigo} - {branch.nombre}
+                  <div>
+                    <FormSelect
+                      name={field.name}
+                      value={String(field.state.value)}
+                      // Sin la lista no se puede elegir otra; el resto del
+                      // formulario sigue editable y se puede guardar.
+                      disabled={!hasLoadedBranches}
+                      aria-describedby={hasLoadedBranches ? undefined : BRANCH_STATUS_ID}
+                      onChange={(event) => {
+                        field.handleChange(Number(event.target.value));
+                        clearFieldErrors("sucursal");
+                      }}
+                      onBlur={() => {
+                        field.handleBlur();
+                        validateField("sucursal", field.state.value);
+                      }}
+                      label="Sucursal"
+                      error={getError("sucursal")}
+                    >
+                      <option value={NO_BRANCH} disabled>
+                        {hasLoadedBranches ? "Seleccionar..." : "Sin sucursal elegida"}
                       </option>
-                    ))}
-                  </FormSelect>
+                      {branchSelectOptions(branches, hasLoadedBranches, [
+                        originalBranchId,
+                        field.state.value,
+                      ]).map((option) => (
+                        <option
+                          key={option.value}
+                          value={option.value}
+                          className="bg-white dark:bg-zinc-900 text-slate-900 dark:text-white"
+                        >
+                          {option.label}
+                        </option>
+                      ))}
+                    </FormSelect>
+                    {isErrorBranches ? (
+                      <p
+                        id={BRANCH_STATUS_ID}
+                        role="alert"
+                        className="mt-1 ml-1 text-xs text-red-600 dark:text-red-400"
+                      >
+                        No se pudieron cargar las sucursales.{" "}
+                        <button
+                          type="button"
+                          onClick={() => void refetchBranches()}
+                          className="font-semibold underline cursor-pointer"
+                        >
+                          Reintentar
+                        </button>
+                      </p>
+                    ) : (
+                      !hasLoadedBranches && (
+                        <p
+                          id={BRANCH_STATUS_ID}
+                          role="status"
+                          className="mt-1 ml-1 text-xs text-slate-500 dark:text-slate-400"
+                        >
+                          Cargando sucursales...
+                        </p>
+                      )
+                    )}
+                  </div>
                 )}
               </form.Field>
             </div>
