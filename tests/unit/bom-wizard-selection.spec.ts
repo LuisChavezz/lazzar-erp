@@ -3,18 +3,17 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { BomStep1 } from "@/src/features/bom/components/BomStep1";
-import { BomStepManager } from "@/src/features/bom/components/BomStepManager";
 import type { ProductSelectorItem } from "@/src/features/products/interfaces/product-selector.interface";
-import { isPwElement, toReactElement } from "./support/pwJsx";
+import { toReactElement } from "./support/pwJsx";
 
 /**
- * EC-887: el asistente de BOM conserva lo elegido al regresar del Paso 2.
+ * EC-887: el asistente de BOM conserva lo elegido al regresar del Paso 2:
+ * `BomStep1` arranca con `initialSelected`: esos materiales salen fijos arriba y
+ * cuentan como seleccionados, sin depender de la búsqueda (que en el
+ * servidor del test no llega a correr).
  *
- * - `BomStep1` arranca con `initialSelected`: esos materiales salen fijos arriba
- *   y cuentan como seleccionados, sin depender de la búsqueda (que en el
- *   servidor del test no llega a correr).
- * - `BomStepManager` le pasa al Paso 1 su propia selección guardada. Se llama
- *   su función dentro de una sonda y se leen las props del `BomStep1` que monta.
+ * Que al regresar se conserve también lo configurado se prueba con el asistente
+ * montado en un navegador (`bom-wizard-colors.spec.ts`).
  */
 
 const material = (id: number, nombre: string): ProductSelectorItem => ({
@@ -52,32 +51,4 @@ test("BomStep1 starts with the kept selection pinned and counted", () => {
   expect(html).toContain("SHIFON");
   expect(html).toContain("DRY OXFORD");
   expect(html).toContain('aria-pressed="true"');
-});
-
-type TreeNode = { type: unknown; props: Record<string, unknown> };
-
-const elementsOf = (node: unknown): TreeNode[] => {
-  if (Array.isArray(node)) return node.flatMap(elementsOf);
-  if (typeof node !== "object" || node === null || !("props" in node) || !("type" in node)) return [];
-  const element = node as TreeNode;
-  if (!isPwElement(node) && typeof element.props !== "object") return [];
-  return [element, ...elementsOf(element.props?.children)];
-};
-
-test("BomStepManager hands its kept selection back to step 1", () => {
-  let step1Props: Record<string, unknown> | undefined;
-  const Probe = ({ onTree }: { onTree: (tree: unknown) => void }) => {
-    onTree(BomStepManager({ productoVarianteId: 3107, onSuccess: () => {} }));
-    return null;
-  };
-  renderToString(
-    createElement(Probe, {
-      onTree: (tree: unknown) => {
-        step1Props = elementsOf(tree).find((element) => element.type === BomStep1)?.props;
-      },
-    }),
-  );
-  expect(step1Props).toBeDefined();
-  expect(step1Props?.initialSelected).toEqual([]);
-  expect(typeof step1Props?.onNext).toBe("function");
 });

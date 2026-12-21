@@ -8,21 +8,32 @@ import { useSessionCompany } from "@/src/features/workspace/hooks/useSessionComp
 import {
   ListaMaterialFormSchema,
   type ListaMaterialFormValues,
+  type MateriaPrimaDetalleFormValues,
 } from "@/src/features/bom/schemas/bom.schema";
 import { useCreateListaMaterial } from "@/src/features/bom/hooks/useCreateListaMaterial";
+import { keepMaterialRows } from "@/src/features/bom/utils/materialColorRows";
 import toast from "react-hot-toast";
 import { getSessionCompanyBlockMessage } from "@/src/features/workspace/utils/sessionCompanyMessages";
 
 interface UseCreateBomFormParams {
-  /** Variant selected in Step 1 — becomes `producto_variante`. */
+  /** Variante de producto de la lista — becomes `producto_variante`. */
   productoVarianteId: number;
-  /** Product ids selected in Step 2 — one `materia_prima_detalle` row each. */
-  componentIds: number[];
-  /** Material → unidad del catálogo (`unidad_id`). */
-  unitById?: ReadonlyMap<number, number | null>;
   /** Called after the lista de materiales is created successfully. */
   onSuccess: () => void;
 }
+
+const newMaterialRow = (
+  componente: number,
+  unidad: number | null,
+): MateriaPrimaDetalleFormValues => ({
+  variante_produccion: null,
+  componente,
+  cantidad: 1,
+  // La unidad del catálogo, si el material ya tiene; si no, se elige.
+  unidad: unidad ?? 0,
+  obligatorio: true,
+  observaciones: "",
+});
 
 /**
  * useCreateBomForm
@@ -35,11 +46,13 @@ interface UseCreateBomFormParams {
  * Validation errors are keyed by their Zod issue path joined with "." — e.g.
  * `materia_prima_detalle.0.cantidad` — so per-item fields can look up their own
  * error.
+ *
+ * Vive en el orquestador del asistente (`BomStepManager`), no en un paso: los
+ * pasos se desmontan al cambiar, y así regresar al Paso 1 conserva lo capturado
+ * de los materiales que sigan seleccionados (`setMaterials`).
  */
 export function useCreateBomForm({
   productoVarianteId,
-  componentIds,
-  unitById,
   onSuccess,
 }: UseCreateBomFormParams) {
   // Empresa de la sesión (EC-842). El backend la toma de `user.empresa` y
@@ -58,15 +71,7 @@ export function useCreateBomForm({
       variante_produccion: null,
       version: 1,
       observaciones: "",
-      materia_prima_detalle: componentIds.map((componente) => ({
-        variante_produccion: null,
-        componente,
-        cantidad: 1,
-        // La unidad del catálogo, si el material ya tiene; si no, se elige.
-        unidad: unitById?.get(componente) ?? 0,
-        obligatorio: true,
-        observaciones: "",
-      })),
+      materia_prima_detalle: [] as MateriaPrimaDetalleFormValues[],
     } as ListaMaterialFormValues,
     onSubmit: async ({ value }) => {
       if (sessionCompany.status !== "ready") {
@@ -120,6 +125,24 @@ export function useCreateBomForm({
     });
   };
 
+  /**
+   * Fija los materiales elegidos en el Paso 1. Los que siguen seleccionados
+   * CONSERVAN lo ya capturado; los nuevos entran con los defaults. Se limpian los
+   * errores: los índices por renglón dejan de corresponder.
+   */
+  const setMaterials = (
+    componentIds: readonly number[],
+    unitById: ReadonlyMap<number, number | null>,
+  ) => {
+    form.setFieldValue(
+      "materia_prima_detalle",
+      keepMaterialRows(form.getFieldValue("materia_prima_detalle"), componentIds, (componente) =>
+        newMaterialRow(componente, unitById.get(componente) ?? null),
+      ),
+    );
+    setErrors({});
+  };
+
   // Delega el submit del <form> en TanStack Form.
   const handleFormSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -132,6 +155,9 @@ export function useCreateBomForm({
     isSubmitting: isPending,
     getError,
     clearError,
+    setMaterials,
     handleFormSubmit,
   };
 }
+
+export type CreateBomForm = ReturnType<typeof useCreateBomForm>;

@@ -10,11 +10,11 @@ import { FormSubmitButton } from "@/src/components/FormButtons";
 import type { ProductSelectorItem } from "@/src/features/products/interfaces/product-selector.interface";
 import { productCodesText, productCodesTitle } from "@/src/utils/productCodes";
 import { useUnitsOfMeasure } from "@/src/features/units-of-measure/hooks/useUnitsOfMeasure";
-import { useCreateBomForm } from "@/src/features/bom/hooks/useCreateBomForm";
+import type { CreateBomForm } from "@/src/features/bom/hooks/useCreateBomForm";
 
 interface BomStep2Props {
-  /** Variante de producto (recibida desde el diálogo). */
-  productoVarianteId: number;
+  /** Formulario del asistente (vive en `BomStepManager`). */
+  bomForm: CreateBomForm;
   /**
    * Materiales elegidos en el Paso 1 (filas del selector de productos), una
    * tarjeta cada uno. Traen nombre y unidad: no se vuelve a pedir el catálogo.
@@ -22,8 +22,6 @@ interface BomStep2Props {
   materials: readonly ProductSelectorItem[];
   /** Returns to Step 1. */
   onBack: () => void;
-  /** Called after the lista de materiales is created — closes the dialog. */
-  onSuccess: () => void;
 }
 
 /** Parses an input string into a number, falling back to 0. */
@@ -42,20 +40,9 @@ function toNumber(raw: string): number {
  * controlled through TanStack Form (see {@link useCreateBomForm}); the final
  * button submits and validates the whole lista against the Zod schema.
  */
-export function BomStep2({
-  productoVarianteId,
-  materials,
-  onBack,
-  onSuccess,
-}: BomStep2Props) {
+export function BomStep2({ bomForm, materials, onBack }: BomStep2Props) {
   const productById = new Map(materials.map((product) => [product.id, product]));
-  const { form, isSubmitting, getError, clearError, handleFormSubmit } =
-    useCreateBomForm({
-      productoVarianteId,
-      componentIds: materials.map((product) => product.id),
-      unitById: new Map(materials.map((product) => [product.id, product.unidad_id])),
-      onSuccess,
-    });
+  const { form, isSubmitting, getError, clearError, handleFormSubmit } = bomForm;
 
   const { units, isLoading: isLoadingUnits } = useUnitsOfMeasure();
 
