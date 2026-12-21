@@ -10,12 +10,18 @@ import { bundleForBrowser } from "./support/browserBundle";
 
 const STUBS = {
   "@/src/features/opportunities/hooks/useTransferCandidates": `
+    var React = require("react");
     var names = ["Ana", "Beto", "Carla", "Diego"];
-    var candidates = names.map(function (name, i) {
+    var all = names.map(function (name, i) {
       return { id: i + 1, nombre_completo: name, email: name.toLowerCase() + "@example.test", username: name };
     });
     exports.useTransferCandidates = function () {
-      return { candidates: candidates, isLoading: false, isInitialError: false, isFetching: false, refetch: function () {} };
+      var state = React.useState(all);
+      // Una relectura que deja fuera a esos usuarios.
+      window.__dropCandidates = function (dropped) {
+        state[1](all.filter(function (user) { return !dropped.includes(user.nombre_completo); }));
+      };
+      return { candidates: state[0], isLoading: false, isInitialError: false, isFetching: false, refetch: function () {} };
     };
   `,
   "@/src/features/opportunities/hooks/useTransferOpportunity": `
@@ -358,4 +364,32 @@ test("transferir oportunidad: el elegido sigue a la vista al buscar y es a quien
   await expect(page.getByRole("note")).toContainText("Carla");
   await page.getByRole("button", { name: "Transferir" }).click();
   await expect.poll(() => confirmed(page)).toBe(3);
+});
+
+test("transferir oportunidad: si el elegido sale de la lista no se transfiere hasta elegir a otro", async ({ page }) => {
+  await mount(page, { kind: "transfer" });
+  const transferir = page.getByRole("button", { name: "Transferir" });
+  const dropCandidates = (...dropped: string[]) =>
+    page.evaluate(
+      (value) => (window as unknown as { __dropCandidates: (v: string[]) => void }).__dropCandidates(value),
+      dropped,
+    );
+  await expect(transferir).toBeDisabled();
+  await rows(page).filter({ hasText: "Carla" }).click();
+  await expect(transferir).toBeEnabled();
+
+  await dropCandidates("Carla");
+  await expect(rows(page)).toHaveText([/^Ana/, /^Beto/, /^Diego/]);
+  await expect(transferir).toBeDisabled();
+  await expect(page.getByRole("note")).toContainText("al nuevo vendedor");
+  // Ni con Enter ni con un envío que se salte el botón deshabilitado.
+  await search(page).press("Enter");
+  await page.locator("form").evaluate((form: HTMLFormElement) => form.requestSubmit());
+  await expect(page.getByRole("dialog")).toBeVisible();
+  expect(await confirmed(page)).toBeUndefined();
+
+  await rows(page).filter({ hasText: "Diego" }).click();
+  await expect(transferir).toBeEnabled();
+  await transferir.click();
+  await expect.poll(() => confirmed(page)).toBe(4);
 });

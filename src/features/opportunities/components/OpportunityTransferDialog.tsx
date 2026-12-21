@@ -133,6 +133,8 @@ function TransferForm({
       email: user.email,
     }))
     .sort((a, b) => a.label.localeCompare(b.label, "es"));
+  // Quien decide es la opción VIGENTE: si una relectura de usuarios o roles saca
+  // al elegido de la lista, no hay a quién transferir hasta elegir otro.
   const selectedOption = options.find((option) => option.id === selectedId);
 
   // Sin vendedor (registros de otros flujos) nadie deja de verla ni hay un
@@ -149,7 +151,7 @@ function TransferForm({
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (selectedId === null) return;
+    if (selectedOption === undefined) return;
     // Candado SÍNCRONO: un doble clic (o Enter + clic) llega antes de que
     // `isPending` deshabilite el botón; el segundo no manda nada. Se suelta
     // DESPUÉS de cerrar (`finally`), así el aviso de fila obsoleta no vuelve
@@ -161,7 +163,7 @@ function TransferForm({
       try {
         await onTransfer({
           id,
-          vendedor: selectedId,
+          vendedor: selectedOption.id,
           goneMessage,
           cotizacionIds: cotizaciones?.map((cotizacion) => cotizacion.id),
         });
@@ -275,7 +277,7 @@ function TransferForm({
         <FormSubmitButton
           isPending={isPending}
           loadingLabel="Transfiriendo..."
-          disabled={selectedId === null}
+          disabled={selectedOption === undefined}
         >
           Transferir
         </FormSubmitButton>
