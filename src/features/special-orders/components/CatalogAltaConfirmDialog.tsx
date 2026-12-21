@@ -256,7 +256,6 @@ function CatalogAltaCategoryDialog({
             ) : (
               <SearchableSelectList
                 items={covering}
-                pinSelected
                 searchPlaceholder="Buscar categoría…"
                 // También por la línea que muestra cada opción ("Industrial"…).
                 filterPredicate={(category, term) =>

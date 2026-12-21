@@ -181,7 +181,6 @@ export function SalidasMaquilaFilters({
             }
             getKey={(op) => op.op_id}
             selectedKey={filters.op ?? null}
-            pinSelected
             emptyMessage="No hay órdenes de producción."
             noResultsMessage="No se encontraron órdenes de producción"
             renderContent={(op) => (

@@ -73,7 +73,6 @@ function LigarCotizacionesContent({
       emptyMessage="Este cliente no tiene cotizaciones que se puedan ligar a la oportunidad."
       noResultsMessage="No se encontraron cotizaciones"
       countLabel={{ singular: "cotización seleccionada", plural: "cotizaciones seleccionadas" }}
-      pinSelected
       isConfirming={isPending}
       confirmingText="Ligando…"
       renderContent={(cotizacion) => (

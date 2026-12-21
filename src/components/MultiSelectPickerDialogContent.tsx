@@ -30,12 +30,6 @@ interface MultiSelectPickerDialogContentProps<T> {
   onConfirm: (items: T[]) => void;
   onCancel: () => void;
   /**
-   * OPCIONAL (apagado por defecto): la selección tentativa queda fija arriba
-   * de la lista y visible aunque la búsqueda la excluya (ver
-   * `SearchableSelectList.pinSelected`, issue #262).
-   */
-  pinSelected?: boolean;
-  /**
    * OPCIONAL (apagado por defecto): motivo por el que un ítem NO se puede
    * marcar, o `null` (ver `SearchableSelectList.getItemDisabledReason`). Un
    * ítem que quedó marcado y pasa a deshabilitado tras una relectura deja de
@@ -89,7 +83,6 @@ export function MultiSelectPickerDialogContent<T>({
   renderContent,
   onConfirm,
   onCancel,
-  pinSelected = false,
   getItemDisabledReason,
   countLabel = { singular: "seleccionado", plural: "seleccionados" },
   isConfirming = false,
@@ -105,8 +98,8 @@ export function MultiSelectPickerDialogContent<T>({
 
   // Lo que cuenta, se pinta marcado y se confirma (`deriveMultiPickerSelection`).
   // `items` es la lista COMPLETA —la búsqueda filtra dentro de
-  // `SearchableSelectList`—, así que lo marcado y oculto por la búsqueda sigue
-  // contando. Con `isLoading`/`isError` la lista se sustituye (hay consumidores
+  // `SearchableSelectList`—, así que lo marcado que no coincide con la búsqueda
+  // sigue contando. Con `isLoading`/`isError` la lista se sustituye (hay consumidores
   // que pasan `[]` mientras refrescan) y se usa el conjunto tal cual. El React
   // Compiler lo recalcula solo cuando cambian `items` o la selección.
   const { isTicked, selectedCount, confirmable } = deriveMultiPickerSelection({
@@ -171,7 +164,6 @@ export function MultiSelectPickerDialogContent<T>({
             noResultsMessage={noResultsMessage}
             renderIndicator={renderCheckboxIndicator}
             renderContent={renderContent}
-            pinSelected={pinSelected}
             getItemDisabledReason={getItemDisabledReason}
           />
         </div>

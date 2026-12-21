@@ -185,7 +185,6 @@ export function CobroInvoicesStep({ selection, onChange, onContinue, blockedBy }
             }
             getKey={(customer) => customer.id}
             selectedKey={selectedCustomer?.id ?? null}
-            pinSelected
             emptyMessage="No hay clientes activos."
             noResultsMessage="No se encontraron clientes"
             renderContent={(customer) => (

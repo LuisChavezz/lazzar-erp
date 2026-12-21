@@ -33,8 +33,7 @@ interface CxcSelectorDialogProps {
 /**
  * Contenido del selector, montado solo con el diálogo abierto: la consulta corre
  * bajo demanda (y con saldo fresco, ver `useCobrableCxcs`) y la selección
- * arranca vacía en cada apertura. `pinSelected` deja lo marcado fijo arriba
- * aunque la búsqueda lo excluya (issue #262).
+ * arranca vacía en cada apertura.
  */
 function CxcSelectorContent({
   clienteId,
@@ -70,7 +69,6 @@ function CxcSelectorContent({
       }
       noResultsMessage="No se encontraron cuentas por cobrar"
       countLabel={{ singular: "cuenta seleccionada", plural: "cuentas seleccionadas" }}
-      pinSelected
       // CFDI cancelado o en cancelación (EC-928, mismo patrón que el selector de
       // facturas de notas de crédito) o de otra sucursal que el borrador: a la
       // vista, deshabilitada con su motivo.

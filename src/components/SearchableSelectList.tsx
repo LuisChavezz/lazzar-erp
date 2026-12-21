@@ -1,8 +1,9 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { SearchInput } from "@/src/components/SearchInput";
 import { SelectListRow } from "@/src/components/SelectListRow";
+import { resolveSelectRows } from "@/src/components/searchableSelectRows";
 import { useDebounce } from "@/src/hooks/useDebounce";
 
 interface SearchableSelectListProps<T> {
@@ -21,15 +22,11 @@ interface SearchableSelectListProps<T> {
   renderContent: (item: T) => ReactNode;
   /** Mensaje cuando `items` está vacío. */
   emptyMessage: string;
-  /** Mensaje cuando el filtro de búsqueda no encuentra resultados. */
-  noResultsMessage: string;
   /**
-   * OPCIONAL (apagado por defecto). Los ítems seleccionados (`isSelected`) se
-   * pintan PRIMERO y siguen visibles aunque la búsqueda los excluya, para que
-   * confirmar nunca aplique una selección que el usuario ya no ve (issue #262).
-   * Sin la prop la lista se comporta exactamente igual que siempre.
+   * Mensaje cuando la búsqueda no encuentra resultados. Si hay algo elegido
+   * fijo arriba, va debajo.
    */
-  pinSelected?: boolean;
+  noResultsMessage: string;
   /**
    * OPCIONAL (apagado por defecto). Motivo por el que `item` NO se puede elegir,
    * o `null` si se puede. Con motivo, la fila queda deshabilitada (no dispara
@@ -46,9 +43,9 @@ interface SearchableSelectListProps<T> {
    */
   debounceMs?: number;
   /**
-   * OPCIONAL. Máximo de filas que se pintan; el resto se ofrece buscando. Los
-   * seleccionados fijados (`pinSelected`) siempre se pintan. Sin la prop se
-   * pintan todas.
+   * OPCIONAL. Máximo de filas SIN elegir que se pintan de entrada; el resto se
+   * ofrece buscando. Lo elegido no cuenta para el tope y siempre se pinta: al
+   * elegir una fila se agrega otra al final. Sin la prop se pintan todas.
    */
   maxVisible?: number;
 }
@@ -59,6 +56,14 @@ interface SearchableSelectListProps<T> {
  * manual de OP, que compartían esta estructura pero diferían en el modo de
  * selección (única vs múltiple) y en los campos mostrados por fila —
  * de ahí que ambos aspectos queden parametrizados en vez de fijos aquí.
+ *
+ * Lo elegido SIEMPRE se pinta, aunque la búsqueda lo excluya: confirmar nunca
+ * aplica una selección que no está en la lista (issue #262). Se fija arriba al
+ * abrir la lista y cada vez que cambia la búsqueda, NUNCA al hacer clic: si la
+ * fila subiera en ese momento, otra quedaría bajo el cursor y un doble clic
+ * elegiría la equivocada (EC-1157). Por lo mismo, una fila fijada que se
+ * deselecciona se queda en su lugar hasta que cambie la búsqueda. El orden lo
+ * resuelve `resolveSelectRows`.
  */
 export function SearchableSelectList<T>({
   items,
@@ -72,7 +77,6 @@ export function SearchableSelectList<T>({
   renderContent,
   emptyMessage,
   noResultsMessage,
-  pinSelected = false,
   getItemDisabledReason,
   debounceMs = 0,
   maxVisible,
@@ -81,35 +85,52 @@ export function SearchableSelectList<T>({
   const debouncedSearch = useDebounce(search, debounceMs);
   const effectiveSearch = debounceMs > 0 ? debouncedSearch : search;
 
-  const filteredItems = useMemo(() => {
-    const term = effectiveSearch.toLowerCase().trim();
-    if (!pinSelected) {
-      if (!term) return items;
-      return items.filter((item) => filterPredicate(item, term));
-    }
-    const selected = items.filter((item) => isSelected(item));
-    const rest = items.filter((item) => !isSelected(item));
-    return [...selected, ...(term ? rest.filter((item) => filterPredicate(item, term)) : rest)];
-  }, [items, effectiveSearch, filterPredicate, pinSelected, isSelected]);
+  const term = effectiveSearch.toLowerCase().trim();
+  const hasItems = items.length > 0;
 
-  const pinnedCount = pinSelected ? items.filter((item) => isSelected(item)).length : 0;
-  const visibleItems =
-    maxVisible !== undefined && filteredItems.length > maxVisible + pinnedCount
-      ? filteredItems.slice(0, maxVisible + pinnedCount)
-      : filteredItems;
-  const hiddenCount = filteredItems.length - visibleItems.length;
+  // Lo elegido al abrir o al cambiar la búsqueda. Se vuelve a tomar también
+  // cuando los ítems llegan con la lista ya montada (carga tardía o un refresco
+  // que la vació): para el usuario, es ahí cuando la lista se abre.
+  const takePins = () => ({
+    term,
+    hasItems,
+    pinnedKeys: new Set(items.filter(isSelected).map(getKey)),
+    tailKeys: [] as (string | number)[],
+  });
+  const [storedPins, setPins] = useState(takePins);
+  const isStale = storedPins.term !== term || storedPins.hasItems !== hasItems;
+  const pins = isStale ? takePins() : storedPins;
+
+  const matches = term ? items.filter((item) => filterPredicate(item, term)) : items;
+  const { rows, addedKeys, hiddenCount } = resolveSelectRows({
+    items,
+    matches,
+    pinnedKeys: pins.pinnedKeys,
+    tailKeys: pins.tailKeys,
+    getKey,
+    isSelected,
+    maxVisible,
+  });
+  // Ajuste durante el render, no en un efecto: no se pinta un orden intermedio.
+  if (isStale || addedKeys.length > 0) {
+    setPins({ ...pins, tailKeys: [...pins.tailKeys, ...addedKeys] });
+  }
+
+  // Una búsqueda nueva empieza arriba, donde queda fijo lo elegido.
+  const listRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (listRef.current) listRef.current.scrollTop = 0;
+  }, [term]);
 
   return (
     <div className="flex flex-col gap-3">
       <SearchInput value={search} onChange={setSearch} placeholder={searchPlaceholder} />
 
-      <div className={`${listClassName ?? "max-h-60"} overflow-y-auto space-y-1 pr-1`}>
-        {items.length === 0 ? (
+      <div ref={listRef} className={`${listClassName ?? "max-h-60"} overflow-y-auto space-y-1 pr-1`}>
+        {!hasItems ? (
           <p className="text-sm text-slate-400 text-center py-6">{emptyMessage}</p>
-        ) : filteredItems.length === 0 ? (
-          <p className="text-sm text-slate-400 text-center py-6">{noResultsMessage}</p>
         ) : (
-          visibleItems.map((item) => {
+          rows.map((item) => {
             const selected = isSelected(item);
             return (
               <SelectListRow
@@ -124,9 +145,12 @@ export function SearchableSelectList<T>({
             );
           })
         )}
+        {hasItems && matches.length === 0 && (
+          <p className="text-sm text-slate-400 text-center py-6">{noResultsMessage}</p>
+        )}
         {hiddenCount > 0 && (
           <p className="text-xs text-slate-400 dark:text-slate-500 text-center py-2">
-            Mostrando {visibleItems.length} de {filteredItems.length}. Escribe para encontrar el resto.
+            Mostrando {rows.length} de {rows.length + hiddenCount}. Escribe para encontrar el resto.
           </p>
         )}
       </div>

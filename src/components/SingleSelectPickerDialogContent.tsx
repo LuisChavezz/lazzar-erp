@@ -32,12 +32,6 @@ interface SingleSelectPickerDialogContentProps<T> {
   onConfirm: (item: T) => void;
   onCancel: () => void;
   /**
-   * OPCIONAL (apagado por defecto): la selección tentativa queda fija arriba
-   * de la lista y visible aunque la búsqueda la excluya (ver
-   * `SearchableSelectList.pinSelected`, issue #262).
-   */
-  pinSelected?: boolean;
-  /**
    * OPCIONAL (apagado por defecto): motivo por el que un ítem no se puede
    * elegir, o `null` (ver `SearchableSelectList.getItemDisabledReason`). Si la
    * selección con que se abre cae en un ítem deshabilitado, "Confirmar
@@ -79,7 +73,6 @@ export function SingleSelectPickerDialogContent<T>({
   renderContent,
   onConfirm,
   onCancel,
-  pinSelected = false,
   getItemDisabledReason,
 }: SingleSelectPickerDialogContentProps<T>) {
   // Selección tentativa: no se propaga al formulario hasta confirmar.
@@ -116,7 +109,6 @@ export function SingleSelectPickerDialogContent<T>({
           noResultsMessage={noResultsMessage}
           renderIndicator={renderRadioIndicator}
           renderContent={renderContent}
-          pinSelected={pinSelected}
           getItemDisabledReason={getItemDisabledReason}
         />
       )}

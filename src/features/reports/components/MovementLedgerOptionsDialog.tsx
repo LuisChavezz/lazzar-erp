@@ -62,7 +62,6 @@ export function MovementLedgerOptionsDialog({
           }
           getKey={(option) => option.producto_variante_id}
           selectedKey={null}
-          pinSelected
           emptyMessage="Sin resultados."
           noResultsMessage="Ninguna coincidencia contiene ese texto"
           renderContent={(option) => (
