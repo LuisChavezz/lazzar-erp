@@ -27,7 +27,8 @@ import type {
   PendingRfidRegistration,
   RfidPrintSession,
 } from "../hooks/useRfidPrintSession";
-import { sendZplToDevice, type SendZplResult } from "../utils/sendZplToDevice";
+import { sendZplBatch } from "../utils/sendZplBatch";
+import { MAX_CANTIDAD_UI } from "../constants/rfidLabelLimits";
 import {
   DISCARD_PENDING_TITLE,
   getDiscardPendingDescription,
@@ -40,11 +41,6 @@ import type {
   RfidOnboardingPreview,
   RfidRegisterPayload,
 } from "../interfaces/rfid-onboarding.interface";
-
-/** Tope PRÁCTICO en la UI. El backend admite hasta 10000, pero un lote RFID real
- *  es de pocas decenas; capar aquí evita que un typo lance cientos de etiquetas
- *  físicas. No es un límite del backend. */
-const MAX_CANTIDAD_UI = 100;
 
 /** Un reintento del MISMO payload que choca por EPC, cuando un intento anterior
  *  quedó incierto: si aquel POST hizo commit y se perdió la respuesta, el
@@ -212,9 +208,10 @@ export function RfidLabelPrintStep({
       printer_name: device.name ?? null,
       printer_address: device.uid ?? null,
       status,
-      // Representativo: el ZPL de la primera etiqueta. Con `rfid_mode` apagado
-      // todas son iguales; con él encendido cada una lleva su EPC, y la primera
-      // es lo que la reimpresión del historial puede reenviar.
+      // El ZPL de la primera etiqueta. Con `rfid_mode` apagado todas son
+      // iguales; con él encendido solo cambia el EPC, y la reimpresión del
+      // historial reconstruye el de cualquier otra con este ZPL y
+      // `etiquetas[]` (`rebuildLabelZpl`, EC-1156).
       zpl_enviado: snapshot.zpl_individual[0] ?? null,
       observaciones,
       // Solo con RFID: los EPCs son los mismos que van codificados en el ZPL
@@ -364,25 +361,20 @@ export function RfidLabelPrintStep({
     setBanner(null);
     setPhase("printing");
 
-    const total = snapshot.zpl_individual.length;
-    setProgress({ current: 0, total });
+    setProgress({ current: 0, total: snapshot.zpl_individual.length });
 
     // ── Impresión del lote: se DETIENE en el primer fallo ──────────────────
-    let sent = 0;
-    let printError: SendZplResult | null = null;
-    for (let i = 0; i < total; i++) {
-      setProgress({ current: i + 1, total });
-      const result = await sendZplToDevice(device, snapshot.zpl_individual[i]);
-      if (!aliveRef.current) {
-        runningRef.current = false;
-        return; // diálogo cerrado a media impresión: no registrar
-      }
-      if (result.ok) {
-        sent += 1;
-      } else {
-        printError = result;
-        break;
-      }
+    const { sent, total, failure: printError, stopped } = await sendZplBatch(
+      device,
+      snapshot.zpl_individual,
+      {
+        onProgress: (current, count) => setProgress({ current, total: count }),
+        shouldStop: () => !aliveRef.current,
+      },
+    );
+    if (stopped) {
+      runningRef.current = false;
+      return; // diálogo cerrado a media impresión: no registrar
     }
 
     const allOk = sent === total;
