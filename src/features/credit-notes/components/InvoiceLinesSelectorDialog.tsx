@@ -19,10 +19,9 @@ interface InvoiceLinesSelectorDialogProps {
   monedaCodigo: string | null;
   /**
    * Ids de `factura_detalle` que la nota YA tiene como línea. Se EXCLUYEN de la
-   * lista para que no puedan agregarse dos veces. Se excluyen en vez de
-   * mostrarse deshabilitados porque `SearchableSelectList` pinta cada fila como
-   * un `<button>` sin estado deshabilitado, y ensancharlo obligaría a tocar un
-   * componente compartido.
+   * lista para que no puedan agregarse dos veces: ya se ven en la nota, detrás
+   * del selector. Si hiciera falta mostrarlos deshabilitados con su motivo, el
+   * selector lo admite con `getItemDisabledReason`.
    */
   alreadySelectedIds: number[];
   /** Se invoca al confirmar con los conceptos elegidos, en el orden de la lista. */
