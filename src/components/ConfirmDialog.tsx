@@ -7,7 +7,8 @@ import { FormInput } from './FormInput';
 interface ConfirmDialogProps {
   trigger?: React.ReactNode;
   title: string;
-  description: string;
+  /** Texto; admite enlaces en línea. Va dentro de un `<p>`: nada de bloques. */
+  description: React.ReactNode;
   onConfirm: () => void;
   confirmText?: string;
   cancelText?: string;
