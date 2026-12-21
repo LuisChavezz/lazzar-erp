@@ -1,10 +1,60 @@
 import { expect, test } from "@playwright/test";
 import {
+  applyPermissionChanges,
   countPermissionSelection,
   permissionSelectionLabel,
+  withPermissionChange,
+  type PermissionChanges,
 } from "@/src/features/roles/utils/permissionSelection";
 
 const ids = (...values: number[]) => values.map((id) => ({ id }));
+
+test.describe("applyPermissionChanges", () => {
+  const changes: PermissionChanges = new Map([[4, true], [2, false]]);
+
+  test("sin cambios es la lista cargada, también vacía", () => {
+    expect(applyPermissionChanges([1, 2], new Map())).toEqual([1, 2]);
+    expect(applyPermissionChanges([], new Map())).toEqual([]);
+  });
+
+  test("aplica lo marcado y lo desmarcado sobre una lista nueva", () => {
+    expect(applyPermissionChanges([1, 2], changes)).toEqual([1, 4]);
+    expect(applyPermissionChanges([1, 2, 3], changes)).toEqual([1, 3, 4]);
+  });
+
+  test("un id que la lista ya trae como se quería no se invierte ni se repite", () => {
+    expect(applyPermissionChanges([1, 3, 4], changes)).toEqual([1, 3, 4]);
+  });
+
+  test("conserva los ids que no están en el catálogo y no muta la lista", () => {
+    const assigned = [99, 2];
+    expect(applyPermissionChanges(assigned, changes)).toEqual([99, 4]);
+    expect(assigned).toEqual([99, 2]);
+  });
+});
+
+test.describe("withPermissionChange", () => {
+  test("anota el estado deseado sin mutar los cambios anteriores", () => {
+    const before: PermissionChanges = new Map();
+    expect([...withPermissionChange(before, [1, 2], 4, true)]).toEqual([[4, true]]);
+    expect([...withPermissionChange(before, [1, 2], 2, false)]).toEqual([[2, false]]);
+    expect(before.size).toBe(0);
+  });
+
+  test("volver al estado de la lista deja de ser un cambio", () => {
+    const checked = withPermissionChange(new Map(), [1, 2], 4, true);
+    const reverted = withPermissionChange(checked, [1, 2], 4, false);
+    expect(reverted.size).toBe(0);
+    // Si otra persona agrega después el 4, se conserva.
+    expect(applyPermissionChanges([1, 2, 4], reverted)).toEqual([1, 2, 4]);
+  });
+
+  test("desmarcar algo que marcó y que la lista nueva ya trae sí es un cambio", () => {
+    const checked = withPermissionChange(new Map(), [1, 2], 4, true);
+    const unchecked = withPermissionChange(checked, [1, 2, 4], 4, false);
+    expect(applyPermissionChanges([1, 2, 4], unchecked)).toEqual([1, 2]);
+  });
+});
 
 test.describe("countPermissionSelection", () => {
   const catalog = ids(1, 2, 3, 4);

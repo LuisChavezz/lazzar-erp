@@ -3,6 +3,43 @@ import type { Permission } from "../../permissions/interfaces/permission.interfa
 
 type PermissionId = Permission["id"];
 
+/** Lo que el usuario cambió: id del permiso → si lo quiere marcado. */
+export type PermissionChanges = ReadonlyMap<PermissionId, boolean>;
+
+/**
+ * La selección: los cambios del usuario sobre la última lista cargada. Son
+ * estados deseados y no inversiones, así que un permiso que la lista nueva ya
+ * trae como el usuario lo quería se queda así.
+ */
+export const applyPermissionChanges = (
+  assignedIds: readonly PermissionId[],
+  changes: PermissionChanges,
+): PermissionId[] => {
+  const selected = new Set(assignedIds);
+  changes.forEach((isSelected, id) => {
+    if (isSelected) selected.add(id);
+    else selected.delete(id);
+  });
+  return [...selected];
+};
+
+/**
+ * Anota un cambio del usuario. Dejar un permiso como está en la lista cargada
+ * NO es un cambio: marcar y desmarcar no debe quitar ese permiso si después lo
+ * agrega otra persona.
+ */
+export const withPermissionChange = (
+  changes: PermissionChanges,
+  assignedIds: readonly PermissionId[],
+  id: PermissionId,
+  isSelected: boolean,
+): PermissionChanges => {
+  const next = new Map(changes);
+  if (assignedIds.includes(id) === isSelected) next.delete(id);
+  else next.set(id, isSelected);
+  return next;
+};
+
 export interface PermissionSelectionCount {
   /** Todos los marcados: lo que se envía al guardar. */
   total: number;

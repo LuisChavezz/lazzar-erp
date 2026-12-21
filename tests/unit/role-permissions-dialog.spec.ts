@@ -25,14 +25,26 @@ const HARNESS = `
   });
   window.__client = client;
   var session = { expires: "2099-01-01T00:00:00.000Z", user: { id: "1", role: "admin", permissions: [] } };
+  // "Roles" es una vista de la URL, como en Configuración: Atrás la desmonta.
+  history.replaceState(null, "", "?");
+  history.pushState(null, "", "?view=roles");
+  function App() {
+    var view = React.useState(location.search);
+    React.useEffect(function () {
+      window.addEventListener("popstate", function () { view[1](location.search); });
+    }, []);
+    return view[0] === "?view=roles" ? h(RoleList) : h("p", null, "Menú de configuración");
+  }
   createRoot(document.getElementById("root")).render(
     h(SessionProvider, { session: session, refetchOnWindowFocus: false },
       h(query.QueryClientProvider, { client: client },
-        h(Theme, null, h(RoleList), h(Toaster)))));
+        h(Theme, null, h(App), h(Toaster)))));
 `;
 
 interface HarnessWindow {
-  __client: { invalidateQueries: (filters: { queryKey: unknown[] }) => Promise<void> };
+  __client: {
+    invalidateQueries: (filters: { queryKey: unknown[]; exact?: boolean }) => Promise<void>;
+  };
 }
 
 interface FakeResponse {
@@ -71,6 +83,9 @@ const mount = async (page: Page) => {
   const backend = {
     catalog: ok(CATALOG) as FakeResponse | Promise<FakeResponse>,
     role: assigned(1, 2) as FakeResponse | Promise<FakeResponse>,
+    roles: [ROLE],
+    /** Lecturas de los permisos del rol. */
+    roleReads: 0,
     /** Respuesta del guardado; una promesa la retiene. */
     save: ok({ status: "ok" }) as FakeResponse | Promise<FakeResponse>,
     /** Cuerpo de cada `PUT`, en orden. */
@@ -102,10 +117,13 @@ const mount = async (page: Page) => {
     const reply = ({ status, body }: FakeResponse) =>
       route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
     if (path.startsWith("/api/auth/")) return reply(ok({}));
-    if (path === "/seguridad/roles/") return reply(ok([ROLE]));
+    if (path === "/seguridad/roles/") return reply(ok(backend.roles));
     if (path === "/seguridad/permisos/") return reply(await backend.catalog);
     if (path === "/seguridad/roles/7/permisos/") {
-      if (request.method() === "GET") return reply(await backend.role);
+      if (request.method() === "GET") {
+        backend.roleReads += 1;
+        return reply(await backend.role);
+      }
       if (backend.dropSave) return route.abort("internetdisconnected");
       backend.puts.push(request.postDataJSON());
       return reply(await backend.save);
@@ -139,6 +157,17 @@ const refetchRole = (page: Page) =>
       queryKey: ["roles", 7, "permissions"],
     }),
   );
+
+const refetchRoles = (page: Page) =>
+  page.evaluate(() =>
+    (window as unknown as HarnessWindow).__client.invalidateQueries({ queryKey: ["roles"], exact: true }),
+  );
+/** Una respuesta retenida hasta llamar a `resolve`. */
+const held = () => {
+  let resolve!: (response: FakeResponse) => void;
+  const response = new Promise<FakeResponse>((done) => (resolve = done));
+  return { response, resolve };
+};
 
 /** Marcados en pantalla, por nombre. */
 const expectChecked = async (page: Page, names: string[]) => {
@@ -317,9 +346,8 @@ test.describe("reapertura", () => {
     const backend = await mount(page);
     await open(page);
     await expect(saveButton(page)).toBeVisible();
-    // Una relectura en vuelo mantiene la copia viva al cerrar y reabrir.
-    let fail!: (response: FakeResponse) => void;
-    backend.role = new Promise<FakeResponse>((resolve) => (fail = resolve));
+    const { response, resolve: fail } = held();
+    backend.role = response;
     void refetchRole(page).catch(() => {});
     await close(page);
     await open(page);
@@ -347,11 +375,159 @@ test("un refetch fallido con el formulario abierto conserva lo editado", async (
   expect(backend.puts).toEqual([{ permisos: [1, 2, 4] }]);
 });
 
+test.describe("una relectura con el formulario abierto", () => {
+  const saveAndExpect = async (page: Page, backend: { puts: unknown[] }, permisos: number[]) => {
+    await saveButton(page).click();
+    await expect(dialog(page)).toHaveCount(0);
+    expect(backend.puts).toEqual([{ permisos }]);
+  };
+
+  test("sin tocar nada, se muestra y se guarda la lista nueva", async ({ page }) => {
+    const backend = await mount(page);
+    await open(page);
+    await expect(saveButton(page)).toBeVisible();
+    backend.role = assigned(1, 3);
+    await refetchRole(page);
+    await expectChecked(page, ["Ver ventas", "Ver nómina"]);
+    await saveAndExpect(page, backend, [1, 3]);
+  });
+
+  test("lo marcado se suma a lo que agregó el servidor", async ({ page }) => {
+    const backend = await mount(page);
+    await open(page);
+    await box(page, "Editar nómina").click();
+    backend.role = assigned(1, 2, 3);
+    await refetchRole(page);
+    await expectChecked(page, ["Ver ventas", "Borrar ventas", "Ver nómina", "Editar nómina"]);
+    await expect(page.getByText("4 permisos seleccionados", { exact: true })).toBeVisible();
+    await saveAndExpect(page, backend, [1, 2, 3, 4]);
+  });
+
+  test("lo desmarcado sigue desmarcado con lo que agregó el servidor", async ({ page }) => {
+    const backend = await mount(page);
+    await open(page);
+    await box(page, "Borrar ventas").click();
+    backend.role = assigned(1, 2, 3);
+    await refetchRole(page);
+    await expectChecked(page, ["Ver ventas", "Ver nómina"]);
+    await saveAndExpect(page, backend, [1, 3]);
+  });
+
+  test("un permiso que la lista nueva ya trae como se quería no se invierte", async ({ page }) => {
+    const backend = await mount(page);
+    await open(page);
+    await box(page, "Editar nómina").click();
+    await box(page, "Borrar ventas").click();
+    backend.role = assigned(1, 3, 4);
+    await refetchRole(page);
+    await expectChecked(page, ["Ver ventas", "Ver nómina", "Editar nómina"]);
+    await saveAndExpect(page, backend, [1, 3, 4]);
+  });
+});
+
+test("una lectura anterior al guardado que responde después no llega a la siguiente apertura", async ({
+  page,
+}) => {
+  const backend = await mount(page);
+  await open(page);
+  await box(page, "Editar nómina").click();
+  const oldRead = held();
+  backend.role = oldRead.response;
+  void refetchRole(page).catch(() => {});
+  await expect.poll(() => backend.roleReads).toBe(2);
+  await saveButton(page).click();
+  await expect(dialog(page)).toHaveCount(0);
+  expect(backend.puts).toEqual([{ permisos: [1, 2, 4] }]);
+
+  backend.role = assigned(1, 2, 4);
+  await open(page);
+  oldRead.resolve(assigned(1, 2));
+  await expectChecked(page, ["Ver ventas", "Borrar ventas", "Editar nómina"]);
+  expect(backend.roleReads).toBe(3);
+});
+
+test.describe("volver mientras sigue un guardado anterior", () => {
+  const leaveAndReopen = async (page: Page) => {
+    await page.goBack();
+    await expect(page.getByText("Menú de configuración")).toBeVisible();
+    await page.goForward();
+    await open(page);
+  };
+  const outcomes = [
+    { name: "exitoso", response: ok({ status: "ok" }), list: [1, 2, 4], checked: ["Ver ventas", "Borrar ventas", "Editar nómina"] },
+    { name: "fallido", response: serverError, list: [1, 2], checked: ["Ver ventas", "Borrar ventas"] },
+  ];
+  for (const { name, response, list, checked } of outcomes) {
+    // Con una relectura previa en vuelo, la apertura nueva tampoco se une a ella.
+    for (const withOldRead of [false, true]) {
+      test(`${name}${withOldRead ? " con una lectura en vuelo" : ""}: espera a que termine y lee de nuevo`, async ({
+        page,
+      }) => {
+        const backend = await mount(page);
+        const save = held();
+        const oldRead = held();
+        backend.save = save.response;
+        await open(page);
+        await box(page, "Editar nómina").click();
+        if (withOldRead) {
+          backend.role = oldRead.response;
+          void refetchRole(page).catch(() => {});
+          await expect.poll(() => backend.roleReads).toBe(2);
+        }
+        await saveButton(page).click();
+        await expect.poll(() => backend.puts.length).toBe(1);
+        const readsBefore = backend.roleReads;
+
+        await leaveAndReopen(page);
+        await expect(page.getByText(LOADING)).toBeVisible();
+        await page.waitForTimeout(300);
+        await expectNoForm(page);
+        expect(backend.roleReads).toBe(readsBefore);
+
+        backend.role = assigned(...list);
+        save.resolve(response);
+        await expectChecked(page, checked);
+        expect(backend.roleReads).toBe(readsBefore + 1);
+        oldRead.resolve(assigned(3));
+        await page.waitForTimeout(300);
+        await expectChecked(page, checked);
+
+        // El formulario quedó utilizable.
+        backend.save = ok({ status: "ok" });
+        await box(page, "Ver nómina").click();
+        await saveButton(page).click();
+        await expect(dialog(page)).toHaveCount(0);
+        expect(backend.puts[1]).toEqual({ permisos: [...list, 3] });
+      });
+    }
+  }
+});
+
+test("si la lista de roles se reordena, el diálogo sigue sin cerrarse mientras guarda", async ({ page }) => {
+  const backend = await mount(page);
+  await open(page);
+  await expect(saveButton(page)).toBeVisible();
+  // Un rol nuevo toma el lugar de la fila que abrió el diálogo.
+  backend.roles = [{ ...ROLE, id: 8, codigo: "NVO", nombre: "Nuevo" }, ROLE];
+  await refetchRoles(page);
+  await expect(page.getByText("Nuevo", { exact: true })).toBeAttached();
+
+  const save = held();
+  backend.save = save.response;
+  await saveButton(page).click();
+  await expect(page.getByRole("button", { name: "Guardando..." })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(400);
+  await expect(dialog(page)).toBeVisible();
+  save.resolve(ok({ status: "ok" }));
+  await expect(dialog(page)).toHaveCount(0);
+});
+
 test.describe("guardado", () => {
   test("mientras guarda no se edita, no se cierra y solo sale un PUT", async ({ page }) => {
     const backend = await mount(page);
-    let finish!: (response: FakeResponse) => void;
-    backend.save = new Promise<FakeResponse>((resolve) => (finish = resolve));
+    const { response, resolve: finish } = held();
+    backend.save = response;
     await open(page);
     await expect(saveButton(page)).toBeVisible();
     // Dos clics en el mismo tick, antes de que React pinte el botón deshabilitado.

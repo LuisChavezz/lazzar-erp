@@ -4,6 +4,9 @@ import { retryUnlessClientError } from "@/src/utils/retryUnlessClientError";
 import { Role, RolePermissions } from "../interfaces/role.interface";
 import { getRolePermissions } from "../services/actions";
 
+export const rolePermissionsQueryKey = (roleId: Role["id"]) =>
+  ["roles", roleId, "permissions"] as const;
+
 /**
  * Permisos asignados a un rol (`GET /seguridad/roles/{id}/permisos/`).
  *
@@ -11,7 +14,9 @@ import { getRolePermissions } from "../services/actions";
  * partir de lo leído en ESTA apertura del diálogo: `refetchOnMount: "always"` +
  * `gcTime: 0`, y `useOpeningRead` con `dataUpdatedAt` e `isFetchedAfterMount`
  * (que también es `true` tras una lectura fallida, por eso no basta solo).
- * Mismo criterio que `usePedidoProgramarContexto`.
+ * Mismo criterio que `usePedidoProgramarContexto`. Pasar `signal` hace que
+ * TanStack cancele la lectura al desmontar; sin eso, una apertura posterior se
+ * uniría a la petición vieja en vez de lanzar la suya.
  *
  * El 404 (el rol ya no existe o es de otra empresa) es definitivo.
  */
@@ -27,8 +32,8 @@ export const useRolePermissions = (roleId: Role["id"]) => {
     refetch,
   } = useGuardedQuery<RolePermissions>(
     {
-      queryKey: ["roles", roleId, "permissions"],
-      queryFn: () => getRolePermissions(roleId),
+      queryKey: rolePermissionsQueryKey(roleId),
+      queryFn: ({ signal }) => getRolePermissions(roleId, signal),
       retry: retryUnlessClientError,
       refetchOnMount: "always",
       gcTime: 0,

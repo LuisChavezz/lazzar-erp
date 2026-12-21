@@ -9,8 +9,11 @@ export const getRoles = async (): Promise<Role[]> => {
   return response.data;
 };
 
-export const getRolePermissions = async (roleId: Role["id"]): Promise<RolePermissions> => {
-  const response = await v1_api.get<RolePermissions>(`/seguridad/roles/${roleId}/permisos/`);
+export const getRolePermissions = async (
+  roleId: Role["id"],
+  signal?: AbortSignal,
+): Promise<RolePermissions> => {
+  const response = await v1_api.get<RolePermissions>(`/seguridad/roles/${roleId}/permisos/`, { signal });
   return response.data;
 };
 
