@@ -1,4 +1,4 @@
-import { forwardRef } from "react";
+import { forwardRef, useId } from "react";
 import { SearchIcon } from "./Icons";
 import type { FormFieldError } from "../utils/getFieldError";
 
@@ -12,8 +12,10 @@ interface FormInputProps extends React.InputHTMLAttributes<HTMLInputElement> {
 
 export const FormInput = forwardRef<HTMLInputElement, FormInputProps>(
   ({ label, error, className = "", variant = "default", forceUppercase = false, leading, onChange, ...props }, ref) => {
+    // Sin `id` ni `name`, uno generado: sin él la etiqueta no nombra al campo.
+    const fallbackId = useId();
     const inputId =
-      props.id ?? (typeof props.name === "string" ? props.name : undefined);
+      props.id ?? (typeof props.name === "string" ? props.name : fallbackId);
 
     // Hueco a la izquierda para `leading` en la variante compacta: un solo
     // carácter ("$") cabe en `pl-5`; un código de moneda ("USD", EC-606) necesita
@@ -87,7 +89,6 @@ export const FormInput = forwardRef<HTMLInputElement, FormInputProps>(
           )}
           <input
             ref={ref}
-            id={inputId}
             className={`
               ${baseInputStyles}
               ${variants[variant]}
@@ -96,6 +97,8 @@ export const FormInput = forwardRef<HTMLInputElement, FormInputProps>(
               ${className}
             `}
             {...props}
+            // Después de `props`: un `id={undefined}` explícito lo borraría.
+            id={inputId}
             onChange={(event) => {
               if (forceUppercase) {
                 const input = event.currentTarget;
