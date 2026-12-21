@@ -1,5 +1,5 @@
 import { v1_api } from "@/src/api/v1.api";
-import { Warehouse, WarehouseCreate } from "../interfaces/warehouse.interface";
+import { Warehouse, WarehouseCreate, WarehousePatch } from "../interfaces/warehouse.interface";
 
 export const getWarehouses = async (): Promise<Warehouse[]> => {
   const response = await v1_api.get("/inventarios/almacenes/");
@@ -13,8 +13,12 @@ export const createWarehouse = async (warehouse: WarehouseCreate): Promise<Wareh
   return response.data;
 };
 
-export const updateWarehouse = async (id: number, warehouse: WarehouseCreate): Promise<Warehouse> => {
-  const response = await v1_api.put(`/inventarios/almacenes/${id}/`, warehouse);
+/**
+ * PATCH y no PUT: un PUT sin `sucursal` la deja en `null`, y uno completo regresa
+ * lo que otra persona haya cambiado (EC-1160).
+ */
+export const updateWarehouse = async (id: number, changes: WarehousePatch): Promise<Warehouse> => {
+  const response = await v1_api.patch(`/inventarios/almacenes/${id}/`, changes);
 
   return response.data;
 };

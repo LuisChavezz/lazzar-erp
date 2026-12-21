@@ -6,6 +6,7 @@ import { getColumns } from "./WarehouseColumns";
 import { MainDialog } from "../../../components/MainDialog";
 import { DialogHeader } from "@/src/components/DialogHeader";
 import { Warehouse } from "../interfaces/warehouse.interface";
+import { useDialogSession } from "@/src/hooks/useDialogSession";
 import { useSession } from "next-auth/react";
 import { hasPermission } from "@/src/utils/permissions";
 import WarehouseForm from "./WarehouseForm";
@@ -16,6 +17,8 @@ import { useSessionCompanyId } from "@/src/features/workspace/hooks/useSessionCo
 export default function WarehouseList() {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [selectedWarehouse, setSelectedWarehouse] = useState<Warehouse | null>(null);
+  // Cada apertura monta un formulario nuevo con el almacén como estaba al abrir.
+  const dialogSession = useDialogSession(isDialogOpen, selectedWarehouse);
   const { data: warehouses, isLoading, isInitialError, error } = useWarehouses();
   // Sucursales del usuario en la empresa de la sesión, para nombrar la columna.
   const { branches: availableBranches } = useCompanyBranches(useSessionCompanyId());
@@ -60,8 +63,8 @@ export default function WarehouseList() {
           <MainDialog
             title={
               <DialogHeader
-                title={selectedWarehouse ? "Editar Almacén" : "Alta de Almacén"}
-                subtitle={selectedWarehouse ? "Edición de registro" : "Registro Nuevo"}
+                title={dialogSession.snapshot ? "Editar Almacén" : "Alta de Almacén"}
+                subtitle={dialogSession.snapshot ? "Edición de registro" : "Registro Nuevo"}
                 statusColor="emerald"
               />
             }
@@ -82,8 +85,9 @@ export default function WarehouseList() {
             }
           >
             <WarehouseForm
+              key={dialogSession.id}
               onSuccess={() => setIsDialogOpen(false)}
-              warehouseToEdit={selectedWarehouse}
+              warehouseToEdit={dialogSession.snapshot}
             />
           </MainDialog>
         ) : null
