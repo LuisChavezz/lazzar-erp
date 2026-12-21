@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Script from "next/script";
 import toast from "react-hot-toast";
 import {
@@ -356,6 +356,21 @@ export function RfidLabelDetailDialog({
   const { data: etiqueta, isLoading, isFetching, isInitialError, isNotFound, error, refetch } =
     useRfidLabelDetail(id, open);
   const [isSending, setIsSending] = useState(false);
+
+  // Recargar o cerrar la pestaña cortaría el envío sin dejar rastro de cuáles
+  // salieron: el navegador pide confirmación mientras dure, como en "Nueva
+  // impresión". "Atrás" no dispara `beforeunload`: de eso se encarga el aviso
+  // de `useRfidLabelReprint` al desmontarse.
+  useEffect(() => {
+    if (!isSending) return;
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      // Navegadores que aún exigen `returnValue` para mostrar el aviso.
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [isSending]);
 
   const handleOpenChange = (next: boolean) => {
     if (!next && isSending) {

@@ -80,12 +80,15 @@ export interface HarnessOptions {
   preview?: (cantidad: number, rfidMode: boolean) => unknown;
   /** Estatus que responde cada `POST onboarding/`; después, 201. */
   registerStatuses?: number[];
+  /** Monta en `StrictMode` con el React de desarrollo (doble montaje de efectos). */
+  strict?: boolean;
 }
 
 const bundles = new Map<string, string>();
 
 export const mountRfid = async (page: Page, options: HarnessOptions) => {
-  let bundle = bundles.get(options.entry);
+  const bundleKey = `${options.entry}${options.strict ? " strict" : ""}`;
+  let bundle = bundles.get(bundleKey);
   if (!bundle) {
     bundle = bundleForBrowser(
       [
@@ -94,7 +97,7 @@ export const mountRfid = async (page: Page, options: HarnessOptions) => {
       ],
       {
         aliases: { axios: "node_modules/axios/dist/browser/axios.cjs" },
-        env: { NEXT_PUBLIC_API_URL: `${ORIGIN}/api/v1` },
+        env: { NEXT_PUBLIC_API_URL: `${ORIGIN}/api/v1`, ...(options.strict ? { NODE_ENV: "development" } : {}) },
         stubs: {
           "next/link": `exports.__esModule = true; exports.default = "a";`,
           // El SDK ya está en la página: solo avisa que "cargó".
@@ -105,7 +108,7 @@ export const mountRfid = async (page: Page, options: HarnessOptions) => {
         },
       },
     );
-    bundles.set(options.entry, bundle);
+    bundles.set(bundleKey, bundle);
   }
 
   const setup = `
@@ -133,7 +136,8 @@ export const mountRfid = async (page: Page, options: HarnessOptions) => {
     window.__modules[1].createRoot(document.getElementById("root")).render(
       h(window.__modules[3].SessionProvider,
         { session: ${JSON.stringify(session(options.permissions ?? ["R-WMS-ETIQUETAS", "C-WMS-ETIQUETAS"]))}, refetchOnWindowFocus: false },
-        h(query.QueryClientProvider, { client: client }, h(App), h(Toaster))));
+        h(query.QueryClientProvider, { client: client },
+          h(${options.strict ? "React.StrictMode" : "React.Fragment"}, null, h(App)), h(Toaster))));
   `;
   const inline = (code: string) => `<script>${code.replaceAll("</script", "<\\/script")}</script>`;
   const html = `<!doctype html><html><head><meta charset="utf-8"></head><body><div id="root"></div>${[setup, sdk, bundle, harness].map(inline).join("")}</body></html>`;

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useSession } from "next-auth/react";
 import toast from "react-hot-toast";
 import { hasPermission } from "@/src/utils/permissions";
+import { showReprintInterruptedToast } from "../components/reprintInterruptedToast";
 import { MAX_CANTIDAD_UI } from "../constants/rfidLabelLimits";
 import type { EtiquetaRFID } from "../interfaces/rfid-label.interface";
 import {
@@ -148,7 +149,10 @@ export function useRfidLabelReprint(
 
     sendingRef.current = false;
     onSendingChange(false);
-    if (result.stopped) return;
+    if (result.stopped && result.sent < result.total) {
+      showReprintInterruptedToast(etiqueta.folio, result, batch);
+      return;
+    }
     setProgress(null);
 
     // Solo una confirmación quita la marca de "Sin confirmar"; un reenvío que

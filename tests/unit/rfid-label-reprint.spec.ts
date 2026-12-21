@@ -353,3 +353,92 @@ test("varias sin confirmar se acumulan y solo su propia confirmación las quita"
   await expect(row(page, 4)).not.toContainText("Sin confirmar");
   await expect(row(page, 2)).toContainText("Sin confirmar");
 });
+
+const unloadBlocked = (page: Page) =>
+  page.evaluate(() => !window.dispatchEvent(new Event("beforeunload", { cancelable: true })));
+
+test("recargar pide confirmación solo durante el envío", async ({ page }) => {
+  const harness = await open(page, detailOf(lote), { outcomes: ["silent"] });
+  await pick(page, 1);
+  expect(await unloadBlocked(page)).toBe(false);
+  await printButton(page).click();
+  await expect.poll(async () => (await harness.sends()).length).toBe(1);
+  expect(await unloadBlocked(page)).toBe(true);
+  await page.evaluate(() => (window as unknown as HarnessWindow).__callbacks[0].success(""));
+  await expect(page.getByText("Etiqueta enviada a Zebra de prueba")).toBeVisible();
+  expect(await unloadBlocked(page)).toBe(false);
+});
+
+const interrupted = (page: Page) => page.getByRole("status").filter({ hasText: "Reimpresión interrumpida (LAB-000042)" });
+const unmount = (page: Page) => page.evaluate(() => (window as unknown as { __unmount: () => void }).__unmount());
+const ending = (numero: number) => `EPC ...${lote.etiquetas[numero - 1].epc.slice(-8)}`;
+
+for (const [caso, textos] of [
+  ["se confirma", [`Enviadas: 2 de 4. Última confirmada: ${ending(2)}.`, "No enviadas: 2."]],
+  ["falla", [`Enviadas: 1 de 4. Última confirmada: ${ending(1)}.`, `No enviadas: 3. Falló el envío de ${ending(2)}.`]],
+  ["no se confirma", [`Enviadas: 1 de 4. Última confirmada: ${ending(1)}.`, `Sin confirmar: ${ending(2)}. Pudo haber salido`, "No enviadas: 2."]],
+] as const) {
+  test(`salir a medio envío avisa dónde se cortó, si la que iba en camino ${caso}`, async ({ page }) => {
+    await page.clock.install();
+    const harness = await open(page, detailOf(lote), { outcomes: ["ok", "silent"] });
+    await pick(page, 1, 2, 4, 5);
+    await printButton(page).click();
+    await expect.poll(async () => (await harness.sends()).length).toBe(2);
+    await unmount(page);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(await unloadBlocked(page)).toBe(false);
+    // Hasta que la etiqueta en camino se resuelva no se sabe qué decir.
+    await expect(interrupted(page)).toHaveCount(0);
+
+    if (caso === "no se confirma") await page.clock.fastForward(15_000);
+    else {
+      await page.evaluate((ok) => {
+        const { success, error } = (window as unknown as HarnessWindow).__callbacks[1];
+        if (ok) success(""); else error("Sin papel");
+      }, caso === "se confirma");
+    }
+    for (const texto of textos) await expect(interrupted(page)).toContainText(texto);
+    if (caso === "se confirma") await expect(interrupted(page)).not.toContainText("Sin confirmar");
+
+    // Dura hasta que se cierra, y no sale ninguna etiqueta más.
+    await page.clock.fastForward(120_000);
+    await expect(interrupted(page)).toBeVisible();
+    expect(await harness.sends()).toEqual(zpl(1, 2));
+    await interrupted(page).getByRole("button", { name: "Entendido" }).click();
+    await page.clock.fastForward(5_000);
+    await expect(interrupted(page)).toHaveCount(0);
+    expect(harness.errors).toEqual([]);
+  });
+}
+
+test("salir en la última etiqueta, ya confirmada, avisa el envío completo", async ({ page }) => {
+  const harness = await open(page, detailOf(lote), { outcomes: ["ok", "silent"] });
+  await pick(page, 1, 2);
+  await printButton(page).click();
+  await expect.poll(async () => (await harness.sends()).length).toBe(2);
+  await unmount(page);
+  await page.evaluate(() => (window as unknown as HarnessWindow).__callbacks[1].success(""));
+  await expect(page.getByText("2 etiquetas enviadas a Zebra de prueba")).toBeVisible();
+  await expect(interrupted(page)).toHaveCount(0);
+});
+
+test("salir sin un envío en curso no avisa nada", async ({ page }) => {
+  const harness = await open(page, detailOf(lote));
+  await pick(page, 1);
+  await printButton(page).click();
+  await expect(page.getByText("Etiqueta enviada a Zebra de prueba")).toBeVisible();
+  await pick(page, 2);
+  await unmount(page);
+  await page.waitForTimeout(200);
+  await expect(interrupted(page)).toHaveCount(0);
+  expect(await harness.sends()).toEqual(zpl(1));
+});
+
+test("el doble montaje de StrictMode no corta un envío ni muestra el aviso", async ({ page }) => {
+  const harness = await open(page, detailOf(lote), { strict: true });
+  await pick(page, 1, 2, 3);
+  await printButton(page).click();
+  await expect(page.getByText("3 etiquetas enviadas a Zebra de prueba")).toBeVisible();
+  expect(await harness.sends()).toEqual(zpl(1, 2, 3));
+  await expect(interrupted(page)).toHaveCount(0);
+});
