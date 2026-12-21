@@ -6,10 +6,8 @@ import { Role } from "../interfaces/role.interface";
 import { capitalize } from "@/src/utils/capitalize";
 import { plural } from "@/src/utils/plural";
 import { ActionMenu, ActionMenuItem } from "@/src/components/ActionMenu";
-import { MainDialog } from "@/src/components/MainDialog";
-import { DialogHeader } from "@/src/components/DialogHeader";
 import { SettingsIcon } from "@/src/components/Icons";
-import RolePermissions from "./RolePermissions";
+import { RolePermissionsDialog } from "./RolePermissionsDialog";
 
 const ActionsCell = ({ role }: { role: Role }) => {
   const [isPermissionsOpen, setIsPermissionsOpen] = useState(false);
@@ -25,20 +23,11 @@ const ActionsCell = ({ role }: { role: Role }) => {
   return (
     <div className="flex items-center justify-center">
       <ActionMenu items={items} ariaLabel={`Acciones del rol ${role.nombre}`} />
-      <MainDialog
+      <RolePermissionsDialog
+        role={role}
         open={isPermissionsOpen}
         onOpenChange={setIsPermissionsOpen}
-        maxWidth="1000px"
-        title={
-          <DialogHeader
-            title={`Permisos del rol`}
-            subtitle={role.nombre}
-            statusColor="indigo"
-          />
-        }
-      >
-        <RolePermissions role={role} onUpdated={() => setIsPermissionsOpen(false)} />
-      </MainDialog>
+      />
     </div>
   );
 };

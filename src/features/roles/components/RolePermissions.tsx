@@ -1,32 +1,155 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { Button } from "@/src/components/Button";
+import { ErrorState } from "@/src/components/ErrorState";
 import { Loader } from "@/src/components/Loader";
 import { capitalize } from "@/src/utils/capitalize";
+import { detailLoadErrorMessage } from "@/src/utils/detailLoadError";
+import { isClientError } from "@/src/utils/drfWriteErrors";
 import { CloseIcon, SearchIcon } from "@/src/components/Icons";
+import { useMutationLock } from "@/src/hooks/useMutationLock";
 import { usePermissions } from "../../permissions/hooks/usePermissions";
+import { Permission } from "../../permissions/interfaces/permission.interface";
 import { Role } from "../interfaces/role.interface";
+import { useOpeningRead } from "../hooks/useOpeningRead";
 import { useRolePermissions } from "../hooks/useRolePermissions";
-import { useUpdateRolePermissions } from "../hooks/useUpdateRolePermissions";
+import {
+  updateRolePermissionsMutationKey,
+  useUpdateRolePermissions,
+} from "../hooks/useUpdateRolePermissions";
+import {
+  applyPermissionChanges,
+  countPermissionSelection,
+  permissionSelectionLabel,
+  withPermissionChange,
+  type PermissionChanges,
+} from "../utils/permissionSelection";
 
 interface RolePermissionsProps {
   role: Role;
   onUpdated?: () => void;
 }
 
-export default function RolePermissions({ role, onUpdated }: RolePermissionsProps) {
-  
-  // Carga de datos base: catálogo total de permisos y permisos asignados al rol actual
-  const { data: permissions = [], isLoading: isLoadingPermissions } = usePermissions();
-  const { data: rolePermissions, isLoading: isLoadingRolePermissions } = useRolePermissions(role.id);
-  const { mutateAsync: updatePermissions, isPending } = useUpdateRolePermissions(role.id);
+const PermissionsLoader = () => (
+  <div className="py-8">
+    <Loader title="Cargando permisos" message="Obteniendo permisos del rol..." />
+  </div>
+);
 
-  // Estado local de interacción: selección temporal y término de búsqueda por módulo
-  const [selectedPermissions, setSelectedPermissions] = useState<number[] | null>(null);
+/**
+ * Permisos de un rol. Si al abrir sigue en curso un guardado anterior de ese rol
+ * (se salió de la vista con Atrás a medio guardar), espera a que termine, bien o
+ * mal, antes de leer: una lectura previa podría traer la lista de antes. El
+ * guardado de ESTA apertura no pasa por aquí: el formulario sigue montado.
+ */
+export default function RolePermissions(props: RolePermissionsProps) {
+  const { isRunning } = useMutationLock(updateRolePermissionsMutationKey(props.role.id));
+  const [isWaitingForSave, setIsWaitingForSave] = useState(isRunning);
+  if (isWaitingForSave && !isRunning) setIsWaitingForSave(false);
+
+  return isWaitingForSave ? <PermissionsLoader /> : <RolePermissionsContent {...props} />;
+}
+
+/**
+ * Permisos de un rol. El guardado REEMPLAZA la lista completa, así que el
+ * formulario solo se monta cuando los permisos del rol y el catálogo se leyeron
+ * con éxito en ESTA apertura (`useOpeningRead`): "no cargó" nunca se trata como
+ * "sin permisos".
+ */
+function RolePermissionsContent({ role, onUpdated }: RolePermissionsProps) {
+  const roleQuery = useRolePermissions(role.id);
+  const catalogQuery = usePermissions();
+  const roleRead = useOpeningRead(roleQuery);
+  const catalogRead = useOpeningRead(catalogQuery);
+
+  if (roleQuery.isNotFound) {
+    return (
+      <ErrorState
+        title="Rol no disponible"
+        message="El rol ya no existe o no tienes acceso a él."
+      />
+    );
+  }
+
+  if (roleRead.hasFailed || catalogRead.hasFailed) {
+    const failed = [
+      ...(roleRead.hasFailed ? [roleQuery] : []),
+      ...(catalogRead.hasFailed ? [catalogQuery] : []),
+    ];
+    // Un 4xx (salvo 408 y 429) daría la misma respuesta al repetirlo.
+    const canRetry = failed.every(({ error }) => !isClientError(error));
+    return (
+      <div className="space-y-4">
+        <ErrorState
+          title="No se pudieron cargar los permisos"
+          message={detailLoadErrorMessage(failed[0].error, {
+            subject: roleRead.hasFailed ? "la lista de permisos del rol" : "el catálogo de permisos",
+            forbiddenFallback: "No tienes permiso para ver los permisos de este rol.",
+          })}
+        />
+        {canRetry && (
+          <div className="flex justify-end">
+            <Button
+              variant="secondary"
+              onClick={() => failed.forEach(({ refetch }) => void refetch())}
+            >
+              Reintentar
+            </Button>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // Sin datos ni error se sigue cargando, también en pausa por falta de conexión.
+  if (!roleRead.data || !catalogRead.data) {
+    return <PermissionsLoader />;
+  }
+
+  if (catalogRead.data.length === 0) {
+    return (
+      <div className="rounded-2xl border border-dashed border-slate-300 dark:border-white/10 bg-slate-50/60 dark:bg-white/5 p-6 text-center text-sm text-slate-500 dark:text-slate-400">
+        El catálogo de permisos está vacío, así que no hay permisos que asignar. Avisa al
+        administrador del sistema.
+      </div>
+    );
+  }
+
+  return (
+    <RolePermissionsForm
+      role={role}
+      permissions={catalogRead.data}
+      assignedPermissions={roleRead.data.permisos}
+      onUpdated={onUpdated}
+    />
+  );
+}
+
+interface RolePermissionsFormProps extends RolePermissionsProps {
+  /** Catálogo completo de permisos. */
+  permissions: Permission[];
+  /** Permisos del rol según su última lectura exitosa de esta apertura. */
+  assignedPermissions: Permission["id"][];
+}
+
+function RolePermissionsForm({
+  role,
+  permissions,
+  assignedPermissions,
+  onUpdated,
+}: RolePermissionsFormProps) {
+  const { mutate: updatePermissions } = useUpdateRolePermissions(role.id);
+  const saveLock = useMutationLock(updateRolePermissionsMutationKey(role.id));
+
+  const isSaving = saveLock.isRunning;
+
+  // Estado local de interacción: solo los cambios del usuario y la búsqueda. La
+  // selección se deriva de la última lista cargada, así que una relectura no se
+  // pierde ni borra lo editado.
+  const [changes, setChanges] = useState<PermissionChanges>(() => new Map());
+  const selectedPermissions = applyPermissionChanges(assignedPermissions, changes);
   const [moduleSearch, setModuleSearch] = useState("");
-
-  // Fuente de verdad para checkboxes: cambios locales o permisos actuales del backend
-  const currentPermissions = selectedPermissions ?? rolePermissions?.permisos ?? [];
 
   // Agrupación del catálogo por módulo para organizar la vista
   const groupedPermissions = useMemo(() => {
@@ -48,29 +171,24 @@ export default function RolePermissions({ role, onUpdated }: RolePermissionsProp
     );
   }, [groupedPermissions, normalizedModuleSearch]);
 
+  const selectionCount = countPermissionSelection(
+    selectedPermissions,
+    permissions,
+    filteredGroupedPermissions.flatMap(([, modulePermissions]) => modulePermissions)
+  );
+
   // Alterna la inclusión de un permiso en la selección del rol
-  const onTogglePermission = (permissionId: number) => {
-    setSelectedPermissions((prev) =>
-      (prev ?? rolePermissions?.permisos ?? []).includes(permissionId)
-        ? (prev ?? rolePermissions?.permisos ?? []).filter((id) => id !== permissionId)
-        : [...(prev ?? rolePermissions?.permisos ?? []), permissionId]
-    );
+  const onTogglePermission = (permissionId: number, isSelected: boolean) => {
+    setChanges((prev) => withPermissionChange(prev, assignedPermissions, permissionId, isSelected));
   };
 
-  // Persiste cambios y notifica al contenedor para cerrar el diálogo al éxito
-  const onSave = async () => {
-    await updatePermissions({ permisos: currentPermissions });
-    onUpdated?.();
+  // Envía la selección completa, también lo que la búsqueda oculta, y notifica
+  // al contenedor para cerrar el diálogo al éxito. El candado es síncrono:
+  // `isSaving` llega un render tarde para un doble clic.
+  const onSave = () => {
+    if (!saveLock.isIdle()) return;
+    updatePermissions({ permisos: selectedPermissions }, { onSuccess: () => onUpdated?.() });
   };
-
-  // Estado de carga inicial para evitar render parcial del contenido
-  if (isLoadingPermissions || isLoadingRolePermissions) {
-    return (
-      <div className="py-8">
-        <Loader title="Cargando permisos" message="Obteniendo permisos del rol..." />
-      </div>
-    );
-  }
 
   return (
     <div className="space-y-5">
@@ -106,7 +224,10 @@ export default function RolePermissions({ role, onUpdated }: RolePermissionsProp
       </div>
 
       {/* Listado de módulos y permisos filtrados */}
-      <div className="max-h-105 overflow-y-auto space-y-4 pr-1">
+      <fieldset
+        disabled={isSaving}
+        className="min-w-0 max-h-105 overflow-y-auto space-y-4 pr-1 disabled:opacity-60"
+      >
         {filteredGroupedPermissions.map(([module, modulePermissions]) => (
           <div
             key={module}
@@ -123,8 +244,8 @@ export default function RolePermissions({ role, onUpdated }: RolePermissionsProp
                 >
                   <input
                     type="checkbox"
-                    checked={currentPermissions.includes(permission.id)}
-                    onChange={() => onTogglePermission(permission.id)}
+                    checked={selectedPermissions.includes(permission.id)}
+                    onChange={(event) => onTogglePermission(permission.id, event.target.checked)}
                     className="mt-0.5 w-4 h-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500"
                   />
                   <div className="min-w-0">
@@ -145,17 +266,20 @@ export default function RolePermissions({ role, onUpdated }: RolePermissionsProp
             No se encontraron módulos con ese criterio.
           </div>
         )}
-      </div>
+      </fieldset>
 
-      {/* Acción principal para guardar cambios en servidor */}
-      <div className="flex justify-end pt-2">
+      {/* Conteo de lo que se guardará y acción principal */}
+      <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2 pt-2">
+        <p aria-live="polite" className="text-xs text-slate-500 dark:text-slate-400">
+          {permissionSelectionLabel(selectionCount)}
+        </p>
         <button
           type="button"
           onClick={onSave}
-          disabled={isPending}
+          disabled={isSaving}
           className="inline-flex items-center justify-center rounded-lg px-4 py-2 text-sm font-medium cursor-pointer bg-sky-600 text-white hover:bg-sky-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
         >
-          {isPending ? "Guardando..." : "Guardar permisos"}
+          {isSaving ? "Guardando..." : "Guardar permisos"}
         </button>
       </div>
     </div>
