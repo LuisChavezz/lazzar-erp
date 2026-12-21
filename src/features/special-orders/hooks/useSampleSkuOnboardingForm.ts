@@ -4,6 +4,10 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import { useForm, useStore } from "@tanstack/react-form";
 import { useColors } from "@/src/features/colors/hooks/useColors";
+import {
+  createMaterialRowActions,
+  keepMaterialRows,
+} from "@/src/features/bom/utils/materialColorRows";
 import type { FormFieldError } from "@/src/utils/getFieldError";
 import type {
   SampleProductionVariant,
@@ -43,6 +47,7 @@ const newMaterialRow = (
   unidad: number | null,
 ): SampleSkuOnboardingMaterialFormValues => ({
   componente,
+  componente_variante: null,
   cantidad: "",
   // La unidad del producto, si la tiene; si no, el usuario la elige.
   unidad: unidad ?? 0,
@@ -190,22 +195,32 @@ export function useSampleSkuOnboardingForm({
 
   /**
    * Fija los materiales elegidos en el Paso 1. Los que siguen seleccionados
-   * CONSERVAN lo ya capturado; los nuevos entran con los defaults. Se limpian
+   * CONSERVAN lo ya capturado, con todos sus colores; los nuevos entran con los
+   * defaults. Se limpian
    * los errores: los índices por renglón dejan de corresponder, y el color ya
    * se validó para llegar aquí.
    */
   const setMaterials = (componentIds: number[], unitById?: ReadonlyMap<number, number | null>) => {
-    const current = form.getFieldValue("materia_prima_detalle");
     form.setFieldValue(
       "materia_prima_detalle",
-      componentIds.map(
-        (componente) =>
-          current.find((row) => row.componente === componente) ?? newMaterialRow(componente, unitById?.get(componente) ?? null),
+      keepMaterialRows(form.getFieldValue("materia_prima_detalle"), componentIds, (componente) =>
+        newMaterialRow(componente, unitById?.get(componente) ?? null),
       ),
     );
     setErrors({});
     setFormError(null);
   };
+
+  const rowActions = createMaterialRowActions<SampleSkuOnboardingMaterialFormValues>({
+    getRows: () => form.getFieldValue("materia_prima_detalle"),
+    setRows: (rows) => form.setFieldValue("materia_prima_detalle", rows),
+    // La unidad es la del material: la ya elegida vale para sus otros colores.
+    makeRow: (source) => newMaterialRow(source.componente, source.unidad),
+    onIndexesShifted: () => {
+      setErrors({});
+      setFormError(null);
+    },
+  });
 
   const handleFormSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -224,6 +239,7 @@ export function useSampleSkuOnboardingForm({
     clearError,
     validateColor,
     setMaterials,
+    ...rowActions,
     handleFormSubmit,
   };
 }

@@ -23,8 +23,9 @@ const TALLAS = [
 ];
 const IDS = TALLAS.map((talla) => talla.id);
 
-const material = (overrides: Partial<{ cantidad: string; varia_por_talla: boolean; cantidad_por_talla: Record<string, string> }> = {}) => ({
+const material = (overrides: Partial<{ componente_variante: number | null; cantidad: string; varia_por_talla: boolean; cantidad_por_talla: Record<string, string> }> = {}) => ({
   componente: 55,
+  componente_variante: null as number | null,
   cantidad: "1.20",
   unidad: 3,
   desperdicio: "5.00",
@@ -53,6 +54,13 @@ test("con ajustes: el total suma piezas × consumo de su talla y solo viajan las
   expect(totalPieces(TALLAS)).toBe(44);
   // La talla igual al base y la que no se genera (99) no viajan; 2 decimales.
   expect(buildSampleMaterialPayload(m, IDS).cantidad_por_talla).toEqual({ "4": "1.60", "5": "1.75" });
+});
+
+test("el color del material viaja solo si se eligió (EC-1153)", () => {
+  expect(buildSampleMaterialPayload(material({ componente_variante: 901 }), IDS)).toEqual({
+    componente: 55, componente_variante: 901, cantidad: "1.20", unidad: 3, desperdicio: "5.00", obligatorio: true,
+  });
+  expect("componente_variante" in buildSampleMaterialPayload(material(), IDS)).toBe(false);
 });
 
 test("un ajuste vacío vuelve al consumo por pieza; sin base no hay total", () => {
