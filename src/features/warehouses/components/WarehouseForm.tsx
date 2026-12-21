@@ -4,12 +4,71 @@ import { FormInput } from "../../../components/FormInput";
 import { FormSelect } from "../../../components/FormSelect";
 import { FormCancelButton, FormSubmitButton } from "../../../components/FormButtons";
 import { BuildingIcon, MapPinIcon } from "../../../components/Icons";
+import type { SessionCompany } from "@/src/features/workspace/hooks/useSessionCompany";
+import { SIN_EMPRESA_BLOCK_MESSAGE } from "@/src/features/workspace/utils/sessionCompanyMessages";
 import { Warehouse } from "../interfaces/warehouse.interface";
 import { useWarehouseForm } from "../hooks/useWarehouseForm";
 import { branchSelectOptions, NO_BRANCH } from "../utils/warehouseFormValues";
 
 /** Texto bajo el select de sucursal mientras carga la lista o si falló. */
 const BRANCH_STATUS_ID = "warehouse-branch-status";
+
+/** Texto rojo con "Reintentar", junto al select de sucursal. */
+function BranchStatusError({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <p id={BRANCH_STATUS_ID} role="alert" className="mt-1 ml-1 text-xs text-red-600 dark:text-red-400">
+      {message}{" "}
+      <button type="button" onClick={onRetry} className="font-semibold underline cursor-pointer">
+        Reintentar
+      </button>
+    </p>
+  );
+}
+
+/**
+ * Por qué el select de sucursal está bloqueado. Sin empresa confirmada la lista
+ * no se pide, así que primero se explica la empresa (los textos de `CompanyGate`
+ * y del guardado bloqueado); con empresa, la carga de la lista.
+ */
+function BranchStatus({
+  sessionCompany,
+  hasLoadedBranches,
+  isErrorBranches,
+  onRetryBranches,
+}: {
+  sessionCompany: SessionCompany;
+  hasLoadedBranches: boolean;
+  isErrorBranches: boolean;
+  onRetryBranches: () => void;
+}) {
+  if (sessionCompany.status === "none") {
+    return (
+      <p id={BRANCH_STATUS_ID} role="status" className="mt-1 ml-1 text-xs text-amber-700 dark:text-amber-400">
+        {SIN_EMPRESA_BLOCK_MESSAGE}
+      </p>
+    );
+  }
+  if (sessionCompany.status === "unknown") {
+    return (
+      <BranchStatusError
+        message="No se pudo confirmar la empresa de tu usuario."
+        onRetry={sessionCompany.retry}
+      />
+    );
+  }
+  if (sessionCompany.status === "session-error") {
+    return <BranchStatusError message="No se pudo cargar tu sesión." onRetry={sessionCompany.retry} />;
+  }
+  if (isErrorBranches) {
+    return <BranchStatusError message="No se pudieron cargar las sucursales." onRetry={onRetryBranches} />;
+  }
+  if (hasLoadedBranches) return null;
+  return (
+    <p id={BRANCH_STATUS_ID} role="status" className="mt-1 ml-1 text-xs text-slate-500 dark:text-slate-400">
+      Cargando sucursales...
+    </p>
+  );
+}
 
 interface WarehouseFormProps {
   onSuccess: () => void;
@@ -25,6 +84,7 @@ export default function WarehouseForm({ onSuccess, warehouseToEdit }: WarehouseF
     hasLoadedBranches,
     isErrorBranches,
     refetchBranches,
+    sessionCompany,
     originalBranchId,
     getError,
     clearFieldErrors,
@@ -157,32 +217,12 @@ export default function WarehouseForm({ onSuccess, warehouseToEdit }: WarehouseF
                         </option>
                       ))}
                     </FormSelect>
-                    {isErrorBranches ? (
-                      <p
-                        id={BRANCH_STATUS_ID}
-                        role="alert"
-                        className="mt-1 ml-1 text-xs text-red-600 dark:text-red-400"
-                      >
-                        No se pudieron cargar las sucursales.{" "}
-                        <button
-                          type="button"
-                          onClick={() => void refetchBranches()}
-                          className="font-semibold underline cursor-pointer"
-                        >
-                          Reintentar
-                        </button>
-                      </p>
-                    ) : (
-                      !hasLoadedBranches && (
-                        <p
-                          id={BRANCH_STATUS_ID}
-                          role="status"
-                          className="mt-1 ml-1 text-xs text-slate-500 dark:text-slate-400"
-                        >
-                          Cargando sucursales...
-                        </p>
-                      )
-                    )}
+                    <BranchStatus
+                      sessionCompany={sessionCompany}
+                      hasLoadedBranches={hasLoadedBranches}
+                      isErrorBranches={isErrorBranches}
+                      onRetryBranches={() => void refetchBranches()}
+                    />
                   </div>
                 )}
               </form.Field>

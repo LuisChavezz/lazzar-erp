@@ -6,7 +6,7 @@ import type { FormEvent } from "react";
 import toast from "react-hot-toast";
 import { useFormFieldErrors } from "@/src/hooks/useFormFieldErrors";
 import { useLateFieldDefault } from "@/src/hooks/useLateFieldDefault";
-import { useSessionCompanyId } from "@/src/features/workspace/hooks/useSessionCompany";
+import { useSessionCompany } from "@/src/features/workspace/hooks/useSessionCompany";
 import { useValidWorkspaceBranchId } from "@/src/features/workspace/hooks/useValidWorkspaceBranchId";
 import { useCompanyBranches } from "../../branches/hooks/useCompanyBranches";
 import { useCreateWarehouse } from "./useCreateWarehouse";
@@ -34,12 +34,15 @@ const CODE_PREFIX = "ALM-";
  * nuevo (`useDialogSession` en `WarehouseList`).
  */
 export function useWarehouseForm({ onSuccess, warehouseToEdit }: UseWarehouseFormParams) {
+  // Sin empresa confirmada la consulta de sucursales no corre: el formulario
+  // muestra el estado de la empresa en su lugar (ver `WarehouseForm`).
+  const sessionCompany = useSessionCompany();
   const {
     branches,
     hasLoaded: hasLoadedBranches,
     isInitialError: isErrorBranches,
     refetch: refetchBranches,
-  } = useCompanyBranches(useSessionCompanyId());
+  } = useCompanyBranches(sessionCompany.companyId);
   // Sucursal del workspace, solo si está en la lista cargada: es el valor
   // inicial del ALTA. En la edición no interviene.
   const { branchId: workspaceBranchId } = useValidWorkspaceBranchId();
@@ -160,6 +163,7 @@ export function useWarehouseForm({ onSuccess, warehouseToEdit }: UseWarehouseFor
     hasLoadedBranches,
     isErrorBranches,
     refetchBranches,
+    sessionCompany,
     /** Sucursal con que se abrió la edición; `NO_BRANCH` en el alta. */
     originalBranchId: original?.values.sucursal ?? NO_BRANCH,
     getError,

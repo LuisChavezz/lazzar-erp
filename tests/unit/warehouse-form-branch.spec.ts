@@ -13,11 +13,17 @@ interface Setup {
   mode?: BranchesMode;
   /** Sucursal del workspace; `null` = sin sucursal. */
   workspace?: number | null;
+  /**
+   * Estado de la empresa de la sesión, con `useSessionCompany` sustituido (ver
+   * `COMPANY_STUB`). Sin él, el hook real con la empresa 1 de la sesión.
+   */
+  company?: "loading" | "none" | "unknown" | "session-error";
 }
 interface HarnessWindow {
   __writes: { method: string; url: string; body: unknown }[];
   __net: { branches: number[]; mode: BranchesMode; warehouses: unknown[]; reject: unknown };
   __held: (() => void)[];
+  __companyRetries: number;
   __client: { invalidateQueries: (filters: { queryKey: string[] }) => Promise<void> };
 }
 
@@ -63,6 +69,31 @@ const STUBS = {
   `,
 };
 
+/**
+ * `useSessionCompany` con su estado en `window.__company`. Su `retry` termina
+ * con la empresa 1 confirmada, como una relectura que sale bien.
+ */
+const COMPANY_STUB = `
+  var React = require("react");
+  var listeners = new Set();
+  var subscribe = function (listener) { listeners.add(listener); return function () { listeners.delete(listener); }; };
+  var get = function () { return window.__company; };
+  var retry = function () {
+    window.__companyRetries += 1;
+    window.__company = { status: "ready", companyId: 1 };
+    listeners.forEach(function (listener) { listener(); });
+  };
+  exports.useSessionCompany = function () {
+    var company = React.useSyncExternalStore(subscribe, get);
+    var sync = { sync: "done", retrySync: function () {} };
+    if (company.status === "unknown" || company.status === "session-error") {
+      return Object.assign({ status: company.status, companyId: null, retry: retry }, sync);
+    }
+    return Object.assign({ status: company.status, companyId: company.companyId }, sync);
+  };
+  exports.useSessionCompanyId = function () { return exports.useSessionCompany().companyId; };
+`;
+
 const warehouse = (id: number, sucursal: number) => ({
   id_almacen: id,
   empresa: 1,
@@ -73,12 +104,14 @@ const warehouse = (id: number, sucursal: number) => ({
   permite_entrada: true,
 });
 
-const harness = ({ branches = [1, 2], mode = "ok", workspace = 2 }: Setup) => `
+const harness = ({ branches = [1, 2], mode = "ok", workspace = 2, company }: Setup) => `
   var React = window.__modules[0];
   var Query = window.__modules[2];
   var h = React.createElement;
   window.__writes = [];
   window.__held = [];
+  window.__companyRetries = 0;
+  window.__company = ${JSON.stringify({ status: company ?? "ready", companyId: company ? null : 1 })};
   window.__net = ${JSON.stringify({ branches, mode, warehouses: [warehouse(10, 1), warehouse(11, 2)], reject: null })};
   window.__client = new Query.QueryClient({
     defaultOptions: { queries: { staleTime: 900000, retry: false, refetchOnWindowFocus: false } }
@@ -95,10 +128,11 @@ const harness = ({ branches = [1, 2], mode = "ok", workspace = 2 }: Setup) => `
 `;
 
 const ORIGIN = "http://harness.test";
-let script: string | undefined;
+const scripts: Record<"real" | "stub", string | undefined> = { real: undefined, stub: undefined };
 
 const open = async (page: Page, setup: Setup = {}) => {
-  script ??= bundleForBrowser(
+  const kind = setup.company ? "stub" : "real";
+  const script = (scripts[kind] ??= bundleForBrowser(
     [
       "react",
       "react-dom/client",
@@ -109,8 +143,14 @@ const open = async (page: Page, setup: Setup = {}) => {
       "@/src/features/warehouses/components/WarehouseList",
       "@/src/features/workspace/store/workspace.store",
     ],
-    { aliases: { axios: "node_modules/axios/dist/browser/axios.cjs" }, stubs: STUBS },
-  );
+    {
+      aliases: { axios: "node_modules/axios/dist/browser/axios.cjs" },
+      stubs:
+        kind === "stub"
+          ? { ...STUBS, "@/src/features/workspace/hooks/useSessionCompany": COMPANY_STUB }
+          : STUBS,
+    },
+  ));
   const inline = (code: string) => `<script>${code.replaceAll("</script", "<\\/script")}</script>`;
   const html = `<!doctype html><html><head><meta charset="utf-8"></head><body><div id="root"></div>${inline(
     script,
@@ -435,5 +475,66 @@ test.describe("rechazos del backend", () => {
       await code(page).fill("OTRO");
       await expect(dialog(page).getByText("Código no válido.")).toHaveCount(0);
     });
+  }
+});
+
+test.describe("sin empresa de la sesión confirmada", () => {
+  const status = (page: Page) => page.locator("#warehouse-branch-status");
+  const retries = (page: Page) =>
+    page.evaluate(() => (window as unknown as HarnessWindow).__companyRetries);
+
+  for (const mode of ["alta", "edición"] as const) {
+    const start = (page: Page) => (mode === "alta" ? openCreate(page) : openEdit(page));
+    const shownWithout = mode === "alta" ? "Sin sucursal elegida" : "Sucursal #1";
+
+    test(`${mode}: sin empresa asignada lo dice, sin «Reintentar»`, async ({ page }) => {
+      await open(page, { company: "none" });
+      await start(page);
+      await expect(status(page)).toHaveText(
+        "Tu usuario no tiene una empresa asignada. Pide a un administrador que te asigne una para continuar.",
+      );
+      await expect(status(page).getByRole("button")).toHaveCount(0);
+      await expect(branch(page)).toBeDisabled();
+      await expectShown(page, shownWithout);
+      if (mode === "alta") {
+        await name(page).fill("ALTA");
+        await expectBlocked(page);
+      } else {
+        await saveNewName(page);
+      }
+    });
+
+    test(`${mode}: cargando la empresa dice que carga`, async ({ page }) => {
+      await open(page, { company: "loading" });
+      await start(page);
+      await expect(status(page)).toHaveText("Cargando sucursales...");
+      await expect(branch(page)).toBeDisabled();
+    });
+
+    for (const [company, message] of [
+      ["unknown", "No se pudo confirmar la empresa de tu usuario."],
+      ["session-error", "No se pudo cargar tu sesión."],
+    ] as const) {
+      test(`${mode}: ${company} ofrece «Reintentar»; al confirmarse la empresa cargan las sucursales`, async ({
+        page,
+      }) => {
+        await open(page, { company });
+        await start(page);
+        await expect(status(page)).toContainText(message);
+        await expect(branch(page)).toBeDisabled();
+        await expectShown(page, shownWithout);
+        await name(page).fill("NUEVO");
+        await status(page).getByRole("button", { name: "Reintentar" }).click();
+        expect(await retries(page)).toBe(1);
+        await expect(branch(page)).toBeEnabled();
+        await expect(status(page)).toHaveCount(0);
+        await expect(name(page)).toHaveValue("NUEVO");
+        await expectShown(page, mode === "alta" ? "S2 - Sucursal 2" : "S1 - Sucursal 1");
+        await save(page);
+        await expect
+          .poll(() => writes(page))
+          .toEqual(mode === "alta" ? post({ sucursal: 2, codigo: "ALM-", nombre: "NUEVO" }) : patch({ nombre: "NUEVO" }));
+      });
+    }
   }
 });
