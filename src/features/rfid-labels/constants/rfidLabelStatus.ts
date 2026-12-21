@@ -25,6 +25,16 @@ export const RFID_LABEL_STATUS_CONFIG: Record<EtiquetaRFIDStatus, StatusBadgeCon
   },
 };
 
+/** Marca de una etiqueta cuyo reenvío no confirmó Browser Print. No es un estado
+ *  del backend: vive en el diálogo, junto al badge de estado. */
+export const RFID_TAG_UNCONFIRMED_CONFIG: Record<"SIN_CONFIRMAR", StatusBadgeConfigEntry> = {
+  SIN_CONFIRMAR: {
+    label: "Sin confirmar",
+    cls: "bg-orange-50 text-orange-700 dark:bg-orange-500/10 dark:text-orange-400",
+    dot: "bg-orange-500",
+  },
+};
+
 /** Colores por estado de UNA etiqueta (`etiquetas[].estado`). `PENDIENTE` = se
  *  registró en una impresión que no terminó en `EXITO`; `LEIDO` = un lector la leyó. */
 export const RFID_TAG_STATUS_CONFIG: Record<EtiquetaRFIDDetalleEstado, StatusBadgeConfigEntry> = {

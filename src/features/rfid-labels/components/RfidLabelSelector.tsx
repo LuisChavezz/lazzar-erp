@@ -5,7 +5,7 @@ import { SectionTitle } from "@/src/components/DetailDialogPrimitives";
 import { SearchableSelectList } from "@/src/components/SearchableSelectList";
 import { StatusBadge } from "@/src/components/StatusBadge";
 import { MAX_CANTIDAD_UI } from "../constants/rfidLabelLimits";
-import { RFID_TAG_STATUS_CONFIG } from "../constants/rfidLabelStatus";
+import { RFID_TAG_STATUS_CONFIG, RFID_TAG_UNCONFIRMED_CONFIG } from "../constants/rfidLabelStatus";
 import type { RfidLabelReprint } from "../hooks/useRfidLabelReprint";
 import { matchesEpcSearch, printedEpc } from "../utils/rebuildLabelZpl";
 
@@ -19,8 +19,9 @@ const MAX_VISIBLE_LABELS = 50;
  * único que la identifica en la mano: el número de etiqueta no va impreso.
  */
 export function RfidLabelSelector({ reprint }: { reprint: RfidLabelReprint }) {
-  const { labels, selectedIds, isAtLimit, toggle, progress } = reprint;
+  const { labels, selectedIds, isAtLimit, toggle, progress, unconfirmed } = reprint;
   const count = selectedIds.size;
+  const unconfirmedIds = new Set(unconfirmed.map((label) => label.etiqueta.id));
 
   return (
     <div>
@@ -65,7 +66,12 @@ export function RfidLabelSelector({ reprint }: { reprint: RfidLabelReprint }) {
                   Etiqueta {label.numero} de {labels.length}
                 </span>
               </span>
-              <StatusBadge status={label.etiqueta.estado} config={RFID_TAG_STATUS_CONFIG} />
+              <span className="flex flex-wrap items-center gap-1.5">
+                {unconfirmedIds.has(label.etiqueta.id) && (
+                  <StatusBadge status="SIN_CONFIRMAR" config={RFID_TAG_UNCONFIRMED_CONFIG} />
+                )}
+                <StatusBadge status={label.etiqueta.estado} config={RFID_TAG_STATUS_CONFIG} />
+              </span>
             </span>
           )}
           emptyMessage="Esta impresión no tiene etiquetas."

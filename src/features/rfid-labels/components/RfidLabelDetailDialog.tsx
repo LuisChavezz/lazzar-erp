@@ -70,7 +70,7 @@ function BrowserPrintSection({ reprint }: { reprint: RfidLabelReprint }) {
     handleSdkError,
   } = useBrowserPrintDevices();
 
-  const { zpls, blockedReason, progress, failure, send } = reprint;
+  const { zpls, blockedReason, progress, failure, unconfirmed, send } = reprint;
   const isSending = progress !== null;
   const tone = DETECTION_TONE[status];
   const hasDevices = devices.length > 0;
@@ -188,6 +188,26 @@ function BrowserPrintSection({ reprint }: { reprint: RfidLabelReprint }) {
           <p className="mt-2 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
             No se puede imprimir: {blockedReason}
           </p>
+        )}
+
+        {/* Aquí y no solo en la fila: el selector puede no estar mostrándola
+            (tope de filas, búsqueda). */}
+        {unconfirmed.length > 0 && (
+          <div
+            role="status"
+            className="mt-3 rounded-xl border border-orange-200 dark:border-orange-500/25 bg-orange-50 dark:bg-orange-500/10 px-4 py-3 text-xs text-orange-800 dark:text-orange-300"
+          >
+            <p className="font-semibold">
+              Sin confirmar: pudieron haber salido. Revisa la impresora antes de volver a enviarlas.
+            </p>
+            <ul className="mt-1 max-h-32 overflow-y-auto tabular-nums">
+              {unconfirmed.map(({ numero, etiqueta: tag }) => (
+                <li key={tag.id}>
+                  Etiqueta {numero} · EPC: {printedEpc(tag.epc)}
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
 
         {failure && (

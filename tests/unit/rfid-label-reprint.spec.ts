@@ -31,7 +31,10 @@ const open = async (page: Page, detail: unknown, options: Partial<HarnessOptions
     entry: "@/src/features/rfid-labels/components/RfidLabelDetailDialog",
     render: `function App() {
       var state = React.useState(true);
-      return h(Entry.RfidLabelDetailDialog, { etiquetaId: 42, open: state[0], onOpenChange: state[1] });
+      var mounted = React.useState(true);
+      // Desmontar la vista completa, como "atrás" del navegador.
+      window.__unmount = function () { mounted[1](false); };
+      return mounted[0] ? h(Entry.RfidLabelDetailDialog, { etiquetaId: 42, open: state[0], onOpenChange: state[1] }) : null;
     }`,
     detail: () => detail,
     ...options,
@@ -288,4 +291,65 @@ test("no deja elegir más de 100, y lo explica", async ({ page }) => {
   await selectedRows(page).first().click();
   await expect(page.getByText("99 de 160 seleccionadas", { exact: true })).toBeVisible();
   await expect(page.locator('button[aria-pressed="false"]').nth(1)).not.toHaveAttribute("aria-disabled");
+});
+
+const unconfirmedNotice = (page: Page) => page.getByRole("status").filter({ hasText: "Sin confirmar: pudieron haber salido" });
+const unconfirmedRows = (page: Page) => unconfirmedNotice(page).getByRole("listitem");
+const printed = (numero: number) => {
+  const { epc } = lote.etiquetas[numero - 1];
+  return `Etiqueta ${numero} · EPC: ${epc.slice(0, 16)}...${epc.slice(-8)}`;
+};
+/** Imprime y deja vencer el tope de la etiqueta que no responde. */
+const printUntilTimeout = async (page: Page, sends: () => Promise<string[]>, expected: number) => {
+  await printButton(page).click();
+  await expect.poll(async () => (await sends()).length).toBe(expected);
+  await page.clock.fastForward(15_000);
+};
+
+test("la etiqueta sin confirmar sigue señalada después de enviar el resto", async ({ page }) => {
+  await page.clock.install();
+  const harness = await open(page, detailOf(lote), { outcomes: ["ok", "silent"] });
+  await pick(page, 1, 3, 4, 5);
+  await printUntilTimeout(page, harness.sends, 2);
+  await expect(unconfirmedRows(page)).toHaveText([printed(3)]);
+
+  await page.getByRole("button", { name: "Imprimir 2 etiquetas" }).click();
+  await expect(page.getByText("2 etiquetas enviadas a Zebra de prueba")).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(unconfirmedRows(page)).toHaveText([printed(3)]);
+  await expect(row(page, 3)).toContainText("Sin confirmar");
+  await expect(row(page, 4)).not.toContainText("Sin confirmar");
+
+  // Una relectura no la borra, ni la búsqueda que saca su fila de la lista.
+  await page.evaluate(() => (window as unknown as HarnessWindow).__client.invalidateQueries());
+  await page.getByRole("searchbox").fill(lote.etiquetas[0].epc.slice(-8));
+  await expect(row(page, 3)).toHaveCount(0);
+  await expect(unconfirmedRows(page)).toHaveText([printed(3)]);
+});
+
+test("varias sin confirmar se acumulan y solo su propia confirmación las quita", async ({ page }) => {
+  await page.clock.install();
+  const harness = await open(page, detailOf(lote), { outcomes: ["silent", "silent", "silent", "error", "ok"] });
+  await pick(page, 4);
+  await printUntilTimeout(page, harness.sends, 1);
+  await expect(unconfirmedRows(page)).toHaveText([printed(4)]);
+  await pick(page, 2);
+  await printUntilTimeout(page, harness.sends, 2);
+  await expect(unconfirmedRows(page)).toHaveText([printed(2), printed(4)]);
+
+  // Un reenvío que tampoco se confirma, o que falla, conserva la marca.
+  await pick(page, 4);
+  await printUntilTimeout(page, harness.sends, 3);
+  await expect(page.getByRole("alert")).toContainText("no confirmó la etiqueta 4");
+  await expect(unconfirmedRows(page)).toHaveText([printed(2), printed(4)]);
+  await pick(page, 4);
+  await printButton(page).click();
+  await expect(page.getByRole("alert")).toContainText("No se pudo enviar la etiqueta 4");
+  await expect(unconfirmedRows(page)).toHaveText([printed(2), printed(4)]);
+
+  // Sigue elegida tras el error: confirmada, solo se quita la suya.
+  await printButton(page).click();
+  await expect(unconfirmedRows(page)).toHaveText([printed(2)]);
+  await expect(row(page, 4)).not.toContainText("Sin confirmar");
+  await expect(row(page, 2)).toContainText("Sin confirmar");
 });

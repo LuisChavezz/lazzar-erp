@@ -68,6 +68,10 @@ export function useRfidLabelReprint(
   );
   const [progress, setProgress] = useState<{ current: number; total: number } | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
+  // Etiquetas que la impresora no confirmó: pudieron haber salido. Aparte de
+  // `failure` porque deben sobrevivir a los envíos siguientes; se guarda la
+  // etiqueta y no su id para que una relectura del detalle tampoco las pierda.
+  const [unconfirmed, setUnconfirmed] = useState<readonly NumberedLabel[]>([]);
 
   // Lo marcado que una relectura quitó o canceló deja de contar.
   const selected = labels.filter((label) => tickedIds.has(label.etiqueta.id) && !isCancelled(label));
@@ -147,6 +151,19 @@ export function useRfidLabelReprint(
     if (result.stopped) return;
     setProgress(null);
 
+    // Solo una confirmación quita la marca de "Sin confirmar"; un reenvío que
+    // falla o que tampoco se confirma la deja.
+    const confirmedIds = new Set(batch.slice(0, result.sent).map((label) => label.etiqueta.id));
+    const timedOutLabel = result.failure?.timedOut ? batch[result.sent] : undefined;
+    setUnconfirmed((previous) =>
+      [
+        ...previous.filter(
+          ({ etiqueta: { id } }) => !confirmedIds.has(id) && id !== timedOutLabel?.etiqueta.id,
+        ),
+        ...(timedOutLabel ? [timedOutLabel] : []),
+      ].sort((a, b) => a.numero - b.numero),
+    );
+
     // Salen de la selección las confirmadas y, si la hubo, la que no se
     // confirmó: pudo haber salido, y reenviarla sin revisar daría dos etiquetas
     // con el mismo EPC. La que falló y las no intentadas se quedan.
@@ -174,6 +191,7 @@ export function useRfidLabelReprint(
     preview,
     progress,
     failure,
+    unconfirmed,
     send,
   };
 }
