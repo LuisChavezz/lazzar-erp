@@ -124,7 +124,6 @@ export default function CompanySwitcherCard({ sessionCompany, name, rfc }: Compa
             }
             getKey={(company) => company.id ?? 0}
             selectedKey={null}
-            pinSelected
             emptyMessage="No hay otras empresas activas."
             noResultsMessage="No se encontraron empresas"
             renderContent={(company) => (

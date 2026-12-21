@@ -9,7 +9,7 @@ import { RFID_TAG_STATUS_CONFIG, RFID_TAG_UNCONFIRMED_CONFIG } from "../constant
 import type { RfidLabelReprint } from "../hooks/useRfidLabelReprint";
 import { matchesEpcSearch, printedEpc } from "../utils/rebuildLabelZpl";
 
-/** Filas que se pintan a la vez, además de las elegidas: una impresión puede
+/** Filas sin elegir que se pintan a la vez, además de las elegidas: una impresión puede
  *  traer miles de etiquetas. El resto sale al buscar. */
 const MAX_VISIBLE_LABELS = 50;
 
@@ -76,7 +76,6 @@ export function RfidLabelSelector({ reprint }: { reprint: RfidLabelReprint }) {
           )}
           emptyMessage="Esta impresión no tiene etiquetas."
           noResultsMessage="Ninguna etiqueta coincide con ese EPC."
-          pinSelected
           maxVisible={MAX_VISIBLE_LABELS}
         />
       </div>

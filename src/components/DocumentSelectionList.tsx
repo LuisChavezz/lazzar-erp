@@ -27,8 +27,8 @@ interface DocumentSelectionListProps<T, K extends string | number> {
   errorTitle: string;
   errorMessage: string;
   /**
-   * Lo elegido, como la copia que vio el usuario. Se pinta fijo arriba de la
-   * lista aunque la búsqueda lo excluya (`pinSelected`); para decidir y avanzar
+   * Lo elegido, como la copia que vio el usuario. Siempre se pinta aunque la
+   * búsqueda lo excluya (ver `SearchableSelectList`); para decidir y avanzar
    * el paso lo vuelve a buscar en la lista vigente (`deriveDocumentSelection`).
    */
   selected: readonly T[];
@@ -104,7 +104,6 @@ export function DocumentSelectionList<T, K extends string | number>({
           emptyMessage={emptyMessage}
           noResultsMessage={noResultsMessage}
           renderIndicator={mode === "single" ? renderRadioIndicator : renderCheckboxIndicator}
-          pinSelected
           getItemDisabledReason={getItemDisabledReason}
           renderContent={renderContent}
         />

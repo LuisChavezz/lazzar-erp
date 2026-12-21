@@ -10,7 +10,7 @@
  *   nada que confirmar. Con la lista sustituida (`isListReplaced`: cargando o
  *   con error) se usa el conjunto tal cual.
  * - Un ítem deshabilitado (`getItemDisabledReason`) no cuenta, no se confirma y
- *   se pinta SIN marcar (y por tanto sin fijar arriba): su fila ignora el clic,
+ *   se pinta SIN marcar (y por tanto no se fija arriba): su fila ignora el clic,
  *   así que marcado no se podría desmarcar. Su clave se conserva, igual que la
  *   de un ítem que sale de la lista: si vuelve a habilitarse, vuelve marcado.
  */

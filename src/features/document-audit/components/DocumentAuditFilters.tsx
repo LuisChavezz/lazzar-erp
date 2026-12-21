@@ -288,7 +288,6 @@ export function DocumentAuditFilters({
             filterPredicate={(user, term) => user.nombre_completo.toLowerCase().includes(term)}
             getKey={(user) => user.id}
             selectedKey={filters.usuario ?? null}
-            pinSelected
             emptyMessage="No hay usuarios activos en la empresa."
             noResultsMessage="No se encontraron usuarios"
             renderContent={(user) => (
