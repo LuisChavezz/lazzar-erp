@@ -139,10 +139,10 @@ export interface PurchaseOrder {
   motivo_cancelacion: string | null;
   /**
    * Saldo cerrado (`POST ordenes/{id}/cerrar-saldo/`, nucleo-erp#1353, EC-947):
-   * una OC parcialmente recibida que se dio por terminada queda en estatus 5
-   * (Recibida) con `saldo_cerrado: true`. Solo lectura, en listado y detalle.
-   * Opcionales: una respuesta sin ellos (otra acción, caché anterior) se lee
-   * como saldo abierto. `cerrada_por` es solo el id del usuario (sin nombre):
+   * una OC parcialmente recibida, o con todo lo recibido rechazado (EC-1163),
+   * que se dio por terminada queda en estatus 5 (Recibida) con
+   * `saldo_cerrado: true`. Solo lectura, en listado y detalle. Opcionales: una
+   * respuesta sin ellos (otra acción, caché anterior) se lee como saldo abierto. `cerrada_por` es solo el id del usuario (sin nombre):
    * no se muestra.
    */
   saldo_cerrado?: boolean;

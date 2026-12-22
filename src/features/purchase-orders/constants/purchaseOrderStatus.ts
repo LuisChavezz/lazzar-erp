@@ -77,13 +77,48 @@ export const isPurchaseOrderCancellable = (estatus: number) =>
   isPurchaseOrderUnconfirmed(estatus) || estatus === PURCHASE_ORDER_STATUS.AUTORIZADA;
 
 /**
- * Parcialmente recibida (4): la única en la que se puede CERRAR EL SALDO
- * (EC-947, `cerrar-saldo/`): el proveedor surtió parcial y ya no mandará el
- * resto. El backend además lo rechaza si hay recepciones esperando calidad,
- * cosa que el listado no expone; ese 400 llega con su mensaje al diálogo.
+ * Parcialmente recibida (4): la única en la que el LISTADO ofrece CERRAR EL
+ * SALDO (EC-947, `cerrar-saldo/`): el proveedor surtió parcial y ya no mandará
+ * el resto. El backend también acepta una Autorizada con todo lo recibido
+ * rechazado, pero el listado no trae con qué distinguirla: eso lo resuelve el
+ * detalle ({@link isPurchaseOrderDetailBalanceClosable}). El backend además lo
+ * rechaza si hay recepciones esperando calidad, cosa que el listado no expone;
+ * ese 400 llega con su mensaje al diálogo.
  */
 export const isPurchaseOrderBalanceClosable = (estatus: number) =>
   estatus === PURCHASE_ORDER_STATUS.PARCIALMENTE_RECIBIDA;
+
+/** `Recepcion.EstatusRecepcion.CANCELADA`: no cuenta como mercancía recibida. */
+const RECEIPT_CANCELLED = 6;
+
+/** Lo que el detalle de la OC expone para saber si no se conservó nada de lo recibido. */
+interface PurchaseOrderReceivedState {
+  estatus: number;
+  piezas_recibidas?: string | null;
+  recepciones: readonly { estatus: number; detalles: readonly unknown[] }[];
+}
+
+/**
+ * Autorizada (3) porque TODO lo que se recibió se rechazó en Calidad o se
+ * devolvió al proveedor (EC-1163, `_todo_rechazado` del backend): hay alguna
+ * recepción no cancelada con renglones y no queda nada recibido.
+ *
+ * `piezas_recibidas` es lo que descarta una orden con cuarentena inspeccionada
+ * antes de EC-1155: conserva el estatus 3 de entonces, pero su cuarentena
+ * cuenta como recibida y `cerrar-saldo/` la rechaza. Sin el dato no se afirma
+ * nada.
+ */
+export const isPurchaseOrderFullyRejected = (order: PurchaseOrderReceivedState) =>
+  order.estatus === PURCHASE_ORDER_STATUS.AUTORIZADA &&
+  order.piezas_recibidas != null &&
+  Number(order.piezas_recibidas) === 0 &&
+  order.recepciones.some(
+    (recepcion) => recepcion.estatus !== RECEIPT_CANCELLED && recepcion.detalles.length > 0,
+  );
+
+/** ¿El DETALLE ofrece "Cerrar saldo"? Lo del listado más el rechazo total. */
+export const isPurchaseOrderDetailBalanceClosable = (order: PurchaseOrderReceivedState) =>
+  isPurchaseOrderBalanceClosable(order.estatus) || isPurchaseOrderFullyRejected(order);
 
 /**
  * Recibida (5) con `saldo_cerrado`: se dio por terminada sin recibir todo. Es

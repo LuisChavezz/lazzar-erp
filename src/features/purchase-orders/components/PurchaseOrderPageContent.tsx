@@ -45,10 +45,11 @@ import { RECEIPT_STATUS_CONFIG } from "@/src/features/receipts/constants/receipt
 import { ReceiptDetailByIdDialog } from "@/src/features/purchase-order-receipts/components/ReceiptDetailByIdDialog";
 import { StockMovementDetailByIdDialog } from "@/src/features/stock-movements/components/StockMovementDetailByIdDialog";
 import {
-  isPurchaseOrderBalanceClosable,
   isPurchaseOrderBalanceClosed,
   isPurchaseOrderCancelled,
+  isPurchaseOrderDetailBalanceClosable,
   isPurchaseOrderEditable,
+  isPurchaseOrderFullyRejected,
   isPurchaseOrderUnconfirmed,
   purchaseOrderStatusEntry,
 } from "../constants/purchaseOrderStatus";
@@ -980,9 +981,10 @@ export function PurchaseOrderPageContent({
                 Ruta crítica
               </Button>
             )}
-            {/* Mismo criterio que el menú del listado (EC-947): parcialmente
-                recibida y `A-COMPRAS-OC`. */}
-            {canCloseBalance && isPurchaseOrderBalanceClosable(data.estatus) && (
+            {/* Parcialmente recibida, como en el menú del listado (EC-947), o
+                Autorizada con todo lo recibido rechazado (EC-1163), que solo se
+                distingue aquí. Con `A-COMPRAS-OC`. */}
+            {canCloseBalance && isPurchaseOrderDetailBalanceClosable(data) && (
               <Button variant="secondary" onClick={() => setIsCloseBalanceOpen(true)}>
                 <LockIcon className="w-4 h-4" aria-hidden="true" />
                 Cerrar saldo
@@ -1222,6 +1224,7 @@ export function PurchaseOrderPageContent({
       {canCloseBalance && (
         <PurchaseOrderCloseBalanceDialog
           order={data}
+          nothingKept={isPurchaseOrderFullyRejected(data)}
           open={isCloseBalanceOpen}
           onOpenChange={setIsCloseBalanceOpen}
         />
