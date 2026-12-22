@@ -64,8 +64,9 @@ export const cancelSupplierReturnMutationKey = (id: number) => ["cancelar-devolu
  * Cancelar una devolución (`{id}/cancelar/`) sobre el diálogo de WMS
  * (`WmsCancelDialog`). Antes de invalidar escribe en caché el estatus que
  * respondió (EC-927), para que un refetch fallido no deje la fila ofreciendo
- * "Cancelar" otra vez. `400 {"estatus"}` (ya cancelada) cierra el diálogo con
- * el mensaje del backend y relee todo.
+ * "Cancelar" otra vez. `400 {"estatus"}` (ya cancelada) y `400 {"orden_compra"}`
+ * (llevaba cuarentena y la OC ya tiene el saldo cerrado, EC-1163) son
+ * definitivos: cierran el diálogo con el mensaje del backend y releen todo.
  */
 export const supplierReturnCancelAction = (
   dev: Pick<SupplierReturn, "id" | "folio">,
@@ -82,7 +83,7 @@ export const supplierReturnCancelAction = (
     await mergeCachedRecord(queryClient, supplierReturnDetailQueryKey(dev.id), dev.id, values);
   },
   refresh: refreshAfterSupplierReturnChange,
-  blockingKeys: ["estatus"],
+  blockingKeys: ["estatus", "orden_compra"],
   successMessage: () => `Devolución ${supplierReturnLabel(dev)} cancelada`,
   fallbackErrorMessage: "Error al cancelar la devolución a proveedor",
 });
