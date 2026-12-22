@@ -372,6 +372,33 @@ test.describe("D: salir de la pantalla durante el guardado y volver", () => {
     }
   }
 
+  for (const how of ["X", "Escape"] as const) {
+    test(`mientras espera se puede cerrar con ${how}, y al reabrir vuelve a esperar`, async ({ page }) => {
+      const backend = await mount(page);
+      const save = held();
+      backend.save = save.response;
+      await openAndType(page);
+      await saveButton(page).click();
+      await expect.poll(() => backend.patches.length).toBe(1);
+      await page.goBack();
+      await expect(page.getByText("Otra pantalla")).toBeVisible();
+      await page.goForward();
+      await open(page);
+      await expect(loading(page)).toBeVisible();
+      if (how === "X") await closeX(page).click();
+      else await page.keyboard.press("Escape");
+      await expect(dialog(page)).toHaveCount(0);
+
+      await open(page);
+      await settle(page);
+      await expect(loading(page)).toBeVisible();
+      expect(backend.reads).toBe(1);
+      backend.read = scheduled(8);
+      save.resolve(ok({}));
+      await expectCurrentAndSave(page, backend);
+    });
+  }
+
   test("si ese guardado falla, lee y muestra lo que sigue guardado", async ({ page }) => {
     const backend = await mount(page);
     const save = held();

@@ -462,7 +462,8 @@ interface PedidoProgramacionDialogProps {
  * la pantalla (Atrás, "Ver stock digital"): si al abrir sigue en curso un
  * guardado anterior de ese pedido, espera a que termine, bien o mal, antes de
  * leer; una lectura previa podría traer la programación de antes. El guardado de
- * ESTA apertura no cuenta: el formulario sigue montado (EC-1161).
+ * ESTA apertura no cuenta: el formulario sigue montado. Mientras solo espera, sí
+ * se puede cerrar: no hay nada capturado (EC-1161).
  */
 export function PedidoProgramacionDialog({ open, onOpenChange, order }: PedidoProgramacionDialogProps) {
   const saveLock = useMutationLock(programarPedidoMutationKey(order.id));
@@ -501,7 +502,7 @@ export function PedidoProgramacionDialog({ open, onOpenChange, order }: PedidoPr
     <MainDialog
       open={open}
       onOpenChange={(next) => {
-        if (!next && !saveLock.isIdle()) return;
+        if (!next && !isWaitingForSave && !saveLock.isIdle()) return;
         onOpenChange(next);
       }}
       maxWidth="900px"
