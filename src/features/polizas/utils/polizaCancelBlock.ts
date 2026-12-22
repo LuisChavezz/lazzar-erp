@@ -3,16 +3,17 @@ import { getPolizaOrigen, type PolizaOrigenSource } from "./polizaLabels";
 
 /** Por qué no se cancela la contrapóliza de un documento. */
 export const CONTRAPOLIZA_CANCEL_BLOCK_REASON =
-  "Es la contrapóliza de un documento ya cancelado: no se cancela.";
+  "Es la contrapóliza de una póliza generada por un documento: no se puede cancelar.";
 
 /**
  * Por qué una póliza no se puede cancelar desde Pólizas, o `null` si se puede
  * (EC-1162). Es la regla de `cancelar/` en el backend (nucleo-erp#1942): con
  * `origen_tipo` responde 400 en `estatus`, porque se cancela con su documento.
  *
- * Una contrapóliza (`poliza_reversa_de`) hereda el origen de su original: su
- * documento ya se canceló, así que lleva su propio motivo. La de una póliza
- * manual no tiene origen y el backend sí la cancela.
+ * Una contrapóliza (`poliza_reversa_de`) hereda el origen de su original, pero
+ * cancelar el documento no la cancela: lleva su propio motivo, que no dice cómo
+ * está el documento (pudo seguir vigente). La de una póliza manual no tiene
+ * origen y el backend sí la cancela.
  *
  * No mira el estatus ni los permisos: eso lo decide quien ofrece la acción.
  */
