@@ -501,6 +501,43 @@ test.describe("volver mientras sigue un guardado anterior", () => {
       });
     }
   }
+
+  for (const how of ["X", "Escape"] as const) {
+    test(`mientras espera se puede cerrar con ${how}, y al reabrir vuelve a esperar`, async ({ page }) => {
+      const backend = await mount(page);
+      const save = held();
+      backend.save = save.response;
+      await open(page);
+      await box(page, "Editar nómina").click();
+      await saveButton(page).click();
+      await expect.poll(() => backend.puts.length).toBe(1);
+      await leaveAndReopen(page);
+      await expect(page.getByText(LOADING)).toBeVisible();
+      if (how === "X") await page.getByRole("button", { name: "Cerrar diálogo" }).click();
+      else await page.keyboard.press("Escape");
+      await expect(dialog(page)).toHaveCount(0);
+
+      await open(page);
+      await page.waitForTimeout(300);
+      await expect(page.getByText(LOADING)).toBeVisible();
+      await expectNoForm(page);
+      expect(backend.roleReads).toBe(1);
+      backend.role = assigned(1, 2, 4);
+      save.resolve(ok({ status: "ok" }));
+      await expectChecked(page, ["Ver ventas", "Borrar ventas", "Editar nómina"]);
+
+      // El guardado de ESTA apertura sí bloquea el cierre.
+      const ownSave = held();
+      backend.save = ownSave.response;
+      await saveButton(page).click();
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(400);
+      await expect(dialog(page)).toBeVisible();
+      ownSave.resolve(ok({ status: "ok" }));
+      await expect(dialog(page)).toHaveCount(0);
+      expect(backend.puts).toEqual([{ permisos: [1, 2, 4] }, { permisos: [1, 2, 4] }]);
+    });
+  }
 });
 
 test("si la lista de roles se reordena, el diálogo sigue sin cerrarse mientras guarda", async ({ page }) => {
