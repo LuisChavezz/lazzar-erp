@@ -1,5 +1,6 @@
 "use client";
 
+import { useStore } from "@tanstack/react-form";
 import { ArrowLeft } from "lucide-react";
 import { Loader } from "@/src/components/Loader";
 import { FormInput } from "@/src/components/FormInput";
@@ -8,13 +9,17 @@ import { FormTextarea } from "@/src/components/FormTextarea";
 import { FormToggle } from "@/src/components/FormToggle";
 import { FormSubmitButton } from "@/src/components/FormButtons";
 import type { ProductSelectorItem } from "@/src/features/products/interfaces/product-selector.interface";
+import { materialNameWithColor } from "@/src/utils/materialVariant";
 import { productCodesText, productCodesTitle } from "@/src/utils/productCodes";
 import { useUnitsOfMeasure } from "@/src/features/units-of-measure/hooks/useUnitsOfMeasure";
-import { useCreateBomForm } from "@/src/features/bom/hooks/useCreateBomForm";
+import { useBom } from "@/src/features/bom/hooks/useBom";
+import type { CreateBomForm } from "@/src/features/bom/hooks/useCreateBomForm";
+import { useMaterialColors } from "@/src/features/bom/hooks/useMaterialColors";
+import { MaterialColorField } from "./MaterialColorField";
 
 interface BomStep2Props {
-  /** Variante de producto (recibida desde el diálogo). */
-  productoVarianteId: number;
+  /** Formulario del asistente (vive en `BomStepManager`). */
+  bomForm: CreateBomForm;
   /**
    * Materiales elegidos en el Paso 1 (filas del selector de productos), una
    * tarjeta cada uno. Traen nombre y unidad: no se vuelve a pedir el catálogo.
@@ -22,8 +27,6 @@ interface BomStep2Props {
   materials: readonly ProductSelectorItem[];
   /** Returns to Step 1. */
   onBack: () => void;
-  /** Called after the lista de materiales is created — closes the dialog. */
-  onSuccess: () => void;
 }
 
 /** Parses an input string into a number, falling back to 0. */
@@ -37,25 +40,35 @@ function toNumber(raw: string): number {
  * BomStep2
  *
  * Step 2 of the BOM onboarding flow. Renders one configuration card per product
- * selected in Step 1 (stacked, scrollable) with the four per-item fields:
- * cantidad, unidad, obligatorio y observaciones. All inputs are
+ * selected in Step 1 (stacked, scrollable) with the per-item fields: color
+ * (opcional; un material puede repetirse con otro color), cantidad, unidad,
+ * obligatorio y observaciones. All inputs are
  * controlled through TanStack Form (see {@link useCreateBomForm}); the final
  * button submits and validates the whole lista against the Zod schema.
  */
-export function BomStep2({
-  productoVarianteId,
-  materials,
-  onBack,
-  onSuccess,
-}: BomStep2Props) {
+export function BomStep2({ bomForm, materials, onBack }: BomStep2Props) {
   const productById = new Map(materials.map((product) => [product.id, product]));
-  const { form, isSubmitting, getError, clearError, handleFormSubmit } =
-    useCreateBomForm({
-      productoVarianteId,
-      componentIds: materials.map((product) => product.id),
-      unitById: new Map(materials.map((product) => [product.id, product.unidad_id])),
-      onSuccess,
-    });
+  const {
+    form,
+    isSubmitting,
+    getError,
+    clearError,
+    addColorRow,
+    removeRow,
+    setRowColor,
+    handleFormSubmit,
+  } = bomForm;
+
+  const rows = useStore(form.store, (state) => state.values.materia_prima_detalle);
+  const { colorsOf, colorLabel, refetch: refetchColors } = useMaterialColors(
+    materials.map((product) => product.id),
+  );
+  // El alta se fusiona con la lista ya guardada de la variante: el aviso de mezcla
+  // con y sin color también la mira.
+  const { bom: savedBoms, isInitialError: isErrorSavedBom } = useBom(
+    form.state.values.producto_variante,
+  );
+  const savedRows = savedBoms.flatMap((bom) => bom.materia_prima_detalle);
 
   const { units, isLoading: isLoadingUnits } = useUnitsOfMeasure();
 
@@ -84,13 +97,22 @@ export function BomStep2({
         )}
       </form.Field>
 
-      {/* Una tarjeta de configuración por material seleccionado */}
+      {isErrorSavedBom && (
+        <p className="text-xs text-slate-500 dark:text-slate-400">
+          No se pudo revisar la lista de materiales guardada: no se avisará si un material ya está
+          ahí con otro color o sin color.
+        </p>
+      )}
+
+      {/* Una tarjeta de configuración por renglón: material + color */}
       <div className="flex flex-col gap-4 max-h-88 overflow-y-auto pr-1">
         <form.Field name="materia_prima_detalle" mode="array">
           {(arrayField) =>
             arrayField.state.value.map((item, index) => {
               const product = productById.get(item.componente);
+              const name = product?.nombre ?? `Componente #${item.componente}`;
               const codes = productCodesText(product?.codigo, product?.cod_proscai);
+              const rowError = getError(`materia_prima_detalle.${index}`);
               return (
               <div
                 key={`${item.componente}-${index}`}
@@ -102,7 +124,10 @@ export function BomStep2({
                     {index + 1}
                   </span>
                   <h4 className="min-w-0 text-sm font-semibold text-slate-800 dark:text-white truncate">
-                    {product?.nombre ?? `Componente #${item.componente}`}
+                    {materialNameWithColor(
+                      name,
+                      colorLabel(item.componente, rows[index]?.componente_variante ?? null),
+                    )}
                   </h4>
                   {codes && (
                     <span
@@ -113,6 +138,30 @@ export function BomStep2({
                     </span>
                   )}
                 </div>
+                {rowError && (
+                  <p className="text-xs text-red-600 font-medium">{rowError.message}</p>
+                )}
+
+                {rows[index] && (
+                  <MaterialColorField
+                    name={`materia_prima_detalle[${index}].componente_variante`}
+                    materialName={name}
+                    rows={rows}
+                    index={index}
+                    colors={colorsOf(item.componente)}
+                    savedRows={savedRows}
+                    error={getError(`materia_prima_detalle.${index}.componente_variante`)}
+                    disabled={isSubmitting}
+                    onChange={(variantId) => {
+                      setRowColor(index, variantId);
+                      clearError(`materia_prima_detalle.${index}.componente_variante`);
+                      clearError(`materia_prima_detalle.${index}`);
+                    }}
+                    onAddColor={() => addColorRow(index)}
+                    onRemove={() => removeRow(index)}
+                    onRetryColors={() => void refetchColors()}
+                  />
+                )}
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {/* Cantidad */}
@@ -142,6 +191,7 @@ export function BomStep2({
                   <form.Field name={`materia_prima_detalle[${index}].unidad`}>
                     {(field) => {
                       const fixedUnitId = product?.unidad_id ?? null;
+                      const unitError = getError(`materia_prima_detalle.${index}.unidad`);
                       if (fixedUnitId && field.state.value === fixedUnitId) {
                         // Unidad del material: el backend la toma, no se elige.
                         return (
@@ -155,6 +205,9 @@ export function BomStep2({
                                 ? ` (${product.unidad_abreviatura})`
                                 : ""}
                             </p>
+                            {unitError && (
+                              <p className="text-xs text-red-600 font-medium">{unitError.message}</p>
+                            )}
                           </div>
                         );
                       }
@@ -167,9 +220,7 @@ export function BomStep2({
                           field.handleChange(toNumber(event.target.value));
                           clearError(`materia_prima_detalle.${index}.unidad`);
                         }}
-                        error={getError(
-                          `materia_prima_detalle.${index}.unidad`,
-                        )}
+                        error={unitError}
                       >
                         <option value="0" disabled>
                           Seleccionar...

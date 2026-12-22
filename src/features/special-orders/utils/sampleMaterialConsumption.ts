@@ -1,3 +1,4 @@
+import { withColorOnlyIfChosen } from "@/src/features/bom/utils/materialColorRows";
 import type {
   SampleSkuOnboardingMaterial,
   SpecialOrderTalla,
@@ -142,13 +143,17 @@ export const tallasWithoutMaterialsMessage = (tallas: readonly NamedTalla[]): st
   return `Las tallas ${list} se quedarían sin materiales: ponle consumo a al menos uno en cada una.`;
 };
 
-/** Renglón del cuerpo del alta, con `cantidad_por_talla` solo si hay ajustes. */
+/**
+ * Renglón del cuerpo del alta, con `cantidad_por_talla` solo si hay ajustes y
+ * `componente_variante` solo si se eligió color.
+ */
 export const buildSampleMaterialPayload = (
-  material: Omit<SampleSkuOnboardingMaterial, "cantidad_por_talla"> &
-    Pick<SampleMaterialConsumptionInput, "varia_por_talla" | "cantidad_por_talla">,
+  material: Omit<SampleSkuOnboardingMaterial, "cantidad_por_talla" | "componente_variante"> & {
+    componente_variante: number | null;
+  } & Pick<SampleMaterialConsumptionInput, "varia_por_talla" | "cantidad_por_talla">,
   tallaIds: readonly number[],
 ): SampleSkuOnboardingMaterial => {
-  const { varia_por_talla, cantidad_por_talla, ...rest } = material;
+  const { varia_por_talla, cantidad_por_talla, ...rest } = withColorOnlyIfChosen(material);
   const overrides = consumptionOverrides(
     { cantidad: rest.cantidad, varia_por_talla, cantidad_por_talla },
     tallaIds,

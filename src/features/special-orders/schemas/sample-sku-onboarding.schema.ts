@@ -1,4 +1,8 @@
 import { z } from "zod";
+import {
+  componenteVarianteSchema,
+  refineUniqueMaterialColors,
+} from "@/src/features/bom/utils/materialColorRows";
 import { stripTrailingDecimalPoint } from "@/src/utils/decimal";
 import type { SpecialOrderTalla } from "../interfaces/special-order.interface";
 import {
@@ -84,11 +88,13 @@ const desperdicioSchema = z
  * (mismo criterio que `bom.schema.ts`). `cantidad` es el consumo por pieza de
  * todas las tallas; con `varia_por_talla`, `cantidad_por_talla` guarda solo
  * los ajustes, por `tallas[].id` (ver `sampleMaterialConsumption`).
+ * `componente_variante` es el color del material; `null` = sin color.
  */
 const buildMaterialSchema = (tallaIds: readonly number[]) =>
   z
     .object({
       componente: z.number().int().positive("El material es requerido"),
+      componente_variante: componenteVarianteSchema,
       cantidad: cantidadSchema,
       unidad: z.number().int().positive("La unidad es requerida"),
       desperdicio: desperdicioSchema,
@@ -124,6 +130,7 @@ export const buildSampleSkuOnboardingSchema = (
     materia_prima_detalle: z
       .array(buildMaterialSchema(tallaIds))
       .min(1, "Selecciona al menos un material")
+      .superRefine(refineUniqueMaterialColors)
       .superRefine((materials, ctx) => {
         // El mismo rechazo que el backend (nucleo-erp#1893), antes de enviar. Un
         // material en 0 en todas ya tiene su aviso (más concreto) en su renglón.

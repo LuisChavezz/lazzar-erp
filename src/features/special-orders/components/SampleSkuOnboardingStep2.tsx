@@ -1,5 +1,6 @@
 "use client";
 
+import { useStore } from "@tanstack/react-form";
 import { ArrowLeft } from "lucide-react";
 import { Loader } from "@/src/components/Loader";
 import { FormInput } from "@/src/components/FormInput";
@@ -7,6 +8,9 @@ import { FormSelect } from "@/src/components/FormSelect";
 import { FormToggle } from "@/src/components/FormToggle";
 import { FormSubmitButton } from "@/src/components/FormButtons";
 import { WarningFilledIcon } from "@/src/components/Icons";
+import { MaterialColorField } from "@/src/features/bom/components/MaterialColorField";
+import { useMaterialColors } from "@/src/features/bom/hooks/useMaterialColors";
+import { materialNameWithColor } from "@/src/utils/materialVariant";
 import type { ProductSelectorItem } from "@/src/features/products/interfaces/product-selector.interface";
 import { productCodesText, productCodesTitle } from "@/src/utils/productCodes";
 import { useUnitsOfMeasure } from "@/src/features/units-of-measure/hooks/useUnitsOfMeasure";
@@ -31,9 +35,9 @@ interface SampleSkuOnboardingStep2Props {
 /**
  * Paso 2 del alta de SKU de muestra: consumo de cada material elegido.
  *
- * Una FILA por material (se captura de corrido con Tab): `cantidad` (por
- * pieza), `unidad` (fija si el material ya la trae), `desperdicio` (%) y
- * `obligatorio`. Lo capturado aquí se envía UNA vez y el backend lo
+ * Una FILA por material y color (se captura de corrido con Tab): `cantidad` (por
+ * pieza), `unidad` (fija si el material ya la trae), `desperdicio` (%),
+ * `obligatorio` y el color, opcional (`MaterialColorField`). Lo capturado aquí se envía UNA vez y el backend lo
  * replica en la lista de materiales de cada talla; un material que gasta
  * distinto según la talla (la tela de una 6XG) marca "Varía por talla" y
  * corrige solo esas (`SampleMaterialSizeConsumption`). Por eso el resumen final
@@ -58,8 +62,16 @@ export function SampleSkuOnboardingStep2({
     formError,
     getError,
     clearError,
+    addColorRow,
+    removeRow,
+    setRowColor,
     handleFormSubmit,
   } = onboarding;
+
+  const rows = useStore(form.store, (state) => state.values.materia_prima_detalle);
+  const { colorsOf, colorLabel, refetch: refetchColors } = useMaterialColors(
+    materials.map((product) => product.id),
+  );
 
   const { units, isLoading: isLoadingUnits, isInitialError: isErrorUnits } = useUnitsOfMeasure();
 
@@ -96,7 +108,7 @@ export function SampleSkuOnboardingStep2({
       )}
 
       <div className="rounded-2xl border border-slate-200 dark:border-white/10">
-        {/* Una fila por material, para capturar de corrido con Tab. */}
+        {/* Una fila por material y color, para capturar de corrido con Tab. */}
         <div className="hidden sm:grid grid-cols-[minmax(0,1fr)_7rem_6.5rem_5.5rem_3.5rem] gap-3 border-b border-slate-200 dark:border-white/10 px-4 py-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
           <span>Material</span>
           <span className="text-right">Por pieza</span>
@@ -116,11 +128,16 @@ export function SampleSkuOnboardingStep2({
                   product?.unidad_abreviatura ||
                   product?.unidad_nombre ||
                   (fixedUnitId ? unitById.get(fixedUnitId)?.clave : undefined);
-                const name = product?.nombre ?? `Material #${item.componente}`;
+                const materialName = product?.nombre ?? `Material #${item.componente}`;
+                const name = materialNameWithColor(
+                  materialName,
+                  colorLabel(item.componente, rows[index]?.componente_variante ?? null),
+                );
+                const unitError = getError(`materia_prima_detalle.${index}.unidad`);
                 const codes = productCodesText(product?.codigo, product?.cod_proscai);
                 return (
                   <div
-                    key={item.componente}
+                    key={`${item.componente}-${index}`}
                     className="grid grid-cols-2 sm:grid-cols-[minmax(0,1fr)_7rem_6.5rem_5.5rem_3.5rem] items-center gap-3 px-4 py-3"
                   >
                     <div className="col-span-2 sm:col-span-1 min-w-0">
@@ -165,13 +182,18 @@ export function SampleSkuOnboardingStep2({
                     <form.Field name={`materia_prima_detalle[${index}].unidad`}>
                       {(field) =>
                         fixedUnitId && field.state.value === fixedUnitId ? (
-                          // La unidad viene del material: no se elige, así no hay error posible.
-                          <p
-                            className="flex min-h-11 items-center text-sm font-medium text-slate-700 dark:text-slate-200"
-                            title={`${product?.unidad_nombre ?? fixedUnitLabel} (unidad del material)`}
-                          >
-                            {fixedUnitLabel}
-                          </p>
+                          // La unidad viene del material: no se elige, pero el backend puede rechazarla.
+                          <div>
+                            <p
+                              className="flex min-h-11 items-center text-sm font-medium text-slate-700 dark:text-slate-200"
+                              title={`${product?.unidad_nombre ?? fixedUnitLabel} (unidad del material)`}
+                            >
+                              {fixedUnitLabel}
+                            </p>
+                            {unitError && (
+                              <p className="text-xs text-red-600 font-medium">{unitError.message}</p>
+                            )}
+                          </div>
                         ) : (
                           <FormSelect
                             aria-label={`Unidad de ${name}`}
@@ -181,7 +203,7 @@ export function SampleSkuOnboardingStep2({
                               field.handleChange(Number(event.target.value) || 0);
                               clearError(`materia_prima_detalle.${index}.unidad`);
                             }}
-                            error={getError(`materia_prima_detalle.${index}.unidad`)}
+                            error={unitError}
                           >
                             <option value="0" disabled>
                               Elegir
@@ -234,6 +256,28 @@ export function SampleSkuOnboardingStep2({
                         </label>
                       )}
                     </form.Field>
+
+                    {rows[index] && (
+                      <div className="col-span-full">
+                        <MaterialColorField
+                          name={`materia_prima_detalle[${index}].componente_variante`}
+                          materialName={materialName}
+                          rows={rows}
+                          index={index}
+                          colors={colorsOf(item.componente)}
+                          error={getError(`materia_prima_detalle.${index}.componente_variante`)}
+                          disabled={isSubmitting}
+                          onChange={(variantId) => {
+                            setRowColor(index, variantId);
+                            clearError(`materia_prima_detalle.${index}.componente_variante`);
+                            clearError(`materia_prima_detalle.${index}`);
+                          }}
+                          onAddColor={() => addColorRow(index)}
+                          onRemove={() => removeRow(index)}
+                          onRetryColors={() => void refetchColors()}
+                        />
+                      </div>
+                    )}
 
                     {/* El campo de arreglo solo se repinta cuando cambia el número de
                         renglones: el pie se suscribe a los valores de SU renglón. */}

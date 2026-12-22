@@ -34,6 +34,12 @@ export interface BomDetalle {
   unidad_clave: string | null;
 }
 
+/** OP abierta que usa la BOM (nucleo-erp#1945). */
+export interface BomOpAbierta {
+  op_id: number;
+  folio_op: string;
+}
+
 /**
  * Lista de materiales (Bill of Materials) de una variante de producto.
  *
@@ -50,6 +56,13 @@ export interface Bom {
   empresa: number;
   producto_variante: number;
   variante_produccion: number | null;
+  /**
+   * OP abiertas de esta BOM que el usuario puede ver, incluidas las de muestra.
+   * Solo viene en `lista-material/?producto_variante_id=`, igual que la siguiente.
+   */
+  ops_abiertas?: BomOpAbierta[];
+  /** Cuántas hay en sucursales que el usuario no puede ver. */
+  ops_abiertas_otras_sucursales?: number;
 }
 
 //
@@ -60,6 +73,8 @@ export interface Bom {
 export interface MateriaPrimaDetalleCreate {
   variante_produccion: number | null;
   componente: number;
+  /** Color del material (variante del `componente`). Se omite sin color. */
+  componente_variante?: number;
   cantidad: number;
   unidad: number;
   obligatorio: boolean;

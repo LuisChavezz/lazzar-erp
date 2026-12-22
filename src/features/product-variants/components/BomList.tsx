@@ -1,15 +1,26 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { useBom } from "@/src/features/bom/hooks/useBom";
+import { MaterialColorField } from "@/src/features/bom/components/MaterialColorField";
+import { OpenOpsNotice } from "@/src/features/bom/components/OpenOpsNotice";
 import { useDeleteBomDetalle } from "@/src/features/bom/hooks/useDeleteBomDetalle";
+import { useMaterialColors } from "@/src/features/bom/hooks/useMaterialColors";
 import { usePatchBomMateriaPrima } from "@/src/features/bom/hooks/usePatchBomMateriaPrima";
+import { getBom } from "@/src/features/bom/services/actions";
+import { bomFieldErrors } from "@/src/features/bom/utils/bomFieldErrors";
+import {
+  DUPLICATE_COLOR_MESSAGE,
+  duplicateColorIndexes,
+} from "@/src/features/bom/utils/materialColorRows";
+import { hasOpenOps, readOpenOps, type BomOpenOps } from "@/src/features/bom/utils/openOps";
 import type { BomDetalle } from "@/src/features/bom/interfaces/bom.interface";
 import { useUnitsOfMeasure } from "@/src/features/units-of-measure/hooks/useUnitsOfMeasure";
 import type { UnitOfMeasure } from "@/src/features/units-of-measure/interfaces/unit-of-measure.interface";
 import { materialNameWithColor } from "@/src/utils/materialVariant";
 import { Button } from "@/src/components/Button";
+import { ConfirmDialog } from "@/src/components/ConfirmDialog";
 import { DeleteIcon } from "@/src/components/Icons";
 import { ErrorState } from "../../../components/ErrorState";
 
@@ -19,10 +30,28 @@ type DraftRow = {
   cantidad: string;
   unidad: number;
   obligatorio: boolean;
+  /** Color del material (`null` = sin color). */
+  componente_variante: number | null;
 };
 
 /** Cambios del usuario por renglón, superpuestos sobre los datos vivos. */
 type DraftMap = Record<number, Partial<DraftRow>>;
+
+/** El color del renglón con el cambio del usuario; `null` es un valor, no "sin cambio". */
+const draftColor = (item: BomDetalle, draft: DraftMap): number | null => {
+  const changed = draft[item.bom_detalle_id]?.componente_variante;
+  return changed === undefined ? item.componente_variante : changed;
+};
+
+const isColorChanged = (item: BomDetalle, draft: DraftMap): boolean =>
+  draftColor(item, draft) !== item.componente_variante;
+
+/** ¿La llave de `bomFieldErrors` es de este renglón, o de uno de sus campos? */
+const isRowError = (path: string, index: number): boolean =>
+  `${path}.`.startsWith(`materia_prima_detalle.${index}.`);
+
+/** Guardado que espera la confirmación, con las OP que lo motivaron. */
+type PendingSave = { bomId: number; rows: BomDetalle[]; openOps: BomOpenOps };
 
 /** Píldora booleana con el mismo estilo que el badge "Estado" de las variantes */
 const BoolBadge = ({
@@ -55,6 +84,10 @@ interface DetalleTableProps {
   units: UnitOfMeasure[];
   draft: DraftMap;
   setDraft: React.Dispatch<React.SetStateAction<DraftMap>>;
+  /** Errores por renglón, con las llaves de `bomFieldErrors`. */
+  errors: Record<string, string>;
+  /** El usuario cambió algo de este renglón: sus errores ya no aplican. */
+  onRowChanged: (index: number) => void;
 }
 
 /**
@@ -64,7 +97,8 @@ interface DetalleTableProps {
  * obligatorio por inputs en línea ligados al borrador (`draft`). Se usan
  * inputs nativos compactos (y no `FormSelect`/`FormToggle`) porque esas
  * primitivas son de ancho completo y están pensadas para formularios, no para
- * celdas densas de tabla.
+ * celdas densas de tabla. El color va en un renglón propio debajo, con el mismo
+ * campo de los asistentes (`MaterialColorField`): sus avisos no caben en una celda.
  */
 const DetalleTable = ({
   detalles,
@@ -74,7 +108,18 @@ const DetalleTable = ({
   units,
   draft,
   setDraft,
+  errors,
+  onRowChanged,
 }: DetalleTableProps) => {
+  // En solo lectura no hace falta el catálogo de colores: sin ids no se pide.
+  const { colorsOf, colorLabel, refetch: refetchColors } = useMaterialColors(
+    isEditing ? detalles.map((item) => item.componente) : [],
+  );
+  const colorRows = detalles.map((item) => ({
+    componente: item.componente,
+    componente_variante: draftColor(item, draft),
+  }));
+
   if (detalles.length === 0) {
     return (
       <p className="text-sm text-slate-400 dark:text-slate-500 italic px-1 py-8 text-center">
@@ -84,7 +129,9 @@ const DetalleTable = ({
   }
 
   return (
-    <div className="max-h-80 overflow-y-auto rounded-xl border border-slate-100 dark:border-white/10">
+    <div
+      className={`${isEditing ? "max-h-112" : "max-h-80"} overflow-y-auto rounded-xl border border-slate-100 dark:border-white/10`}
+    >
       <table className="w-full text-sm">
         <thead className="sticky top-0 bg-slate-50 dark:bg-zinc-800/90 backdrop-blur">
           <tr className="text-left text-xs text-slate-500 dark:text-slate-400">
@@ -99,7 +146,7 @@ const DetalleTable = ({
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100 dark:divide-white/5">
-          {detalles.map((item) => {
+          {detalles.map((item, index) => {
             const row = draft[item.bom_detalle_id];
             const cantidad = row?.cantidad ?? item.cantidad;
             const unidad = row?.unidad ?? item.unidad;
@@ -107,7 +154,7 @@ const DetalleTable = ({
 
             // Aplica un cambio parcial al borrador del renglón conservando los
             // valores actuales (defensivo por si el borrador aún no se sembró).
-            const patchDraft = (patch: Partial<DraftRow>) =>
+            const patchDraft = (patch: Partial<DraftRow>) => {
               setDraft((prev) => ({
                 ...prev,
                 [item.bom_detalle_id]: {
@@ -115,90 +162,142 @@ const DetalleTable = ({
                   ...patch,
                 },
               }));
+              onRowChanged(index);
+            };
+
+            const materialName = item.componente_nombre ?? "—";
+            const color = isColorChanged(item, draft)
+              ? colorLabel(item.componente, draftColor(item, draft))
+              : item.componente_variante_color;
+            const rowPath = `materia_prima_detalle.${index}`;
+            const colorError = errors[`${rowPath}.componente_variante`];
+            const rowErrors = Object.entries(errors).filter(
+              ([path]) => isRowError(path, index) && path !== `${rowPath}.componente_variante`,
+            );
 
             return (
-              <tr
-                key={item.bom_detalle_id}
-                className="hover:bg-slate-50 dark:hover:bg-white/5 transition-colors"
-              >
-                <td className="px-3 py-2 text-slate-700 dark:text-slate-200">
-                  {materialNameWithColor(item.componente_nombre ?? "—", item.componente_variante_color)}
-                </td>
-                <td className="px-3 py-2 text-right tabular-nums text-slate-600 dark:text-slate-300">
-                  {isEditing ? (
-                    <input
-                      type="number"
-                      min="0"
-                      step="any"
-                      value={cantidad}
-                      onChange={(e) => patchDraft({ cantidad: e.target.value })}
-                      className="w-20 text-right tabular-nums rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-black/20 px-2 py-1 text-sm text-slate-700 dark:text-slate-200 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20"
-                    />
-                  ) : (
-                    item.cantidad
-                  )}
-                </td>
-                <td className="px-3 py-2 text-slate-600 dark:text-slate-300">
-                  {isEditing ? (
-                    <select
-                      value={unidad}
-                      onChange={(e) =>
-                        patchDraft({ unidad: Number(e.target.value) })
-                      }
-                      className="rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-black/20 px-2 py-1 text-sm text-slate-700 dark:text-slate-200 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20"
-                    >
-                      {units.map((u) => (
-                        <option
-                          key={u.id}
-                          value={u.id}
-                          className="bg-white dark:bg-zinc-900 text-slate-900 dark:text-white"
-                        >
-                          {u.clave} — {u.nombre}
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
-                    item.unidad_clave ?? "—"
-                  )}
-                </td>
-                <td className="px-3 py-2 text-center">
-                  {isEditing ? (
-                    <input
-                      type="checkbox"
-                      checked={obligatorio}
-                      onChange={(e) =>
-                        patchDraft({ obligatorio: e.target.checked })
-                      }
-                      className="h-4 w-4 cursor-pointer accent-sky-600"
-                    />
-                  ) : (
-                    <BoolBadge
-                      value={item.obligatorio}
-                      trueLabel="Sí"
-                      falseLabel="No"
-                    />
-                  )}
-                </td>
-                <td className="px-3 py-2 text-center">
-                  <BoolBadge
-                    value={item.activo}
-                    trueLabel="Activo"
-                    falseLabel="Inactivo"
-                  />
-                </td>
-                {!isEditing && (
-                  <td className="px-3 py-2 text-center">
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      onClick={() => onDelete(item.bom_detalle_id)}
-                      disabled={isPending}
-                    >
-                      <DeleteIcon className="w-4 h-4" />
-                    </Button>
+              <Fragment key={item.bom_detalle_id}>
+                <tr
+                  className={`hover:bg-slate-50 dark:hover:bg-white/5 transition-colors ${
+                    // Su color va en la fila de abajo: sin línea entre las dos.
+                    isEditing ? "border-b-0!" : ""
+                  }`}
+                >
+                  <td className="px-3 py-2 text-slate-700 dark:text-slate-200">
+                    {materialNameWithColor(materialName, color)}
                   </td>
+                  <td className="px-3 py-2 text-right tabular-nums text-slate-600 dark:text-slate-300">
+                    {isEditing ? (
+                      <input
+                        type="number"
+                        min="0"
+                        step="any"
+                        value={cantidad}
+                        onChange={(e) => patchDraft({ cantidad: e.target.value })}
+                        className="w-20 text-right tabular-nums rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-black/20 px-2 py-1 text-sm text-slate-700 dark:text-slate-200 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20"
+                      />
+                    ) : (
+                      item.cantidad
+                    )}
+                  </td>
+                  <td className="px-3 py-2 text-slate-600 dark:text-slate-300">
+                    {isEditing ? (
+                      <select
+                        value={unidad}
+                        onChange={(e) =>
+                          patchDraft({ unidad: Number(e.target.value) })
+                        }
+                        className="rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-black/20 px-2 py-1 text-sm text-slate-700 dark:text-slate-200 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20"
+                      >
+                        {units.map((u) => (
+                          <option
+                            key={u.id}
+                            value={u.id}
+                            className="bg-white dark:bg-zinc-900 text-slate-900 dark:text-white"
+                          >
+                            {u.clave} — {u.nombre}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      item.unidad_clave ?? "—"
+                    )}
+                  </td>
+                  <td className="px-3 py-2 text-center">
+                    {isEditing ? (
+                      <input
+                        type="checkbox"
+                        checked={obligatorio}
+                        onChange={(e) =>
+                          patchDraft({ obligatorio: e.target.checked })
+                        }
+                        className="h-4 w-4 cursor-pointer accent-sky-600"
+                      />
+                    ) : (
+                      <BoolBadge
+                        value={item.obligatorio}
+                        trueLabel="Sí"
+                        falseLabel="No"
+                      />
+                    )}
+                  </td>
+                  <td className="px-3 py-2 text-center">
+                    <BoolBadge
+                      value={item.activo}
+                      trueLabel="Activo"
+                      falseLabel="Inactivo"
+                    />
+                  </td>
+                  {!isEditing && (
+                    <td className="px-3 py-2 text-center">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => onDelete(item.bom_detalle_id)}
+                        disabled={isPending}
+                      >
+                        <DeleteIcon className="w-4 h-4" />
+                      </Button>
+                    </td>
+                  )}
+                </tr>
+                {isEditing && (
+                  <tr>
+                    <td colSpan={5} className="px-3 pb-3 space-y-1.5">
+                      {rowErrors.map(([path, message]) => (
+                        <p key={path} className="text-xs text-red-600 font-medium">
+                          {message}
+                        </p>
+                      ))}
+                      <MaterialColorField
+                        name={`${rowPath}.componente_variante`}
+                        materialName={materialName}
+                        rows={colorRows}
+                        index={index}
+                        colors={colorsOf(item.componente)}
+                        currentColor={
+                          item.componente_variante === null
+                            ? undefined
+                            : {
+                                id: item.componente_variante,
+                                label:
+                                  item.componente_variante_color ??
+                                  item.componente_variante_sku ??
+                                  "Color actual",
+                              }
+                        }
+                        warnColorMix={detalles.some(
+                          (other) =>
+                            other.componente === item.componente && isColorChanged(other, draft),
+                        )}
+                        error={colorError ? { message: colorError } : undefined}
+                        onChange={(componente_variante) => patchDraft({ componente_variante })}
+                        onRetryColors={() => void refetchColors()}
+                      />
+                    </td>
+                  </tr>
                 )}
-              </tr>
+              </Fragment>
             );
           })}
         </tbody>
@@ -216,6 +315,11 @@ interface BomListProps {
    * El modo lo decide quien abre el diálogo, no este componente.
    */
   mode?: "view" | "edit";
+  /**
+   * ¿Sigue abierto el diálogo contenedor? Su contenido queda montado durante la
+   * animación de salida: solo esto dice que el usuario ya lo cerró.
+   */
+  open?: boolean;
   /** Cierra el diálogo contenedor (tras guardar o cancelar en modo edición). */
   onClose?: () => void;
 }
@@ -225,12 +329,17 @@ interface BomListProps {
  * para usarse como contenido de `MainDialog`.
  *
  * En modo `view` es de solo lectura (con botón de eliminar por renglón). En
- * modo `edit` permite modificar cantidad, unidad y obligatorio de cada renglón
- * y persiste los cambios con un `PATCH` que reemplaza todo el detalle.
+ * modo `edit` permite modificar cantidad, unidad, obligatorio y color de cada
+ * renglón y persiste los cambios con un `PATCH` que reemplaza todo el detalle.
+ *
+ * Si cambió algún color y la BOM tiene OP abiertas, pide confirmar: el detalle de
+ * esas OP lee la BOM vigente, y mostraría el color nuevo junto a lo consumido con
+ * el anterior.
  */
 export default function BomList({
   productoVarianteId,
   mode = "view",
+  open = true,
   onClose,
 }: BomListProps) {
   const isEditing = mode === "edit";
@@ -245,6 +354,18 @@ export default function BomList({
   // celda lee `draft[id]?.campo ?? item.campo`, así que basta un overlay parcial
   // (y se evita sincronizar props→estado con un efecto).
   const [draft, setDraft] = useState<DraftMap>({});
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [isCheckingOps, setIsCheckingOps] = useState(false);
+  const [pendingSave, setPendingSave] = useState<PendingSave | null>(null);
+  const [isConfirmOpen, setIsConfirmOpen] = useState(false);
+
+  // Cerrar el diálogo (o desmontarlo) cancela el guardado que aún revisa las OP.
+  // Uno por intento, no una bandera compartida: reabrir no revive el anterior.
+  const checkRef = useRef<AbortController | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    return () => checkRef.current?.abort();
+  }, [open]);
 
   // El endpoint devuelve un arreglo de BOM; se aplanan sus renglones de detalle.
   const detalles = bom.flatMap((b) => b.materia_prima_detalle);
@@ -272,10 +393,20 @@ export default function BomList({
     );
   }
 
+  const save = (bomId: number, materia_prima_detalle: BomDetalle[]) =>
+    patchMutate(
+      { bom_id: bomId, materia_prima_detalle },
+      {
+        onSuccess: () => onClose?.(),
+        // El toast lo emite la mutación; aquí, el error en su renglón.
+        onError: (saveError) => setErrors(bomFieldErrors(saveError)),
+      },
+    );
+
   // Guarda el estado completo deseado del detalle (el PATCH reemplaza todo el
   // arreglo): cada renglón viaja entero (`...item`), también su
-  // `componente_variante`; sin él, el material perdería su color. Se opera sobre la BOM primaria de la variante (1 BOM por variante).
-  const handleSave = () => {
+  // `componente_variante`, cambiado o no; sin él, el material perdería su color. Se opera sobre la BOM primaria de la variante (1 BOM por variante).
+  const handleSave = async () => {
     const targetBom = bom[0];
     if (!targetBom) return;
 
@@ -286,6 +417,7 @@ export default function BomList({
         unidad: draft[item.bom_detalle_id]?.unidad ?? item.unidad,
         obligatorio:
           draft[item.bom_detalle_id]?.obligatorio ?? item.obligatorio,
+        componente_variante: draftColor(item, draft),
       }));
 
     // El PATCH reemplaza todo el arreglo: una sola cantidad vacía o no positiva
@@ -299,10 +431,42 @@ export default function BomList({
       return;
     }
 
-    patchMutate(
-      { bom_id: targetBom.bom_id, materia_prima_detalle },
-      { onSuccess: () => onClose?.() }
+    setErrors({});
+    if (!targetBom.materia_prima_detalle.some((item) => isColorChanged(item, draft))) {
+      save(targetBom.bom_id, materia_prima_detalle);
+      return;
+    }
+
+    const duplicates = duplicateColorIndexes(materia_prima_detalle);
+    if (duplicates.length > 0) {
+      setErrors(
+        Object.fromEntries(
+          duplicates.map((index) => [
+            `materia_prima_detalle.${index}.componente_variante`,
+            DUPLICATE_COLOR_MESSAGE,
+          ]),
+        ),
+      );
+      return;
+    }
+
+    // Se leen AHORA, sin pasar por la caché: la consulta de la BOM puede tener
+    // minutos, y releerla movería los renglones que se están editando.
+    const check = new AbortController();
+    checkRef.current = check;
+    setIsCheckingOps(true);
+    const openOps = await getBom(productoVarianteId).then(
+      (boms) => readOpenOps(boms, targetBom.bom_id),
+      () => null,
     );
+    if (check.signal.aborted) return;
+    setIsCheckingOps(false);
+    if (openOps && !hasOpenOps(openOps)) {
+      save(targetBom.bom_id, materia_prima_detalle);
+      return;
+    }
+    setPendingSave({ bomId: targetBom.bom_id, rows: materia_prima_detalle, openOps });
+    setIsConfirmOpen(true);
   };
 
   return (
@@ -312,21 +476,43 @@ export default function BomList({
           <Button
             variant="primary"
             rounded="full"
-            onClick={handleSave}
-            disabled={isSaving || bom.length === 0}
+            onClick={() => void handleSave()}
+            disabled={isSaving || isCheckingOps || bom.length === 0}
           >
-            {isSaving ? "Guardando..." : "Guardar"}
+            {isSaving || isCheckingOps ? "Guardando..." : "Guardar"}
           </Button>
         </div>
       )}
-      <DetalleTable
-        detalles={detalles}
-        onDelete={deleteMutate}
-        isPending={isPending}
-        isEditing={isEditing}
-        units={units}
-        draft={draft}
-        setDraft={setDraft}
+      {/* Lo que se confirma es lo que había al pulsar Guardar: sin cambios a medias. */}
+      <fieldset disabled={isCheckingOps} className="contents">
+        <DetalleTable
+          detalles={detalles}
+          onDelete={deleteMutate}
+          isPending={isPending}
+          isEditing={isEditing}
+          units={units}
+          draft={draft}
+          setDraft={setDraft}
+          errors={errors}
+          onRowChanged={(index) =>
+            setErrors((current) =>
+              Object.fromEntries(
+                Object.entries(current).filter(([path]) => !isRowError(path, index)),
+              ),
+            )
+          }
+        />
+      </fieldset>
+      <ConfirmDialog
+        open={isConfirmOpen}
+        onOpenChange={setIsConfirmOpen}
+        title="Cambiar el color del material"
+        description={pendingSave && <OpenOpsNotice openOps={pendingSave.openOps} />}
+        confirmText="Guardar de todos modos"
+        confirmColor="amber"
+        onConfirm={() => {
+          if (pendingSave) save(pendingSave.bomId, pendingSave.rows);
+        }}
       />
     </div>
   );

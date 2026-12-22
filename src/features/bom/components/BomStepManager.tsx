@@ -13,9 +13,10 @@
 //   Paso 2 — Configurar los 4 campos de cada material (tarjetas apiladas).
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { useCallback, useState } from "react";
+import { useState } from "react";
 import { StepProgressBar } from "@/src/components/StepProgressBar";
 import type { ProductSelectorItem } from "@/src/features/products/interfaces/product-selector.interface";
+import { useCreateBomForm } from "@/src/features/bom/hooks/useCreateBomForm";
 import { BomStep1 } from "./BomStep1";
 import { BomStep2 } from "./BomStep2";
 
@@ -47,6 +48,9 @@ interface BomStepManagerProps {
  * is fixed via `productoVarianteId`; this holds the current step and the
  * materials chosen in Step 1 (the selector rows, so Step 2 needs no catalog
  * fetch), and renders the matching step component.
+ *
+ * El formulario vive AQUÍ y no en el Paso 2: los pasos se desmontan al cambiar, y
+ * así regresar al Paso 1 conserva lo ya configurado (ver `setMaterials`).
  */
 export function BomStepManager({
   productoVarianteId,
@@ -55,12 +59,17 @@ export function BomStepManager({
 }: BomStepManagerProps) {
   const [currentStep, setCurrentStep] = useState<BomStep>(STEPS[0]);
   const [selectedMaterials, setSelectedMaterials] = useState<ProductSelectorItem[]>([]);
+  const bomForm = useCreateBomForm({ productoVarianteId, onSuccess });
 
   /** Step 1 → store the selected materials and advance to configuration. */
-  const handleMaterialsSelected = useCallback((materials: ProductSelectorItem[]) => {
+  const handleMaterialsSelected = (materials: ProductSelectorItem[]) => {
     setSelectedMaterials(materials);
+    bomForm.setMaterials(
+      materials.map((product) => product.id),
+      new Map(materials.map((product) => [product.id, product.unidad_id])),
+    );
     setCurrentStep("configure-materials");
-  }, []);
+  };
 
   return (
     <div className="w-full space-y-6">
@@ -84,10 +93,9 @@ export function BomStepManager({
 
         {currentStep === "configure-materials" && (
           <BomStep2
-            productoVarianteId={productoVarianteId}
+            bomForm={bomForm}
             materials={selectedMaterials}
             onBack={() => setCurrentStep("select-materials")}
-            onSuccess={onSuccess}
           />
         )}
       </div>

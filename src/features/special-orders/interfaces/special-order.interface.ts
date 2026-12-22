@@ -242,6 +242,8 @@ export interface SpecialOrderDetail extends SpecialOrderListItem {
 export interface SampleSkuOnboardingMaterial {
   /** Id de `Producto` (materia prima, `tipo 2`) — no de variante. */
   componente: number;
+  /** Color del material (variante del `componente`). Se omite sin color. */
+  componente_variante?: number;
   /** Decimal con 2 posiciones, por pieza. */
   cantidad: string;
   /** Id de unidad de medida. */
