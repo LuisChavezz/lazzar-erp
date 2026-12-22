@@ -15,17 +15,20 @@ export const DIAS_CREDITO_MAX = 365;
 /** Decimal(14,2) del backend: 12 dígitos enteros como máximo. */
 const LIMITE_CREDITO_MAX_ENTEROS = 12;
 
+// Los textos obligatorios se recortan antes de "Requerido" (EC-1166): el backend
+// guarda vacío uno de solo espacios. El recorte del envío lo hace
+// `toCustomerWriteFields`, no la salida de este esquema.
 const CustomerFormObject = z.object({
-  razon_social: z.string().min(1, "Requerido"),
-  nombre: z.string().min(1, "Requerido"),
+  razon_social: z.string().trim().min(1, "Requerido"),
+  nombre: z.string().trim().min(1, "Requerido"),
   telefono: telefonoSchema.optional(),
   correo: optionalEmailSchema.optional(),
-  rfc: z.string().min(1, "Requerido"),
-  direccion_fiscal: z.string().min(1, "Requerido"),
-  colonia: z.string().min(1, "Requerido"),
-  codigo_postal: z.string().min(1, "Requerido"),
-  ciudad: z.string().min(1, "Requerido"),
-  estado: z.string().min(1, "Requerido"),
+  rfc: z.string().trim().min(1, "Requerido"),
+  direccion_fiscal: z.string().trim().min(1, "Requerido"),
+  colonia: z.string().trim().min(1, "Requerido"),
+  codigo_postal: z.string().trim().min(1, "Requerido"),
+  ciudad: z.string().trim().min(1, "Requerido"),
+  estado: z.string().trim().min(1, "Requerido"),
   // Opcionales, con el `max_length` de `Cliente` en el backend (EC-1113).
   numero_exterior: z.string().max(20, "Máximo 20 caracteres"),
   numero_interior: z.string().max(20, "Máximo 20 caracteres"),

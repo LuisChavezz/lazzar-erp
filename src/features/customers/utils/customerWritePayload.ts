@@ -17,22 +17,23 @@ const FISCAL_EXTRA_FIELDS = ["numero_exterior", "numero_interior", "delegacion",
 type CustomerWriteFields = Required<Omit<CustomerCreate, "empresa">>;
 
 /**
- * Valores del formulario en la forma en que los recibe el backend. Teléfono y
- * correo vacíos son `""`; los extras fiscales, sin espacios sobrantes o `null`;
- * crédito vacío es 0.
+ * Valores del formulario en la forma en que los recibe el backend. Los textos
+ * obligatorios van sin espacios sobrantes (EC-1166). Teléfono y correo vacíos
+ * son `""`; los extras fiscales, sin espacios sobrantes o `null`; crédito vacío
+ * es 0.
  */
 export const toCustomerWriteFields = (values: CustomerFormValues): CustomerWriteFields => {
   const fields: CustomerWriteFields = {
-    razon_social: values.razon_social,
-    nombre: values.nombre,
+    razon_social: values.razon_social.trim(),
+    nombre: values.nombre.trim(),
     telefono: values.telefono ?? "",
     correo: values.correo ?? "",
-    rfc: values.rfc,
-    direccion_fiscal: values.direccion_fiscal,
-    colonia: values.colonia,
-    codigo_postal: values.codigo_postal,
-    ciudad: values.ciudad,
-    estado: values.estado,
+    rfc: values.rfc.trim(),
+    direccion_fiscal: values.direccion_fiscal.trim(),
+    colonia: values.colonia.trim(),
+    codigo_postal: values.codigo_postal.trim(),
+    ciudad: values.ciudad.trim(),
+    estado: values.estado.trim(),
     numero_exterior: null,
     numero_interior: null,
     delegacion: null,
@@ -65,6 +66,8 @@ const isSameValue = (field: WriteField, a: CustomerWriteFields, b: CustomerWrite
  * Así un valor que otra persona guardó mientras tanto no se pisa con uno viejo,
  * y lo que llenó la constancia cuenta como cualquier otro cambio.
  *
+ * - Los espacios sobrantes no cuentan como cambio, ni en lo capturado ni en lo
+ *   guardado: ambos lados pasan por `toCustomerWriteFields`.
  * - Sin cambios es `{}`: el `PATCH` vacío se manda igual, porque volver a
  *   guardar es como un cliente heredado se sube a Facturama.
  * - Con `rfc` va también `codigo_postal`: el backend solo valida el CP que
