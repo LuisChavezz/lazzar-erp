@@ -10,21 +10,17 @@ export const EMPTY_LOCATION_VALUES: LocationFormValues = {
 };
 
 /**
- * Valores con que arranca la EDICIÓN de una ubicación. No dependen del almacén
- * preseleccionado del alta (EC-1069): el formulario se resetea con cada
- * `editValues` nuevo, y depender de él borraba lo escrito cuando la sucursal
- * terminaba de cargar. Un almacén que ya no está activo queda en `0`.
+ * Valores con que arranca la EDICIÓN de una ubicación: los guardados, tal cual.
+ * No dependen del almacén preseleccionado del alta (EC-1069) ni del catálogo de
+ * almacenes (EC-1165): un almacén que ya no está activo lo vacía el formulario,
+ * solo en ese campo, cuando carga el catálogo (`useCatalogFieldValue`).
  */
 export const locationEditValues = (
   locationToEdit: Location | null | undefined,
-  activeWarehouses: readonly { id_almacen: number }[],
 ): LocationFormValues => {
   if (!locationToEdit) return EMPTY_LOCATION_VALUES;
-  const hasWarehouse = activeWarehouses.some(
-    (warehouse) => warehouse.id_almacen === locationToEdit.almacen,
-  );
   return {
-    almacen: hasWarehouse ? locationToEdit.almacen : 0,
+    almacen: locationToEdit.almacen,
     pasillo: locationToEdit.pasillo,
     rack: locationToEdit.rack,
     estatus: locationToEdit.estatus,

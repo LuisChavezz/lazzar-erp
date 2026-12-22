@@ -3,6 +3,7 @@ import type { PaginatedListResponse } from "@/src/utils/serverListAdapters";
 import type {
   Location,
   LocationCreate,
+  LocationPatch,
   LocationsFiltros,
 } from "@/src/features/locations/interfaces/location.interface";
 
@@ -55,8 +56,9 @@ export const createLocation = async (location: LocationCreate): Promise<Location
   return data;
 };
 
-export const updateLocation = async (id: number, location: LocationCreate): Promise<Location> => {
-  const { data } = await v1_api.put<Location>(`/inventarios/ubicaciones/${id}/`, location);
+/** PATCH y no PUT: ver `LocationPatch`. */
+export const updateLocation = async (id: number, changes: LocationPatch): Promise<Location> => {
+  const { data } = await v1_api.patch<Location>(`/inventarios/ubicaciones/${id}/`, changes);
   return data;
 };
 

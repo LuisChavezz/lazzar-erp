@@ -269,13 +269,10 @@ test.describe("último almacén usado (por usuario, empresa, sucursal y pantalla
     });
   });
 
-  test("edición de ubicación: sus valores no dependen del almacén preseleccionado", () => {
+  test("edición de ubicación: arranca con lo guardado, sin el almacén preseleccionado", () => {
     const location = { id_ubicacion: 9, almacen: 1, pasillo: "A", rack: "1", estatus: "ACTIVO" } as never;
-    const activos = [{ id_almacen: 1 }, { id_almacen: 2 }];
-    expect(locationEditValues(location, activos)).toEqual({ almacen: 1, pasillo: "A", rack: "1", estatus: "ACTIVO" });
-    // Sin registro, siempre el mismo objeto: el efecto de edición no se dispara.
-    expect(locationEditValues(null, activos)).toBe(locationEditValues(undefined, []));
-    expect(locationEditValues(null, activos).almacen).toBe(0);
+    expect(locationEditValues(location)).toEqual({ almacen: 1, pasillo: "A", rack: "1", estatus: "ACTIVO" });
+    expect(locationEditValues(null).almacen).toBe(0);
   });
 
   test("edición: el formulario no pide valor por defecto (null), lo recordado no se aplica", () => {

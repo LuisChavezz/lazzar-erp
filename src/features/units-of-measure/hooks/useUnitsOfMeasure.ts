@@ -9,7 +9,7 @@ import { UnitOfMeasure } from "../interfaces/unit-of-measure.interface";
  * contrato que `useProductCategories`.
  */
 export const useUnitsOfMeasure = () => {
-  const { data, isLoading, isInitialError, error } = useGuardedQuery<UnitOfMeasure[]>(
+  const { data, hasLoaded, isLoading, isInitialError, error } = useGuardedQuery<UnitOfMeasure[]>(
     {
       queryKey: ["units-of-measure"],
       queryFn: getUnitsOfMeasure,
@@ -21,6 +21,7 @@ export const useUnitsOfMeasure = () => {
 
   return {
     units,
+    hasLoaded,
     isLoading,
     isInitialError,
     error,

@@ -43,6 +43,8 @@ export default function LocationList() {
 
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [selectedLocation, setSelectedLocation] = useState<Location | null>(null);
+  // Cada apertura monta un formulario nuevo con la ubicación como estaba al abrir.
+  const formSession = useDialogSession(isDialogOpen, selectedLocation);
   const [toDelete, setToDelete] = useState<Location | null>(null);
   // El nombre de la confirmación es el de cuando se ABRIÓ: no se borra mientras
   // el diálogo se anima al cerrar.
@@ -103,8 +105,8 @@ export default function LocationList() {
             <MainDialog
               title={
                 <DialogHeader
-                  title={selectedLocation ? "Editar Ubicación" : "Alta de Ubicación"}
-                  subtitle={selectedLocation ? "Edición de registro" : "Registro Nuevo"}
+                  title={formSession.snapshot ? "Editar Ubicación" : "Alta de Ubicación"}
+                  subtitle={formSession.snapshot ? "Edición de registro" : "Registro Nuevo"}
                   statusColor="emerald"
                 />
               }
@@ -124,7 +126,11 @@ export default function LocationList() {
                 ) : undefined
               }
             >
-              <LocationForm onSuccess={() => setIsDialogOpen(false)} locationToEdit={selectedLocation} />
+              <LocationForm
+                key={formSession.id}
+                onSuccess={() => setIsDialogOpen(false)}
+                locationToEdit={formSession.snapshot}
+              />
             </MainDialog>
           ) : null
         }

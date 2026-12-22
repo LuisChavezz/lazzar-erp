@@ -1,5 +1,5 @@
 import { v1_api } from "@/src/api/v1.api";
-import { Product, ProductUpdate } from "../interfaces/product.interface";
+import { Product, ProductPatch } from "../interfaces/product.interface";
 import type { ProductSelectorItem, ProductSelectorParams } from "../interfaces/product-selector.interface";
 import type { PaginatedListResponse } from "@/src/utils/serverListAdapters";
 import { toCatalogSelectorQuery } from "@/src/utils/catalogSelectorQuery";
@@ -40,8 +40,8 @@ export const getProductSelector = async (
 // (`product-onboarding`, `POST /catalogo/producto/onboarding/`), que asigna el
 // `codigo`. El `POST` base lo dejaría en `null`.
 
-export const updateProduct = async (id: number, product: ProductUpdate): Promise<Product> => {
-  const response = await v1_api.put<Product>(`/catalogo/producto/${id}/`, product);
+export const updateProduct = async (id: number, changes: ProductPatch): Promise<Product> => {
+  const response = await v1_api.patch<Product>(`/catalogo/producto/${id}/`, changes);
   return response.data;
 }
 

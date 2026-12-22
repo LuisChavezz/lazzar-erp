@@ -48,6 +48,12 @@ export interface LocationCreate {
   estatus: LocationStatus;
 }
 
+/**
+ * Edición (PATCH): solo los campos que cambiaron. Con PUT, el backend guardaba
+ * vacíos `nivel` y `posicion`, que el formulario no muestra (EC-1165).
+ */
+export type LocationPatch = Partial<LocationCreate>;
+
 /** `GET /inventarios/ubicaciones/filtros/`: lo presente en las ubicaciones visibles. */
 export interface LocationsFiltros {
   almacenes: { id: number; nombre: string | null }[];

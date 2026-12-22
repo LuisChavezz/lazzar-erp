@@ -8,7 +8,7 @@ import { ProductCategory } from "../interfaces/product-category.interface";
  * avisa por toast (`useGuardedQuery`). `error` sigue la misma regla.
  */
 export const useProductCategories = () => {
-  const { data, isLoading, isInitialError, error, refetch } = useGuardedQuery<ProductCategory[]>(
+  const { data, hasLoaded, isLoading, isInitialError, error, refetch } = useGuardedQuery<ProductCategory[]>(
     {
       queryKey: ["product-categories"],
       queryFn: getProductCategories,
@@ -20,6 +20,7 @@ export const useProductCategories = () => {
 
   return {
     categories,
+    hasLoaded,
     isLoading,
     isInitialError,
     error,

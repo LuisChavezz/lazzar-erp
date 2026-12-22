@@ -22,12 +22,10 @@ interface ProductVariantFormProps {
 }
 
 /**
- * No monta el formulario hasta que el catálogo de colores cargó: los valores de
- * edición (`editValues`) dependen de él (un color fuera del catálogo se vacía),
- * y el hook vuelve a hacer `form.reset(editValues)` cuando cambian. Montado con
- * la caché fría, la llegada tardía de los colores borraba lo ya escrito. La
- * consulta es la misma (`["colors"]`) que usa el hook, así que no pide nada de
- * más. Un fallo de carga deja pasar: el formulario muestra sus prerequisitos.
+ * No monta el formulario hasta que el catálogo de colores cargó, para no mostrar
+ * el color en blanco mientras tanto. La consulta es la misma (`["colors"]`) que
+ * usa el hook, así que no pide nada de más. Un fallo de carga deja pasar: el
+ * formulario muestra sus prerequisitos.
  */
 export default function ProductVariantForm(props: ProductVariantFormProps) {
   const { isLoading: isLoadingColors } = useColors();

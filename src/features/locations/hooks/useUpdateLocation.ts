@@ -1,13 +1,18 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { updateLocation } from "../services/actions";
-import { LocationCreate } from "../interfaces/location.interface";
-import { LocationFormValues } from "../schemas/location.schema";
 import toast from "react-hot-toast";
 import { AxiosError } from "axios";
-import { firstNestedFieldMessage } from "@/src/utils/firstDrfMessage";
+import { patchCachedRowById } from "@/src/utils/cachedRows";
+import { handleDrfWriteError } from "@/src/utils/drfWriteErrors";
+import { firstDrfMessage } from "@/src/utils/firstDrfMessage";
+import { LOCATIONS_KEY } from "../constants/locationsTable";
+import { updateLocation } from "../services/actions";
+import { Location, LocationPatch } from "../interfaces/location.interface";
+import { LOCATION_FORM_FIELDS, LocationFormValues } from "../schemas/location.schema";
 
-interface UpdateLocationPayload extends LocationCreate {
+interface UpdateLocationPayload {
   id_ubicacion: number;
+  /** Solo los campos que cambiaron (los arma el formulario). */
+  changes: LocationPatch;
 }
 
 type SetLocationError = (
@@ -19,34 +24,40 @@ export const useUpdateLocation = (setError?: SetLocationError) => {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: ({ id_ubicacion, ...values }: UpdateLocationPayload) =>
-      updateLocation(id_ubicacion, values),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["locations"] });
+    mutationFn: ({ id_ubicacion, changes }: UpdateLocationPayload) =>
+      updateLocation(id_ubicacion, changes),
+    onSuccess: async (saved, { id_ubicacion }) => {
+      // La respuesta tiene la forma de la fila (mismo serializer): se escribe en
+      // la tabla antes de invalidar, para que reabrir la ubicación muestre lo
+      // guardado aunque la lista tarde o falle (EC-1165).
+      await patchCachedRowById<Location>(
+        queryClient,
+        [...LOCATIONS_KEY, "list"],
+        id_ubicacion,
+        (row) => ({ ...row, ...saved }),
+        { idField: "id_ubicacion" }
+      );
+      queryClient.invalidateQueries({ queryKey: LOCATIONS_KEY });
       toast.success("Ubicación actualizada correctamente");
     },
     onError: (error) => {
-      if (error instanceof AxiosError && setError) {
-        const statusCode = error.response?.status;
-        const data = error.response?.data;
-
-        if (statusCode === 400 && data) {
-          const validationErrors = data as Record<string, string[]>;
-
-          Object.keys(validationErrors).forEach((key) => {
-            const fieldKey = key as keyof LocationFormValues;
-            const errorMessage = firstNestedFieldMessage(validationErrors[key]);
-
-            if (errorMessage) {
-              setError(fieldKey, {
-                type: "server",
-                message: errorMessage,
-              });
-            }
-          });
-        }
-      }
-      toast.error("Error al actualizar la ubicación");
+      const setFieldError = (field: keyof LocationFormValues, message: string) =>
+        setError?.(field, { type: "server", message });
+      // Coordenadas repetidas: el backend las rechaza sin nombrar un campo. Se
+      // pintan bajo la primera coordenada que el formulario muestra.
+      const duplicated =
+        error instanceof AxiosError && error.response?.status === 400
+          ? firstDrfMessage(error.response.data?.non_field_errors)
+          : undefined;
+      if (duplicated) setFieldError("pasillo", duplicated);
+      toast.error(
+        handleDrfWriteError(
+          error,
+          "Error al actualizar la ubicación",
+          LOCATION_FORM_FIELDS,
+          setFieldError
+        )
+      );
     },
   });
 };

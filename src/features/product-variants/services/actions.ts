@@ -1,5 +1,5 @@
 import { v1_api } from "@/src/api/v1.api";
-import { ProductVariant, ProductVariantCreate } from "../interfaces/product-variant.interface";
+import { ProductVariant, ProductVariantCreate, ProductVariantPatch } from "../interfaces/product-variant.interface";
 import type {
   ProductVariantSelectorItem,
   ProductVariantSelectorParams,
@@ -45,8 +45,8 @@ export const createProductVariant = async (productVariant: ProductVariantCreate)
   return response.data;
 };
 
-export const updateProductVariant = async (id: number, productVariant: ProductVariantCreate): Promise<ProductVariant> => {
-  const response = await v1_api.put<ProductVariant>(`/catalogo/producto-variante/${id}/`, productVariant);
+export const updateProductVariant = async (id: number, changes: ProductVariantPatch): Promise<ProductVariant> => {
+  const response = await v1_api.patch<ProductVariant>(`/catalogo/producto-variante/${id}/`, changes);
   return response.data;
 };
 

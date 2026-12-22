@@ -52,7 +52,8 @@ export interface Product {
 }
 
 /**
- * Cuerpo de `PUT /catalogo/producto/{id}/`. Los catálogos fiscales viajan
+ * Campos editables de `PATCH /catalogo/producto/{id}/`; solo viajan los que
+ * cambiaron (`ProductPatch`). Los catálogos fiscales viajan
  * `null` cuando el producto no los tiene (ver `createProductEditSchema`).
  *
  * Fuera a propósito:
@@ -77,3 +78,6 @@ export interface ProductUpdate {
   precio_base: number;
   activo: boolean;
 }
+
+/** Edición (PATCH): solo los campos que cambiaron. */
+export type ProductPatch = Partial<ProductUpdate>;

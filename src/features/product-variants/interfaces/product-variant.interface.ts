@@ -32,6 +32,12 @@ export interface ProductVariant {
   activo: boolean;
 }
 
+/**
+ * Edición (PATCH): solo los campos que cambiaron. Sin `empresa`: el backend la
+ * tiene de solo lectura al editar.
+ */
+export type ProductVariantPatch = Partial<Omit<ProductVariantCreate, "empresa">>;
+
 export interface ProductVariantCreate {
   producto: Product["id"];
   empresa: Company["id"];
