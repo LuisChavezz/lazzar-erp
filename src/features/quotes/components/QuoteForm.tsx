@@ -224,7 +224,7 @@ export function QuoteFormContent({
   watchedUsarMismoTelefono,
   watchedTelefonoPagos,
   watchedCondicionPago,
-  hasCustomerSelected,
+  selectedCustomerId,
   fiscalAddressBlockReason,
   handleToggleFiscalShipping,
   subtotal,
@@ -1014,10 +1014,12 @@ export function QuoteFormContent({
           action={
             <>
               {/* Selector de direcciones guardadas del cliente — visible solo cuando hay cliente con direcciones */}
-              {hasCustomerSelected && customerAddresses.length > 0 && (
+              {selectedCustomerId !== 0 && customerAddresses.length > 0 && (
                 <div className="w-56">
                   <FormSelect
-                    key={watchedEnviarDomicilioFiscal ? "fiscal-active" : "custom"}
+                    // No controlado: se remonta en su texto inicial cuando lo elegido
+                    // deja de ser lo aplicado (otro cliente, "Limpiar" o la casilla).
+                    key={`${selectedCustomerId}-${resetCount}-${watchedEnviarDomicilioFiscal ? "fiscal" : "custom"}`}
                     label=""
                     disabled={Boolean(watchedEnviarDomicilioFiscal)}
                     className="py-2! text-xs!"

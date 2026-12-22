@@ -9,6 +9,7 @@ import {
   openForm,
   pickCustomer,
   SAVED,
+  savedAddressSelect,
   saveAndReadShipping,
   shippingInput,
   typeShipping,
@@ -98,7 +99,7 @@ for (const form of EDITS) {
 
     test("devuelve la dirección elegida en el selector de guardadas", async ({ page }) => {
       await openForm(page, form);
-      await page.locator("select").filter({ hasText: "Dirección guardada" }).selectOption("1");
+      await savedAddressSelect(page).selectOption("1");
       await expect(shippingInput(page, "direccionEnvio")).toHaveValue("CALLE GUARDADA 5");
       await fiscalBox(page).check();
       await fiscalBox(page).uncheck();
@@ -207,6 +208,62 @@ for (const form of ALL_FORMS) {
     await expectShipping(page, fiscalShipping("NUEVO"));
     await fiscalBox(page).uncheck();
     await expectShipping(page, fiscalShipping("NUEVO"));
+  });
+}
+
+/** El selector es no controlado: lo que muestra debe ser siempre lo que se aplicó. */
+for (const form of ALL_FORMS) {
+  test.describe(`Selector de direcciones guardadas (${form})`, () => {
+    /** Con `ALFA`, la casilla sin marcar y su dirección 1 elegida. */
+    const chooseSavedAddress = async (page: Page) => {
+      if (form === "create") {
+        await pickCustomer(page, "ALFA");
+        await fiscalBox(page).uncheck();
+      }
+      await savedAddressSelect(page).selectOption("1");
+      await expect(shippingInput(page, "direccionEnvio")).toHaveValue("CALLE GUARDADA 5");
+      await expect(savedAddressSelect(page)).toHaveValue("1");
+    };
+
+    test("otro cliente con sus direcciones en caché: vuelve al texto inicial", async ({ page }) => {
+      await openForm(page, form);
+      // Deja en caché las direcciones de VACIO y vuelve a ALFA.
+      await pickCustomer(page, "VACIO");
+      await expect(savedAddressSelect(page).locator('option[value="2"]')).toBeAttached();
+      await pickCustomer(page, "ALFA");
+      await fiscalBox(page).uncheck();
+      await savedAddressSelect(page).selectOption("1");
+      await expect(shippingInput(page, "direccionEnvio")).toHaveValue("CALLE GUARDADA 5");
+
+      await pickCustomer(page, "VACIO");
+      await expect(savedAddressSelect(page).locator('option[value="2"]')).toBeAttached();
+      await expectShipping(page, namesOnly("VACIO"));
+      await expect(savedAddressSelect(page)).toHaveValue("");
+      await savedAddressSelect(page).selectOption("2");
+      await expect(shippingInput(page, "direccionEnvio")).toHaveValue("CALLE VACIO 8");
+      await expect(savedAddressSelect(page)).toHaveValue("2");
+    });
+
+    test("marcar y desmarcar la casilla lo devuelve al texto inicial", async ({ page }) => {
+      await openForm(page, form);
+      await chooseSavedAddress(page);
+      await fiscalBox(page).check();
+      await fiscalBox(page).uncheck();
+      await expect(savedAddressSelect(page)).toHaveValue("");
+    });
+
+    // En el alta, "Limpiar" quita el cliente y con él el selector.
+    if (form !== "create") {
+      test("Limpiar lo devuelve al texto inicial y deja elegir la misma", async ({ page }) => {
+        await openForm(page, form);
+        await chooseSavedAddress(page);
+        await page.getByRole("button", { name: "Limpiar", exact: true }).click();
+        await expectShipping(page, SAVED);
+        await expect(savedAddressSelect(page)).toHaveValue("");
+        await savedAddressSelect(page).selectOption("1");
+        await expect(shippingInput(page, "direccionEnvio")).toHaveValue("CALLE GUARDADA 5");
+      });
+    }
   });
 }
 

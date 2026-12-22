@@ -1136,7 +1136,7 @@ export function useQuoteForm() {
     watchedUsarMismoTelefono: values.usarMismoTelefono,
     watchedTelefonoPagos: values.telefono_pagos,
     watchedCondicionPago: values.condicionPago,
-    hasCustomerSelected: selectedCustomerId !== 0,
+    selectedCustomerId,
     fiscalAddressBlockReason: getFiscalAddressBlockReason(selectedCustomerId !== 0, values),
     handleToggleFiscalShipping,
     subtotal,

@@ -62,6 +62,12 @@ const HARNESS = `
       return Promise.resolve({ data: {} });
     }
     var key = url.split("?")[0];
+    // ?cliente=: cada cliente trae solo sus direcciones, como el backend.
+    if (key === "/terceros/direcciones-clientes/") {
+      return Promise.resolve({
+        data: window.__responses[key].filter(function (row) { return row.cliente === data.cliente; })
+      });
+    }
     return key in window.__responses
       ? Promise.resolve({ data: window.__responses[key] })
       : Promise.reject(new Error("Petición inesperada: " + url));
@@ -187,6 +193,23 @@ const ORDER_FISCAL = {
   cliente_regimen_fiscal: 1,
 };
 
+const savedAddress = (id: number, cliente: number | null, values: Record<string, string>) => ({
+  id,
+  cliente,
+  empresa: 1,
+  activo: true,
+  is_default: true,
+  empresa_envio: "DIR SA",
+  telefono_envio: "",
+  celular_envio: "",
+  colonia_envio: "COL GUARDADA",
+  codigo_postal: "44600",
+  ciudad_envio: "GDL",
+  estado_envio: "JAL",
+  referencias: "",
+  ...values,
+});
+
 const ORIGIN = "http://harness.test";
 let script: string | undefined;
 
@@ -240,23 +263,15 @@ export const openForm = async (
     },
     "/nucleo/mis-sucursales/": [{ id: 1, codigo: "MTZ", nombre: "MATRIZ" }],
     "/terceros/direcciones-clientes/": [
-      {
-        id: 1,
-        cliente,
-        empresa: 1,
-        activo: true,
-        is_default: true,
-        destinatario: "DIR GUARDADA",
-        empresa_envio: "DIR SA",
-        telefono_envio: "",
-        celular_envio: "",
-        direccion_envio: "CALLE GUARDADA 5",
-        colonia_envio: "COL GUARDADA",
-        codigo_postal: "44600",
-        ciudad_envio: "GDL",
-        estado_envio: "JAL",
-        referencias: "",
-      },
+      savedAddress(1, cliente, { destinatario: "DIR GUARDADA", direccion_envio: "CALLE GUARDADA 5" }),
+      ...(cliente === CUSTOMER_IDS.VACIO
+        ? []
+        : [
+            savedAddress(2, CUSTOMER_IDS.VACIO, {
+              destinatario: "DIR VACIO",
+              direccion_envio: "CALLE VACIO 8",
+            }),
+          ]),
     ],
   };
   const newCustomer = {
@@ -288,6 +303,10 @@ export const fiscalBox = (page: Page) =>
 
 export const shippingInput = (page: Page, field: keyof Shipping) =>
   page.locator(`input[name="${field}"]`);
+
+/** "Dirección guardada...": la opción 1 es del cliente guardado y la 2, de `VACIO`. */
+export const savedAddressSelect = (page: Page) =>
+  page.locator("select").filter({ hasText: "Dirección guardada" });
 
 export const FIELDS = Object.keys(SAVED) as (keyof Shipping)[];
 
