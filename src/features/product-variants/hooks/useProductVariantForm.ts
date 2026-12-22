@@ -1,8 +1,11 @@
 "use client";
 
 import { useForm, useStore } from "@tanstack/react-form";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
+import toast from "react-hot-toast";
+import { changedValues } from "@/src/utils/changedValues";
+import { useCatalogFieldValue } from "@/src/hooks/useCatalogFieldValue";
 import type { FormFieldError } from "../../../utils/getFieldError";
 import { ProductVariantFormSchema, ProductVariantFormValues } from "../schemas/product-variant.schema";
 import { useProductSelectorTotal, useProductsByIds } from "../../products/hooks/useProductSelector";
@@ -36,6 +39,11 @@ interface UseProductVariantFormParams {
 
 type ProductVariantFormField = keyof ProductVariantFormValues;
 
+/**
+ * Alta y edición de una variante. El registro se toma al MONTAR: cada apertura
+ * del diálogo monta un formulario nuevo (`useDialogSession` en
+ * `ProductVariantList`).
+ */
 export function useProductVariantForm({
   onSuccess,
   productVariantToEdit,
@@ -51,7 +59,7 @@ export function useProductVariantForm({
   const { total: productTotal, isLoading: isLoadingProducts } = useProductSelectorTotal({
     tipo_id: VARIANT_PRODUCT_TYPE_IDS,
   });
-  const { colors, isLoading: isLoadingColors } = useColors();
+  const { colors, hasLoaded: hasLoadedColors, isLoading: isLoadingColors } = useColors();
   const activeColors = colors;
 
   // Detecta si el formulario está en modo edición.
@@ -113,18 +121,18 @@ export function useProductVariantForm({
     []
   );
 
-  // Normaliza valores de edición para evitar IDs no disponibles. El producto se
-  // conserva SIEMPRE (ver `editProductId`), aunque no esté en el catálogo.
-  const editValues = useMemo<ProductVariantFormValues>(() => {
+  // Valores guardados, fijos desde que se abrió: nada que cargue después los
+  // cambia, así que nada reinicia lo que el usuario ya escribió (EC-1165). El
+  // producto se conserva SIEMPRE (ver `editProductId`), aunque no esté en el
+  // catálogo; un color fuera del catálogo se vacía aparte (`useCatalogFieldValue`).
+  const [editValues] = useState<ProductVariantFormValues>(() => {
     if (!productVariantToEdit) {
       return emptyValues;
     }
 
-    const hasColor = activeColors.some((color) => color.id === productVariantToEdit.color);
-
     return {
       producto: productVariantToEdit.producto,
-      color: hasColor ? productVariantToEdit.color : 0,
+      color: productVariantToEdit.color,
       // Se conserva tal cual (o `0` si la variante no tiene talla). Las opciones
       // salen de la categoría del producto; si esta talla ya no está permitida,
       // el backend lo rechaza con su 400 de `talla`.
@@ -133,7 +141,7 @@ export function useProductVariantForm({
       precio_base: productVariantToEdit.precio_base,
       activo: productVariantToEdit.activo,
     };
-  }, [activeColors, emptyValues, productVariantToEdit]);
+  });
 
   // Mapea errores de mutación por campo para mostrarlos en componentes actuales.
   const setHookError = (field: ProductVariantFormField, error: { message?: string }) => {
@@ -222,29 +230,27 @@ export function useProductVariantForm({
         return;
       }
 
-      // Sin talla para productos que no son PT: se envía `null` explícito (el
-      // backend lo acepta para cualquier tipo), también en edición, para no
-      // arrastrar una talla que el formulario ya no muestra.
-      const payloadValues = {
-        ...value,
-        talla: requiresTalla ? value.talla : null,
-      };
-
       try {
         if (isEditing && productVariantToEdit) {
-          await updateProductVariant({
-            id: productVariantToEdit.id,
-            empresa: productVariantToEdit.empresa ?? companyId!,
-            ...payloadValues,
-          });
-          form.reset(editValues);
+          // Cambiar de producto vacía la talla (`resetTalla`): si el nuevo no la
+          // lleva, ese `0` viaja como `null` y no se arrastra la anterior.
+          const { talla, ...changes } = changedValues(editValues, value);
+          const patch = talla === undefined ? changes : { ...changes, talla: talla > 0 ? talla : null };
+          if (Object.keys(patch).length === 0) {
+            toast("No hay cambios que guardar.");
+          } else {
+            await updateProductVariant({ id: productVariantToEdit.id, changes: patch });
+          }
           onSuccess();
           return;
         }
 
         await createProductVariant({
           empresa: companyId!,
-          ...payloadValues,
+          ...value,
+          // Sin talla para productos que no son PT: `null` explícito (el backend
+          // lo acepta para cualquier tipo).
+          talla: requiresTalla ? value.talla : null,
         });
 
         if (keepCreating) {
@@ -297,13 +303,12 @@ export function useProductVariantForm({
     return false;
   };
 
-  // Sincroniza datos de edición cuando cambian catálogos o entidad a editar.
-  useEffect(() => {
-    if (!isEditing) {
-      return;
-    }
-    form.reset(editValues);
-  }, [editValues, form, isEditing]);
+  // Al editar, un color que el catálogo no trae se vacía, solo en ese campo.
+  const { reapply: reapplyColor } = useCatalogFieldValue({
+    availableIds: isEditing && hasLoadedColors ? activeColors.map((color) => color.id) : null,
+    read: () => form.getFieldValue("color"),
+    write: (id) => form.setFieldValue("color", id, { dontUpdateMeta: true }),
+  });
 
   // Producto elegido EN VIVO: decide si se muestra/exige la talla y de qué
   // categoría salen sus opciones.
@@ -366,6 +371,7 @@ export function useProductVariantForm({
   // Restablece el formulario y realiza scroll superior suave al limpiar.
   const handleReset = () => {
     form.reset(isEditing ? editValues : emptyValues);
+    reapplyColor();
     setClientErrors({});
     setServerErrors({});
     setTimeout(() => {

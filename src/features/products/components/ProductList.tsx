@@ -3,6 +3,7 @@ import { useState } from "react";
 import { DataTable } from "../../../components/DataTable";
 import { MainDialog } from "../../../components/MainDialog";
 import { DialogHeader } from "../../../components/DialogHeader";
+import { useDialogSession } from "@/src/hooks/useDialogSession";
 import { Product } from "../interfaces/product.interface";
 import { getColumns, type ProductRowActions } from "./ProductColumns";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
@@ -42,6 +43,8 @@ export default function ProductList() {
   const canDelete = hasPermission("D-CONFIGURACION", session?.user);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  // Cada apertura monta un formulario nuevo con el producto como estaba al abrir.
+  const formSession = useDialogSession(isDialogOpen, selectedProduct);
   const table = useProductsTable({
     tipoId: 3,
     definition: CONFIG_PRODUCTS_TABLE,
@@ -97,10 +100,11 @@ export default function ProductList() {
           onOpenChange={setIsDialogOpen}
           maxWidth="1000px"
         >
-          {selectedProduct ? (
+          {formSession.snapshot ? (
             <ProductForm
+              key={formSession.id}
               onSuccess={() => setIsDialogOpen(false)}
-              product={selectedProduct}
+              product={formSession.snapshot}
             />
           ) : null}
         </MainDialog>

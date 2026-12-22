@@ -3,7 +3,10 @@
 import { FormInput } from "../../../components/FormInput";
 import { FormSelect } from "../../../components/FormSelect";
 import { FormCancelButton, FormSubmitButton } from "../../../components/FormButtons";
+import { ErrorState } from "../../../components/ErrorState";
+import { LoadingSkeleton } from "../../../components/LoadingSkeleton";
 import { BuildingIcon, MapPinIcon, SettingsIcon } from "../../../components/Icons";
+import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
 import MissingPrerequisites from "../../products/components/MissingPrerequisites";
 import { LOCATION_STATUS_CONFIG } from "../constants/locationStatus";
 import { LOCATION_STATUSES, type Location, type LocationStatus } from "../interfaces/location.interface";
@@ -22,6 +25,8 @@ export default function LocationForm({ onSuccess, locationToEdit }: LocationForm
     isPending,
     isEditing,
     isLoadingWarehouses,
+    isWarehousesError,
+    warehousesError,
     activeWarehouses,
     missingItems,
     getError,
@@ -33,6 +38,29 @@ export default function LocationForm({ onSuccess, locationToEdit }: LocationForm
     onSuccess,
     locationToEdit,
   });
+
+  if (isLoadingWarehouses) {
+    return (
+      <div
+        className="flex flex-col gap-6"
+        role="status"
+        aria-live="polite"
+        aria-label="Cargando formulario de ubicación"
+      >
+        <LoadingSkeleton className="h-24 rounded-3xl" />
+        <LoadingSkeleton className="h-64 rounded-3xl" />
+      </div>
+    );
+  }
+
+  if (isWarehousesError) {
+    return (
+      <ErrorState
+        title="Error al cargar los almacenes"
+        message={extractErrorMessage(warehousesError, "No se pudieron cargar los almacenes.")}
+      />
+    );
+  }
 
   if (missingItems.length > 0) {
     return <MissingPrerequisites items={missingItems} />;
@@ -140,7 +168,7 @@ export default function LocationForm({ onSuccess, locationToEdit }: LocationForm
                     error={getError("almacen")}
                   >
                     <option value="0" disabled>
-                      {isLoadingWarehouses ? "Cargando almacenes..." : "Seleccionar..."}
+                      Seleccionar...
                     </option>
                     {activeWarehouses.map((warehouse) => (
                       <option

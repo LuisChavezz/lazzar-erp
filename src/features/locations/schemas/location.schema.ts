@@ -12,3 +12,11 @@ export const LocationFormSchema = z.object({
 });
 
 export type LocationFormValues = z.infer<typeof LocationFormSchema>;
+
+/** Campos con su propio lugar para un error del backend; el resto va al toast. */
+export const LOCATION_FORM_FIELDS: readonly (keyof LocationFormValues)[] = [
+  "almacen",
+  "pasillo",
+  "rack",
+  "estatus",
+];

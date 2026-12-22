@@ -9,7 +9,7 @@ import { Color } from "../interfaces/color.interface";
  * contrato que `useProductCategories`.
  */
 export const useColors = () => {
-  const { data, isLoading, isInitialError, error } = useGuardedQuery<Color[]>(
+  const { data, hasLoaded, isLoading, isInitialError, error } = useGuardedQuery<Color[]>(
     {
       queryKey: ["colors"],
       queryFn: getColors,
@@ -21,6 +21,7 @@ export const useColors = () => {
 
   return {
     colors,
+    hasLoaded,
     isLoading,
     isInitialError,
     error,

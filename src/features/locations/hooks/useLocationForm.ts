@@ -1,7 +1,7 @@
 "use client";
 
 import { useForm } from "@tanstack/react-form";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import type { FormFieldError } from "../../../utils/getFieldError";
 import { LocationFormSchema, LocationFormValues } from "../schemas/location.schema";
@@ -9,6 +9,9 @@ import { useCreateLocation } from "./useCreateLocation";
 import { useUpdateLocation } from "./useUpdateLocation";
 import { useWarehouses } from "../../warehouses/hooks/useWarehouses";
 import { useBranchWarehouseDefault } from "../../warehouses/hooks/useBranchWarehouseDefault";
+import toast from "react-hot-toast";
+import { changedValues } from "@/src/utils/changedValues";
+import { useCatalogFieldValue } from "@/src/hooks/useCatalogFieldValue";
 import { useLateFieldDefault } from "@/src/hooks/useLateFieldDefault";
 import { Location } from "../interfaces/location.interface";
 import { EMPTY_LOCATION_VALUES, locationEditValues } from "../utils/locationFormValues";
@@ -20,24 +23,29 @@ interface UseLocationFormParams {
 
 type LocationFormField = keyof LocationFormValues;
 
+/**
+ * Alta y edición de una ubicación. El registro se toma al MONTAR: cada apertura
+ * del diálogo monta un formulario nuevo (`useDialogSession` en `LocationList`).
+ */
 export function useLocationForm({ onSuccess, locationToEdit }: UseLocationFormParams) {
   // Carga almacenes para construir catálogo y prerequisitos.
-  const { data: warehouses = [], isLoading: isLoadingWarehouses } = useWarehouses();
+  const {
+    data: loadedWarehouses,
+    isInitialError: isWarehousesError,
+    error: warehousesError,
+  } = useWarehouses();
+  const isLoadingWarehouses = !loadedWarehouses && !isWarehousesError;
 
   // Mantiene el mismo filtro de almacenes activos usado por el formulario original.
   const activeWarehouses = useMemo(
-    () => warehouses.filter((warehouse) => warehouse.estatus === "ACTIVO"),
-    [warehouses]
+    () => (loadedWarehouses ?? []).filter((warehouse) => warehouse.estatus === "ACTIVO"),
+    [loadedWarehouses]
   );
 
-  // Mantiene la misma regla de bloqueo por falta de almacenes activos.
-  const missingItems = useMemo(
-    () =>
-      [activeWarehouses.length === 0 ? "Almacenes activos" : null].filter(
-        (item): item is string => Boolean(item)
-      ),
-    [activeWarehouses.length]
-  );
+  // Solo faltan almacenes si la lista ya cargó sin ninguno activo: mientras
+  // carga o si falló no se sabe (mismo criterio que `useProductForm`).
+  const missingItems =
+    loadedWarehouses && activeWarehouses.length === 0 ? ["Almacenes activos"] : [];
 
   // Detecta modo edición con base en la entidad recibida.
   const isEditing = Boolean(locationToEdit?.id_ubicacion);
@@ -66,14 +74,9 @@ export function useLocationForm({ onSuccess, locationToEdit }: UseLocationFormPa
     [branchWarehouseId]
   );
 
-  // Normaliza valores de edición para evitar almacenes no activos.
-  // Sin depender de `emptyValues`: esos cambian cuando se resuelve el almacén
-  // preseleccionado, y el efecto de abajo resetea el formulario de edición con
-  // cada `editValues` nuevo (borraría lo que el usuario ya escribió).
-  const editValues = useMemo<LocationFormValues>(
-    () => locationEditValues(locationToEdit, activeWarehouses),
-    [activeWarehouses, locationToEdit]
-  );
+  // Valores de la edición, fijos desde que se abrió: nada que cargue después
+  // los cambia, así que nada reinicia lo que el usuario ya escribió (EC-1165).
+  const [editValues] = useState<LocationFormValues>(() => locationEditValues(locationToEdit));
 
   // Traduce errores de mutaciones al estado de errores por campo.
   const setHookError = (field: LocationFormField, error: { message?: string }) => {
@@ -168,8 +171,17 @@ export function useLocationForm({ onSuccess, locationToEdit }: UseLocationFormPa
       setIsLoading(true);
       try {
         if (isEditing && locationToEdit) {
-          await updateLocation({ id_ubicacion: locationToEdit.id_ubicacion, ...value });
-          form.reset(editValues);
+          const changes = changedValues(editValues, value);
+          if (Object.keys(changes).length === 0) {
+            toast("No hay cambios que guardar.");
+          } else {
+            try {
+              await updateLocation({ id_ubicacion: locationToEdit.id_ubicacion, changes });
+            } catch {
+              // El `onError` de la mutación ya avisó y pintó los errores por campo.
+              return;
+            }
+          }
         } else {
           await createLocation(value);
           // Se recuerda solo tras un alta guardada.
@@ -182,13 +194,15 @@ export function useLocationForm({ onSuccess, locationToEdit }: UseLocationFormPa
     },
   });
 
-  // Sincroniza valores cuando se actualiza modo edición o catálogos.
-  useEffect(() => {
-    if (!isEditing) {
-      return;
-    }
-    form.reset(editValues);
-  }, [editValues, form, isEditing]);
+  // Al editar, un almacén que ya no está activo se vacía, solo en ese campo.
+  const { reapply: reapplyWarehouse } = useCatalogFieldValue({
+    availableIds:
+      isEditing && loadedWarehouses
+        ? activeWarehouses.map((warehouse) => warehouse.id_almacen)
+        : null,
+    read: () => form.getFieldValue("almacen"),
+    write: (id) => form.setFieldValue("almacen", id, { dontUpdateMeta: true }),
+  });
 
   // El almacén por defecto llega cuando cargan la sucursal y los almacenes:
   // al crear, se coloca con el campo vacío, una vez, sin pisar una elección.
@@ -205,6 +219,7 @@ export function useLocationForm({ onSuccess, locationToEdit }: UseLocationFormPa
   // Limpia formulario, errores y realiza scroll suave al inicio.
   const handleReset = () => {
     form.reset(isEditing ? editValues : emptyValues);
+    reapplyWarehouse();
     setClientErrors({});
     setServerErrors({});
     setTimeout(() => {
@@ -229,6 +244,8 @@ export function useLocationForm({ onSuccess, locationToEdit }: UseLocationFormPa
     isPending,
     isEditing,
     isLoadingWarehouses,
+    isWarehousesError,
+    warehousesError,
     activeWarehouses,
     missingItems,
     getError,

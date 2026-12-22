@@ -55,6 +55,8 @@ export default function ProductVariantList() {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [selectedProductVariant, setSelectedProductVariant] =
     useState<ProductVariant | null>(null);
+  // Cada apertura monta un formulario nuevo con la variante como estaba al abrir.
+  const formSession = useDialogSession(isDialogOpen, selectedProductVariant);
   // Producto, color y talla se pintan con los nombres que trae cada fila
   // (EC-888): sin pedir catálogos solo para traducir ids. El formulario carga
   // los suyos al abrir el diálogo.
@@ -103,7 +105,7 @@ export default function ProductVariantList() {
   };
 
   const columns = getColumns(rowActions, { canEdit, canDelete });
-  const isEditing = Boolean(selectedProductVariant?.id);
+  const isEditing = Boolean(formSession.snapshot?.id);
 
   return (
     <>
@@ -129,12 +131,7 @@ export default function ProductVariantList() {
                 />
               }
               open={isDialogOpen}
-              onOpenChange={(open) => {
-                if (!open) {
-                  setSelectedProductVariant(null);
-                }
-                setIsDialogOpen(open);
-              }}
+              onOpenChange={setIsDialogOpen}
               maxWidth="1000px"
               trigger={
                 canCreate ? (
@@ -150,8 +147,9 @@ export default function ProductVariantList() {
               }
             >
               <ProductVariantForm
+                key={formSession.id}
                 onSuccess={() => setIsDialogOpen(false)}
-                productVariantToEdit={selectedProductVariant}
+                productVariantToEdit={formSession.snapshot}
               />
             </MainDialog>
           ) : null

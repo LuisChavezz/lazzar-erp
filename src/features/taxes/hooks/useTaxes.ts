@@ -9,7 +9,7 @@ import { Tax } from "../interfaces/tax.interface";
  * contrato que `useProductCategories`.
  */
 export const useTaxes = () => {
-  const { data, isLoading, isInitialError, error } = useGuardedQuery<Tax[]>(
+  const { data, hasLoaded, isLoading, isInitialError, error } = useGuardedQuery<Tax[]>(
     {
       queryKey: ["taxes"],
       queryFn: getTaxes,
@@ -21,6 +21,7 @@ export const useTaxes = () => {
 
   return {
     taxes,
+    hasLoaded,
     isLoading,
     isInitialError,
     error,
