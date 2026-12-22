@@ -4,7 +4,9 @@ import { AxiosError } from "axios";
 import { parseLineItemsDrfError, type ParsedLineItemsError } from "@/src/utils/parseLineItemsDrfError";
 import { firstDocumentIdInMessage, rewriteParsedDocumentIds } from "@/src/utils/documentIdMessages";
 import { createCobro, updateCobro } from "../services/actions";
+import { cobroDuplicatesNotice } from "../utils/cobroDuplicates";
 import { cobroLabel } from "../utils/collection.utils";
+import { toastWarning } from "@/src/utils/toastWarning";
 import { isActionOutcomeUnknown, isCreateOutcomeUnknown } from "@/src/utils/actionOutcome";
 import { usePendingCreate, type CreateSubmission, type PendingCreate } from "@/src/hooks/usePendingCreate";
 import { pendingCreateCancelledMessage } from "@/src/utils/pendingCreateOutcome";
@@ -16,7 +18,7 @@ import {
   refreshCobroLists,
   writeCobroResult,
 } from "./cobroQueryCache";
-import type { Cobro, CreateCobroPayload } from "../interfaces/collection.interface";
+import type { CobroCreateResponse, CreateCobroPayload } from "../interfaces/collection.interface";
 
 /** Campos de cabecera que el backend puede señalar en un `400`. */
 export type CobroHeaderErrorField =
@@ -191,11 +193,8 @@ export const parseCreateCobroError = (error: unknown, lines: readonly SentCobroL
     { folioByCxc: new Map(lines.map((line) => [line.cxc, line.factura_folio])) },
   );
 
-/**
- * Lo que sigue a un `201` del alta o de su reenvío: releer y avisar. El reenvío
- * trae el cobro en su estado ACTUAL (aplicado después, cancelado…).
- */
-const announceCobroCreated = (queryClient: QueryClient, cobro: Cobro) => {
+/** Relee y avisa cómo quedó el cobro registrado, según su estatus. */
+const announceCobroResult = (queryClient: QueryClient, cobro: CobroCreateResponse) => {
   const label = cobroLabel(cobro);
   if (cobro.estatus === "Borrador") {
     void refreshCobroLists(queryClient);
@@ -205,6 +204,17 @@ const announceCobroCreated = (queryClient: QueryClient, cobro: Cobro) => {
   void refreshCobroEffects(queryClient);
   if (cobro.estatus === "Cancelado") toast(pendingCreateCancelledMessage("cobro"), { icon: "ℹ️" });
   else toast.success(`Cobro ${label} registrado`);
+};
+
+/**
+ * Lo que sigue a un `201` del alta o de su reenvío: releer y avisar. El reenvío
+ * trae el cobro en su estado ACTUAL (aplicado después, cancelado…). Si se parece
+ * a otros, se avisa aparte, después del resultado (`cobroDuplicatesNotice`).
+ */
+const announceCobroCreated = (queryClient: QueryClient, cobro: CobroCreateResponse) => {
+  announceCobroResult(queryClient, cobro);
+  const notice = cobroDuplicatesNotice(cobro.posibles_duplicados);
+  if (notice) toastWarning(notice);
 };
 
 /** Llave del guardado: la del borrador que se edita o, en un alta, sin id. */
@@ -318,7 +328,7 @@ export const useSaveCobro = (
  */
 export const useCobroPendingCreate = ({ onDone }: { onDone?: () => void } = {}) => {
   const queryClient = useQueryClient();
-  return usePendingCreate<Cobro, readonly SentCobroLine[]>({
+  return usePendingCreate<CobroCreateResponse, readonly SentCobroLine[]>({
     mutationKey: saveCobroMutationKey(null),
     documento: "cobro",
     send: createCobro,
@@ -331,4 +341,4 @@ export const useCobroPendingCreate = ({ onDone }: { onDone?: () => void } = {}) 
   });
 };
 
-export type CobroPendingCreate = PendingCreate<Cobro, readonly SentCobroLine[]>;
+export type CobroPendingCreate = PendingCreate<CobroCreateResponse, readonly SentCobroLine[]>;

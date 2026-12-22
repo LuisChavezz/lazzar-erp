@@ -18,6 +18,7 @@ import {
 import { polizaEsEliminable } from "../schemas/poliza.schema";
 import type { Poliza, PolizaListRow } from "../interfaces/poliza.interface";
 import { usePolizaRowActionsContext } from "../hooks/usePolizaRowActions";
+import { getPolizaCancelBlockReason } from "../utils/polizaCancelBlock";
 import {
   getPolizaCuadre,
   getPolizaLabel,
@@ -82,13 +83,15 @@ function PolizaFolioCell({ poliza }: { poliza: Poliza }) {
 
   // Cancelar sobre lo que aún puede cancelarse: un borrador (solo cambia de
   // estatus) o una contabilizada (genera su contrapóliza). Sobre una cancelada
-  // es un no-op del backend.
+  // es un no-op del backend. La que generó un documento se cancela con él: se
+  // muestra deshabilitada con su motivo; el del permiso manda.
   if (estatus !== "Cancelada") {
+    const cancelBlockReason = getPolizaCancelBlockReason(poliza);
     items.push({
       label: "Cancelar póliza",
       icon: BanIcon,
-      disabled: busy || cancelBlock.disabled,
-      description: cancelBlock.description,
+      disabled: busy || cancelBlock.disabled || cancelBlockReason !== null,
+      description: cancelBlock.description ?? cancelBlockReason ?? undefined,
       onSelect: () => onCancel(poliza),
     });
   }

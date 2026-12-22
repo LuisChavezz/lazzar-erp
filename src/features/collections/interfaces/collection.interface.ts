@@ -162,6 +162,28 @@ export interface Cobro extends DocumentCancellationFields {
   cobro_detalles: CobroDetalle[];
 }
 
+/** Otro cobro no cancelado con la misma cuenta, referencia de operación e importe. */
+export interface CobroPosibleDuplicado {
+  id: number;
+  /** `null` en un borrador (ver `Cobro.folio`). */
+  folio: string | null;
+  /** Fecha-calendario "YYYY-MM-DD". */
+  fecha_cobro: string | null;
+  estatus: CobroEstatus;
+}
+
+/**
+ * Respuesta de `POST /finanzas/cobros/`, también al repetirlo con la misma
+ * `Idempotency-Key`. Editar, aplicar y leer no traen `posibles_duplicados`.
+ */
+export interface CobroCreateResponse extends Cobro {
+  /**
+   * Hasta cinco, o vacío; solo los que el usuario puede ver (nucleo-erp#1942).
+   * Es un aviso, no un bloqueo. Opcional: un backend anterior no lo manda.
+   */
+  posibles_duplicados?: CobroPosibleDuplicado[];
+}
+
 /**
  * Totales de UNA moneda en `GET /finanzas/cobros/resumen/`, agrupados por
  * CÓDIGO: `Moneda.codigo_iso` no es único (hay monedas globales y privadas de

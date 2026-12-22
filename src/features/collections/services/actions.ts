@@ -6,6 +6,7 @@ import { centavosAMoneda, sumImportesEnCentavos } from "@/src/utils/sumImportesE
 import { normalizeCapturedDecimal } from "@/src/utils/decimal";
 import type {
   Cobro,
+  CobroCreateResponse,
   CobroEstatus,
   CreateCobroDetallePayload,
   CreateCobroPayload,
@@ -135,8 +136,8 @@ export const getCobrosResumen = async (): Promise<CobrosResumen> => {
  * un reenvío lleva exactamente los mismos bytes y no registra otro cobro
  * (nucleo-erp EC-1031). La misma clave con otro cuerpo responde `400`.
  */
-export const createCobro = async ({ key, body }: CreateSubmission): Promise<Cobro> => {
-  const { data } = await v1_api.post<Cobro>("/finanzas/cobros/", body, {
+export const createCobro = async ({ key, body }: CreateSubmission): Promise<CobroCreateResponse> => {
+  const { data } = await v1_api.post<CobroCreateResponse>("/finanzas/cobros/", body, {
     headers: { "Idempotency-Key": key },
   });
   return data;

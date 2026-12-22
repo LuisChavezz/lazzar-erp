@@ -23,6 +23,7 @@ import {
 import type { Branch } from "@/src/features/branches/interfaces/branch.interface";
 import type { Poliza, PolizaDetalle } from "../interfaces/poliza.interface";
 import type { CostCenter } from "@/src/features/cost-centers/interfaces/cost-center.interface";
+import { getPolizaEstatusNote } from "../utils/polizaCancelBlock";
 import { getPolizaCuadre, getPolizaLabel, getResponsableLabel } from "../utils/polizaLabels";
 import { PolizaOrigenLabel } from "./PolizaOrigenLabel";
 import { PolizaPdfButton } from "./PolizaPdfButton";
@@ -179,11 +180,7 @@ export function PolizaDetailDialog({
         {/* Qué significa el estatus, que es lo que el usuario necesita saber al
             abrir el documento. */}
         <p className="text-xs text-slate-500 dark:text-slate-400 px-1">
-          {poliza.estatus === "Contabilizada"
-            ? "Esta póliza está contabilizada: su asiento forma parte de la contabilidad y ya no puede eliminarse. Cancelarla genera una contrapóliza que la revierte."
-            : poliza.estatus === "Borrador"
-              ? "Este borrador todavía no forma parte de la contabilidad. Para contabilizarlo, los cargos deben igualar a los abonos."
-              : "Esta póliza está cancelada. Si estaba contabilizada, su cancelación generó una contrapóliza que revierte el asiento."}
+          {getPolizaEstatusNote(poliza)}
         </p>
 
         {/* Los importes no llevan símbolo: la póliza no declara moneda ni tiene

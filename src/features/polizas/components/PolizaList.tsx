@@ -51,6 +51,7 @@ import {
   usePendingPolizaIds,
 } from "../hooks/usePolizaRowActions";
 import { polizaCancelDialogContent } from "../utils/polizaCancelAction";
+import { getPolizaCancelBlockReason } from "../utils/polizaCancelBlock";
 import { POLIZA_EXPORT_COLUMNS } from "../utils/polizaExport";
 import { getPolizaCuadre, getPolizaLabel, getResponsableLabel } from "../utils/polizaLabels";
 import {
@@ -378,7 +379,10 @@ export default function PolizaList() {
         onViewDetail: fromRow((poliza) => setOpenDetailId(poliza.id)),
         onContabilizar: fromRow(handleContabilizar),
         onCancel: fromRow((poliza) => {
-          if (guardFinanceWrite(cancel, cancel.reason)) setAction({ type: "cancel", poliza });
+          if (!guardFinanceWrite(cancel, cancel.reason)) return;
+          const blockReason = getPolizaCancelBlockReason(poliza);
+          if (blockReason) toast.error(blockReason);
+          else setAction({ type: "cancel", poliza });
         }),
         onDelete: fromRow((poliza) => {
           if (guardWrite()) setAction({ type: "delete", poliza });
