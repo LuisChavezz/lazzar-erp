@@ -9,6 +9,7 @@ import { invalidateScheduledPedidos } from "@/src/features/picking/hooks/usePick
 import { programarPedido } from "../services/actions";
 import { ORDERS_QUERY_KEY } from "../constants/ordersQueryKeys";
 import { invalidatePedidoProgress } from "./invalidatePedidoProgress";
+import { pedidoProgramarQueryKey } from "./usePedidoProgramarContexto";
 import { parseProgramarPedidoError } from "../utils/pedidoProgramarErrors";
 import type { QuoteValidationIssue } from "@/src/features/quotes/utils/quoteValidationErrors";
 import type {
@@ -16,25 +17,36 @@ import type {
   PedidoProgramarResponse,
 } from "../interfaces/pedido-programacion.interface";
 
-type ProgramarPedidoVariables = {
-  pedidoId: number;
-  payload: PedidoProgramarPayload;
-};
-
 interface UseProgramarPedidoOptions {
   onValidationError?: (issues: QuoteValidationIssue[]) => void;
 }
 
+/** Llave POR pedido: candado del doble envío y del cierre del diálogo mientras guarda. */
+export const programarPedidoMutationKey = (pedidoId: number) =>
+  ["programar-pedido", pedidoId] as const;
+
 /**
  * Mutación de "Programar pedido". Espeja el manejo de `useUpdatePedidoMesaControl`
  * SIN el 409, que este endpoint no tiene (no reescribe renglones).
+ *
+ * `networkMode: "always"`: sin conexión falla de inmediato. En pausa, el
+ * diálogo quedaría sin poder cerrarse hasta que volviera la red.
  */
-export const useProgramarPedido = ({ onValidationError }: UseProgramarPedidoOptions = {}) => {
+export const useProgramarPedido = (
+  pedidoId: number,
+  { onValidationError }: UseProgramarPedidoOptions = {},
+) => {
   const queryClient = useQueryClient();
 
-  return useMutation<PedidoProgramarResponse, unknown, ProgramarPedidoVariables>({
-    mutationFn: ({ pedidoId, payload }) => programarPedido(pedidoId, payload),
+  return useMutation<PedidoProgramarResponse, unknown, PedidoProgramarPayload>({
+    mutationKey: programarPedidoMutationKey(pedidoId),
+    networkMode: "always",
+    mutationFn: (payload) => programarPedido(pedidoId, payload),
     onSuccess: () => {
+      // Una lectura en vuelo salió antes de terminar el guardado y traería la
+      // programación anterior. Se cancela ANTES de invalidar: sin datos cargados,
+      // `invalidateQueries` se uniría a ella en vez de lanzar otra (EC-1161).
+      void queryClient.cancelQueries({ queryKey: pedidoProgramarQueryKey(pedidoId), exact: true });
       // Solo reescribe `programacion_conf` (no renglones ni totales), así que no
       // usa `invalidatePedidoLinesRewritten`: ni `pedido-kpis` cambia. Detalle,
       // "Programar pedido" y el paso "Programado" de la trazabilidad, con la

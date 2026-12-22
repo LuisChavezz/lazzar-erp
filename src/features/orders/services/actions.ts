@@ -235,8 +235,11 @@ export const getPedidoMesaControlContexto = async (
  */
 export const getPedidoProgramarContexto = async (
   id: number,
+  signal?: AbortSignal,
 ): Promise<PedidoProgramarContexto> => {
-  const response = await v1_api.get<PedidoProgramarContexto>(`/ventas/pedidos/${id}/programar/`);
+  const response = await v1_api.get<PedidoProgramarContexto>(`/ventas/pedidos/${id}/programar/`, {
+    signal,
+  });
   return response.data;
 };
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import {
   esProgramacionSugerida,
   faltantesDeSugerencia,
@@ -8,6 +9,7 @@ import {
   type ProgramacionSugerida,
 } from "../utils/pedidoProgramacionSugerida";
 import { MainDialog } from "@/src/components/MainDialog";
+import { Button } from "@/src/components/Button";
 import { Loader } from "@/src/components/Loader";
 import { ErrorState } from "@/src/components/ErrorState";
 import { FormInput } from "@/src/components/FormInput";
@@ -17,7 +19,10 @@ import { FormCancelButton, FormSubmitButton } from "@/src/components/FormButtons
 import { CalendarDaysIcon, DeleteIcon, PlusIcon } from "@/src/components/Icons";
 import { SectionTitle } from "@/src/components/DetailDialogPrimitives";
 import { plural } from "@/src/utils/plural";
-import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
+import { detailLoadErrorMessage } from "@/src/utils/detailLoadError";
+import { isClientError } from "@/src/utils/drfWriteErrors";
+import { useMutationLock } from "@/src/hooks/useMutationLock";
+import { useOpeningRead } from "@/src/hooks/useOpeningRead";
 import { formatQuoteDateTime } from "@/src/features/quotes/utils/quoteDetailsFormatters";
 import {
   getPedidoProgramacionDestinoLabel,
@@ -27,6 +32,7 @@ import {
 } from "../constants/pedidoProgramacion";
 import { usePedidoProgramarContexto } from "../hooks/usePedidoProgramarContexto";
 import { usePedidoProgramacionForm } from "../hooks/usePedidoProgramacionForm";
+import { programarPedidoMutationKey } from "../hooks/useProgramarPedido";
 import {
   extractPedidoNoProgramableMessage,
   isMesaControlPermisoError,
@@ -448,12 +454,25 @@ interface PedidoProgramacionDialogProps {
  *
  * Todo sale de `GET /ventas/pedidos/{id}/programar/`
  * (`usePedidoProgramarContexto`), que se relee en cada apertura: el formulario
- * solo se monta con datos de ESTA apertura (`isFetchedAfterMount`) porque el
- * guardado reemplaza la lista entera.
+ * solo se monta con datos leídos con éxito en ESTA apertura (`useOpeningRead`)
+ * porque el guardado reemplaza la lista entera. El dueño lo monta en cada
+ * apertura.
+ *
+ * Mientras guarda no se cierra por ningún medio propio. Aun así se puede salir de
+ * la pantalla (Atrás, "Ver stock digital"): si al abrir sigue en curso un
+ * guardado anterior de ese pedido, espera a que termine, bien o mal, antes de
+ * leer; una lectura previa podría traer la programación de antes. El guardado de
+ * ESTA apertura no cuenta: el formulario sigue montado. Mientras solo espera, sí
+ * se puede cerrar: no hay nada capturado (EC-1161).
  */
 export function PedidoProgramacionDialog({ open, onOpenChange, order }: PedidoProgramacionDialogProps) {
-  const { data, isInitialError, isNotFound, error, isFetchedAfterMount } =
-    usePedidoProgramarContexto(order.id);
+  const saveLock = useMutationLock(programarPedidoMutationKey(order.id));
+  const [isWaitingForSave, setIsWaitingForSave] = useState(saveLock.isRunning);
+  if (isWaitingForSave && !saveLock.isRunning) setIsWaitingForSave(false);
+
+  const contextoQuery = usePedidoProgramarContexto(order.id, { enabled: !isWaitingForSave });
+  const { isNotFound, error } = contextoQuery;
+  const { data, hasFailed } = useOpeningRead(contextoQuery);
   const sinPermiso = isMesaControlPermisoError(error);
   const noProgramableMessage = extractPedidoNoProgramableMessage(error);
 
@@ -469,7 +488,7 @@ export function PedidoProgramacionDialog({ open, onOpenChange, order }: PedidoPr
   const { canSee: canSeeDigitalStock } = useDigitalStockAccess();
   const { data: pedidoDetalle } = usePedidoDetail(canSeeDigitalStock ? order.id : 0);
   const stockLink =
-    isFetchedAfterMount && data
+    data
       ? orderDigitalStockLinkProps({
           canSee: canSeeDigitalStock,
           sucursalId: pedidoDetalle?.sucursal,
@@ -482,7 +501,10 @@ export function PedidoProgramacionDialog({ open, onOpenChange, order }: PedidoPr
   return (
     <MainDialog
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(next) => {
+        if (!next && !isWaitingForSave && !saveLock.isIdle()) return;
+        onOpenChange(next);
+      }}
       maxWidth="900px"
       showCloseButton={false}
       headerAction={
@@ -509,23 +531,37 @@ export function PedidoProgramacionDialog({ open, onOpenChange, order }: PedidoPr
           title="Pedido no disponible"
           message="El pedido no existe o no pertenece a tu empresa."
         />
-      ) : isInitialError ? (
-        <ErrorState
-          title={
-            sinPermiso
-              ? "Sin permiso"
-              : noProgramableMessage
-                ? "No se puede programar"
-                : "Error al cargar el pedido"
-          }
-          message={
-            sinPermiso
-              ? PEDIDO_PROGRAMAR_PERMISO_MESSAGE
-              : (noProgramableMessage ??
-                extractErrorMessage(error, "No se pudo cargar la programación del pedido."))
-          }
-        />
-      ) : !isFetchedAfterMount || !data ? (
+      ) : hasFailed ? (
+        <div className="space-y-4">
+          <ErrorState
+            title={
+              sinPermiso
+                ? "Sin permiso"
+                : noProgramableMessage
+                  ? "No se puede programar"
+                  : "Error al cargar el pedido"
+            }
+            message={
+              sinPermiso
+                ? PEDIDO_PROGRAMAR_PERMISO_MESSAGE
+                : (noProgramableMessage ??
+                  detailLoadErrorMessage(error, {
+                    subject: "la programación del pedido",
+                    forbiddenFallback: PEDIDO_PROGRAMAR_PERMISO_MESSAGE,
+                  }))
+            }
+          />
+          {/* Un 4xx (salvo 408 y 429) daría la misma respuesta al repetirlo. Con
+              una copia en caché `error` llega en `null`: también se ofrece. */}
+          {!isClientError(error) && (
+            <div className="flex justify-end">
+              <Button variant="secondary" onClick={() => void contextoQuery.refetch()}>
+                Reintentar
+              </Button>
+            </div>
+          )}
+        </div>
+      ) : !data ? (
         <Loader title="Cargando programación del pedido..." className="py-12" />
       ) : (
         <PedidoProgramacionForm contexto={data} onClose={close} />

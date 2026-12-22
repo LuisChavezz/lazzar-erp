@@ -179,12 +179,15 @@ export const isStaleProgramarRowError = (error: unknown): boolean =>
  * fallida (StrictMode no repite un `queryFn`, y los 4xx no se reintentan) y lo
  * hereda cualquier consumidor de la consulta. Sin bucle: la llave del contexto
  * no cuelga de `["orders"]`.
+ *
+ * Pasa la `signal` de la consulta a `load`: así TanStack aborta la lectura al
+ * desmontar. Una lectura abortada no trae respuesta, así que no refresca nada.
  */
 export const withStaleProgramarRowRefresh =
-  <T>(queryClient: Pick<QueryClient, "invalidateQueries">, load: () => Promise<T>) =>
-  async (): Promise<T> => {
+  <T>(queryClient: Pick<QueryClient, "invalidateQueries">, load: (signal: AbortSignal) => Promise<T>) =>
+  async ({ signal }: { signal: AbortSignal }): Promise<T> => {
     try {
-      return await load();
+      return await load(signal);
     } catch (error) {
       if (isStaleProgramarRowError(error)) {
         void queryClient.invalidateQueries({ queryKey: ORDERS_QUERY_KEY });

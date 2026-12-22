@@ -22,12 +22,17 @@ export const pedidoProgramarQueryKey = (pedidoId: number) =>
 /**
  * Contexto de "Programar pedido" (`GET /ventas/pedidos/{id}/programar/`).
  *
- * `refetchOnMount: "always"` + `gcTime: 0` + `isFetchedAfterMount`: el
- * guardado REEMPLAZA la lista entera, así que el diálogo solo monta el
- * formulario con datos leídos en ESTA apertura. Sin caché que sobreviva al
- * cierre, una lectura fallida al reabrir es un error INICIAL (estado de
- * error), nunca "datos anteriores" de otra apertura (borraría en silencio lo
- * que otro usuario programó mientras tanto).
+ * El guardado REEMPLAZA la lista entera, así que el diálogo solo monta el
+ * formulario con datos leídos en ESTA apertura (EC-1161): `refetchOnMount:
+ * "always"` + `gcTime: 0`, y `useOpeningRead` con `dataUpdatedAt` e
+ * `isFetchedAfterMount` (que también es `true` tras una lectura fallida, por eso
+ * no basta solo). Mismo criterio que `useRolePermissions`. Pasar `signal` hace
+ * que TanStack cancele la lectura al desmontar; sin eso, una apertura posterior
+ * se uniría a la petición vieja en vez de lanzar la suya.
+ *
+ * `enabled: false` mientras siga en curso un guardado anterior del pedido.
+ * `staleTime: 0`: al habilitarla debe leer aunque haya una copia en caché
+ * (`refetchOnMount` solo cuenta al montar).
  *
  * El 404 (pedido dado de baja o de otra empresa) es definitivo. El 400 de
  * permiso tampoco se reintenta (`retryUnlessClientError`) y llega como
@@ -38,24 +43,47 @@ export const pedidoProgramarQueryKey = (pedidoId: number) =>
  * "Programar" estaba desactualizada: el `queryFn` relee los listados de
  * pedidos (`withStaleProgramarRowRefresh`, EC-781).
  */
-export const usePedidoProgramarContexto = (pedidoId: number) => {
+export const usePedidoProgramarContexto = (
+  pedidoId: number,
+  { enabled = true }: { enabled?: boolean } = {},
+) => {
   const queryClient = useQueryClient();
-  const { data, isInitialError, isDefinitiveError, isFetchedAfterMount, error } =
-    useGuardedQuery<PedidoProgramarContexto>(
-      {
-        queryKey: pedidoProgramarQueryKey(pedidoId),
-        queryFn: withStaleProgramarRowRefresh(queryClient, () => getPedidoProgramarContexto(pedidoId)),
-        enabled: pedidoId > 0,
-        retry: retryUnlessClientError,
-        refetchOnMount: "always",
-        gcTime: 0,
-      },
-      {
-        toastId: "pedido-programar-refetch-error",
-        errorMessage: "No se pudo actualizar la programación del pedido. Mostrando datos anteriores.",
-        isDefinitiveError: isNotFoundError,
-      },
-    );
+  const {
+    data,
+    dataUpdatedAt,
+    isFetching,
+    isFetchedAfterMount,
+    isInitialError,
+    isDefinitiveError,
+    error,
+    refetch,
+  } = useGuardedQuery<PedidoProgramarContexto>(
+    {
+      queryKey: pedidoProgramarQueryKey(pedidoId),
+      queryFn: withStaleProgramarRowRefresh(queryClient, (signal) =>
+        getPedidoProgramarContexto(pedidoId, signal),
+      ),
+      enabled: enabled && pedidoId > 0,
+      retry: retryUnlessClientError,
+      staleTime: 0,
+      refetchOnMount: "always",
+      gcTime: 0,
+    },
+    {
+      toastId: "pedido-programar-refetch-error",
+      errorMessage: "No se pudo actualizar la programación del pedido. Mostrando datos anteriores.",
+      isDefinitiveError: isNotFoundError,
+    },
+  );
 
-  return { data, isInitialError, isNotFound: isDefinitiveError, isFetchedAfterMount, error };
+  return {
+    data,
+    dataUpdatedAt,
+    isFetching,
+    isFetchedAfterMount,
+    isInitialError,
+    isNotFound: isDefinitiveError,
+    error,
+    refetch,
+  };
 };

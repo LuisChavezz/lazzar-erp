@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { QueryClient } from "@tanstack/react-query";
-import { AxiosError, AxiosHeaders } from "axios";
+import { AxiosError, AxiosHeaders, CanceledError } from "axios";
 import { ORDERS_QUERY_KEY } from "@/src/features/orders/constants/ordersQueryKeys";
 import {
   extractPedidoNoProgramableMessage,
@@ -135,7 +135,7 @@ test.describe("withStaleProgramarRowRefresh (GET del contexto)", () => {
       calls.push(filters);
     }) as QueryClient["invalidateQueries"];
     const load = withStaleProgramarRowRefresh(queryClient, () => Promise.reject(error));
-    await expect(load()).rejects.toBe(error);
+    await expect(load({ signal: new AbortController().signal })).rejects.toBe(error);
     return calls;
   };
 
@@ -159,7 +159,27 @@ test.describe("withStaleProgramarRowRefresh (GET del contexto)", () => {
     queryClient.invalidateQueries = (async () => {
       calls += 1;
     }) as QueryClient["invalidateQueries"];
-    await expect(withStaleProgramarRowRefresh(queryClient, async () => 42)()).resolves.toBe(42);
+    await expect(withStaleProgramarRowRefresh(queryClient, async () => 42)({ signal: new AbortController().signal })).resolves.toBe(42);
+    expect(calls).toBe(0);
+  });
+
+  test("una lectura abortada recibe la señal, no invalida nada y relanza la cancelación", async () => {
+    const queryClient = new QueryClient();
+    let calls = 0;
+    queryClient.invalidateQueries = (async () => {
+      calls += 1;
+    }) as QueryClient["invalidateQueries"];
+    const controller = new AbortController();
+    const load = withStaleProgramarRowRefresh(
+      queryClient,
+      (signal) =>
+        new Promise((_, reject) => {
+          signal.addEventListener("abort", () => reject(new CanceledError()));
+        }),
+    );
+    const read = load({ signal: controller.signal });
+    controller.abort();
+    await expect(read).rejects.toBeInstanceOf(CanceledError);
     expect(calls).toBe(0);
   });
 });

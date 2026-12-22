@@ -12,7 +12,7 @@ import { useMutationLock } from "@/src/hooks/useMutationLock";
 import { usePermissions } from "../../permissions/hooks/usePermissions";
 import { Permission } from "../../permissions/interfaces/permission.interface";
 import { Role } from "../interfaces/role.interface";
-import { useOpeningRead } from "../hooks/useOpeningRead";
+import { useOpeningRead } from "@/src/hooks/useOpeningRead";
 import { useRolePermissions } from "../hooks/useRolePermissions";
 import {
   updateRolePermissionsMutationKey,
@@ -28,6 +28,8 @@ import {
 
 interface RolePermissionsProps {
   role: Role;
+  /** Justo antes de enviar el guardado, en el mismo tick. */
+  onSave?: () => void;
   onUpdated?: () => void;
 }
 
@@ -57,7 +59,7 @@ export default function RolePermissions(props: RolePermissionsProps) {
  * con éxito en ESTA apertura (`useOpeningRead`): "no cargó" nunca se trata como
  * "sin permisos".
  */
-function RolePermissionsContent({ role, onUpdated }: RolePermissionsProps) {
+function RolePermissionsContent({ role, onSave, onUpdated }: RolePermissionsProps) {
   const roleQuery = useRolePermissions(role.id);
   const catalogQuery = usePermissions();
   const roleRead = useOpeningRead(roleQuery);
@@ -121,6 +123,7 @@ function RolePermissionsContent({ role, onUpdated }: RolePermissionsProps) {
       role={role}
       permissions={catalogRead.data}
       assignedPermissions={roleRead.data.permisos}
+      onSave={onSave}
       onUpdated={onUpdated}
     />
   );
@@ -137,6 +140,7 @@ function RolePermissionsForm({
   role,
   permissions,
   assignedPermissions,
+  onSave,
   onUpdated,
 }: RolePermissionsFormProps) {
   const { mutate: updatePermissions } = useUpdateRolePermissions(role.id);
@@ -185,8 +189,9 @@ function RolePermissionsForm({
   // Envía la selección completa, también lo que la búsqueda oculta, y notifica
   // al contenedor para cerrar el diálogo al éxito. El candado es síncrono:
   // `isSaving` llega un render tarde para un doble clic.
-  const onSave = () => {
+  const handleSave = () => {
     if (!saveLock.isIdle()) return;
+    onSave?.();
     updatePermissions({ permisos: selectedPermissions }, { onSuccess: () => onUpdated?.() });
   };
 
@@ -275,7 +280,7 @@ function RolePermissionsForm({
         </p>
         <button
           type="button"
-          onClick={onSave}
+          onClick={handleSave}
           disabled={isSaving}
           className="inline-flex items-center justify-center rounded-lg px-4 py-2 text-sm font-medium cursor-pointer bg-sky-600 text-white hover:bg-sky-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
         >
