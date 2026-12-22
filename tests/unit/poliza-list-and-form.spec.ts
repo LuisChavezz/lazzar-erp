@@ -115,14 +115,15 @@ test.describe("origen en la lista y en el detalle", () => {
     await expect(tile(page, "Origen")).toContainText("Contrapóliza");
   });
 
-  test("cancelar una automática: su contrapóliza muestra el mismo origen", async ({ page }) => {
+  // EC-1162: se cancela con su documento, no desde aquí; llegan ya las dos.
+  test("una automática cancelada y su contrapóliza muestran el mismo origen", async ({ page }) => {
+    const cobro = { origen_tipo: "Cobro", origen_id: 8, origen_folio: "COB-8" };
     await open(page, {
-      extra: [{ ...posted, id: 11, folio: "POL-000011", origen_tipo: "Cobro", origen_id: 8, origen_folio: "COB-8" }],
+      extra: [
+        { ...posted, ...cobro, id: 11, folio: "POL-000011", estatus: "Cancelada" },
+        { ...posted, ...cobro, id: 50, folio: "POL-000050", poliza_reversa_de: 11 },
+      ],
     });
-    await chooseAction(page, "POL-000011", "Cancelar póliza");
-    await detail(page).getByRole("textbox").fill("Se duplicó");
-    await detail(page).getByRole("button", { name: "Cancelar póliza", exact: true }).click();
-    await expect(dialogs(page)).toHaveCount(0);
     await expect(row(page, "POL-000011")).toContainText("COB-8");
     await expect(row(page, "POL-000011")).toContainText("Cancelada");
     await expect(row(page, "POL-000050")).toContainText("COB-8");
