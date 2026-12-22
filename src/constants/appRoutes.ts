@@ -507,7 +507,7 @@ const appRouteGroupDefinitions: AppRouteGroupDefinition[] = [
         label: "Necesidades de compra",
         path: "/procurement/purchase-needs",
         icon: OrdenesIcon,
-        description: "Faltantes de material de las pre-órdenes de producción, agrupados por material para crear una sola orden de compra.",
+        description: "Faltantes de material de las pre-órdenes de producción, agrupados por material para crear la orden de compra (dos si se mezclan materia prima y producto terminado).",
         // Cae en la regla de módulo `/procurement` (R-COMPRAS).
         section: "operation",
       },

@@ -6,7 +6,8 @@ export const metadata: Metadata = {
   description: "Faltantes de material de las pre-órdenes, agrupados por material para comprarlos juntos.",
 };
 
-// Necesidades de compra: se juntan por material y se convierten en UNA OC.
+// Necesidades de compra: se juntan por material y se convierten en una OC (dos si
+// mezclan materia prima y producto terminado).
 export default function PurchaseNeedsPage() {
   return (
     <div className="w-full">

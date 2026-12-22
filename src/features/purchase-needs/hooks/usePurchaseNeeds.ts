@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
-import { usePendingCreate, type PendingCreate } from "@/src/hooks/usePendingCreate";
+import { usePendingCreate, type CreateSubmission, type PendingCreate } from "@/src/hooks/usePendingCreate";
 import { isCreateOutcomeUnknown } from "@/src/utils/actionOutcome";
 import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
 import { firstDrfFieldMessage } from "@/src/utils/firstDrfFieldMessage";
@@ -9,9 +9,21 @@ import {
   pendingCreateCancelledMessage,
   pendingCreateUnconfirmedMessage,
 } from "@/src/utils/pendingCreateOutcome";
-import { createOcFromNeeds, getNeedGroups, type CreateOcFromNeedsResponse } from "../services/actions";
+import {
+  createdPurchaseOrders,
+  createOcFromNeeds,
+  getNeedGroups,
+  type CreateOcFromNeedsPayload,
+  type CreateOcFromNeedsResponse,
+} from "../services/actions";
+import type { PurchaseNeedGroup } from "../utils/normalizeNeedGroup";
+import { allNeedsStillOrdered, markNeedsOrdered } from "../utils/orderedNeeds";
+import { severalOrdersCreatedTitle } from "../utils/createdOrders";
 import { PRE_ORDERS_KEY } from "@/src/features/pre-orders/constants/preOrdersQueryKeys";
 import { isPurchaseOrderCancelled } from "@/src/features/purchase-orders/constants/purchaseOrderStatus";
+import type { PurchaseOrder } from "@/src/features/purchase-orders/interfaces/purchase-order.interface";
+
+const NEED_GROUPS_KEY = ["purchase-needs", "grouped"] as const;
 
 /**
  * Necesidades agrupadas por material. Llave `["purchase-needs", "grouped"]`.
@@ -21,7 +33,7 @@ import { isPurchaseOrderCancelled } from "@/src/features/purchase-orders/constan
 export const usePurchaseNeedGroups = () => {
   const { data, hasLoaded, isLoading, isFetching, isInitialError, refetch } = useGuardedQuery(
     {
-      queryKey: ["purchase-needs", "grouped"],
+      queryKey: NEED_GROUPS_KEY,
       queryFn: getNeedGroups,
       staleTime: 0,
       refetchOnWindowFocus: true,
@@ -41,7 +53,7 @@ export const CREATE_OC_FROM_NEEDS_MUTATION_KEY = ["create-oc-from-needs"] as con
 
 const FALLBACK = "No se pudo crear la orden de compra.";
 
-/** Lo que mueve la OC consolidada: necesidades, órdenes y pre-órdenes. */
+/** Lo que mueve el alta desde necesidades: necesidades, órdenes y pre-órdenes. */
 const refreshAfterCreate = (queryClient: QueryClient) =>
   Promise.all(
     [["purchase-needs"], ["purchase-orders"], PRE_ORDERS_KEY].map((queryKey) =>
@@ -50,11 +62,42 @@ const refreshAfterCreate = (queryClient: QueryClient) =>
   );
 
 /**
- * Lo que sigue al `201`, del alta o de su reenvío (que trae la OC en su estado
- * ACTUAL: si ya se canceló, lo dice).
+ * El `POST` del alta y de su reenvío. Con un lote mixto la vista NO navega, así
+ * que marca "En OC" lo que se acaba de pedir ANTES de que se invalide (EC-1163):
+ * si la relectura tarda o falla, no se puede volver a elegir. Cancela también la
+ * lectura que estuviera en vuelo, anterior al alta, que lo regresaría a
+ * pendiente. Best-effort: el alta ya se registró, nada de aquí la hace fallar.
  */
-const announceCreated = (queryClient: QueryClient, { orden_compra }: CreateOcFromNeedsResponse) => {
+const sendOcFromNeeds = async (queryClient: QueryClient, submission: CreateSubmission) => {
+  const response = await createOcFromNeeds(submission);
+  try {
+    if (allNeedsStillOrdered(createdPurchaseOrders(response))) {
+      const { necesidades } = JSON.parse(submission.body) as CreateOcFromNeedsPayload;
+      await queryClient.cancelQueries({ queryKey: NEED_GROUPS_KEY });
+      queryClient.setQueryData<PurchaseNeedGroup[]>(
+        NEED_GROUPS_KEY,
+        (groups) => groups && markNeedsOrdered(groups, necesidades),
+      );
+    }
+  } catch (error) {
+    console.error("No se pudieron marcar las necesidades ya pedidas", error);
+  }
+  return response;
+};
+
+/**
+ * Lo que sigue al `201`, del alta o de su reenvío (que trae cada OC en su estado
+ * ACTUAL: si ya se canceló, lo dice). Con varias, el toast solo dice cuántas: el
+ * estatus de cada una lo muestra `CreatedOrdersNotice`.
+ */
+const announceCreated = (queryClient: QueryClient, response: CreateOcFromNeedsResponse) => {
   void refreshAfterCreate(queryClient);
+  const orders = createdPurchaseOrders(response);
+  if (orders.length > 1) {
+    toast.success(severalOrdersCreatedTitle(orders.length));
+    return;
+  }
+  const [orden_compra] = orders;
   if (isPurchaseOrderCancelled(orden_compra.estatus)) {
     toast(pendingCreateCancelledMessage("orden de compra"), { icon: "ℹ️" });
     return;
@@ -72,12 +115,12 @@ export const ocFromNeedsErrorMessage = (error: unknown): string =>
     ? pendingCreateUnconfirmedMessage(error, "orden de compra")
     : (firstDrfFieldMessage(error) ?? extractErrorMessage(error, FALLBACK));
 
-/** Crea UNA OC consolidada (primer envío; ver `useOcFromNeedsPendingCreate`). */
+/** Crea la OC consolidada, o dos en un lote mixto (primer envío; ver `useOcFromNeedsPendingCreate`). */
 export const useCreateOcFromNeeds = () => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationKey: CREATE_OC_FROM_NEEDS_MUTATION_KEY,
-    mutationFn: createOcFromNeeds,
+    mutationFn: (submission: CreateSubmission) => sendOcFromNeeds(queryClient, submission),
     onSuccess: (res) => announceCreated(queryClient, res),
     onError: (error) => {
       // Sin respuesta, la OC pudo crearse: se releen las necesidades.
@@ -90,19 +133,23 @@ export const useCreateOcFromNeeds = () => {
 /**
  * La OC desde necesidades PENDIENTE (EC-1098, `usePendingCreate`): con la
  * respuesta perdida no se consolida otra hasta "Reintentar envío", que reenvía
- * el mismo cuerpo con la misma clave y responde la OC ya creada. `onOpen` lleva
- * a la OC registrada, como el alta normal.
+ * el mismo cuerpo con la misma clave y responde lo ya creado. `onCreated` recibe
+ * las OC registradas, como el alta normal.
  */
-export const useOcFromNeedsPendingCreate = ({ onOpen }: { onOpen: (ocId: number) => void }) => {
+export const useOcFromNeedsPendingCreate = ({
+  onCreated,
+}: {
+  onCreated: (orders: PurchaseOrder[]) => void;
+}) => {
   const queryClient = useQueryClient();
   return usePendingCreate<CreateOcFromNeedsResponse, null>({
     mutationKey: CREATE_OC_FROM_NEEDS_MUTATION_KEY,
     documento: "orden de compra",
-    send: createOcFromNeeds,
+    send: (submission) => sendOcFromNeeds(queryClient, submission),
     refresh: () => void refreshAfterCreate(queryClient),
     onCreated: (res) => {
       announceCreated(queryClient, res);
-      onOpen(res.orden_compra.id);
+      onCreated(createdPurchaseOrders(res));
     },
     onFailed: (error) => toast.error(ocFromNeedsErrorMessage(error)),
   });

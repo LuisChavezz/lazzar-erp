@@ -29,6 +29,7 @@ const STUBS = {
   "@/src/features/purchase-needs/services/actions": `
     ${send("createOcFromNeeds")}
     exports.getNeedGroups = function () { return Promise.resolve([]); };
+    exports.createdPurchaseOrders = function (response) { return response.ordenes_compra; };
   `,
   "@/src/features/receipts/services/actions": send("createReceipt"),
   "@/src/features/supplier-invoices/services/actions": send("createSupplierInvoice"),
@@ -73,7 +74,8 @@ const HARNESS = `
     var next = window.__script.shift() || "ok";
     if (next === "lose") return Promise.reject(new AxiosError("Network Error", "ERR_NETWORK"));
     if (next === "ok") {
-      return Promise.resolve({ id: 7, folio: "F-7", estatus: "Borrador", oc: 1, orden_compra: { id: 7, folio: null, estatus: 1 } });
+      var orden = { id: 7, folio: null, estatus: 1 };
+      return Promise.resolve({ id: 7, folio: "F-7", estatus: "Borrador", oc: 1, orden_compra: orden, ordenes_compra: [orden] });
     }
     return Promise.reject(new AxiosError(String(next.status), "ERR_BAD_REQUEST", undefined, undefined, {
       status: next.status, statusText: "", headers: {}, config: { headers: {} }, data: next.data
@@ -85,7 +87,7 @@ const HARNESS = `
 
   // Los cuatro documentos: el envío pendiente queda en window.__pc.
   function Probe() {
-    var pc = hooks[doc]({ onDone: noop, onOpen: noop, onCreated: noop });
+    var pc = hooks[doc]({ onDone: noop, onCreated: noop });
     window.__pc = pc;
     return h("p", { "data-testid": "state" }, pc.isBlocked ? "bloqueado" : "libre");
   }

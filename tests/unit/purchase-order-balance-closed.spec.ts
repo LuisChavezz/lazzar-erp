@@ -2,6 +2,8 @@ import { expect, test } from "@playwright/test";
 import {
   isPurchaseOrderBalanceClosable,
   isPurchaseOrderBalanceClosed,
+  isPurchaseOrderDetailBalanceClosable,
+  isPurchaseOrderFullyRejected,
   purchaseOrderStatusEntry,
 } from "@/src/features/purchase-orders/constants/purchaseOrderStatus";
 import { purchaseOrderPdfStatusBanner } from "@/src/features/purchase-orders/utils/purchaseOrderPdfDescriptor";
@@ -10,7 +12,7 @@ import type { PurchaseOrder } from "@/src/features/purchase-orders/interfaces/pu
 
 // EC-947: `cerrar-saldo/` deja la OC en estatus 5 con `saldo_cerrado`.
 test.describe("saldo cerrado de una OC", () => {
-  test("solo la parcialmente recibida (4) admite cerrar el saldo", () => {
+  test("en el LISTADO, solo la parcialmente recibida (4) admite cerrar el saldo", () => {
     expect([1, 2, 3, 4, 5, 6].filter(isPurchaseOrderBalanceClosable)).toEqual([4]);
   });
 
@@ -55,6 +57,52 @@ test.describe("saldo cerrado de una OC", () => {
       title: "SALDO CERRADO",
       detail: null,
     });
+  });
+});
+
+// EC-1163: el detalle también lo ofrece en una Autorizada (3) con todo rechazado.
+test.describe("cerrar saldo en el detalle de la OC", () => {
+  const recepcion = (estatus: number, renglones = 1) => ({ estatus, detalles: Array(renglones).fill({}) });
+  const detail = (
+    recepciones: ReturnType<typeof recepcion>[],
+    piezas_recibidas: string | null | undefined = "0.0000",
+    estatus = 3,
+  ) => ({ estatus, piezas_recibidas, recepciones });
+
+  const CASES: [string, ReturnType<typeof detail>, boolean][] = [
+    ["sin recepciones", detail([]), false],
+    ["solo canceladas", detail([recepcion(6), recepcion(6)]), false],
+    ["todo rechazado", detail([recepcion(5)]), true],
+    ["todo rechazado en varias recepciones", detail([recepcion(5), recepcion(5)]), true],
+    ["todo rechazado más una cancelada", detail([recepcion(6), recepcion(5)]), true],
+    ["cuarentena anterior a EC-1155 (cuenta como recibida)", detail([recepcion(5)], "10.0000"), false],
+    ["piezas_recibidas null", detail([recepcion(5)], null), false],
+    ["recepción sin renglones", detail([recepcion(5, 0)]), false],
+    ["la única con renglones está cancelada", detail([recepcion(5, 0), recepcion(6)]), false],
+  ];
+  for (const [name, order, expected] of CASES) {
+    test(`Autorizada, ${name}: ${expected ? "se ofrece" : "no se ofrece"}`, () => {
+      expect(isPurchaseOrderDetailBalanceClosable(order)).toBe(expected);
+      expect(isPurchaseOrderFullyRejected(order)).toBe(expected);
+    });
+  }
+
+  test("sin el campo piezas_recibidas no se ofrece", () => {
+    expect(isPurchaseOrderDetailBalanceClosable({ estatus: 3, recepciones: [recepcion(5)] })).toBe(false);
+  });
+
+  test("la parcialmente recibida (4) se ofrece como siempre y no es un rechazo total", () => {
+    const partial = detail([recepcion(5)], "4.0000", 4);
+    expect(isPurchaseOrderDetailBalanceClosable(partial)).toBe(true);
+    expect(isPurchaseOrderFullyRejected(partial)).toBe(false);
+    expect(isPurchaseOrderDetailBalanceClosable(detail([], undefined, 4))).toBe(true);
+  });
+
+  test("ningún otro estatus la ofrece", () => {
+    const offered = [1, 2, 3, 4, 5, 6].filter((estatus) =>
+      isPurchaseOrderDetailBalanceClosable(detail([recepcion(5)], "0.0000", estatus)),
+    );
+    expect(offered).toEqual([3, 4]);
   });
 });
 

@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { mutationOptions, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
 import { drfFieldMessage, firstDrfFieldMessage } from "@/src/utils/firstDrfFieldMessage";
@@ -7,7 +7,7 @@ import { purchaseOrderReceiptKpisQueryKey } from "@/src/features/purchase-order-
 import { closePurchaseOrderBalance } from "../services/actions";
 import { writePurchaseOrderStatus } from "../utils/purchaseOrderStatusCache";
 import { invalidateReceiptOrderOptions } from "../utils/invalidateReceiptOrderOptions";
-import { PRE_ORDERS_KEY } from "@/src/features/pre-orders/constants/preOrdersQueryKeys";
+import { invalidatePreOrderSync } from "@/src/features/pre-orders/hooks/invalidatePreOrderSync";
 
 interface UseClosePurchaseOrderBalanceOptions {
   /**
@@ -19,7 +19,8 @@ interface UseClosePurchaseOrderBalanceOptions {
 }
 
 /**
- * Cierra el saldo de una OC parcialmente recibida
+ * Cierra el saldo de una OC parcialmente recibida, o Autorizada con todo lo
+ * recibido rechazado (EC-1163)
  * (`POST /compras/ordenes/{id}/cerrar-saldo/`, EC-947).
  *
  * Mismo esquema que `useCancelPurchaseOrder`: escribe en la fila y el detalle
@@ -27,15 +28,17 @@ interface UseClosePurchaseOrderBalanceOptions {
  * `["purchase-orders"]` al terminar, con éxito o con error (un 400 de
  * `estatus` dice que la fila en caché está vieja). Al cerrarse, la OC deja de
  * ser recibible y lo que faltaba de sus necesidades vuelve a Pendiente: se
- * releen las opciones de recepción, las necesidades y las pre-órdenes.
+ * releen las opciones de recepción y, con `invalidatePreOrderSync`, las
+ * pre-órdenes, su disponibilidad y las necesidades.
  *
  * Errores: toast con el mensaje del backend tal cual (`403` con su `detail`,
  * `400` de `estatus` o `recepciones`), salvo el de `motivo` con `onReasonError`.
  */
-export const useClosePurchaseOrderBalance = ({ onReasonError }: UseClosePurchaseOrderBalanceOptions = {}) => {
-  const queryClient = useQueryClient();
-
-  return useMutation({
+export const closePurchaseOrderBalanceMutationOptions = (
+  queryClient: QueryClient,
+  { onReasonError }: UseClosePurchaseOrderBalanceOptions = {},
+) =>
+  mutationOptions({
     mutationFn: closePurchaseOrderBalance,
     onSuccess: async (response) => {
       await writePurchaseOrderStatus(queryClient, response, [
@@ -48,8 +51,7 @@ export const useClosePurchaseOrderBalance = ({ onReasonError }: UseClosePurchase
       queryClient.invalidateQueries({ queryKey: ["purchase-order-onboarding"] });
       invalidateReceiptOrderOptions(queryClient);
       queryClient.invalidateQueries({ queryKey: purchaseOrderReceiptKpisQueryKey });
-      queryClient.invalidateQueries({ queryKey: ["purchase-needs"] });
-      queryClient.invalidateQueries({ queryKey: PRE_ORDERS_KEY });
+      void invalidatePreOrderSync(queryClient);
       queryClient.invalidateQueries({ queryKey: DOCUMENT_AUDIT_QUERY_KEY });
       toast.success("Saldo de la orden de compra cerrado");
     },
@@ -57,6 +59,8 @@ export const useClosePurchaseOrderBalance = ({ onReasonError }: UseClosePurchase
       queryClient.invalidateQueries({ queryKey: ["purchase-orders"] });
     },
     onError: (error) => {
+      // La OC ya cambió en otra parte: sus necesidades también (ver `useCancelPurchaseOrder`).
+      if (drfFieldMessage(error, "estatus")) void invalidatePreOrderSync(queryClient);
       const reasonMessage = drfFieldMessage(error, "motivo");
       if (reasonMessage && onReasonError) {
         onReasonError(reasonMessage);
@@ -68,4 +72,9 @@ export const useClosePurchaseOrderBalance = ({ onReasonError }: UseClosePurchase
       );
     },
   });
+
+/** Hook de `closePurchaseOrderBalanceMutationOptions` (ahí el detalle). */
+export const useClosePurchaseOrderBalance = (options: UseClosePurchaseOrderBalanceOptions = {}) => {
+  const queryClient = useQueryClient();
+  return useMutation(closePurchaseOrderBalanceMutationOptions(queryClient, options));
 };

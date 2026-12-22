@@ -3,6 +3,7 @@ import { MutationObserver, QueryClient, type QueryKey } from "@tanstack/react-qu
 import { AxiosError, AxiosHeaders, type AxiosResponse } from "axios";
 import toast from "react-hot-toast";
 import { cancelPurchaseOrderMutationOptions } from "@/src/features/purchase-orders/hooks/useCancelPurchaseOrder";
+import { closePurchaseOrderBalanceMutationOptions } from "@/src/features/purchase-orders/hooks/useClosePurchaseOrderBalance";
 import { confirmPurchaseOrderMutationOptions } from "@/src/features/purchase-orders/hooks/useConfirmPurchaseOrder";
 import { invalidateAfterCancel } from "@/src/features/receipts/hooks/useCancelReceipt";
 import {
@@ -16,6 +17,10 @@ import {
   refreshAfterQualityInspection,
   refreshAfterQualityRevert,
 } from "@/src/features/quality-inspections/utils/qualityCacheUpdates";
+import {
+  refreshAfterSupplierReturnChange,
+  supplierReturnCancelAction,
+} from "@/src/features/supplier-returns/utils/supplierReturnActions";
 import { reportQualityCreateError } from "@/src/features/quality-inspections/hooks/useCreateQualityInspection";
 import type { CreateQualityInspectionPayload } from "@/src/features/quality-inspections/interfaces/quality-inspection.interface";
 
@@ -95,6 +100,68 @@ const runPurchaseOrderMutation = async (
 
 const receiptPayload = (recepcion: Record<string, unknown>, detalle: unknown[] = [{}]) =>
   ({ recepcion, detalle }) as unknown as ReceiptCreatePayload;
+
+test.describe("cerrar el saldo de la OC (EC-1163)", () => {
+  const close = (respond: () => unknown) =>
+    runPurchaseOrderMutation(
+      (queryClient) =>
+        new MutationObserver(queryClient, closePurchaseOrderBalanceMutationOptions(queryClient)).mutate({
+          id: OC_ID,
+          motivo: "Prueba",
+        }),
+      `/compras/ordenes/${OC_ID}/cerrar-saldo/`,
+      respond,
+    );
+
+  test("éxito: invalida pre-órdenes, disponibilidad y necesidades", async () => {
+    const invalidated = await close(() => ({ id: OC_ID, estatus: 5, estatus_label: "Recibida", saldo_cerrado: true }));
+    expectPreOrderSync(invalidated);
+    expect(invalidated).toEqual(
+      expect.arrayContaining([["purchase-order-onboarding"], ["receipt-onboarding-data"], ["purchase-orders"]]),
+    );
+  });
+
+  test("400 de `estatus` (la OC ya cambió en otra parte): también las relee", async () => {
+    const invalidated = await close(() => {
+      throw httpError(400, { estatus: "Solo se cierra el saldo de una OC parcialmente recibida." });
+    });
+    expect(invalidated).toEqual([...PRE_ORDER_SYNC_KEYS, ["purchase-orders"]]);
+  });
+
+  test("otro rechazo (`recepciones`): solo relee las órdenes", async () => {
+    const invalidated = await close(() => {
+      throw httpError(400, { recepciones: "La OC tiene material en cuarentena." });
+    });
+    expect(invalidated).toEqual([["purchase-orders"]]);
+  });
+});
+
+test.describe("devolución a proveedor (EC-1163)", () => {
+  test("registrarla o cancelarla relee la orden, lo recibible, las necesidades y las pre-órdenes", () => {
+    // El alta llama a `refreshAfterSupplierReturnChange`; la cancelación, a su `refresh`.
+    for (const refresh of [
+      refreshAfterSupplierReturnChange,
+      supplierReturnCancelAction({ id: 3, folio: "DP-3" }).refresh!,
+    ]) {
+      const { queryClient, invalidated } = recordingClient();
+      refresh(queryClient);
+      expectPreOrderSync(invalidated);
+      expect(invalidated).toEqual(
+        expect.arrayContaining([
+          ["purchase-orders"],
+          ["production-orders"],
+          ["receipt-onboarding-data"],
+          ["purchase-order-receipts", "kpis"],
+          ["inventory-pipeline"],
+          ["stock-digital"],
+          // Las de antes siguen ahí.
+          ["supplier-returns"],
+          ["quality-inspections"],
+        ]),
+      );
+    }
+  });
+});
 
 test.describe("cancelar OC (EC-1139)", () => {
   test("éxito: invalida pre-órdenes, disponibilidad y necesidades", async () => {

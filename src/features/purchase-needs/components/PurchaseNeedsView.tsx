@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { FolioLink } from "@/src/components/FolioLink";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
@@ -25,10 +25,12 @@ import {
   useOcFromNeedsPendingCreate,
   usePurchaseNeedGroups,
 } from "../hooks/usePurchaseNeeds";
-import type { CreateOcFromNeedsPayload } from "../services/actions";
+import { createdPurchaseOrders, type CreateOcFromNeedsPayload } from "../services/actions";
 import { formatUltimoCosto, showsUltimoCosto, type PurchaseNeedGroup } from "../utils/normalizeNeedGroup";
 import { usePurchaseAmountsVisibility } from "@/src/features/purchase-orders/hooks/usePurchaseAmountsVisibility";
 import type { PurchaseNeed } from "@/src/features/pre-orders/interfaces/pre-order.interface";
+import type { PurchaseOrder } from "@/src/features/purchase-orders/interfaces/purchase-order.interface";
+import { CreatedOrdersNotice } from "./CreatedOrdersNotice";
 
 const LINK_CLASS = "font-mono text-xs font-semibold";
 
@@ -49,7 +51,8 @@ function daysUntil(value: string | null, now: number | null): number | null {
 /**
  * Necesidades de compra agrupadas por material: compras ve, por ejemplo,
  * "DRY OXFORD · 47 M en 6 pedidos, el más urgente para el 14 nov", elige
- * las necesidades, el proveedor y crea UNA orden de compra consolidada.
+ * las necesidades, el proveedor y crea la orden de compra consolidada (dos si
+ * mezcla materia prima y producto terminado).
  * El reparto al recibir lo hace el backend (por fecha requerida).
  */
 export function PurchaseNeedsView() {
@@ -70,15 +73,32 @@ export function PurchaseNeedsView() {
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [proveedor, setProveedor] = useState("");
 
-  /** La OC quedó creada (del alta o de su reenvío): se limpia la selección y se abre. */
-  const openCreated = (ocId: number) => {
+  // Las OC de un lote mixto (EC-1163); `id` nuevo en cada alta. Queda hasta que
+  // el usuario lo cierra u otro lote mixto lo reemplaza.
+  const [created, setCreated] = useState<{ id: number; orders: PurchaseOrder[] } | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  /**
+   * Lo creado (del alta o de su reenvío): se limpia la selección. Una sola OC se
+   * abre; con dos no se navega, porque abrir una escondería la otra.
+   */
+  const handleCreated = (orders: PurchaseOrder[]) => {
     setSelected(new Set());
     setProveedor("");
-    router.push(`/procurement/purchase-orders/${ocId}`);
+    if (orders.length > 1) {
+      setCreated((current) => ({ id: (current?.id ?? 0) + 1, orders }));
+      return;
+    }
+    router.push(`/procurement/purchase-orders/${orders[0].id}`);
+  };
+  const dismissCreated = () => {
+    setCreated(null);
+    // El botón con el foco desaparece: el foco vuelve a la vista, no al `body`.
+    rootRef.current?.focus();
   };
   // Con la respuesta perdida, la OC pudo crearse (EC-1098): no se consolida
   // otra hasta "Reintentar envío", que manda el mismo cuerpo con la misma clave.
-  const pendingCreate = useOcFromNeedsPendingCreate({ onOpen: openCreated });
+  const pendingCreate = useOcFromNeedsPendingCreate({ onCreated: handleCreated });
   const isBlocked = pendingCreate.isBlocked;
   const isBusy = create.isPending || pendingCreate.isRetrying;
 
@@ -86,6 +106,10 @@ export function PurchaseNeedsView() {
   const pendientes = (g: PurchaseNeedGroup) => g.necesidades.filter((n) => n.estatus === "pendiente");
   // El backend ya las manda de la más urgente a la menos urgente.
   const ordered = groups;
+  // Lo elegido que sigue pendiente A LA VISTA: una necesidad que ya se compró
+  // (aquí o en otra sesión) desaparece al releer y no debe contar ni enviarse.
+  const pendingIds = new Set(ordered.flatMap((g) => pendientes(g).map((n) => n.id)));
+  const selectedIds = [...selected].filter((id) => pendingIds.has(id));
   const selectedGroups = ordered.filter((g) => pendientes(g).some((n) => selected.has(n.id)));
   const sugerido = selectedGroups.find((g) => g.proveedorHabitualId)?.proveedorHabitualId ?? null;
   const proveedorId = proveedor ? Number(proveedor) : sugerido;
@@ -108,19 +132,19 @@ export function PurchaseNeedsView() {
     });
 
   const submit = () => {
-    if (!proveedorId || selected.size === 0 || isBlocked) return;
+    if (!proveedorId || selectedIds.length === 0 || isBlocked) return;
     // Candado síncrono: `create.isPending` (el `disabled` del botón) llega un
     // render tarde y un doble clic mandaba dos POST (EC-1087).
     if (!submitLock.isIdle()) return;
     // La clave y el cuerpo se fijan AQUÍ, una sola vez: un reintento manda
     // exactamente los mismos bytes. Con un envío pendiente no hay otro.
-    const payload: CreateOcFromNeedsPayload = { proveedor: proveedorId, necesidades: [...selected] };
+    const payload: CreateOcFromNeedsPayload = { proveedor: proveedorId, necesidades: selectedIds };
     const submission = pendingCreate.begin(payload, null);
     if (!submission) return;
     create.mutate(submission, {
       onSuccess: (res) => {
         pendingCreate.clear();
-        openCreated(res.orden_compra.id);
+        handleCreated(createdPurchaseOrders(res));
       },
       onError: (error) => {
         // Sin respuesta, la OC pudo crearse: el envío queda pendiente. Otro
@@ -150,7 +174,14 @@ export function PurchaseNeedsView() {
   }
 
   return (
-    <div className="space-y-4 pb-28">
+    <div ref={rootRef} tabIndex={-1} className="space-y-4 pb-28 outline-none">
+      {/* Región viva montada SIEMPRE: así el lector anuncia el aviso al aparecer.
+          Vacía no se oculta (dejaría de anunciar), solo pierde su margen. */}
+      <div role="status" className="empty:mb-0!">
+        {created && (
+          <CreatedOrdersNotice key={created.id} orders={created.orders} onDismiss={dismissCreated} />
+        )}
+      </div>
       {isBlocked && (
         <PendingCreateNotice
           id={PENDING_NOTE_ID}
@@ -164,7 +195,7 @@ export function PurchaseNeedsView() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-slate-600 dark:text-slate-300">
           Lo que les falta a las pre-órdenes (pedidos especiales y resurtidos), juntado por material. Elige las necesidades y crea
-          una sola orden de compra.
+          la orden de compra; si mezclas materia prima y producto terminado, se crean dos.
         </p>
         <button
           type="button"
@@ -187,7 +218,11 @@ export function PurchaseNeedsView() {
             const pendIds = pend.map((n) => n.id);
             const allOn = pendIds.length > 0 && pendIds.every((id) => selected.has(id));
             const someOn = pendIds.some((id) => selected.has(id));
-            const dias = daysUntil(g.fechaMasUrgente, now);
+            // Con algo recién pedido (`markNeedsOrdered`), los datos del grupo aún lo
+            // cuentan: "—" hasta releer, en vez de un total que ya no es cierto.
+            const isOutdated = pend.length < g.necesidades.length;
+            const fechaMasUrgente = isOutdated ? null : g.fechaMasUrgente;
+            const dias = daysUntil(fechaMasUrgente, now);
             const isOpen = open.has(g.key);
             return (
               <li
@@ -217,9 +252,9 @@ export function PurchaseNeedsView() {
                     </p>
                   </div>
                   <Stat label="Total a pedir" strong>
-                    {formatQuantityValue(g.total)} {g.unidad ?? ""}
+                    {isOutdated ? "—" : `${formatQuantityValue(g.total)} ${g.unidad ?? ""}`}
                   </Stat>
-                  <Stat label="Pedidos">{g.pedidos}</Stat>
+                  <Stat label="Pedidos">{isOutdated ? "—" : g.pedidos}</Stat>
                   <Stat label="Más urgente">
                     <span
                       className={
@@ -230,7 +265,7 @@ export function PurchaseNeedsView() {
                             : undefined
                       }
                     >
-                      {formatShortCalendarDate(g.fechaMasUrgente)}
+                      {formatShortCalendarDate(fechaMasUrgente)}
                     </span>
                   </Stat>
                   <Stat label="Existencia">{g.existencia === null ? "—" : formatQuantityValue(g.existencia)}</Stat>
@@ -308,15 +343,17 @@ export function PurchaseNeedsView() {
       )}
 
       {/* Barra de acción: aparece al seleccionar */}
-      {selected.size > 0 && (
+      {selectedIds.length > 0 && (
         <div className="fixed inset-x-4 bottom-4 z-20 mx-auto max-w-4xl rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-zinc-900 shadow-lg px-5 py-3">
           <div className="flex flex-wrap items-end gap-4">
             <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold text-slate-900 dark:text-white">
-                {selected.size} {selected.size === 1 ? "necesidad" : "necesidades"} de{" "}
+                {selectedIds.length} {selectedIds.length === 1 ? "necesidad" : "necesidades"} de{" "}
                 {selectedGroups.length} {selectedGroups.length === 1 ? "material" : "materiales"}
               </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400">Se crea una sola OC en borrador.</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Se crea en borrador. Si mezclas materia prima y producto terminado, se crean dos órdenes.
+              </p>
             </div>
             <div className="w-64">
               <FormSelect

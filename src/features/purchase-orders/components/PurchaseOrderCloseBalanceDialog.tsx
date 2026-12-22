@@ -6,6 +6,7 @@ import { useForm } from "@tanstack/react-form";
 import { MainDialog } from "@/src/components/MainDialog";
 import { FormTextarea } from "@/src/components/FormTextarea";
 import { FormCancelButton, FormSubmitButton } from "@/src/components/FormButtons";
+import { useDialogSession } from "@/src/hooks/useDialogSession";
 import { useFormFieldErrors } from "@/src/hooks/useFormFieldErrors";
 import { drfFieldMessage } from "@/src/utils/firstDrfFieldMessage";
 import { useClosePurchaseOrderBalance } from "../hooks/useClosePurchaseOrderBalance";
@@ -22,8 +23,8 @@ const EMPTY_VALUES: ClosePurchaseOrderBalanceFormValues = { motivo: "" };
 
 /**
  * Llaves del `400` con que el backend dice que la OC ya no admite el cierre:
- * no está Parcialmente recibida (`estatus`) o tiene recepciones esperando
- * calidad (`recepciones`). Reintentar no sirve: el diálogo se cierra y el toast
+ * no está Parcialmente recibida ni con todo rechazado (`estatus`), o tiene
+ * material esperando calidad o en cuarentena (`recepciones`). Reintentar no sirve: el diálogo se cierra y el toast
  * del hook trae el mensaje tal cual.
  */
 const BLOCKING_KEYS = ["estatus", "recepciones"] as const;
@@ -35,12 +36,18 @@ interface PurchaseOrderCloseBalanceDialogProps {
    * de la animación.
    */
   order: Pick<PurchaseOrder, "id" | "folio"> | null;
+  /**
+   * No se conservó nada de lo recibido (`isPurchaseOrderFullyRejected`,
+   * EC-1163): cambia los textos. Solo lo sabe el detalle; el listado no lo pasa.
+   */
+  nothingKept?: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
 
 /**
- * Diálogo "Cerrar saldo" de una OC parcialmente recibida
+ * Diálogo "Cerrar saldo" de una OC parcialmente recibida, o Autorizada con todo
+ * lo recibido rechazado (EC-1163)
  * (`POST /compras/ordenes/{id}/cerrar-saldo/`, EC-947), con motivo obligatorio.
  * Mismo patrón que `PurchaseOrderCancelDialog` (TanStack Form + Zod,
  * `useFormFieldErrors`, guarda síncrona contra el doble envío) y, como él, se
@@ -50,9 +57,14 @@ interface PurchaseOrderCloseBalanceDialogProps {
  * Es una acción DISTINTA de cancelar: la OC conserva lo recibido y queda
  * Recibida con el saldo cerrado; lo que faltaba vuelve a ser necesidad
  * pendiente para comprarse en otra OC.
+ *
+ * Los textos salen de la copia tomada al ABRIR (`useDialogSession`): al
+ * cerrarse el saldo la caché pasa a Recibida antes de que el diálogo termine
+ * de animarse, y con el valor vivo cambiarían de versión a la vista.
  */
 export function PurchaseOrderCloseBalanceDialog({
   order,
+  nothingKept = false,
   open,
   onOpenChange,
 }: PurchaseOrderCloseBalanceDialogProps) {
@@ -74,7 +86,13 @@ export function PurchaseOrderCloseBalanceDialog({
   // Guarda SÍNCRONA contra el doble envío (ver `PurchaseOrderCancelDialog`).
   const submittingRef = useRef(false);
 
-  const orderLabel = order ? (order.folio ?? `#${order.id}`) : "";
+  const { snapshot } = useDialogSession(open, {
+    orderLabel: order ? (order.folio ?? `#${order.id}`) : "",
+    nothingKept,
+  });
+  const description = snapshot.nothingKept
+    ? `La orden de compra ${snapshot.orderLabel} quedará cerrada sin conservar nada de lo recibido: todo se rechazó. Ya no se esperará la reposición ni podrá recibirse más. Lo que faltaba de sus necesidades volverá a quedar pendiente para comprarse en otra orden. Esta acción no se puede deshacer.`
+    : `La orden de compra ${snapshot.orderLabel} quedará como recibida con lo que ya llegó: ya no se esperará el resto ni podrá recibirse más. Lo que faltaba de sus necesidades volverá a quedar pendiente para comprarse en otra orden. Esta acción no se puede deshacer.`;
 
   const form = useForm({
     defaultValues: EMPTY_VALUES,
@@ -136,7 +154,7 @@ export function PurchaseOrderCloseBalanceDialog({
       maxWidth="480px"
       showCloseButton={false}
       title="Cerrar saldo"
-      description={`La orden de compra ${orderLabel} quedará como recibida con lo que ya llegó: ya no se esperará el resto ni podrá recibirse más. Lo que faltaba de sus necesidades volverá a quedar pendiente para comprarse en otra orden. Esta acción no se puede deshacer.`}
+      description={description}
     >
       <form onSubmit={handleSubmit} className="space-y-4 py-1">
         <form.Field name="motivo">
@@ -145,7 +163,11 @@ export function PurchaseOrderCloseBalanceDialog({
               label="Motivo del cierre"
               name={field.name}
               rows={3}
-              placeholder="Explica por qué ya no se recibirá el resto"
+              placeholder={
+                snapshot.nothingKept
+                  ? "Explica por qué el proveedor ya no repondrá lo rechazado"
+                  : "Explica por qué ya no se recibirá el resto"
+              }
               value={field.state.value}
               disabled={isPending}
               error={getError("motivo")}

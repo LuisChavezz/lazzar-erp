@@ -2,10 +2,10 @@ import type { StatusBadgeConfigEntry } from "@/src/components/StatusBadge";
 
 /**
  * Valores de `PurchaseOrder.estatus` confirmados contra el backend
- * (`OrdenCompra.estatus`). `BORRADOR` es el default del modelo Django pero
- * nunca lo asigna el único flujo real de creación (`POST
- * /compras/ordenes/onboarding/` siempre asigna `PENDIENTE`); solo ocurriría
- * si una orden se creara fuera de la API (admin/shell). `CANCELADA` la asigna
+ * (`OrdenCompra.estatus`). El alta normal (`POST /compras/ordenes/onboarding/`)
+ * crea la orden en `PENDIENTE`; las de Necesidades de compra (`POST
+ * /compras/ordenes/desde-necesidades/`) nacen en `BORRADOR`, sin precios ni
+ * almacén, y pasan a `PENDIENTE` al editarlas. `CANCELADA` la asigna
  * `POST /compras/ordenes/{id}/cancelar/`; es TERMINAL (el backend rechaza
  * edición, confirmación y recepción) y la orden sigue visible en listado y
  * detalle con su `motivo_cancelacion`.
@@ -67,6 +67,16 @@ export const isPurchaseOrderEditable = (estatus: number) =>
   isPurchaseOrderUnconfirmed(estatus) || estatus === PURCHASE_ORDER_STATUS.AUTORIZADA;
 
 /**
+ * Por qué el DETALLE bloquea "Editar" (EC-1163), o `undefined` si no: el backend
+ * rechaza la edición con cualquier recepción, también cancelada. Es el texto de
+ * su `400 {"recepciones"}`. El listado no trae las recepciones y no lo sabe.
+ */
+export const purchaseOrderEditBlockedReason = (order: { recepciones: readonly unknown[] }) =>
+  order.recepciones.length > 0
+    ? "La orden tiene recepciones registradas y no puede modificarse."
+    : undefined;
+
+/**
  * Borrador, pendiente o autorizada — la orden puede CANCELARSE (queda en
  * estatus 6 con su motivo, sin borrarse). Recibida parcial o totalmente ya no:
  * hay mercancía de por medio. El backend además la rechaza si hay recepciones
@@ -77,13 +87,48 @@ export const isPurchaseOrderCancellable = (estatus: number) =>
   isPurchaseOrderUnconfirmed(estatus) || estatus === PURCHASE_ORDER_STATUS.AUTORIZADA;
 
 /**
- * Parcialmente recibida (4): la única en la que se puede CERRAR EL SALDO
- * (EC-947, `cerrar-saldo/`): el proveedor surtió parcial y ya no mandará el
- * resto. El backend además lo rechaza si hay recepciones esperando calidad,
- * cosa que el listado no expone; ese 400 llega con su mensaje al diálogo.
+ * Parcialmente recibida (4): la única en la que el LISTADO ofrece CERRAR EL
+ * SALDO (EC-947, `cerrar-saldo/`): el proveedor surtió parcial y ya no mandará
+ * el resto. El backend también acepta una Autorizada con todo lo recibido
+ * rechazado, pero el listado no trae con qué distinguirla: eso lo resuelve el
+ * detalle ({@link isPurchaseOrderDetailBalanceClosable}). El backend además lo
+ * rechaza si hay recepciones esperando calidad, cosa que el listado no expone;
+ * ese 400 llega con su mensaje al diálogo.
  */
 export const isPurchaseOrderBalanceClosable = (estatus: number) =>
   estatus === PURCHASE_ORDER_STATUS.PARCIALMENTE_RECIBIDA;
+
+/** `Recepcion.EstatusRecepcion.CANCELADA`: no cuenta como mercancía recibida. */
+const RECEIPT_CANCELLED = 6;
+
+/** Lo que el detalle de la OC expone para saber si no se conservó nada de lo recibido. */
+interface PurchaseOrderReceivedState {
+  estatus: number;
+  piezas_recibidas?: string | null;
+  recepciones: readonly { estatus: number; detalles: readonly unknown[] }[];
+}
+
+/**
+ * Autorizada (3) porque TODO lo que se recibió se rechazó en Calidad o se
+ * devolvió al proveedor (EC-1163, `_todo_rechazado` del backend): hay alguna
+ * recepción no cancelada con renglones y no queda nada recibido.
+ *
+ * `piezas_recibidas` es lo que descarta una orden con cuarentena inspeccionada
+ * antes de EC-1155: conserva el estatus 3 de entonces, pero su cuarentena
+ * cuenta como recibida y `cerrar-saldo/` la rechaza. Sin el dato no se afirma
+ * nada.
+ */
+export const isPurchaseOrderFullyRejected = (order: PurchaseOrderReceivedState) =>
+  order.estatus === PURCHASE_ORDER_STATUS.AUTORIZADA &&
+  order.piezas_recibidas != null &&
+  Number(order.piezas_recibidas) === 0 &&
+  order.recepciones.some(
+    (recepcion) => recepcion.estatus !== RECEIPT_CANCELLED && recepcion.detalles.length > 0,
+  );
+
+/** ¿El DETALLE ofrece "Cerrar saldo"? Lo del listado más el rechazo total. */
+export const isPurchaseOrderDetailBalanceClosable = (order: PurchaseOrderReceivedState) =>
+  isPurchaseOrderBalanceClosable(order.estatus) || isPurchaseOrderFullyRejected(order);
 
 /**
  * Recibida (5) con `saldo_cerrado`: se dio por terminada sin recibir todo. Es

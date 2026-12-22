@@ -133,7 +133,8 @@ test.describe("servicios de Compras: clave y cuerpo exactos, 200 y 201", () => {
     previousAdapter = v1_api.defaults.adapter;
     v1_api.defaults.adapter = async (config) => {
       sent.push(config);
-      return { data: { orden_compra: { id: 41, folio: null, estatus: 1 } }, status, statusText: "", headers: { "content-type": "application/json" }, config };
+      const orden = { id: 41, folio: null, estatus: 1 };
+      return { data: { orden_compra: orden, ordenes_compra: [orden] }, status, statusText: "", headers: { "content-type": "application/json" }, config };
     };
   });
   test.afterAll(() => {
