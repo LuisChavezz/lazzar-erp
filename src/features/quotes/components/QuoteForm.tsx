@@ -1,7 +1,7 @@
 "use client";
 
 import type React from "react";
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import dynamic from "next/dynamic";
 import { FormInput } from "@/src/components/FormInput";
@@ -224,7 +224,9 @@ export function QuoteFormContent({
   watchedUsarMismoTelefono,
   watchedTelefonoPagos,
   watchedCondicionPago,
-  hasCustomerSelected,
+  selectedCustomerId,
+  fiscalAddressBlockReason,
+  handleToggleFiscalShipping,
   subtotal,
   descuentoTotal,
   ivaAmount,
@@ -305,6 +307,7 @@ export function QuoteFormContent({
   // solo se repinta si cambia el número, así que una captura a medias ("0.",
   // "5.0") seguiría a la vista aunque el formulario ya se restableció.
   const [resetCount, setResetCount] = useState(0);
+  const fiscalBlockReasonId = useId();
   const handleClear = () => {
     handleReset();
     setResetCount((count) => count + 1);
@@ -1011,10 +1014,12 @@ export function QuoteFormContent({
           action={
             <>
               {/* Selector de direcciones guardadas del cliente — visible solo cuando hay cliente con direcciones */}
-              {hasCustomerSelected && customerAddresses.length > 0 && (
+              {selectedCustomerId !== 0 && customerAddresses.length > 0 && (
                 <div className="w-56">
                   <FormSelect
-                    key={watchedEnviarDomicilioFiscal ? "fiscal-active" : "custom"}
+                    // No controlado: se remonta en su texto inicial cuando lo elegido
+                    // deja de ser lo aplicado (otro cliente, "Limpiar" o la casilla).
+                    key={`${selectedCustomerId}-${resetCount}-${watchedEnviarDomicilioFiscal ? "fiscal" : "custom"}`}
                     label=""
                     disabled={Boolean(watchedEnviarDomicilioFiscal)}
                     className="py-2! text-xs!"
@@ -1044,7 +1049,7 @@ export function QuoteFormContent({
               <form.Field name="enviarDomicilioFiscal">
                 {(field) => (
                   <label className={`inline-flex items-center gap-2 text-xs font-medium transition-opacity ${
-                    !hasCustomerSelected
+                    fiscalAddressBlockReason
                       ? "text-slate-400 dark:text-slate-600 opacity-50 cursor-not-allowed"
                       : "text-slate-600 dark:text-slate-300 cursor-pointer"
                   }`}>
@@ -1053,9 +1058,10 @@ export function QuoteFormContent({
                       className="w-4 h-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500 disabled:cursor-not-allowed"
                       name={field.name}
                       checked={Boolean(field.state.value)}
-                      disabled={!hasCustomerSelected}
+                      disabled={fiscalAddressBlockReason !== null}
+                      aria-describedby={fiscalAddressBlockReason ? fiscalBlockReasonId : undefined}
                       onChange={(event) => {
-                        field.handleChange(event.target.checked);
+                        handleToggleFiscalShipping(event.target.checked);
                         clearFieldErrors("enviarDomicilioFiscal");
                       }}
                       onBlur={field.handleBlur}
@@ -1110,6 +1116,11 @@ export function QuoteFormContent({
             </>
           }
         >
+          {fiscalAddressBlockReason && (
+            <p id={fiscalBlockReasonId} className="text-xs text-slate-500 dark:text-slate-400">
+              {fiscalAddressBlockReason}
+            </p>
+          )}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-x-4 gap-y-3">
             <div className="lg:col-span-1">
               <form.Field name="destinatario">

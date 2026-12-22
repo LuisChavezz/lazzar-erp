@@ -307,8 +307,11 @@ test.describe("lote mixto: dos OC", () => {
     await page.getByRole("button", { name: "Abrir detalle" }).click();
     await expect(page.getByTestId("detalle")).toHaveText("cargando");
     backend.details = { 41: detail(order(41, "MP")), 42: detail(order(42, "PT")) };
-    await refocus(page);
-    await expect(page.getByTestId("detalle")).toHaveText("recibidas 0.0000");
+    // El foco no lanza otra lectura mientras la anterior siga en vuelo: se repite.
+    await expect(async () => {
+      await refocus(page);
+      await expect(page.getByTestId("detalle")).toHaveText("recibidas 0.0000", { timeout: 500 });
+    }).toPass({ timeout: 10_000 });
   });
 
   test("sin `R-COMPRAS-OC` las OC son texto, no se consultan y se dice de cuándo es el estatus", async ({ page }) => {

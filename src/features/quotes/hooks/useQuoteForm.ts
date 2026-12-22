@@ -57,6 +57,8 @@ import {
 } from "./useQuoteSubmitErrorSummary";
 import { nonNegativeAmount } from "../utils/quoteAmounts";
 import { withMirroredShippingPhones } from "../utils/shippingPhones";
+import { getCustomerSelection, getFiscalAddressBlockReason } from "../utils/fiscalShipping";
+import { useFiscalShipping } from "./useFiscalShipping";
 import { EMPTY_MATRIZ } from "../utils/processCompatibility";
 import { useSatInfo } from "../../sat/hooks/useSatInfo";
 import { useSizes } from "../../sizes/hooks/useSizes";
@@ -572,37 +574,15 @@ export function useQuoteForm() {
 
   // Snapshot reactivo de valores del formulario para derivados y sincronizaciones.
   const values = useStore(form.baseStore, (state) => state.values);
-  const wasEnviarDomicilioFiscalRef = useRef(values.enviarDomicilioFiscal);
 
-  // Sincroniza automáticamente los datos de envío cuando se usa domicilio fiscal.
-  // Los teléfonos NO se copian (EC-563, T-021): el fiscal no trae teléfono de
-  // envío, y copiar "Teléfono pagos" solo se hace a petición con la casilla
-  // "Usar el mismo teléfono".
-  useEffect(() => {
-    if (values.enviarDomicilioFiscal) {
-      form.setFieldValue("destinatario", values.clienteNombre || "");
-      form.setFieldValue("empresaEnvio", values.razonSocial || "");
-      form.setFieldValue("direccionEnvio", values.direccionFiscal || "");
-      form.setFieldValue("coloniaEnvio", values.coloniaFiscal || "");
-      form.setFieldValue("codigoPostalEnvio", values.codigoPostalFiscal || "");
-      form.setFieldValue("ciudadEnvio", values.ciudadFiscal || "");
-      form.setFieldValue("estadoEnvio", values.estadoFiscal || "");
-      wasEnviarDomicilioFiscalRef.current = true;
-      return;
-    }
-
-    wasEnviarDomicilioFiscalRef.current = false;
-  }, [
-    form,
-    values.ciudadFiscal,
-    values.clienteNombre,
-    values.codigoPostalFiscal,
-    values.coloniaFiscal,
-    values.direccionFiscal,
-    values.enviarDomicilioFiscal,
-    values.estadoFiscal,
-    values.razonSocial,
-  ]);
+  // "Enviar al domicilio fiscal" (EC-1164). Los teléfonos NO se copian (EC-563,
+  // T-021): el fiscal no trae teléfono de envío, y copiar "Teléfono pagos" solo
+  // se hace a petición con la casilla "Usar el mismo teléfono".
+  const {
+    toggle: handleToggleFiscalShipping,
+    selectCustomer: selectCustomerFiscalShipping,
+    discardCopy: discardShippingCopy,
+  } = useFiscalShipping(form);
 
   const watchedDocRelacionado = useMemo(
     () => `cotización-oc${(values.oc ?? "").trim()}`,
@@ -936,16 +916,17 @@ export function useQuoteForm() {
     setCustomerSelectedFromSearch(fromSearch);
     form.setFieldValue("telefono_pagos", customer.telefono ?? "");
     form.setFieldValue("correo_facturas", customer.correo ?? "");
-    form.setFieldValue("enviarDomicilioFiscal", true);
-    form.setFieldValue("destinatario", customer.nombre ?? "");
-    form.setFieldValue("empresaEnvio", customer.razon_social ?? "");
-    form.setFieldValue("direccionEnvio", customer.direccion_fiscal ?? "");
-    form.setFieldValue("coloniaEnvio", customer.colonia ?? "");
-    form.setFieldValue("codigoPostalEnvio", customer.codigo_postal ?? "");
-    form.setFieldValue("ciudadEnvio", customer.ciudad ?? "");
-    form.setFieldValue("estadoEnvio", customer.estado ?? "");
+    selectCustomerFiscalShipping(getCustomerSelection(selectedCustomerId, nextCustomerId), {
+      clienteNombre: customer.nombre,
+      razonSocial: customer.razon_social,
+      direccionFiscal: customer.direccion_fiscal,
+      coloniaFiscal: customer.colonia,
+      codigoPostalFiscal: customer.codigo_postal,
+      ciudadFiscal: customer.ciudad,
+      estadoFiscal: customer.estado,
+    });
     clearFieldErrors("clienteBusqueda");
-  }, [clearFieldErrors, form, onboardingData?.catalogos.regimenes_fiscales, selectedCustomerId, setCustomerSelectedFromSearch]);
+  }, [clearFieldErrors, form, onboardingData?.catalogos.regimenes_fiscales, selectCustomerFiscalShipping, selectedCustomerId, setCustomerSelectedFromSearch]);
 
   // Callback de alta de cliente desde modal.
   const handleCustomerCreated = (customer?: Customer) => {
@@ -986,6 +967,7 @@ export function useQuoteForm() {
     // Con un envío en curso no se toca el formulario que se está enviando.
     if (isSubmitLocked()) return;
     form.reset(emptyValues);
+    discardShippingCopy();
     crossRules.resetCrossRules();
     setExtraServices([]);
     setSelectedCustomerId(0);
@@ -1154,7 +1136,9 @@ export function useQuoteForm() {
     watchedUsarMismoTelefono: values.usarMismoTelefono,
     watchedTelefonoPagos: values.telefono_pagos,
     watchedCondicionPago: values.condicionPago,
-    hasCustomerSelected: selectedCustomerId !== 0,
+    selectedCustomerId,
+    fiscalAddressBlockReason: getFiscalAddressBlockReason(selectedCustomerId !== 0, values),
+    handleToggleFiscalShipping,
     subtotal,
     descuentoTotal,
     ivaAmount,
