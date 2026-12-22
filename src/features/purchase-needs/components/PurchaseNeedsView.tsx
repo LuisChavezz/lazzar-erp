@@ -106,6 +106,10 @@ export function PurchaseNeedsView() {
   const pendientes = (g: PurchaseNeedGroup) => g.necesidades.filter((n) => n.estatus === "pendiente");
   // El backend ya las manda de la más urgente a la menos urgente.
   const ordered = groups;
+  // Lo elegido que sigue pendiente A LA VISTA: una necesidad que ya se compró
+  // (aquí o en otra sesión) desaparece al releer y no debe contar ni enviarse.
+  const pendingIds = new Set(ordered.flatMap((g) => pendientes(g).map((n) => n.id)));
+  const selectedIds = [...selected].filter((id) => pendingIds.has(id));
   const selectedGroups = ordered.filter((g) => pendientes(g).some((n) => selected.has(n.id)));
   const sugerido = selectedGroups.find((g) => g.proveedorHabitualId)?.proveedorHabitualId ?? null;
   const proveedorId = proveedor ? Number(proveedor) : sugerido;
@@ -128,13 +132,13 @@ export function PurchaseNeedsView() {
     });
 
   const submit = () => {
-    if (!proveedorId || selected.size === 0 || isBlocked) return;
+    if (!proveedorId || selectedIds.length === 0 || isBlocked) return;
     // Candado síncrono: `create.isPending` (el `disabled` del botón) llega un
     // render tarde y un doble clic mandaba dos POST (EC-1087).
     if (!submitLock.isIdle()) return;
     // La clave y el cuerpo se fijan AQUÍ, una sola vez: un reintento manda
     // exactamente los mismos bytes. Con un envío pendiente no hay otro.
-    const payload: CreateOcFromNeedsPayload = { proveedor: proveedorId, necesidades: [...selected] };
+    const payload: CreateOcFromNeedsPayload = { proveedor: proveedorId, necesidades: selectedIds };
     const submission = pendingCreate.begin(payload, null);
     if (!submission) return;
     create.mutate(submission, {
@@ -214,7 +218,11 @@ export function PurchaseNeedsView() {
             const pendIds = pend.map((n) => n.id);
             const allOn = pendIds.length > 0 && pendIds.every((id) => selected.has(id));
             const someOn = pendIds.some((id) => selected.has(id));
-            const dias = daysUntil(g.fechaMasUrgente, now);
+            // Con algo recién pedido (`markNeedsOrdered`), los datos del grupo aún lo
+            // cuentan: "—" hasta releer, en vez de un total que ya no es cierto.
+            const isOutdated = pend.length < g.necesidades.length;
+            const fechaMasUrgente = isOutdated ? null : g.fechaMasUrgente;
+            const dias = daysUntil(fechaMasUrgente, now);
             const isOpen = open.has(g.key);
             return (
               <li
@@ -244,9 +252,9 @@ export function PurchaseNeedsView() {
                     </p>
                   </div>
                   <Stat label="Total a pedir" strong>
-                    {formatQuantityValue(g.total)} {g.unidad ?? ""}
+                    {isOutdated ? "—" : `${formatQuantityValue(g.total)} ${g.unidad ?? ""}`}
                   </Stat>
-                  <Stat label="Pedidos">{g.pedidos}</Stat>
+                  <Stat label="Pedidos">{isOutdated ? "—" : g.pedidos}</Stat>
                   <Stat label="Más urgente">
                     <span
                       className={
@@ -257,7 +265,7 @@ export function PurchaseNeedsView() {
                             : undefined
                       }
                     >
-                      {formatShortCalendarDate(g.fechaMasUrgente)}
+                      {formatShortCalendarDate(fechaMasUrgente)}
                     </span>
                   </Stat>
                   <Stat label="Existencia">{g.existencia === null ? "—" : formatQuantityValue(g.existencia)}</Stat>
@@ -335,12 +343,12 @@ export function PurchaseNeedsView() {
       )}
 
       {/* Barra de acción: aparece al seleccionar */}
-      {selected.size > 0 && (
+      {selectedIds.length > 0 && (
         <div className="fixed inset-x-4 bottom-4 z-20 mx-auto max-w-4xl rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-zinc-900 shadow-lg px-5 py-3">
           <div className="flex flex-wrap items-end gap-4">
             <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold text-slate-900 dark:text-white">
-                {selected.size} {selected.size === 1 ? "necesidad" : "necesidades"} de{" "}
+                {selectedIds.length} {selectedIds.length === 1 ? "necesidad" : "necesidades"} de{" "}
                 {selectedGroups.length} {selectedGroups.length === 1 ? "material" : "materiales"}
               </p>
               <p className="text-xs text-slate-500 dark:text-slate-400">

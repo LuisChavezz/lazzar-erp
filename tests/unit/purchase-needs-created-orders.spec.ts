@@ -75,6 +75,9 @@ const group = (id: number, material_nombre: string) => ({
 /** `"lose"`: la petición se corta sin respuesta. */
 type Reply = "lose" | Record<string, unknown>;
 
+type NeedsReply = "fail" | ReturnType<typeof group>[];
+const never = new Promise<NeedsReply>(() => {});
+
 /** Respuesta de `GET /compras/ordenes/{id}/`; sin una, la orden no contesta (se corta). */
 type DetailReply = { status: number; body: unknown };
 const detail = (value: Order): DetailReply => ({ status: 200, body: { ...value, piezas_recibidas: "0.0000", recepciones: [] } });
@@ -88,7 +91,13 @@ const mount = async (
   permissions: string[] = ["R-COMPRAS", "R-COMPRAS-OC", "C-COMPRAS-OC"],
 ) => {
   const sent: { key: string | undefined; body: string | null }[] = [];
-  const backend = { details: {} as Record<number, DetailReply>, detailReads: 0 };
+  const backend = {
+    details: {} as Record<number, DetailReply>,
+    detailReads: 0,
+    /** Respuesta de `agrupadas/`: grupos, un fallo o una promesa que la retiene. */
+    needs: [group(1, "TELA"), group(2, "PLAYERA")] as NeedsReply | Promise<NeedsReply>,
+    needsReads: 0,
+  };
   script ??= bundleForBrowser(
     [
       "react",
@@ -134,7 +143,11 @@ const mount = async (
       const next = backend.details[Number(orderId)];
       return next ? reply(next.body, next.status) : route.abort("internetdisconnected");
     }
-    if (path === "/compras/necesidades/agrupadas/") return reply([group(1, "TELA"), group(2, "PLAYERA")]);
+    if (path === "/compras/necesidades/agrupadas/") {
+      backend.needsReads += 1;
+      const needs = await backend.needs;
+      return needs === "fail" ? reply({ detail: "simulado" }, 500) : reply(needs);
+    }
     if (path.startsWith("/terceros/")) return reply([{ id: 8, nombre: "EDER" }]);
     if (request.resourceType() !== "document") return reply({});
     if (path !== "/") return route.fulfill({ status: 200, contentType: "text/html", body: "<h1>Detalle</h1>" });
@@ -149,6 +162,8 @@ const mount = async (
 };
 
 const notice = (page: Page) => page.getByRole("region", { name: /Se registraron 2 órdenes de compra/ });
+const need = (page: Page, name: string) => page.getByRole("checkbox", { name: new RegExp(`pendientes de ${name}`) });
+const needRow = (page: Page, name: string) => page.locator("#root li").filter({ has: need(page, name) });
 const rows = (page: Page) => notice(page).getByRole("listitem");
 const pushed = (page: Page) => page.evaluate(() => (window as unknown as { __pushed: string[] }).__pushed);
 const createButton = (page: Page) => page.getByRole("button", { name: "Crear orden de compra" });
@@ -333,4 +348,105 @@ test.describe("lote mixto: dos OC", () => {
       await expect(page.locator("#toasts")).not.toContainText(/borrador|cancelada/i);
     });
   }
+});
+
+test.describe("lo ya pedido no se vuelve a elegir", () => {
+  const mixed = () => response(order(41, "MP"), order(42, "PT"));
+
+  for (const [name, needs] of [
+    ["tarda", never],
+    ["falla", "fail"],
+  ] as const) {
+    test(`si la relectura ${name}, queda En OC, sin total y sin poder elegirse`, async ({ page }) => {
+      const { backend } = await mount(page, [mixed()]);
+      await expect(needRow(page, "TELA")).toContainText("5 PZA");
+      backend.needs = needs;
+      await createBatch(page);
+      await expect(notice(page)).toBeVisible();
+      await expect.poll(() => backend.needsReads).toBeGreaterThan(1);
+      if (needs === "fail") await expect(page.locator("#toasts")).toContainText("No se pudo actualizar la información.");
+      for (const material of ["TELA", "PLAYERA"]) {
+        await expect(need(page, material)).toBeDisabled();
+        await expect(needRow(page, material)).toContainText(/Total a pedir—/i);
+        await expect(needRow(page, material)).not.toContainText("5 PZA");
+      }
+      await needRow(page, "TELA").getByRole("button", { name: "Ver 1" }).click();
+      await expect(needRow(page, "TELA")).toContainText("En OC");
+    });
+  }
+
+  test("una lectura anterior al alta que llega tarde no lo regresa a pendiente", async ({ page }) => {
+    const { backend } = await mount(page, [mixed()]);
+    let release: (value: NeedsReply) => void = () => {};
+    backend.needs = new Promise<NeedsReply>((resolve) => (release = resolve));
+    await page.getByRole("button", { name: "Actualizar" }).click();
+    await expect.poll(() => backend.needsReads).toBe(2);
+    backend.needs = never;
+    await createBatch(page);
+    await expect(need(page, "TELA")).toBeDisabled();
+
+    const late = page.waitForResponse((r) => r.url().endsWith("/agrupadas/"));
+    release([group(1, "TELA"), group(2, "PLAYERA")]);
+    await (await late).finished();
+    await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 200)));
+    await expect(need(page, "TELA")).toBeDisabled();
+    await expect(need(page, "PLAYERA")).toBeDisabled();
+  });
+
+  test("lo que no se pidió de un material sigue disponible", async ({ page }) => {
+    const { backend } = await mount(page, [mixed()]);
+    const tela = group(1, "TELA");
+    tela.necesidades.push({ ...tela.necesidades[0], id: 11, referencia: "P-2" });
+    backend.needs = [tela, group(2, "PLAYERA")];
+    await page.getByRole("button", { name: "Actualizar" }).click();
+    await needRow(page, "TELA").getByRole("button", { name: "Ver 2" }).click();
+    await page.getByRole("checkbox", { name: "Seleccionar necesidad de P-1" }).check();
+    await need(page, "PLAYERA").check();
+    backend.needs = never;
+    await createButton(page).click();
+    await expect(notice(page)).toBeVisible();
+    await expect(page.getByRole("checkbox", { name: "Seleccionar necesidad de P-1" })).toBeDisabled();
+    await expect(needRow(page, "TELA")).toContainText(/Total a pedir—/i);
+    await need(page, "TELA").check();
+    await expect(page.getByText("1 necesidad de 1 material")).toBeVisible();
+  });
+
+  test("un reenvío con una OC cancelada no marca nada: manda la relectura", async ({ page }) => {
+    const { backend } = await mount(page, ["lose", response(order(41, "MP", 6), order(42, "PT"))]);
+    await createBatch(page);
+    await expect(retryButton(page)).toBeVisible();
+    // Al cancelarse la MP, la tela volvió a pendiente; la siguiente lectura falla.
+    backend.needs = [group(1, "TELA")];
+    await page.getByRole("button", { name: "Actualizar" }).click();
+    await expect(need(page, "PLAYERA")).toHaveCount(0);
+    const reads = backend.needsReads;
+    backend.needs = "fail";
+    await retryButton(page).click();
+    await expect(notice(page)).toBeVisible();
+    await expect.poll(() => backend.needsReads).toBeGreaterThan(reads);
+    await expect(need(page, "TELA")).toBeEnabled();
+    await expect(needRow(page, "TELA")).toContainText("5 PZA");
+  });
+
+  test("una necesidad elegida que otra sesión compró no cuenta ni se envía", async ({ page }) => {
+    const { backend, sent } = await mount(page, [response(order(42, "PT"))]);
+    await need(page, "TELA").check();
+    await need(page, "PLAYERA").check();
+    await expect(page.getByText("2 necesidades de 2 materiales")).toBeVisible();
+    backend.needs = [group(2, "PLAYERA")];
+    await page.getByRole("button", { name: "Actualizar" }).click();
+    await expect(page.getByText("1 necesidad de 1 material")).toBeVisible();
+    await createButton(page).click();
+    await expect.poll(() => sent.length).toBe(1);
+    expect(JSON.parse(sent[0].body!)).toEqual({ proveedor: 8, necesidades: [20] });
+  });
+
+  test("si todo lo elegido desaparece, la barra también", async ({ page }) => {
+    const { backend } = await mount(page, []);
+    await need(page, "TELA").check();
+    await expect(createButton(page)).toBeVisible();
+    backend.needs = [group(2, "PLAYERA")];
+    await page.getByRole("button", { name: "Actualizar" }).click();
+    await expect(createButton(page)).toHaveCount(0);
+  });
 });
