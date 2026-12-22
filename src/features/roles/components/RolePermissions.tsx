@@ -12,7 +12,7 @@ import { useMutationLock } from "@/src/hooks/useMutationLock";
 import { usePermissions } from "../../permissions/hooks/usePermissions";
 import { Permission } from "../../permissions/interfaces/permission.interface";
 import { Role } from "../interfaces/role.interface";
-import { useOpeningRead } from "../hooks/useOpeningRead";
+import { useOpeningRead } from "@/src/hooks/useOpeningRead";
 import { useRolePermissions } from "../hooks/useRolePermissions";
 import {
   updateRolePermissionsMutationKey,
