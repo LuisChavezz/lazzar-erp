@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { FolioLink } from "@/src/components/FolioLink";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
@@ -25,10 +25,12 @@ import {
   useOcFromNeedsPendingCreate,
   usePurchaseNeedGroups,
 } from "../hooks/usePurchaseNeeds";
-import type { CreateOcFromNeedsPayload } from "../services/actions";
+import { createdPurchaseOrders, type CreateOcFromNeedsPayload } from "../services/actions";
 import { formatUltimoCosto, showsUltimoCosto, type PurchaseNeedGroup } from "../utils/normalizeNeedGroup";
 import { usePurchaseAmountsVisibility } from "@/src/features/purchase-orders/hooks/usePurchaseAmountsVisibility";
 import type { PurchaseNeed } from "@/src/features/pre-orders/interfaces/pre-order.interface";
+import type { PurchaseOrder } from "@/src/features/purchase-orders/interfaces/purchase-order.interface";
+import { CreatedOrdersNotice } from "./CreatedOrdersNotice";
 
 const LINK_CLASS = "font-mono text-xs font-semibold";
 
@@ -49,7 +51,8 @@ function daysUntil(value: string | null, now: number | null): number | null {
 /**
  * Necesidades de compra agrupadas por material: compras ve, por ejemplo,
  * "DRY OXFORD · 47 M en 6 pedidos, el más urgente para el 14 nov", elige
- * las necesidades, el proveedor y crea UNA orden de compra consolidada.
+ * las necesidades, el proveedor y crea la orden de compra consolidada (dos si
+ * mezcla materia prima y producto terminado).
  * El reparto al recibir lo hace el backend (por fecha requerida).
  */
 export function PurchaseNeedsView() {
@@ -70,15 +73,32 @@ export function PurchaseNeedsView() {
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [proveedor, setProveedor] = useState("");
 
-  /** La OC quedó creada (del alta o de su reenvío): se limpia la selección y se abre. */
-  const openCreated = (ocId: number) => {
+  // Las OC de un lote mixto (EC-1163); `id` nuevo en cada alta. Queda hasta que
+  // el usuario lo cierra u otro lote mixto lo reemplaza.
+  const [created, setCreated] = useState<{ id: number; orders: PurchaseOrder[] } | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  /**
+   * Lo creado (del alta o de su reenvío): se limpia la selección. Una sola OC se
+   * abre; con dos no se navega, porque abrir una escondería la otra.
+   */
+  const handleCreated = (orders: PurchaseOrder[]) => {
     setSelected(new Set());
     setProveedor("");
-    router.push(`/procurement/purchase-orders/${ocId}`);
+    if (orders.length > 1) {
+      setCreated((current) => ({ id: (current?.id ?? 0) + 1, orders }));
+      return;
+    }
+    router.push(`/procurement/purchase-orders/${orders[0].id}`);
+  };
+  const dismissCreated = () => {
+    setCreated(null);
+    // El botón con el foco desaparece: el foco vuelve a la vista, no al `body`.
+    rootRef.current?.focus();
   };
   // Con la respuesta perdida, la OC pudo crearse (EC-1098): no se consolida
   // otra hasta "Reintentar envío", que manda el mismo cuerpo con la misma clave.
-  const pendingCreate = useOcFromNeedsPendingCreate({ onOpen: openCreated });
+  const pendingCreate = useOcFromNeedsPendingCreate({ onCreated: handleCreated });
   const isBlocked = pendingCreate.isBlocked;
   const isBusy = create.isPending || pendingCreate.isRetrying;
 
@@ -120,7 +140,7 @@ export function PurchaseNeedsView() {
     create.mutate(submission, {
       onSuccess: (res) => {
         pendingCreate.clear();
-        openCreated(res.orden_compra.id);
+        handleCreated(createdPurchaseOrders(res));
       },
       onError: (error) => {
         // Sin respuesta, la OC pudo crearse: el envío queda pendiente. Otro
@@ -150,7 +170,14 @@ export function PurchaseNeedsView() {
   }
 
   return (
-    <div className="space-y-4 pb-28">
+    <div ref={rootRef} tabIndex={-1} className="space-y-4 pb-28 outline-none">
+      {/* Región viva montada SIEMPRE: así el lector anuncia el aviso al aparecer.
+          Vacía no se oculta (dejaría de anunciar), solo pierde su margen. */}
+      <div role="status" className="empty:mb-0!">
+        {created && (
+          <CreatedOrdersNotice key={created.id} orders={created.orders} onDismiss={dismissCreated} />
+        )}
+      </div>
       {isBlocked && (
         <PendingCreateNotice
           id={PENDING_NOTE_ID}
@@ -164,7 +191,7 @@ export function PurchaseNeedsView() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-slate-600 dark:text-slate-300">
           Lo que les falta a las pre-órdenes (pedidos especiales y resurtidos), juntado por material. Elige las necesidades y crea
-          una sola orden de compra.
+          la orden de compra; si mezclas materia prima y producto terminado, se crean dos.
         </p>
         <button
           type="button"
@@ -316,7 +343,9 @@ export function PurchaseNeedsView() {
                 {selected.size} {selected.size === 1 ? "necesidad" : "necesidades"} de{" "}
                 {selectedGroups.length} {selectedGroups.length === 1 ? "material" : "materiales"}
               </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400">Se crea una sola OC en borrador.</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Se crea en borrador. Si mezclas materia prima y producto terminado, se crean dos órdenes.
+              </p>
             </div>
             <div className="w-64">
               <FormSelect

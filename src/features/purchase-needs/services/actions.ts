@@ -29,13 +29,25 @@ export const getNeeds = async (params?: {
 
 /**
  * Respuesta de `POST /compras/ordenes/desde-necesidades/` (`201`, también al
- * repetirse con la misma clave): la OC creada, en Borrador, con la forma del
- * serializer de órdenes (`compras/api/views.py`, `_respuesta_desde_necesidades`,
- * nucleo-erp#1879).
+ * repetirse con la misma clave): las OC creadas, con la forma del serializer de
+ * órdenes (`compras/api/views.py`, `_respuesta_desde_necesidades`,
+ * nucleo-erp#1879). Un lote que mezcla materia prima y producto terminado crea
+ * DOS (EC-1155). Nacen en Borrador, pero la repetición las trae en su estado
+ * actual y sin las que ya se eliminaron.
  */
 export interface CreateOcFromNeedsResponse {
+  /** La primera de `ordenes_compra` (en un lote mixto, la de materia prima). */
   orden_compra: PurchaseOrder;
+  /** Todas, la de materia prima primero. Opcional: un backend anterior no la manda. */
+  ordenes_compra?: PurchaseOrder[];
 }
+
+/** Las OC de la respuesta; sin `ordenes_compra`, la única que trae. */
+export const createdPurchaseOrders = ({
+  orden_compra,
+  ordenes_compra,
+}: CreateOcFromNeedsResponse): PurchaseOrder[] =>
+  ordenes_compra?.length ? ordenes_compra : [orden_compra];
 
 /** Cuerpo de `desde-necesidades/`: el proveedor y las necesidades a consolidar. */
 export interface CreateOcFromNeedsPayload {
@@ -44,11 +56,12 @@ export interface CreateOcFromNeedsPayload {
 }
 
 /**
- * Una sola OC en Borrador con las necesidades elegidas.
+ * OC en Borrador con las necesidades elegidas: una, o dos si mezclan materia
+ * prima y producto terminado ({@link createdPurchaseOrders}).
  *
  * Viaja con `Idempotency-Key` y el cuerpo YA SERIALIZADO (ver
  * `usePendingCreate`): un reenvío lleva exactamente los mismos bytes y responde
- * la OC ya creada (`201`, su estado actual) en lugar del `400` "Solo se
+ * lo ya creado (`201`, su estado actual) en lugar del `400` "Solo se
  * consolidan necesidades pendientes." que daba sin clave (nucleo-erp#1879).
  */
 export const createOcFromNeeds = async ({ key, body }: CreateSubmission): Promise<CreateOcFromNeedsResponse> => {

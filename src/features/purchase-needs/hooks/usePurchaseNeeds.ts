@@ -9,9 +9,16 @@ import {
   pendingCreateCancelledMessage,
   pendingCreateUnconfirmedMessage,
 } from "@/src/utils/pendingCreateOutcome";
-import { createOcFromNeeds, getNeedGroups, type CreateOcFromNeedsResponse } from "../services/actions";
+import {
+  createdPurchaseOrders,
+  createOcFromNeeds,
+  getNeedGroups,
+  type CreateOcFromNeedsResponse,
+} from "../services/actions";
+import { severalOrdersCreatedTitle } from "../utils/createdOrders";
 import { PRE_ORDERS_KEY } from "@/src/features/pre-orders/constants/preOrdersQueryKeys";
 import { isPurchaseOrderCancelled } from "@/src/features/purchase-orders/constants/purchaseOrderStatus";
+import type { PurchaseOrder } from "@/src/features/purchase-orders/interfaces/purchase-order.interface";
 
 /**
  * Necesidades agrupadas por material. Llave `["purchase-needs", "grouped"]`.
@@ -41,7 +48,7 @@ export const CREATE_OC_FROM_NEEDS_MUTATION_KEY = ["create-oc-from-needs"] as con
 
 const FALLBACK = "No se pudo crear la orden de compra.";
 
-/** Lo que mueve la OC consolidada: necesidades, órdenes y pre-órdenes. */
+/** Lo que mueve el alta desde necesidades: necesidades, órdenes y pre-órdenes. */
 const refreshAfterCreate = (queryClient: QueryClient) =>
   Promise.all(
     [["purchase-needs"], ["purchase-orders"], PRE_ORDERS_KEY].map((queryKey) =>
@@ -50,11 +57,18 @@ const refreshAfterCreate = (queryClient: QueryClient) =>
   );
 
 /**
- * Lo que sigue al `201`, del alta o de su reenvío (que trae la OC en su estado
- * ACTUAL: si ya se canceló, lo dice).
+ * Lo que sigue al `201`, del alta o de su reenvío (que trae cada OC en su estado
+ * ACTUAL: si ya se canceló, lo dice). Con varias, el toast solo dice cuántas: el
+ * estatus de cada una lo muestra `CreatedOrdersNotice`.
  */
-const announceCreated = (queryClient: QueryClient, { orden_compra }: CreateOcFromNeedsResponse) => {
+const announceCreated = (queryClient: QueryClient, response: CreateOcFromNeedsResponse) => {
   void refreshAfterCreate(queryClient);
+  const orders = createdPurchaseOrders(response);
+  if (orders.length > 1) {
+    toast.success(severalOrdersCreatedTitle(orders.length));
+    return;
+  }
+  const [orden_compra] = orders;
   if (isPurchaseOrderCancelled(orden_compra.estatus)) {
     toast(pendingCreateCancelledMessage("orden de compra"), { icon: "ℹ️" });
     return;
@@ -72,7 +86,7 @@ export const ocFromNeedsErrorMessage = (error: unknown): string =>
     ? pendingCreateUnconfirmedMessage(error, "orden de compra")
     : (firstDrfFieldMessage(error) ?? extractErrorMessage(error, FALLBACK));
 
-/** Crea UNA OC consolidada (primer envío; ver `useOcFromNeedsPendingCreate`). */
+/** Crea la OC consolidada, o dos en un lote mixto (primer envío; ver `useOcFromNeedsPendingCreate`). */
 export const useCreateOcFromNeeds = () => {
   const queryClient = useQueryClient();
   return useMutation({
@@ -90,10 +104,14 @@ export const useCreateOcFromNeeds = () => {
 /**
  * La OC desde necesidades PENDIENTE (EC-1098, `usePendingCreate`): con la
  * respuesta perdida no se consolida otra hasta "Reintentar envío", que reenvía
- * el mismo cuerpo con la misma clave y responde la OC ya creada. `onOpen` lleva
- * a la OC registrada, como el alta normal.
+ * el mismo cuerpo con la misma clave y responde lo ya creado. `onCreated` recibe
+ * las OC registradas, como el alta normal.
  */
-export const useOcFromNeedsPendingCreate = ({ onOpen }: { onOpen: (ocId: number) => void }) => {
+export const useOcFromNeedsPendingCreate = ({
+  onCreated,
+}: {
+  onCreated: (orders: PurchaseOrder[]) => void;
+}) => {
   const queryClient = useQueryClient();
   return usePendingCreate<CreateOcFromNeedsResponse, null>({
     mutationKey: CREATE_OC_FROM_NEEDS_MUTATION_KEY,
@@ -102,7 +120,7 @@ export const useOcFromNeedsPendingCreate = ({ onOpen }: { onOpen: (ocId: number)
     refresh: () => void refreshAfterCreate(queryClient),
     onCreated: (res) => {
       announceCreated(queryClient, res);
-      onOpen(res.orden_compra.id);
+      onCreated(createdPurchaseOrders(res));
     },
     onFailed: (error) => toast.error(ocFromNeedsErrorMessage(error)),
   });
