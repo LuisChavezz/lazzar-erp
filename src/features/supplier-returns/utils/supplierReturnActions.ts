@@ -1,6 +1,13 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { STOCK_MOVEMENTS_QUERY_KEY } from "@/src/constants/stockQueryKeys";
+import {
+  INVENTORY_PIPELINE_QUERY_KEY,
+  STOCK_DIGITAL_QUERY_KEY,
+  STOCK_MOVEMENTS_QUERY_KEY,
+} from "@/src/constants/stockQueryKeys";
 import { DOCUMENT_AUDIT_QUERY_KEY } from "@/src/features/document-audit/hooks/useDocumentAuditList";
+import { invalidatePreOrderSync } from "@/src/features/pre-orders/hooks/invalidatePreOrderSync";
+import { purchaseOrderReceiptKpisQueryKey } from "@/src/features/purchase-order-receipts/hooks/usePurchaseOrderReceiptKpis";
+import { invalidateReceiptOrderOptions } from "@/src/features/purchase-orders/utils/invalidateReceiptOrderOptions";
 import type { WmsCancelDialogContent } from "@/src/features/wms-cancellations/components/WmsCancelDialog";
 import type { WmsCancelAction } from "@/src/features/wms-cancellations/hooks/useWmsCancelMutation";
 import { mergeCachedRecord, patchCachedRowById, pickPresentFields } from "@/src/utils/cachedRows";
@@ -17,7 +24,14 @@ import {
  * detalles y pendientes (`["supplier-returns"]`), la bandera
  * `tiene_devolucion_pendiente` de Calidad y su selector
  * (`["quality-inspections"]`), el movimiento de inventario de delta 0 que deja
- * (listado de movimientos) y la bitácora. Sin esperarse: el diálogo cierra en
+ * (listado de movimientos) y la bitácora.
+ *
+ * Además, devolver material en CUARENTENA lo vuelve un rechazo definitivo y
+ * cancelar la devolución lo regresa a cuarentena (EC-1155, `_recalcular_origen`
+ * del backend). Eso mueve el estatus de la OC o la OP, si se puede volver a
+ * recibir, lo pendiente por recibir (pipeline y stock digital), el cumplimiento
+ * de Recepciones y las necesidades con sus pre-órdenes. La respuesta no dice si
+ * pasó, así que se relee siempre (EC-1163). Sin esperarse: el diálogo cierra en
  * cuanto responde el backend.
  */
 export const refreshAfterSupplierReturnChange = (queryClient: QueryClient) => {
@@ -25,6 +39,13 @@ export const refreshAfterSupplierReturnChange = (queryClient: QueryClient) => {
   void queryClient.invalidateQueries({ queryKey: ["quality-inspections"] });
   void queryClient.invalidateQueries({ queryKey: STOCK_MOVEMENTS_QUERY_KEY });
   void queryClient.invalidateQueries({ queryKey: DOCUMENT_AUDIT_QUERY_KEY });
+  void queryClient.invalidateQueries({ queryKey: ["purchase-orders"] });
+  void queryClient.invalidateQueries({ queryKey: ["production-orders"] });
+  void invalidateReceiptOrderOptions(queryClient);
+  void queryClient.invalidateQueries({ queryKey: purchaseOrderReceiptKpisQueryKey });
+  void queryClient.invalidateQueries({ queryKey: INVENTORY_PIPELINE_QUERY_KEY });
+  void queryClient.invalidateQueries({ queryKey: STOCK_DIGITAL_QUERY_KEY });
+  void invalidatePreOrderSync(queryClient);
 };
 
 /** Campos de la cancelación que se escriben en la fila y el detalle en caché. */

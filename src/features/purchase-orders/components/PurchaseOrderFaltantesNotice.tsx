@@ -9,7 +9,7 @@ interface PurchaseOrderFaltantesNoticeProps {
   order: PurchaseOrderFaltantesSource;
   /** Id del aviso: "Confirmar" lo referencia con `aria-describedby`. */
   id: string;
-  /** El usuario puede editar la orden (`E-COMPRAS-OC` y estatus editable). */
+  /** El usuario puede editar la orden (`E-COMPRAS-OC`, estatus editable y sin recepciones). */
   canEdit: boolean;
 }
 

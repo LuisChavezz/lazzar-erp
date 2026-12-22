@@ -2,10 +2,10 @@ import type { StatusBadgeConfigEntry } from "@/src/components/StatusBadge";
 
 /**
  * Valores de `PurchaseOrder.estatus` confirmados contra el backend
- * (`OrdenCompra.estatus`). `BORRADOR` es el default del modelo Django pero
- * nunca lo asigna el único flujo real de creación (`POST
- * /compras/ordenes/onboarding/` siempre asigna `PENDIENTE`); solo ocurriría
- * si una orden se creara fuera de la API (admin/shell). `CANCELADA` la asigna
+ * (`OrdenCompra.estatus`). El alta normal (`POST /compras/ordenes/onboarding/`)
+ * crea la orden en `PENDIENTE`; las de Necesidades de compra (`POST
+ * /compras/ordenes/desde-necesidades/`) nacen en `BORRADOR`, sin precios ni
+ * almacén, y pasan a `PENDIENTE` al editarlas. `CANCELADA` la asigna
  * `POST /compras/ordenes/{id}/cancelar/`; es TERMINAL (el backend rechaza
  * edición, confirmación y recepción) y la orden sigue visible en listado y
  * detalle con su `motivo_cancelacion`.
@@ -65,6 +65,16 @@ export const isPurchaseOrderUnconfirmed = (estatus: number) =>
  */
 export const isPurchaseOrderEditable = (estatus: number) =>
   isPurchaseOrderUnconfirmed(estatus) || estatus === PURCHASE_ORDER_STATUS.AUTORIZADA;
+
+/**
+ * Por qué el DETALLE bloquea "Editar" (EC-1163), o `undefined` si no: el backend
+ * rechaza la edición con cualquier recepción, también cancelada. Es el texto de
+ * su `400 {"recepciones"}`. El listado no trae las recepciones y no lo sabe.
+ */
+export const purchaseOrderEditBlockedReason = (order: { recepciones: readonly unknown[] }) =>
+  order.recepciones.length > 0
+    ? "La orden tiene recepciones registradas y no puede modificarse."
+    : undefined;
 
 /**
  * Borrador, pendiente o autorizada — la orden puede CANCELARSE (queda en

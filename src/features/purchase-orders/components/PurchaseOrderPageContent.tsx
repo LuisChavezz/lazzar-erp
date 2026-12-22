@@ -51,6 +51,7 @@ import {
   isPurchaseOrderEditable,
   isPurchaseOrderFullyRejected,
   isPurchaseOrderUnconfirmed,
+  purchaseOrderEditBlockedReason,
   purchaseOrderStatusEntry,
 } from "../constants/purchaseOrderStatus";
 import { confirmBlockedReason } from "../constants/purchaseOrderFaltantes";
@@ -818,6 +819,9 @@ export function PurchaseOrderPageContent({
   // Mismas reglas de estatus que el menú del listado.
   const showConfirm = canConfirm && isPurchaseOrderUnconfirmed(data.estatus);
   const showEdit = canEdit && isPurchaseOrderEditable(data.estatus);
+  // Con recepciones el backend rechaza la edición (EC-1163).
+  const editBlocked = showEdit ? purchaseOrderEditBlockedReason(data) : undefined;
+  const editBlockedId = `oc-${data.id}-editar-bloqueado`;
   const isConfirmPending = confirmPendingIds.includes(data.id);
   const isDeletePending = deletePendingIds.includes(data.id);
   // Lo que el backend dice que falta para autorizarla (`undefined` = nada).
@@ -937,10 +941,18 @@ export function PurchaseOrderPageContent({
               derecha (en la misma línea no cambia nada: `grow` ya se llevó
               el espacio libre). */}
           <div className="ml-auto flex flex-wrap items-center gap-2">
+            {/* Con recepciones: bloqueado pero enfocable, como "Confirmar" con
+                faltantes; el motivo se lee debajo de la cabecera. */}
             {showEdit && (
               <Button
                 variant="secondary"
-                onClick={() => setIsEditOpen(true)}
+                onClick={() => {
+                  if (editBlocked === undefined) setIsEditOpen(true);
+                }}
+                aria-disabled={editBlocked !== undefined || undefined}
+                title={editBlocked}
+                aria-describedby={editBlocked ? editBlockedId : undefined}
+                className="aria-disabled:opacity-60 aria-disabled:cursor-not-allowed!"
               >
                 <EditIcon className="w-4 h-4" aria-hidden="true" />
                 Editar
@@ -994,13 +1006,18 @@ export function PurchaseOrderPageContent({
             <PurchaseOrderPdfButton order={data} />
           </div>
         </div>
+        {editBlocked && (
+          <p id={editBlockedId} className="mt-2 text-right text-xs text-slate-500 dark:text-slate-400">
+            {editBlocked}
+          </p>
+        )}
       </section>
 
       {/* Lo que le falta para confirmarse (EC-1137): solo con faltantes. */}
       <PurchaseOrderFaltantesNotice
         id={faltantesNoticeId}
         order={data}
-        canEdit={showEdit}
+        canEdit={showEdit && editBlocked === undefined}
       />
 
       {/* ── 2. Artículos ─────────────────────────────────────────────────── */}
