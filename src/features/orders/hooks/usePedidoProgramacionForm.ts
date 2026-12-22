@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { useForm, useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
+import { useMutationLock } from "@/src/hooks/useMutationLock";
 import type { FormFieldError } from "@/src/utils/getFieldError";
 import type { QuoteValidationIssue } from "@/src/features/quotes/utils/quoteValidationErrors";
 import type { PedidoProgramarContexto } from "../interfaces/pedido-programacion.interface";
@@ -17,9 +18,8 @@ import {
   getDestinoNoAplicableMessage,
   getPedidoDestinosAplicables,
 } from "../constants/pedidoProgramacion";
-import { getPedidoProgramarContexto } from "../services/actions";
 import { pedidoProgramarQueryKey } from "./usePedidoProgramarContexto";
-import { useProgramarPedido } from "./useProgramarPedido";
+import { programarPedidoMutationKey, useProgramarPedido } from "./useProgramarPedido";
 
 const LIST_ERROR_KEY = "programaciones";
 
@@ -28,8 +28,8 @@ const ROW_FIELD_PATH_RE = /^programaciones\.(\d+)\./;
 
 /**
  * Estado del formulario "Programar pedido". Molde de `useCreditNoteForm`:
- * errores indexados por ruta, claves estables por renglón, `safeParse` en el
- * submit y `mutateAsync` con `try/catch` (el toast sale de la mutación).
+ * errores indexados por ruta, claves estables por renglón y `safeParse` en el
+ * submit (el toast sale de la mutación).
  *
  * Recibe el contexto YA CARGADO (`GET .../programar/`): el diálogo solo monta
  * el formulario con datos de esta apertura, así que los valores iniciales se
@@ -50,7 +50,6 @@ export function usePedidoProgramacionForm({
 
   const queryClient = useQueryClient();
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [initialValues] = useState(() => createPedidoProgramacionFormValues(contexto.programacion_conf));
   const rowKeyCounter = useRef(initialValues.programaciones.length);
@@ -96,27 +95,15 @@ export function usePedidoProgramacionForm({
    * Por qué NO resetea el formulario: los valores iniciales viven en un
    * `useState` (misma referencia para siempre), así que `useForm` no ve cambiar
    * `defaultValues`; el contexto nuevo solo cambia `contexto`, del que se derivan
-   * `destinosAplicables`, `totalPiezas` y la tabla de tallas. Se lee con la acción directa y se
-   * escribe con `setQueryData`, no con `refetch`: un refetch FALLIDO pondría la
-   * query en error y el diálogo cambiaría el formulario por su `ErrorState`,
-   * perdiendo lo capturado. Si la relectura falla, se conserva el contexto actual.
+   * `destinosAplicables`, `totalPiezas` y la tabla de tallas. Si la relectura
+   * falla, `useOpeningRead` conserva el contexto actual y el formulario sigue.
+   *
+   * Se invalida la consulta en vez de leer por fuera de ella: así la relectura se
+   * cancela al cerrar o al guardar, y no llega tarde a la siguiente apertura con
+   * la programación anterior (EC-1161).
    */
-  const refreshContexto = async () => {
-    try {
-      const fresh = await getPedidoProgramarContexto(pedidoId);
-      // Solo con el diálogo aún abierto: escribir tras el cierre crearía la
-      // entrada con el `gcTime` por defecto y la próxima apertura podría
-      // montar el formulario con estos datos (ver `usePedidoProgramarContexto`).
-      const query = queryClient
-        .getQueryCache()
-        .find({ queryKey: pedidoProgramarQueryKey(pedidoId), exact: true });
-      if (query && query.getObserversCount() > 0) {
-        queryClient.setQueryData(pedidoProgramarQueryKey(pedidoId), fresh);
-      }
-    } catch {
-      // El 400 original ya se mostró; sin contexto nuevo no hay nada que recalcular.
-    }
-  };
+  const refreshContexto = () =>
+    queryClient.invalidateQueries({ queryKey: pedidoProgramarQueryKey(pedidoId), exact: true });
 
   const applyServerIssues = (issues: QuoteValidationIssue[]) => {
     setErrors((prev) => {
@@ -131,13 +118,14 @@ export function usePedidoProgramacionForm({
     }
   };
 
-  const { mutateAsync: programarMutation, isPending: isSaving } = useProgramarPedido({
+  const { mutate: programar } = useProgramarPedido(pedidoId, {
     onValidationError: applyServerIssues,
   });
+  const saveLock = useMutationLock(programarPedidoMutationKey(pedidoId));
 
   const form = useForm({
     defaultValues: initialValues,
-    onSubmit: async ({ value }) => {
+    onSubmit: ({ value }) => {
       const parsed = createPedidoProgramacionSchema(totalPiezas, destinosAplicables).safeParse(
         value,
       );
@@ -150,25 +138,21 @@ export function usePedidoProgramacionForm({
         setErrors(nextErrors);
         return;
       }
+      // Candado síncrono: `isPending` llega un render tarde para un doble clic.
+      if (!saveLock.isIdle()) return;
       setErrors({});
-      setIsSubmitting(true);
-      try {
-        // Lista COMPLETA (reemplazo total) con destino, cantidad y comentarios
-        // (`null` si está vacío). La fecha y el usuario los sella el servidor.
-        await programarMutation({
-          pedidoId,
-          payload: {
-            programaciones: parsed.data.programaciones.map(
-              ({ destino, cantidad, comentarios }) => ({ destino, cantidad, comentarios }),
-            ),
-          },
-        });
-        onSuccess?.();
-      } catch {
-        // Ya repartido por `useProgramarPedido` (errores de campo + toast).
-      } finally {
-        setIsSubmitting(false);
-      }
+      // Lista COMPLETA (reemplazo total) con destino, cantidad y comentarios
+      // (`null` si está vacío). La fecha y el usuario los sella el servidor. El
+      // cierre va en el callback de ESTA llamada, que no corre si el formulario
+      // ya se desmontó: así no cierra una apertura posterior.
+      programar(
+        {
+          programaciones: parsed.data.programaciones.map(
+            ({ destino, cantidad, comentarios }) => ({ destino, cantidad, comentarios }),
+          ),
+        },
+        { onSuccess: () => onSuccess?.() },
+      );
     },
   });
 
@@ -246,7 +230,7 @@ export function usePedidoProgramacionForm({
     excedeTotal,
     destinosAplicables,
     hayDestinosNoAplicables,
-    isPending: isSubmitting || isSaving,
+    isPending: saveLock.isRunning,
     getError,
     getDestinoError,
     clearError,
