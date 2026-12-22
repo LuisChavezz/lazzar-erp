@@ -2,10 +2,14 @@
 
 import { useEffect, useId, useRef } from "react";
 import { FolioLink } from "@/src/components/FolioLink";
+import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
+import { useRouteAccess } from "@/src/hooks/useRouteAccess";
+import { isNotFoundError } from "@/src/utils/drfWriteErrors";
 import { CheckCircleIcon, CloseIcon } from "@/src/components/Icons";
 import { StatusBadge } from "@/src/components/StatusBadge";
 import { purchaseOrderDetailHref } from "@/src/features/purchase-orders/constants/purchaseOrderDetailOrigins";
 import { purchaseOrderStatusEntry } from "@/src/features/purchase-orders/constants/purchaseOrderStatus";
+import { purchaseOrderQueryOptions } from "@/src/features/purchase-orders/hooks/usePurchaseOrder";
 import { tipoCompraLabel } from "@/src/features/purchase-orders/constants/purchaseOrderTipoCompra";
 import type { PurchaseOrder } from "@/src/features/purchase-orders/interfaces/purchase-order.interface";
 import { severalOrdersCreatedTitle } from "../utils/createdOrders";
@@ -17,8 +21,8 @@ interface CreatedOrdersNoticeProps {
 
 /**
  * Las OC que creó un lote mixto de Necesidades (EC-1163), cada una con su tipo y
- * el estatus que respondió el backend. Se queda en pantalla hasta que el usuario
- * la cierra. Cada OC se abre en OTRA pestaña para no perder el acceso a la otra;
+ * su estatus vigente (`CreatedOrderRow`). Se queda en pantalla hasta que el usuario
+ * lo cierra. Cada OC se abre en OTRA pestaña para no perder el acceso a la otra;
  * sin `R-COMPRAS-OC` es texto (`FolioLink`).
  *
  * Al aparecer toma el foco: el botón que creó las OC desaparece con la
@@ -27,6 +31,8 @@ interface CreatedOrdersNoticeProps {
  */
 export function CreatedOrdersNotice({ orders, onDismiss }: CreatedOrdersNoticeProps) {
   const titleId = useId();
+  const { isPending, canOpen } = useRouteAccess();
+  const canRead = canOpen(purchaseOrderDetailHref(orders[0].id));
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
     ref.current?.focus();
@@ -51,38 +57,15 @@ export function CreatedOrdersNotice({ orders, onDismiss }: CreatedOrdersNoticePr
           La materia prima y el producto terminado se compran en órdenes separadas.
         </p>
         <ul className="mt-2 space-y-1.5">
-          {orders.map((order) => {
-            const label = order.folio ?? `#${order.id}`;
-            return (
-              <li
-                key={order.id}
-                className="flex flex-wrap items-center gap-x-3 gap-y-1 text-slate-700 dark:text-slate-200"
-              >
-                <FolioLink
-                  href={purchaseOrderDetailHref(order.id)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  title="Ver detalle"
-                  aria-label={`${label}, abrir en otra pestaña`}
-                  className="font-mono font-semibold"
-                >
-                  {label}
-                </FolioLink>
-                <span>{tipoCompraLabel(order.tipo_compra, order.tipo_compra_label)}</span>
-                <StatusBadge
-                  status={String(order.estatus)}
-                  config={{
-                    [String(order.estatus)]: purchaseOrderStatusEntry(
-                      order.estatus,
-                      order.estatus_label,
-                      order.saldo_cerrado,
-                    ),
-                  }}
-                />
-              </li>
-            );
-          })}
+          {orders.map((order) => (
+            <CreatedOrderRow key={order.id} created={order} canRead={canRead} />
+          ))}
         </ul>
+        {!isPending && !canRead && (
+          <p className="mt-2 text-xs text-emerald-800 dark:text-emerald-300">
+            El estatus es el que tenían al mostrarse este aviso.
+          </p>
+        )}
       </div>
       <button
         type="button"
@@ -93,5 +76,64 @@ export function CreatedOrdersNotice({ orders, onDismiss }: CreatedOrdersNoticePr
         <CloseIcon className="w-4 h-4" aria-hidden="true" />
       </button>
     </section>
+  );
+}
+
+/**
+ * Una OC del aviso, al día: se lee su detalle al aparecer y cada vez que la
+ * pestaña recupera el foco, porque el usuario la trabaja en otra (le pone
+ * precio, la confirma y entonces recibe su folio). Solo con acceso a la OC.
+ *
+ * `created` (la respuesta del alta) es solo lo que se PINTA hasta la primera
+ * lectura: nunca entra a la caché `["purchase-orders", id]`, que es la del
+ * detalle, porque no trae `piezas_recibidas` y de ella depende "Cerrar saldo".
+ * Una lectura fallida conserva lo último, sin toast; un 404 la da por no
+ * disponible.
+ */
+function CreatedOrderRow({ created, canRead }: { created: PurchaseOrder; canRead: boolean }) {
+  const { data, isDefinitiveError: isGone } = useGuardedQuery(
+    {
+      ...purchaseOrderQueryOptions(created.id),
+      enabled: canRead,
+      staleTime: 0,
+      refetchOnWindowFocus: true,
+    },
+    { toastId: "created-order-refetch-error", silent: true, isDefinitiveError: isNotFoundError },
+  );
+  const order = data ?? created;
+  const label = order.folio ?? `#${order.id}`;
+
+  return (
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 text-slate-700 dark:text-slate-200">
+      {isGone ? (
+        <span className="font-mono font-semibold">{label}</span>
+      ) : (
+        <FolioLink
+          href={purchaseOrderDetailHref(order.id)}
+          target="_blank"
+          rel="noopener noreferrer"
+          title="Ver detalle"
+          aria-label={`${label}, abrir en otra pestaña`}
+          className="font-mono font-semibold"
+        >
+          {label}
+        </FolioLink>
+      )}
+      <span>{tipoCompraLabel(order.tipo_compra, order.tipo_compra_label)}</span>
+      {isGone ? (
+        <span>Ya no está disponible</span>
+      ) : (
+        <StatusBadge
+          status={String(order.estatus)}
+          config={{
+            [String(order.estatus)]: purchaseOrderStatusEntry(
+              order.estatus,
+              order.estatus_label,
+              order.saldo_cerrado,
+            ),
+          }}
+        />
+      )}
+    </li>
   );
 }

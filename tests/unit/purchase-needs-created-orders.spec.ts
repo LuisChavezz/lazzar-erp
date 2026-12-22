@@ -27,10 +27,20 @@ const HARNESS = `
   var client = new query.QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: 900000, refetchOnWindowFocus: false } },
   });
+  // Quien abre el detalle DESPUÉS, en esta misma pestaña: la misma consulta que su página.
+  var usePurchaseOrder = window.__modules[7].usePurchaseOrder;
+  function Detail() {
+    var order = usePurchaseOrder(41).purchaseOrder;
+    return h("p", { "data-testid": "detalle" }, order ? "recibidas " + order.piezas_recibidas : "cargando");
+  }
+  function DetailProbe() {
+    var open = React.useState(false);
+    return open[0] ? h(Detail) : h("button", { onClick: function () { open[1](true); } }, "Abrir detalle");
+  }
   createRoot(document.getElementById("root")).render(
     h(SessionProvider, { session: window.__session, refetchOnWindowFocus: false },
       h(query.QueryClientProvider, { client: client },
-        h(Theme, null, h(View), h("div", { id: "toasts" }, h(Toaster))))));
+        h(Theme, null, h(View), h(DetailProbe), h("div", { id: "toasts" }, h(Toaster))))));
 `;
 
 type Order = ReturnType<typeof order>;
@@ -65,6 +75,11 @@ const group = (id: number, material_nombre: string) => ({
 /** `"lose"`: la petición se corta sin respuesta. */
 type Reply = "lose" | Record<string, unknown>;
 
+/** Respuesta de `GET /compras/ordenes/{id}/`; sin una, la orden no contesta (se corta). */
+type DetailReply = { status: number; body: unknown };
+const detail = (value: Order): DetailReply => ({ status: 200, body: { ...value, piezas_recibidas: "0.0000", recepciones: [] } });
+const failure = (status: number): DetailReply => ({ status, body: { detail: "simulado" } });
+
 let script: string | undefined;
 
 const mount = async (
@@ -73,6 +88,7 @@ const mount = async (
   permissions: string[] = ["R-COMPRAS", "R-COMPRAS-OC", "C-COMPRAS-OC"],
 ) => {
   const sent: { key: string | undefined; body: string | null }[] = [];
+  const backend = { details: {} as Record<number, DetailReply>, detailReads: 0 };
   script ??= bundleForBrowser(
     [
       "react",
@@ -82,6 +98,7 @@ const mount = async (
       "@/src/features/purchase-needs/components/PurchaseNeedsView",
       "react-hot-toast",
       "@radix-ui/themes",
+      "@/src/features/purchase-orders/hooks/usePurchaseOrder",
     ],
     {
       aliases: { axios: "node_modules/axios/dist/browser/axios.cjs" },
@@ -111,6 +128,12 @@ const mount = async (
       if (next === undefined || next === "lose") return route.abort("internetdisconnected");
       return reply(next, 201);
     }
+    const orderId = /^\/compras\/ordenes\/(\d+)\/$/.exec(path)?.[1];
+    if (orderId) {
+      backend.detailReads += 1;
+      const next = backend.details[Number(orderId)];
+      return next ? reply(next.body, next.status) : route.abort("internetdisconnected");
+    }
     if (path === "/compras/necesidades/agrupadas/") return reply([group(1, "TELA"), group(2, "PLAYERA")]);
     if (path.startsWith("/terceros/")) return reply([{ id: 8, nombre: "EDER" }]);
     if (request.resourceType() !== "document") return reply({});
@@ -122,7 +145,7 @@ const mount = async (
   await page.goto(ORIGIN);
   await expect.poll(async () => errors.length + (await page.getByText("TELA").count())).toBeGreaterThan(0);
   expect(errors).toEqual([]);
-  return { sent };
+  return { sent, backend };
 };
 
 const notice = (page: Page) => page.getByRole("region", { name: /Se registraron 2 órdenes de compra/ });
@@ -130,6 +153,9 @@ const rows = (page: Page) => notice(page).getByRole("listitem");
 const pushed = (page: Page) => page.evaluate(() => (window as unknown as { __pushed: string[] }).__pushed);
 const createButton = (page: Page) => page.getByRole("button", { name: "Crear orden de compra" });
 const retryButton = (page: Page) => page.getByRole("button", { name: "Reintentar envío" });
+
+/** La pestaña recupera el foco (lo que escucha TanStack Query). */
+const refocus = (page: Page) => page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
 
 const createBatch = async (page: Page) => {
   await page.getByRole("checkbox", { name: /pendientes de TELA/ }).check();
@@ -220,11 +246,64 @@ test.describe("lote mixto: dos OC", () => {
     expect(await pushed(page)).toEqual([]);
   });
 
-  test("sin `R-COMPRAS-OC` las OC son texto", async ({ page }) => {
-    await mount(page, [response(order(41, "MP"), order(42, "PT"))], ["R-COMPRAS", "C-COMPRAS-OC"]);
+  test("al volver a la pestaña muestra el estatus y el folio vigentes", async ({ page }) => {
+    const { backend } = await mount(page, [response(order(41, "MP"), order(42, "PT"))]);
+    backend.details = { 41: detail(order(41, "MP")), 42: detail(order(42, "PT")) };
+    await createBatch(page);
+    await expect(rows(page)).toHaveText([/#41.*Borrador/, /#42.*Borrador/]);
+    await expect.poll(() => backend.detailReads).toBe(2);
+
+    backend.details = { 41: detail(order(41, "MP", 3, "OC-9")), 42: detail(order(42, "PT", 6)) };
+    await refocus(page);
+    await expect(rows(page)).toHaveText([/^OC-9.*Autorizada/, /#42.*Cancelada/]);
+    await expect(notice(page).getByRole("link", { name: /OC-9/ })).toHaveAttribute("target", "_blank");
+  });
+
+  test("si la lectura falla conserva el último estatus, sin toasts de error", async ({ page }) => {
+    const { backend } = await mount(page, [response(order(41, "MP"), order(42, "PT"))]);
+    backend.details = { 41: detail(order(41, "MP", 3, "OC-9")), 42: detail(order(42, "PT", 2)) };
+    await createBatch(page);
+    await expect(rows(page)).toHaveText([/OC-9.*Autorizada/, /#42.*Pendiente a confirmar/]);
+
+    backend.details = { 41: failure(500), 42: failure(500) };
+    for (const reads of [4, 6]) {
+      await refocus(page);
+      await expect.poll(() => backend.detailReads).toBe(reads);
+    }
+    await expect(rows(page)).toHaveText([/OC-9.*Autorizada/, /#42.*Pendiente a confirmar/]);
+    await expect(notice(page).getByRole("link")).toHaveCount(2);
+    await expect(page.locator("#toasts")).not.toContainText(/No se pudo/);
+  });
+
+  test("una orden eliminada (404) se dice y pierde su enlace", async ({ page }) => {
+    const { backend } = await mount(page, [response(order(41, "MP"), order(42, "PT"))]);
+    backend.details = { 41: failure(404), 42: detail(order(42, "PT")) };
+    await createBatch(page);
+    await expect(rows(page)).toHaveText([/^#41.*Ya no está disponible$/, /^#42.*Borrador$/]);
+    await expect(notice(page).getByRole("link")).toHaveCount(1);
+  });
+
+  test("abrir el detalle lee el detalle REAL, no la respuesta del alta", async ({ page }) => {
+    const { backend } = await mount(page, [response(order(41, "MP"), order(42, "PT"))]);
+    await createBatch(page);
+    await expect(rows(page)).toHaveText([/#41.*Borrador/, /#42.*Borrador/]);
+    await expect.poll(() => backend.detailReads).toBe(2);
+    // Aún no ha contestado ninguna lectura: la caché del detalle sigue vacía.
+    await page.getByRole("button", { name: "Abrir detalle" }).click();
+    await expect(page.getByTestId("detalle")).toHaveText("cargando");
+    backend.details = { 41: detail(order(41, "MP")), 42: detail(order(42, "PT")) };
+    await refocus(page);
+    await expect(page.getByTestId("detalle")).toHaveText("recibidas 0.0000");
+  });
+
+  test("sin `R-COMPRAS-OC` las OC son texto, no se consultan y se dice de cuándo es el estatus", async ({ page }) => {
+    const { backend } = await mount(page, [response(order(41, "MP"), order(42, "PT"))], ["R-COMPRAS", "C-COMPRAS-OC"]);
     await createBatch(page);
     await expect(rows(page)).toHaveText([/#41/, /#42/]);
     await expect(notice(page).getByRole("link")).toHaveCount(0);
+    await expect(notice(page)).toContainText("El estatus es el que tenían al mostrarse este aviso.");
+    await refocus(page);
+    expect(backend.detailReads).toBe(0);
   });
 
   test("otro lote mixto reemplaza el aviso", async ({ page }) => {
