@@ -5,6 +5,7 @@ import { Button } from "../../../components/Button";
 import { MainDialog } from "../../../components/MainDialog";
 import { DialogHeader } from "../../../components/DialogHeader";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
+import { useDialogSession } from "@/src/hooks/useDialogSession";
 import { getColumns, type ProductVariantRowActions } from "./ProductVariantColumns";
 import { useSession } from "next-auth/react";
 import { hasPermission } from "@/src/utils/permissions";
@@ -74,6 +75,11 @@ export default function ProductVariantList() {
   const bomDialogOpenChange = (dialog: BomDialog) => (open: boolean) => {
     if (!open) setBomDialog((current) => (current === dialog ? null : current));
   };
+
+  // Cada apertura de la edición monta contenido nuevo, aunque la anterior siga
+  // en su animación de salida: sin su borrador ni su guardado a medias.
+  const isEditBomOpen = bomDialog === "edit";
+  const { id: editBomSessionId } = useDialogSession(isEditBomOpen, bomVariant);
 
   // ── Baja ──────────────────────────────────────────────────────────────────
   const [variantToDelete, setVariantToDelete] = useState<ProductVariant | null>(null);
@@ -180,7 +186,7 @@ export default function ProductVariantList() {
             </div>
           </MainDialog>
           <MainDialog
-            open={bomDialog === "edit"}
+            open={isEditBomOpen}
             onOpenChange={bomDialogOpenChange("edit")}
             maxWidth="760px"
             title={
@@ -192,8 +198,10 @@ export default function ProductVariantList() {
             }
           >
             <BomList
+              key={editBomSessionId}
               productoVarianteId={bomVariant.id}
               mode="edit"
+              open={isEditBomOpen}
               onClose={() => setBomDialog(null)}
             />
           </MainDialog>

@@ -315,6 +315,11 @@ interface BomListProps {
    * El modo lo decide quien abre el diálogo, no este componente.
    */
   mode?: "view" | "edit";
+  /**
+   * ¿Sigue abierto el diálogo contenedor? Su contenido queda montado durante la
+   * animación de salida: solo esto dice que el usuario ya lo cerró.
+   */
+  open?: boolean;
   /** Cierra el diálogo contenedor (tras guardar o cancelar en modo edición). */
   onClose?: () => void;
 }
@@ -334,6 +339,7 @@ interface BomListProps {
 export default function BomList({
   productoVarianteId,
   mode = "view",
+  open = true,
   onClose,
 }: BomListProps) {
   const isEditing = mode === "edit";
@@ -353,14 +359,13 @@ export default function BomList({
   const [pendingSave, setPendingSave] = useState<PendingSave | null>(null);
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
 
-  // Cerrar el diálogo mientras se revisan las OP cancela el guardado.
-  const isMountedRef = useRef(true);
+  // Cerrar el diálogo (o desmontarlo) cancela el guardado que aún revisa las OP.
+  // Uno por intento, no una bandera compartida: reabrir no revive el anterior.
+  const checkRef = useRef<AbortController | null>(null);
   useEffect(() => {
-    isMountedRef.current = true;
-    return () => {
-      isMountedRef.current = false;
-    };
-  }, []);
+    if (!open) return;
+    return () => checkRef.current?.abort();
+  }, [open]);
 
   // El endpoint devuelve un arreglo de BOM; se aplanan sus renglones de detalle.
   const detalles = bom.flatMap((b) => b.materia_prima_detalle);
@@ -447,12 +452,14 @@ export default function BomList({
 
     // Se leen AHORA, sin pasar por la caché: la consulta de la BOM puede tener
     // minutos, y releerla movería los renglones que se están editando.
+    const check = new AbortController();
+    checkRef.current = check;
     setIsCheckingOps(true);
     const openOps = await getBom(productoVarianteId).then(
       (boms) => readOpenOps(boms, targetBom.bom_id),
       () => null,
     );
-    if (!isMountedRef.current) return;
+    if (check.signal.aborted) return;
     setIsCheckingOps(false);
     if (openOps && !hasOpenOps(openOps)) {
       save(targetBom.bom_id, materia_prima_detalle);

@@ -5,7 +5,7 @@ import { bundleForBrowser } from "./browserBundle";
  * Asistentes de lista de materiales (alta de BOM y alta de SKU de muestra) y la
  * edición de una BOM, con sus componentes y hooks REALES en Chromium. Solo se
  * sustituyen `v1_api` (un backend en memoria que anota cada petición), la sesión
- * con su empresa y `next/link`.
+ * con su empresa, `next/link` y `next/navigation`.
  *
  * Catálogo: SHIFON (#1) con NEGRO (901, con existencia) y GRIS (902, sin
  * existencia); GABARDINA (#2) sin colores activos; HILO (#3) con un solo color.
@@ -21,6 +21,12 @@ const STUBS = {
     var React = require("react");
     exports.__esModule = true;
     exports.default = function (props) { return React.createElement("a", props); };
+  `,
+  "next/navigation": `
+    var params = new URLSearchParams();
+    exports.usePathname = function () { return "/"; };
+    exports.useSearchParams = function () { return params; };
+    exports.useRouter = function () { return { push: function () {}, replace: function () {} }; };
   `,
   "@/src/features/workspace/hooks/useSessionCompany": `
     exports.useSessionCompany = function () { return { status: "ready", companyId: 1 }; };
@@ -48,6 +54,7 @@ const STUBS = {
       if (url === "/catalogo/producto-variante/") {
         if (window.__fail.colors) return Promise.reject(new Error("sin red"));
         if (window.__holdColors) return new Promise(function () {});
+        if (params.producto === undefined) return reply(page(variants));
         var ids = String(params.producto).split(",").map(Number);
         return reply(page(variants.filter(function (v) { return ids.indexOf(v.producto) >= 0; })));
       }
@@ -59,6 +66,11 @@ const STUBS = {
       if (url.indexOf("/produccion/lista-material") === 0) {
         // La primera lectura es la de la pantalla; las demás ven lo que cambió después.
         window.__bomReads = (window.__bomReads || 0) + 1;
+        if (window.__bomReads > 1 && window.__holdFreshBom) {
+          return new Promise(function (resolve, reject) {
+            window.__heldBoms.push(function (bom) { if (bom) resolve({ data: bom }); else reject(new Error("sin red")); });
+          });
+        }
         if (window.__bomReads > 1 && window.__fail.freshBom) return Promise.reject(new Error("sin red"));
         return reply(window.__bomReads > 1 && window.__freshBom ? window.__freshBom : window.__savedBom);
       }
@@ -91,18 +103,33 @@ export interface WizardBackend {
   postError?: unknown;
   fail?: { colors?: boolean; stock?: boolean; freshBom?: boolean };
   holdColors?: boolean;
+  /** Las lecturas de la BOM desde la segunda esperan a `answerFreshBom`. */
+  holdFreshBom?: boolean;
 }
 
 /** Monta `component` (exportado por `modulePath`) con `props` (código JS). */
 export const mountWizard = async (
   page: Page,
-  { modulePath, component, props }: { modulePath: string; component: string; props: string },
+  {
+    modulePath,
+    component,
+    props,
+    style = "",
+    toaster = false,
+  }: {
+    modulePath: string;
+    component: string;
+    props: string;
+    style?: string;
+    /** Pinta también los toasts. */
+    toaster?: boolean;
+  },
   backend: WizardBackend = {},
 ) => {
   let script = scripts.get(modulePath);
   if (!script) {
     script = bundleForBrowser(
-      ["react", "react-dom/client", "@radix-ui/themes", "@tanstack/react-query", modulePath],
+      ["react", "react-dom/client", "@radix-ui/themes", "@tanstack/react-query", modulePath, "react-hot-toast"],
       { aliases: { axios: "node_modules/axios/dist/browser/axios.cjs" }, stubs: STUBS },
     );
     scripts.set(modulePath, script);
@@ -114,6 +141,8 @@ export const mountWizard = async (
     window.__postError = ${JSON.stringify(backend.postError ?? null)};
     window.__fail = ${JSON.stringify(backend.fail ?? {})};
     window.__holdColors = ${Boolean(backend.holdColors)};
+    window.__holdFreshBom = ${Boolean(backend.holdFreshBom)};
+    window.__heldBoms = [];
     window.__done = 0;
   `;
   const mount = `
@@ -123,10 +152,12 @@ export const mountWizard = async (
     var client = new Query.QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 900000 } } });
     window.__modules[1].createRoot(document.getElementById("root")).render(
       h(window.__modules[2].Theme, null,
-        h(Query.QueryClientProvider, { client: client }, h(window.__modules[4].${component}, ${props}))));
+        h(Query.QueryClientProvider, { client: client }, h(window.__modules[4].${component}, ${props}))${
+          toaster ? ", h(window.__modules[5].Toaster)" : ""
+        }));
   `;
   const inline = (code: string) => `<script>${code.replaceAll("</script", "<\\/script")}</script>`;
-  const html = `<!doctype html><html><head><meta charset="utf-8"></head><body><div id="root"></div>${[
+  const html = `<!doctype html><html><head><meta charset="utf-8"><style>${style}</style></head><body><div id="root"></div>${[
     setup,
     script,
     mount,
@@ -148,6 +179,22 @@ export interface WizardRequest {
 
 export const requestsOf = (page: Page): Promise<WizardRequest[]> =>
   page.evaluate(() => (window as unknown as { __requests: WizardRequest[] }).__requests);
+
+/** Responde la lectura retenida `index` (`holdFreshBom`), o la hace fallar con `null`. */
+export const answerFreshBom = async (page: Page, index: number, bom: unknown[] | null) => {
+  await page.waitForFunction(
+    (i) => (window as unknown as { __heldBoms: unknown[] }).__heldBoms.length > i,
+    index,
+  );
+  await page.evaluate(
+    async ([i, data]) => {
+      (window as unknown as { __heldBoms: ((bom: unknown[] | null) => void)[] }).__heldBoms[i](data);
+      // Deja correr lo que haga la app con la respuesta antes de comprobarlo.
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    },
+    [index, bom] as const,
+  );
+};
 
 /** Cuerpo del último POST o PATCH; falla si no hubo. */
 export const lastPost = async (page: Page) => {
