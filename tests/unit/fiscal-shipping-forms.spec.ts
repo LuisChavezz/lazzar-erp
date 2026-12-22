@@ -1,5 +1,6 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import {
+  createCustomer,
   CUSTOMER_IDS,
   expectShipping,
   expectShippingEditable,
@@ -201,8 +202,7 @@ for (const form of ALL_FORMS) {
 
   test(`Cliente recién creado (${form}): misma regla que uno elegido`, async ({ page }) => {
     await openForm(page, form);
-    await page.getByRole("button", { name: "Agregar nuevo cliente" }).click();
-    await page.getByRole("button", { name: "Guardar cliente nuevo" }).click();
+    await createCustomer(page);
     await expect(fiscalBox(page)).toBeChecked();
     await expectShipping(page, fiscalShipping("NUEVO"));
     await fiscalBox(page).uncheck();
@@ -230,19 +230,90 @@ test.describe("Alta", () => {
     await fiscalBox(page).uncheck();
     await expectShipping(page, TYPED);
   });
+});
 
-  test("un cliente sin domicilio como primera elección no borra la dirección escrita", async ({
-    page,
-  }) => {
-    await openForm(page, "create");
-    await typeShipping(page, TYPED);
-    await pickCustomer(page, "VACIO");
-    await expectShipping(page, {
-      ...TYPED,
-      destinatario: "CONTACTO VACIO",
-      empresaEnvio: "VACIO SA",
+/**
+ * Primer cliente: no hay uno anterior al que pertenezca la dirección capturada.
+ * Mesa de Control no llega aquí: un pedido siempre tiene cliente.
+ */
+const WITHOUT_CUSTOMER: { form: FormKind; captured: Shipping; open: (page: Page) => Promise<void> }[] =
+  [
+    {
+      form: "create",
+      captured: TYPED,
+      open: async (page) => {
+        await openForm(page, "create");
+        await typeShipping(page, TYPED);
+      },
+    },
+    { form: "edit", captured: SAVED, open: (page) => openForm(page, "edit", { cliente: null }) },
+  ];
+
+for (const { form, captured, open } of WITHOUT_CUSTOMER) {
+  test.describe(`Primer cliente (${form}), con una dirección ya capturada`, () => {
+    test("completo: se copia el fiscal y desmarcar devuelve la capturada", async ({ page }) => {
+      await open(page);
+      await expectShipping(page, captured);
+      await expect(fiscalBox(page)).toBeDisabled();
+      await pickCustomer(page, "ALFA");
+      await expect(fiscalBox(page)).toBeChecked();
+      await expectShipping(page, fiscalShipping("ALFA"));
+
+      await fiscalBox(page).uncheck();
+      await expectShipping(page, captured);
+      expect(await saveAndReadShipping(page)).toEqual(captured);
+    });
+
+    test("elegirlo otra vez, aún marcado, no cambia lo que se recupera", async ({ page }) => {
+      await open(page);
+      await pickCustomer(page, "ALFA");
+      await pickCustomer(page, "ALFA");
+      await fiscalBox(page).uncheck();
+      await expectShipping(page, captured);
+    });
+
+    test("después otro cliente: la dirección del principio no regresa", async ({ page }) => {
+      await open(page);
+      await pickCustomer(page, "ALFA");
+      await pickCustomer(page, "BETA");
+      await fiscalBox(page).uncheck();
+      await expectShipping(page, fiscalShipping("BETA"));
+    });
+
+    test("recién creado: misma regla", async ({ page }) => {
+      await open(page);
+      await createCustomer(page);
+      await expectShipping(page, fiscalShipping("NUEVO"));
+      await fiscalBox(page).uncheck();
+      await expectShipping(page, captured);
+    });
+
+    test("sin domicilio completo: la capturada no se toca", async ({ page }) => {
+      await open(page);
+      await pickCustomer(page, "PARCIAL");
+      await expect(fiscalBox(page)).not.toBeChecked();
+      await expect(fiscalBox(page)).toBeDisabled();
+      await expectShipping(page, captured);
+      await expectShippingEditable(page, true);
     });
   });
+}
+
+test("Primer cliente (create) sin domicilio: solo rellena el nombre que falta", async ({ page }) => {
+  await openForm(page, "create");
+  await typeShipping(page, { ...TYPED, empresaEnvio: "" });
+  await pickCustomer(page, "VACIO");
+  await expectShipping(page, { ...TYPED, empresaEnvio: "VACIO SA" });
+});
+
+test("Primer cliente (create) sin nada capturado: desmarcar deja el fiscal, editable", async ({
+  page,
+}) => {
+  await openForm(page, "create");
+  await pickCustomer(page, "ALFA");
+  await fiscalBox(page).uncheck();
+  await expectShipping(page, fiscalShipping("ALFA"));
+  await expectShippingEditable(page, true);
 });
 
 test.describe("Mesa de Control: el domicilio fiscal es el guardado en el pedido", () => {

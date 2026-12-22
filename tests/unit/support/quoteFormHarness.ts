@@ -196,7 +196,7 @@ export const openForm = async (
   {
     cliente = CUSTOMER_IDS.ALFA,
     document = {},
-  }: { cliente?: number; document?: Record<string, unknown> } = {},
+  }: { cliente?: number | null; document?: Record<string, unknown> } = {},
 ) => {
   script ??= bundleForBrowser(
     [
@@ -211,7 +211,9 @@ export const openForm = async (
     ],
     { aliases: { axios: "node_modules/axios/dist/browser/axios.cjs" }, stubs: STUBS },
   );
-  const saved = { ...DOCUMENT, cliente, ...document };
+  // Un borrador sin cliente llega con `cliente` y sus nombres en `null`.
+  const names = cliente === null ? { cliente_nombre: null, cliente_razon_social: null } : {};
+  const saved = { ...DOCUMENT, ...names, cliente, ...document };
   const responses = {
     "/ventas/cotizaciones/onboarding/": {
       vendedor: { id: 4, username: "ana", email: "ana@example.com", empresa_id: 1 },
@@ -308,6 +310,12 @@ export const typeShipping = async (page: Page, values: Partial<Shipping>) => {
 export const pickCustomer = async (page: Page, name: string) => {
   await page.getByPlaceholder("Buscar Cliente...").fill(name);
   await page.getByRole("option", { name: new RegExp(`${name} SA`) }).click();
+};
+
+/** "Agregar nuevo cliente": lo crea y lo deja elegido (`NUEVO`, domicilio completo). */
+export const createCustomer = async (page: Page) => {
+  await page.getByRole("button", { name: "Agregar nuevo cliente" }).click();
+  await page.getByRole("button", { name: "Guardar cliente nuevo" }).click();
 };
 
 /** Guarda y devuelve los campos de envío de la petición. */

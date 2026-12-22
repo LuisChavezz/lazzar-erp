@@ -112,9 +112,10 @@ export const toggleFiscalShipping = (
  * - `selection`: `"first"` si no había cliente, `"other"` si había otro y
  *   `"same"` si se vuelve a elegir el que ya estaba.
  *
- * La dirección que había era del cliente anterior, así que con otro cliente no
- * se guarda copia. Con el MISMO sí: volver a elegirlo no debe perder una
- * dirección guardada o escrita sin forma de recuperarla.
+ * Con OTRO cliente no se guarda copia: la dirección que había era del anterior.
+ * Con el primero o el MISMO sí: elegirlo no debe perder una dirección guardada o
+ * escrita sin forma de recuperarla. Un borrador puede guardarse sin cliente y con
+ * dirección, así que "sin cliente" no significa que no haya nada que conservar.
  */
 export const selectCustomerShipping = (
   selection: "first" | "other" | "same",
@@ -124,13 +125,20 @@ export const selectCustomerShipping = (
 ): FiscalShippingChange => {
   const wasChecked = Boolean(values.enviarDomicilioFiscal);
   const fiscal = shippingFromFiscal(customer);
+  const copyBeforeSelecting = () => {
+    if (selection === "other") return null;
+    // Ya marcada, el envío es el fiscal: la copia buena es la que había.
+    if (wasChecked) return copy;
+    const current = copyShipping(values);
+    // Primer cliente sin nada capturado: desmarcar deja el fiscal, editable.
+    return selection === "first" && Object.values(current).every(isBlank) ? null : current;
+  };
 
   if (isFiscalAddressUsable(customer)) {
-    const nextCopy = selection !== "same" ? null : wasChecked ? copy : copyShipping(values);
-    return { checked: true, shipping: fiscal, copy: nextCopy };
+    return { checked: true, shipping: fiscal, copy: copyBeforeSelecting() };
   }
 
-  if (selection === "same") {
+  if (selection !== "other") {
     // Los nombres solo rellenan huecos: lo que ya había no tendría vuelta atrás.
     const current = wasChecked && copy ? copy : copyShipping(values);
     return {
@@ -149,7 +157,7 @@ export const selectCustomerShipping = (
     shipping: {
       destinatario: fiscal.destinatario,
       empresaEnvio: fiscal.empresaEnvio,
-      ...(selection === "other" ? EMPTY_SHIPPING_ADDRESS : {}),
+      ...EMPTY_SHIPPING_ADDRESS,
     },
     copy: null,
   };

@@ -40,6 +40,15 @@ const SHIPPING: ShippingCopy = {
   ciudadEnvio: "ZAP",
   estadoEnvio: "JAL",
 };
+const EMPTY: ShippingCopy = {
+  destinatario: "",
+  empresaEnvio: "",
+  direccionEnvio: "",
+  coloniaEnvio: "",
+  codigoPostalEnvio: "",
+  ciudadEnvio: "",
+  estadoEnvio: "",
+};
 const INCOMPLETE = { ...FISCAL, coloniaFiscal: "  " };
 
 const ADDRESS_FIELDS = [
@@ -102,13 +111,26 @@ test.describe("Elegir cliente", () => {
   const checked = { ...FISCAL_AS_SHIPPING, enviarDomicilioFiscal: true };
 
   test("domicilio completo: se marca y se copia; otro cliente descarta la copia", () => {
-    for (const selection of ["first", "other"] as const) {
-      expect(selectCustomerShipping(selection, unchecked, FISCAL, SHIPPING)).toEqual({
-        checked: true,
-        shipping: FISCAL_AS_SHIPPING,
-        copy: null,
-      });
-    }
+    expect(selectCustomerShipping("other", unchecked, FISCAL, SHIPPING)).toEqual({
+      checked: true,
+      shipping: FISCAL_AS_SHIPPING,
+      copy: null,
+    });
+  });
+
+  test("el primer cliente guarda lo capturado; si todo estaba en blanco, no hay copia", () => {
+    expect(selectCustomerShipping("first", unchecked, FISCAL, null)).toEqual({
+      checked: true,
+      shipping: FISCAL_AS_SHIPPING,
+      copy: SHIPPING,
+    });
+    const blank = { ...EMPTY, ciudadEnvio: "  ", enviarDomicilioFiscal: false };
+    expect(selectCustomerShipping("first", blank, FISCAL, null).copy).toBeNull();
+    const onlyCity = { ...EMPTY, ciudadEnvio: "ZAP" };
+    expect(
+      selectCustomerShipping("first", { ...onlyCity, enviarDomicilioFiscal: false }, FISCAL, null)
+        .copy,
+    ).toEqual(onlyCity);
   });
 
   test("el mismo cliente guarda lo que había, y conserva la copia si ya estaba marcada", () => {
@@ -119,11 +141,6 @@ test.describe("Elegir cliente", () => {
 
   test("domicilio incompleto: sin marcar, con los nombres y sin la dirección del anterior", () => {
     const names = { destinatario: "CONTACTO", empresaEnvio: "CLIENTE SA" };
-    expect(selectCustomerShipping("first", unchecked, INCOMPLETE, null)).toEqual({
-      checked: false,
-      shipping: names,
-      copy: null,
-    });
     expect(selectCustomerShipping("other", checked, INCOMPLETE, SHIPPING)).toEqual({
       checked: false,
       shipping: {
@@ -136,6 +153,17 @@ test.describe("Elegir cliente", () => {
       },
       copy: null,
     });
+  });
+
+  test("el primer cliente con domicilio incompleto respeta lo capturado y rellena nombres vacíos", () => {
+    expect(selectCustomerShipping("first", unchecked, INCOMPLETE, null)).toEqual({
+      checked: false,
+      shipping: SHIPPING,
+      copy: null,
+    });
+    expect(
+      selectCustomerShipping("first", { ...unchecked, empresaEnvio: "" }, INCOMPLETE, null).shipping,
+    ).toEqual({ ...SHIPPING, empresaEnvio: "CLIENTE SA" });
   });
 
   test("el mismo cliente, ahora con domicilio incompleto: devuelve la copia y no pisa nombres", () => {
