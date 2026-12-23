@@ -1,6 +1,9 @@
 "use client";
 
+import { useId, useRef } from "react";
+import { flushSync } from "react-dom";
 import MissingPrerequisites from "../../products/components/MissingPrerequisites";
+import { Button } from "../../../components/Button";
 import { FormInput } from "../../../components/FormInput";
 import { FormSelect } from "../../../components/FormSelect";
 import { FormCancelButton, FormSubmitButton } from "../../../components/FormButtons";
@@ -19,6 +22,9 @@ export default function UserForm({ onSuccess, defaultValues }: UserFormProps) {
     form,
     formKey,
     isEditing,
+    isPasswordRequested,
+    startPasswordChange,
+    cancelPasswordChange,
     isPending,
     isLoadingData,
     branches,
@@ -36,6 +42,16 @@ export default function UserForm({ onSuccess, defaultValues }: UserFormProps) {
     onSuccess,
     userToEdit: defaultValues,
   });
+
+  const passwordHelpId = useId();
+  const passwordErrorId = useId();
+  const changePasswordRef = useRef<HTMLButtonElement>(null);
+
+  // El botón vuelve a montarse al cancelar: `flushSync` para poder enfocarlo ya.
+  const handleCancelPasswordChange = () => {
+    flushSync(cancelPasswordChange);
+    changePasswordRef.current?.focus();
+  };
 
   if (isLoadingData) {
     return (
@@ -152,24 +168,72 @@ export default function UserForm({ onSuccess, defaultValues }: UserFormProps) {
               </form.Field>
 
               <form.Field name="password">
-                {(field) => (
-                  <FormInput
-                    name={field.name}
-                    value={field.state.value}
-                    onChange={(event) => {
-                      field.handleChange(event.target.value);
-                      clearFieldErrors("password");
-                    }}
-                    onBlur={() => {
-                      field.handleBlur();
-                      validateField("password", field.state.value);
-                    }}
-                    label="Contraseña"
-                    type="password"
-                    placeholder="********"
-                    error={getError("password")}
-                  />
-                )}
+                {(field) =>
+                  isPasswordRequested ? (
+                    <div className="flex flex-col items-start gap-3 sm:flex-row">
+                      <div className="w-full min-w-0">
+                        <FormInput
+                          name={field.name}
+                          value={field.state.value}
+                          onChange={(event) => {
+                            field.handleChange(event.target.value);
+                            clearFieldErrors("password");
+                          }}
+                          onBlur={() => {
+                            field.handleBlur();
+                            validateField("password", field.state.value);
+                          }}
+                          label={isEditing ? "Nueva contraseña" : "Contraseña"}
+                          type="password"
+                          // `off` se ignora en contraseñas: el navegador ponía la de
+                          // quien edita (EC-1171).
+                          autoComplete="new-password"
+                          // Al editar solo se monta al pulsar «Cambiar contraseña».
+                          autoFocus={isEditing}
+                          placeholder="********"
+                          error={getError("password")}
+                          errorId={passwordErrorId}
+                          aria-invalid={getError("password") ? true : undefined}
+                          aria-describedby={
+                            [isEditing && passwordHelpId, getError("password") && passwordErrorId]
+                              .filter(Boolean)
+                              .join(" ") || undefined
+                          }
+                        />
+                        {isEditing && (
+                          <p
+                            id={passwordHelpId}
+                            className="mt-1 ml-1 text-xs text-slate-500 dark:text-slate-400"
+                          >
+                            Reemplazará la contraseña actual del usuario.
+                          </p>
+                        )}
+                      </div>
+                      {isEditing && (
+                        <Button
+                          className="sm:mt-6"
+                          aria-label="Cancelar cambio de contraseña"
+                          disabled={isPending}
+                          // Sin sacar el foco del campo: su error, al aparecer,
+                          // movería el botón antes de completar el clic.
+                          onMouseDown={(event) => event.preventDefault()}
+                          onClick={handleCancelPasswordChange}
+                        >
+                          Cancelar
+                        </Button>
+                      )}
+                    </div>
+                  ) : (
+                    <div>
+                      <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider ml-1 mb-1 block">
+                        Contraseña
+                      </span>
+                      <Button ref={changePasswordRef} disabled={isPending} onClick={startPasswordChange}>
+                        Cambiar contraseña
+                      </Button>
+                    </div>
+                  )
+                }
               </form.Field>
             </div>
           </div>

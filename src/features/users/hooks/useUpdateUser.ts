@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { updateUser as updateUserService } from "../services/actions";
-import { UserFormValues } from "../schemas/user.schema";
+import { UserFormValues, UserUpdateValues } from "../schemas/user.schema";
 import toast from "react-hot-toast";
 import { AxiosError } from "axios";
 import { useSessionCompanyId } from "@/src/features/workspace/hooks/useSessionCompany";
@@ -8,7 +8,7 @@ import { firstNestedFieldMessage } from "@/src/utils/firstDrfMessage";
 
 interface UpdateUserVariables {
   id: number;
-  values: UserFormValues;
+  values: UserUpdateValues;
 }
 
 type SetUserError = (

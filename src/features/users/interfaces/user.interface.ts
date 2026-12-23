@@ -45,6 +45,9 @@ export interface RegisterUser {
   roles: Role["id"][];
 }
   
+/** Edición: sin `password`, el backend conserva la actual (EC-1171). */
+export type UpdateUser = Omit<RegisterUser, "password"> & Partial<Pick<RegisterUser, "password">>;
+
 export interface RegisterUserResponseErrors {
   username?: string[];
   email?: string[];
