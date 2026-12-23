@@ -8,7 +8,7 @@ import {
   openConfigList,
   openCreate,
   openEdit,
-  releaseBranches,
+  releaseHeld,
   submit,
   type ConfigListSetup,
 } from "./support/configListHarness";
@@ -182,7 +182,7 @@ test.describe("sucursal: la que se ve es la que se envía", () => {
       await edit(page, { sucursal }, { mode: "hold" });
       await field(page, "serie").fill("G");
       await expectShown(page, `Sucursal #${sucursal}`);
-      await releaseBranches(page);
+      await releaseHeld(page);
       await expectShown(page, shown);
       await expectSent(page, sucursal);
     });
@@ -200,7 +200,7 @@ test.describe("sucursal: la que se ve es la que se envía", () => {
 
   test("alta: preselecciona la del workspace, también si la lista llega tarde", async ({ page }) => {
     await create(page, { mode: "hold" });
-    await releaseBranches(page);
+    await releaseHeld(page);
     await expectShown(page, "S2 - Sucursal 2");
     await expect(field(page, "serie")).toHaveValue("P");
     await expectSent(page, 2);

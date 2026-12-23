@@ -8,6 +8,7 @@ import {
   openConfigList,
   openCreate,
   refetchList,
+  releaseHeld,
   setNet,
   submit,
   writes,
@@ -15,7 +16,7 @@ import {
 
 /**
  * EC-1171: la contraseña de un usuario solo viaja en el alta o si se pidió
- * cambiarla, y nunca al id de otro usuario.
+ * cambiarla, y nunca al id de otro usuario. Un guardado rechazado siempre se ve.
  */
 
 const user = (id: number, username: string) => ({
@@ -32,6 +33,8 @@ const PADDED = "  abc123 ";
 const password = (page: Page) => field(page, "password");
 const changeButton = (page: Page) => page.getByRole("button", { name: "Cambiar contraseña", exact: true });
 const cancelButton = (page: Page) => page.getByRole("button", { name: "Cancelar cambio de contraseña" });
+const showButton = (page: Page) => page.getByRole("button", { name: "Mostrar contraseña" });
+const hideButton = (page: Page) => page.getByRole("button", { name: "Ocultar contraseña" });
 const dialog = (page: Page) => page.getByRole("dialog");
 
 const openEditOf = async (page: Page, username: string) => {
@@ -91,6 +94,8 @@ test.describe("edición", () => {
     await page.keyboard.press("Enter");
     await expect(password(page)).toBeFocused();
     await page.keyboard.type("corta");
+    await page.keyboard.press("Tab");
+    await expect(showButton(page)).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(cancelButton(page)).toBeFocused();
     await expect(errorOf(page, "password")).toHaveText(MIN_ERROR);
@@ -223,4 +228,140 @@ test("alta: visible, obligatoria, mismo mínimo y viaja como se escribió", asyn
   await password(page).fill(PADDED);
   await submit(page);
   expect(await onlyBody(page)).toMatchObject({ username: "nuevo", password: PADDED });
+});
+
+for (const mode of ["alta", "edición"] as const) {
+  const open = async (page: Page) => {
+    if (mode === "edición") return start(page);
+    await openConfigList(page, { list: "users", rows: [ANA] });
+    await openCreate(page, "+ Nuevo Usuario");
+    await fillCreate(page);
+  };
+  const showField = async (page: Page) => {
+    if (mode === "edición") await changeButton(page).click();
+  };
+
+  test.describe(`mostrar u ocultar, ${mode}`, () => {
+    test("empieza oculta; alternar conserva el valor, el cursor y el foco, y no envía", async ({ page }) => {
+      await open(page);
+      await showField(page);
+      await expect(password(page)).toHaveAttribute("type", "password");
+      await password(page).fill("abc");
+      await password(page).press("ArrowLeft");
+      const caret = () => password(page).evaluate((input: HTMLInputElement) => input.selectionStart);
+
+      await showButton(page).click();
+      await expect(password(page)).toHaveAttribute("type", "text");
+      await expect(password(page)).toHaveValue("abc");
+      await expect(password(page)).toBeFocused();
+      await expect.poll(caret).toBe(2);
+      // El foco no salió del campo: su error aún no aparece.
+      await expect(errorOf(page, "password")).toHaveCount(0);
+      await expect(password(page)).toHaveAttribute("autocomplete", "new-password");
+      await expect(password(page)).toHaveAttribute("spellcheck", "false");
+      await expect(password(page)).toHaveAttribute("autocapitalize", "none");
+
+      await hideButton(page).click();
+      await expect(password(page)).toHaveAttribute("type", "password");
+      await expect.poll(caret).toBe(2);
+
+      // Con teclado: el foco se queda en el botón.
+      await page.keyboard.press("Tab");
+      await page.keyboard.press("Enter");
+      await expect(password(page)).toHaveAttribute("type", "text");
+      await expect(hideButton(page)).toBeFocused();
+      expect(await writes(page)).toEqual([]);
+    });
+
+    test("vuelve a ocultarse al limpiar, al cerrar y al guardar bien", async ({ page }) => {
+      const reopen = () => (mode === "edición" ? openEditOf(page, "ana") : openCreate(page, "+ Nuevo Usuario"));
+      const reveal = async () => {
+        await showField(page);
+        await password(page).fill(PADDED);
+        await showButton(page).click();
+        await expect(password(page)).toHaveAttribute("type", "text");
+      };
+      const expectHidden = async () => {
+        await showField(page);
+        await expect(password(page)).toHaveAttribute("type", "password");
+        await expect(password(page)).toHaveValue("");
+        if (mode === "edición") await cancelButton(page).click();
+      };
+      await open(page);
+      await reveal();
+      await page.getByRole("button", { name: "Limpiar", exact: true }).click();
+      await expectHidden();
+
+      if (mode === "edición") {
+        await reveal();
+        await cancelButton(page).click();
+        await expectHidden();
+      }
+
+      await reveal();
+      await page.getByRole("button", { name: "Cerrar", exact: true }).click();
+      await expect(dialog(page)).toHaveCount(0);
+      await reopen();
+      await expectHidden();
+
+      if (mode === "alta") await fillCreate(page);
+      await reveal();
+      await submit(page);
+      await expect(dialog(page)).toHaveCount(0);
+      expect(await onlyBody(page)).toMatchObject({ password: PADDED });
+      await reopen();
+      await expectHidden();
+    });
+  });
+
+  test.describe(`guardado rechazado, ${mode}`, () => {
+    const fallback = mode === "alta" ? "Error al registrar el usuario" : "Error al actualizar el usuario";
+    const REJECTIONS = [
+      { how: "400 en un campo visible", status: 400, reject: { username: ["Ya existe ese usuario."] }, field: "username", toast: fallback },
+      { how: "400 anidado en un campo visible", status: 400, reject: { password: { "0": ["No sirve."] } }, field: "password", toast: fallback },
+      { how: "400 en `empresa`", status: 400, reject: { empresa: ["Empresa no válida."] }, toast: "Empresa no válida." },
+      { how: "400 en `non_field_errors`", status: 400, reject: { non_field_errors: ["No se pudo."] }, toast: "No se pudo." },
+      { how: "403", status: 403, reject: { detail: "No puedes modificar a un superusuario." }, toast: "No puedes modificar a un superusuario." },
+      { how: "falla de red", status: 0, reject: null, toast: fallback },
+    ];
+    for (const { how, status, reject, field: name, toast } of REJECTIONS) {
+      test(how, async ({ page }) => {
+        await open(page);
+        await showField(page);
+        await password(page).fill(PADDED);
+        await setNet(page, { status, reject });
+        await submit(page);
+        await expect(page.getByText(toast, { exact: true })).toBeVisible();
+        if (name) await expect(errorOf(page, name)).toHaveText(Object.values(reject as object).flatMap((v) => (Array.isArray(v) ? v : v["0"]))[0]);
+        // El formulario sigue abierto con lo escrito.
+        await expect(password(page)).toHaveValue(PADDED);
+        expect(await writes(page)).toHaveLength(1);
+      });
+    }
+  });
+
+  test(`mientras se guarda, ${mode}: guardar y los controles de la contraseña quedan deshabilitados`, async ({ page }) => {
+    await open(page);
+    await showField(page);
+    await password(page).fill(PADDED);
+    await setNet(page, { hold: true });
+    const save = page.locator("form button[type=submit]");
+    await submit(page);
+    for (const control of [save, password(page), showButton(page), page.getByRole("button", { name: "Limpiar", exact: true })]) {
+      await expect(control).toBeDisabled();
+    }
+    if (mode === "edición") await expect(cancelButton(page)).toBeDisabled();
+    expect(await writes(page)).toHaveLength(1);
+    await releaseHeld(page);
+    await expect(dialog(page)).toHaveCount(0);
+  });
+}
+
+test("«Cambiar contraseña» queda deshabilitado mientras se guarda", async ({ page }) => {
+  await start(page);
+  await setNet(page, { hold: true });
+  await submit(page);
+  await expect(changeButton(page)).toBeDisabled();
+  await releaseHeld(page);
+  await expect(dialog(page)).toHaveCount(0);
 });
