@@ -1933,3 +1933,70 @@ test.describe("un cambio anterior del mismo cobro sigue en curso", () => {
   });
 
 });
+
+/** EC-1167: la moneda y el saldo de las líneas salen del listado de CxC de ESTA apertura. */
+test.describe("las CxC al editar un borrador", () => {
+  const amount = (page: Page) => top(page).getByLabel("Importe a aplicar");
+  const CXC_ERROR = "No se pudieron cargar las cuentas por cobrar";
+  const clickEdit = (page: Page) =>
+    detail(page).getByRole("button", { name: "Editar", exact: true }).click();
+  /** Abre el detalle, que deja en caché el listado de CxC. */
+  const openWithCachedCxcs = async (page: Page) => {
+    await openDetail(page, 3);
+    await expect.poll(async () => (await state(page)).cxcReads).toBe(1);
+    await expect(detail(page).getByText("Consultando las cuentas por cobrar")).toHaveCount(0);
+  };
+
+  test("una CxC que faltaba en la copia en caché aparece, y el cobro se puede aplicar", async ({ page }) => {
+    await open(page);
+    await hide(page, { cxc: [300] });
+    await openWithCachedCxcs(page);
+    await hide(page, {});
+    await setMode(page, { cxc: "hold" });
+    await clickEdit(page);
+    // No se siembra con la copia mientras llega la lectura.
+    await page.waitForTimeout(200);
+    await expect(top(page)).toContainText("Cargando borrador");
+    await expect(amount(page)).toHaveCount(0);
+
+    await release(page, "cxc");
+    await expect(amount(page)).toHaveValue("100.00");
+    await top(page).getByRole("button", { name: "Aplicar cobro" }).click();
+    await expect(page.getByText("Cobro COB-3 aplicado")).toBeVisible();
+  });
+
+  test("si esa lectura falla, muestra el error y no la copia; al reabrir se recupera", async ({ page }) => {
+    await open(page);
+    await openWithCachedCxcs(page);
+    await setMode(page, { cxc: "fail" });
+    await clickEdit(page);
+    await expect(top(page)).toContainText(CXC_ERROR);
+    await expect(amount(page)).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(dialogs(page)).toHaveCount(1);
+    await setMode(page, {});
+    await clickEdit(page);
+    await expect(amount(page)).toHaveValue("100.00");
+  });
+
+  for (const outcome of ["ok", "fail"] as const) {
+    test(`una relectura posterior (${outcome}) no reinicia ni quita el formulario`, async ({ page }) => {
+      await open(page);
+      await openWithCachedCxcs(page);
+      await clickEdit(page);
+      await amount(page).fill("42");
+      await setMode(page, { cxc: "hold" });
+      const before = (await state(page)).cxcReads;
+      await page.evaluate(() => {
+        void (window as unknown as HarnessWindow).__client.invalidateQueries({ queryKey: ["accounts-receivable"] });
+      });
+      await expect.poll(async () => (await state(page)).cxcReads).toBeGreaterThan(before);
+      await expect(amount(page)).toHaveValue("42");
+      if (outcome === "ok") await release(page, "cxc");
+      else await release(page, "cxc", 400);
+      await page.waitForTimeout(200);
+      await expect(amount(page)).toHaveValue("42");
+      await expect(top(page)).not.toContainText(CXC_ERROR);
+    });
+  }
+});

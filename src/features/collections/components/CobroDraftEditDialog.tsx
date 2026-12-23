@@ -10,6 +10,7 @@ import { DIALOG_WIDTH_SECTIONED_FORM } from "@/src/constants/dialogWidths";
 import { Loader } from "@/src/components/Loader";
 import { useDialogSession } from "@/src/hooks/useDialogSession";
 import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
+import { useOpeningRead } from "@/src/hooks/useOpeningRead";
 import { isNotFoundError } from "@/src/utils/drfWriteErrors";
 import { useCuentasPorCobrar } from "@/src/features/accounts-receivable/hooks/useCuentasPorCobrar";
 import { COBRO_DIALOG_TOAST_ID, cobroDetailOptions } from "../hooks/cobroDetailOptions";
@@ -47,8 +48,9 @@ interface CobroDraftEditDialogProps {
  * (Atrás): al volver, `DraftGate` espera a que termine esa escritura (EC-1167).
  *
  * Moneda y saldo de cada línea salen del listado completo de CxC (la misma
- * entrada de caché que el detalle): el formulario espera a que cargue, porque
- * sin él las líneas no tendrían contra qué validarse. Las dos consultas se piden
+ * entrada de caché que el detalle), que se vuelve a pedir en cada apertura: el
+ * formulario espera esa lectura, porque a la copia en caché le puede faltar la
+ * CxC de una línea. Las dos consultas se piden
  * solo con el diálogo ABIERTO: `CollectionList` monta este componente siempre.
  */
 export function CobroDraftEditDialog({ cobro, open, onOpenChange }: CobroDraftEditDialogProps) {
@@ -119,9 +121,15 @@ function DraftGate(props: DraftLoaderProps) {
   );
 }
 
-/** Espera el borrador fresco y el listado de CxC, y monta el formulario. */
+/** Espera el borrador y el listado de CxC de esta apertura, y monta el formulario. */
 function DraftLoader({ cobroId, onDone, submitLockRef }: DraftLoaderProps) {
-  const { cuentas, hasLoaded, isInitialError: isErrorCxc } = useCuentasPorCobrar();
+  const cxcQuery = useCuentasPorCobrar({}, { refetchOnMount: "always" });
+  // Ni la copia en caché ni una lectura fallida: solo lo leído en esta apertura.
+  // Ya leído, un refetch que falle después no lo quita.
+  const { data: cuentas, hasFailed: isErrorCxc } = useOpeningRead({
+    ...cxcQuery,
+    data: cxcQuery.hasLoaded ? cxcQuery.cuentas : undefined,
+  });
   const { data, dataUpdatedAt, errorUpdatedAt, isFetchedAfterMount } = useGuardedQuery(
     cobroDetailOptions(cobroId),
     { toastId: COBRO_DIALOG_TOAST_ID, isDefinitiveError: isNotFoundError },
@@ -158,7 +166,7 @@ function DraftLoader({ cobroId, onDone, submitLockRef }: DraftLoaderProps) {
       />
     );
   }
-  if (draft === null || !hasLoaded) {
+  if (draft === null || !cuentas) {
     return (
       <Loader
         className="py-12"
