@@ -97,6 +97,7 @@ export function CreateCobroForm({
     lostResponse,
     pendingCreate,
     isLostBlocked,
+    staleNote,
     retryPendingCreate,
     getError,
     clearError,
@@ -133,6 +134,7 @@ export function CreateCobroForm({
     isCuentaInactiva ||
     customersBlockReason !== null ||
     bankAccountsBlockReason !== null ||
+    staleNote !== null ||
     isLostBlocked;
   const blockedNoteIds =
     [
@@ -141,6 +143,7 @@ export function CreateCobroForm({
       customersBlockReason && "cobro-cliente-permiso-note",
       isCuentaInactiva && "cobro-cuenta-inactiva-note",
       bankAccountsBlockReason && "cobro-cuenta-permiso-note",
+      staleNote && "cobro-cambio-note",
       isLostBlocked && "cobro-sin-respuesta-note",
     ]
       .filter(Boolean)
@@ -587,7 +590,7 @@ export function CreateCobroForm({
               CFDI ya no admite cobros bloquea solo registrar/aplicar, con el
               motivo junto a los botones (mismo patrón que "Emitir nota"). */}
           {create && lines.length === 0 && (
-            <p role="status" className="-mb-2 text-xs text-slate-500 dark:text-slate-400 text-right">
+            <p role="status" className="mb-1 text-xs text-slate-500 dark:text-slate-400 text-right">
               Sin facturas, el cobro solo se guarda como borrador; agrégalas después al editarlo.
             </p>
           )}
@@ -595,9 +598,19 @@ export function CreateCobroForm({
             <p
               id="cobro-apply-block-reason"
               role="status"
-              className="-mb-2 text-xs font-medium text-amber-700 dark:text-amber-400 text-right"
+              className="mb-1 text-xs font-medium text-amber-700 dark:text-amber-400 text-right"
             >
               {applyBlockReason}
+            </p>
+          )}
+          {/* Fija hasta cerrar: el borrador cambió después de abrirlo (EC-1177). */}
+          {staleNote && (
+            <p
+              id="cobro-cambio-note"
+              role="alert"
+              className="mb-1 text-xs font-medium text-amber-700 dark:text-amber-400 text-right"
+            >
+              {staleNote}
             </p>
           )}
           {/* Alta: envío pendiente con "Reintentar envío" (EC-1030). Edición: el

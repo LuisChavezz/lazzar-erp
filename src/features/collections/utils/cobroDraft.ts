@@ -2,7 +2,7 @@ import type { PermissionContext } from "@/src/interfaces/permission-context.inte
 import type { CuentaPorCobrar } from "@/src/features/accounts-receivable/interfaces/accounts-receivable.interface";
 import { hasPermission } from "@/src/utils/permissions";
 import { FINANCE_WRITE_PERMISSION } from "@/src/constants/financePermissions";
-import type { Cobro, CobroDetalle } from "../interfaces/collection.interface";
+import type { Cobro, CobroDetalle, CreateCobroPayload } from "../interfaces/collection.interface";
 import { COBRO_MONEDA_LOCAL, type CobroFormValues } from "../schemas/createCobro.schema";
 import { getLineaFacturaLabel, sortCobroLineas } from "./cobroLabels";
 import type { CobroRow } from "./collection.utils";
@@ -61,6 +61,48 @@ export const COBRO_APPLY_CHANGED_MESSAGE =
   "El borrador cambió desde que abriste esta confirmación. Revisa los datos actuales y confirma de nuevo.";
 
 export const COBRO_DRAFT_NOT_DRAFT_MESSAGE = "El cobro ya no está en borrador.";
+
+/** Lo mismo, como aviso fijo del formulario. */
+export const COBRO_DRAFT_NOT_DRAFT_NOTE = `${COBRO_DRAFT_NOT_DRAFT_MESSAGE} Cierra esta ventana para ver sus datos actuales.`;
+
+/** El borrador cambió después de la lectura que llenó el formulario (EC-1177). */
+export const COBRO_DRAFT_CHANGED_MESSAGE = "El borrador cambió desde que abriste este formulario.";
+
+export const COBRO_DRAFT_CHANGED_NOTE = `${COBRO_DRAFT_CHANGED_MESSAGE} No se envió nada: cierra esta ventana y vuelve a abrir el borrador para partir de los datos actuales.`;
+
+/**
+ * ¿El cobro leído es exactamente el que se ENVIÓ? Compara todo lo que lleva el
+ * cuerpo del PATCH; ante la duda, no lo es.
+ *
+ * - Los importes viajan y regresan con 2 decimales. El tipo de cambio se compara
+ *   como número: se envía "17.5" y regresa "17.500000".
+ * - En MXN el tipo de cambio no viaja y el backend lo fija en 1.
+ * - Las líneas regresan con otro `id`, en el orden en que se enviaron
+ *   (`sortCobroLineas`).
+ * - Sin `fecha_cobro` en el envío (campo vacío) el backend conserva la que tenía:
+ *   no hay con qué comparar, así que no coincide.
+ * - `sucursal`, `moneda` y `folio` los pone el backend: no se comparan.
+ */
+export const isSentCobro = (sent: CreateCobroPayload, current: Cobro): boolean => {
+  const contentOf = (
+    cobro: Omit<CreateCobroPayload, "cobro_detalles">,
+    lineas: CreateCobroPayload["cobro_detalles"],
+  ) =>
+    JSON.stringify([
+      cobro.cliente,
+      cobro.cuenta_bancaria,
+      cobro.fecha_cobro,
+      cobro.metodo_pago,
+      cobro.referencia,
+      cobro.referencia_operacion,
+      cobro.total_cobrado,
+      Number(cobro.tipo_cambio ?? 1),
+      cobro.estatus,
+      cobro.observaciones,
+      lineas.map((linea) => [linea.cxc, linea.importe_aplicado, linea.observaciones]),
+    ]);
+  return contentOf(sent, sent.cobro_detalles) === contentOf(current, sortCobroLineas(current.cobro_detalles));
+};
 
 /** Otra escritura del mismo cobro sigue en curso (`useCobroWritePending`, EC-1167). */
 export const COBRO_WRITE_PENDING_MESSAGE =
