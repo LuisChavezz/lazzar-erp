@@ -6,6 +6,9 @@ import { FormCancelButton, FormSubmitButton } from "../../../components/FormButt
 import { InfoIcon, SettingsIcon } from "../../../components/Icons";
 import { SerieFolio } from "../interfaces/serie-folio.interface";
 import { useSerieFolioForm } from "../hooks/useSerieFolioForm";
+import { branchSelectOptions, NO_BRANCH } from "../../branches/utils/branchSelectOptions";
+import { NO_FOLIO_LIMIT_LABEL, parseFolioInput } from "../utils/folioRange";
+import { upperCaseKeepingAnio } from "../utils/upperCaseKeepingAnio";
 
 interface SerieFolioFormProps {
   onSuccess: () => void;
@@ -20,6 +23,8 @@ export default function SerieFolioForm({ onSuccess, serieFolioToEdit }: SerieFol
     isEditing,
     isPending,
     branches,
+    hasLoadedBranches,
+    originalBranchId,
     isLoadingBranches,
     isErrorBranches,
     getError,
@@ -104,7 +109,7 @@ export default function SerieFolioForm({ onSuccess, serieFolioToEdit }: SerieFol
                   {(field) => (
                     <FormInput
                       label="Separador"
-                      placeholder="-"
+                      placeholder="Ej. -"
                       name={field.name}
                       value={field.state.value}
                       onChange={(event) => {
@@ -126,8 +131,8 @@ export default function SerieFolioForm({ onSuccess, serieFolioToEdit }: SerieFol
                   {(field) => (
                     <FormInput
                       label="Prefijo"
-                      placeholder="Ej. FAC"
-                      forceUppercase
+                      placeholder="Ej. FAC (opcional)"
+                      transformValue={upperCaseKeepingAnio}
                       name={field.name}
                       value={field.state.value}
                       onChange={(event) => {
@@ -149,8 +154,8 @@ export default function SerieFolioForm({ onSuccess, serieFolioToEdit }: SerieFol
                   {(field) => (
                     <FormInput
                       label="Sufijo"
-                      placeholder="Ej. 2025"
-                      forceUppercase
+                      placeholder="Ej. 2025 (opcional)"
+                      transformValue={upperCaseKeepingAnio}
                       name={field.name}
                       value={field.state.value}
                       onChange={(event) => {
@@ -191,10 +196,9 @@ export default function SerieFolioForm({ onSuccess, serieFolioToEdit }: SerieFol
                     label="Folio Inicial"
                     type="number"
                     name={field.name}
-                    value={field.state.value}
+                    value={field.state.value ?? ""}
                     onChange={(event) => {
-                      const nextValue = Number(event.target.value);
-                      const folioInicial = Number.isNaN(nextValue) ? 0 : nextValue;
+                      const folioInicial = parseFolioInput(event.target.value);
                       field.handleChange(folioInicial);
                       clearFieldErrors("folio_inicial");
                       // El error de la regla cruzada vive bajo `folio_final`:
@@ -215,11 +219,11 @@ export default function SerieFolioForm({ onSuccess, serieFolioToEdit }: SerieFol
                   <FormInput
                     label="Folio Final"
                     type="number"
+                    placeholder={NO_FOLIO_LIMIT_LABEL}
                     name={field.name}
-                    value={field.state.value}
+                    value={field.state.value ?? ""}
                     onChange={(event) => {
-                      const nextValue = Number(event.target.value);
-                      field.handleChange(Number.isNaN(nextValue) ? 0 : nextValue);
+                      field.handleChange(parseFolioInput(event.target.value));
                       clearFieldErrors("folio_final");
                     }}
                     onBlur={() => {
@@ -289,20 +293,23 @@ export default function SerieFolioForm({ onSuccess, serieFolioToEdit }: SerieFol
                       }}
                       error={getError("sucursal")}
                     >
-                      <option value="0" disabled>
+                      <option value={NO_BRANCH} disabled>
                         {isLoadingBranches
                           ? "Cargando sucursales..."
                           : isErrorBranches
                             ? "No se pudo cargar el catálogo de sucursales"
                             : "Seleccionar..."}
                       </option>
-                      {branches.map((branch) => (
+                      {branchSelectOptions(branches, hasLoadedBranches, [
+                        originalBranchId,
+                        field.state.value,
+                      ]).map((option) => (
                         <option
-                          key={branch.id}
-                          value={branch.id}
+                          key={option.value}
+                          value={option.value}
                           className="bg-white dark:bg-zinc-900 text-slate-900 dark:text-white"
                         >
-                          {branch.codigo} - {branch.nombre}
+                          {option.label}
                         </option>
                       ))}
                     </FormSelect>

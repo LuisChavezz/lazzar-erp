@@ -3,6 +3,7 @@ import { EditIcon, DeleteIcon } from "../../../components/Icons";
 import { SerieFolio } from "../interfaces/serie-folio.interface";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
 import { useDeleteSerieFolio } from "../hooks/useDeleteSerieFolio";
+import { formatFolioRange } from "../utils/folioRange";
 import { ActionMenu, ActionMenuItem } from "@/src/components/ActionMenu";
 import { useState } from "react";
 
@@ -116,7 +117,7 @@ export const getSerieFolioColumns = (
       header: "Rango",
       cell: ({ row }) => (
         <span className="text-slate-600 dark:text-slate-300">
-          {row.original.folio_inicial} - {row.original.folio_final}
+          {formatFolioRange(row.original)}
         </span>
       ),
     }),

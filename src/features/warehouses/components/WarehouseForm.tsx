@@ -8,7 +8,7 @@ import type { SessionCompany } from "@/src/features/workspace/hooks/useSessionCo
 import { SIN_EMPRESA_BLOCK_MESSAGE } from "@/src/features/workspace/utils/sessionCompanyMessages";
 import { Warehouse } from "../interfaces/warehouse.interface";
 import { useWarehouseForm } from "../hooks/useWarehouseForm";
-import { branchSelectOptions, NO_BRANCH } from "../utils/warehouseFormValues";
+import { branchSelectOptions, NO_BRANCH } from "../../branches/utils/branchSelectOptions";
 
 /** Texto bajo el select de sucursal mientras carga la lista o si falló. */
 const BRANCH_STATUS_ID = "warehouse-branch-status";

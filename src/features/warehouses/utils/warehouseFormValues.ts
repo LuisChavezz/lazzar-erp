@@ -1,12 +1,6 @@
-import type { Branch } from "@/src/features/branches/interfaces/branch.interface";
+import { NO_BRANCH } from "@/src/features/branches/utils/branchSelectOptions";
 import type { Warehouse, WarehousePatch } from "../interfaces/warehouse.interface";
 import type { WarehouseFormValues } from "../schemas/warehouse.schema";
-
-/**
- * Valor de la opción deshabilitada "Seleccionar..." del select de sucursal. No
- * es un respaldo: el schema (`min(1)`) lo rechaza y obliga a elegir una.
- */
-export const NO_BRANCH = 0;
 
 /**
  * Valores con que arranca la EDICIÓN. Salen solo del almacén: su sucursal nunca
@@ -35,34 +29,4 @@ export const diffWarehouseValues = (
   if (next.codigo !== original.codigo) changes.codigo = next.codigo;
   if (next.nombre !== original.nombre) changes.nombre = next.nombre;
   return changes;
-};
-
-export interface BranchSelectOption {
-  value: number;
-  label: string;
-}
-
-/**
- * Opciones del select de sucursal: las de la lista más las de `keepIds` (la
- * elegida y la original del almacén) que la lista no traiga. Un `<select>` cuyo
- * valor no está entre sus opciones muestra OTRA, así que la vigente siempre
- * tiene la suya.
- *
- * "(no disponible)" solo con la lista cargada (`hasLoaded`): mientras carga o si
- * falló, aún no se sabe.
- */
-export const branchSelectOptions = (
-  branches: readonly Pick<Branch, "id" | "codigo" | "nombre">[],
-  hasLoaded: boolean,
-  keepIds: readonly number[],
-): BranchSelectOption[] => {
-  const options = branches.map((branch) => ({
-    value: branch.id,
-    label: `${branch.codigo} - ${branch.nombre}`,
-  }));
-  for (const id of new Set(keepIds)) {
-    if (id === NO_BRANCH || branches.some((branch) => branch.id === id)) continue;
-    options.push({ value: id, label: `Sucursal #${id}${hasLoaded ? " (no disponible)" : ""}` });
-  }
-  return options;
 };
