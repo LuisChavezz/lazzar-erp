@@ -260,6 +260,7 @@ for (const mode of ["alta", "edición"] as const) {
       await expect(password(page)).toHaveAttribute("autocomplete", "new-password");
       await expect(password(page)).toHaveAttribute("spellcheck", "false");
       await expect(password(page)).toHaveAttribute("autocapitalize", "none");
+      await expect(password(page)).toHaveAttribute("autocorrect", "off");
 
       await hideButton(page).click();
       await expect(password(page)).toHaveAttribute("type", "password");

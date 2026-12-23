@@ -199,10 +199,12 @@ export default function UserForm({ onSuccess, defaultValues }: UserFormProps) {
                           }}
                           label={isEditing ? "Nueva contraseña" : "Contraseña"}
                           type={isPasswordVisible ? "text" : "password"}
-                          // Visible es texto normal: sin revisión ortográfica, que
+                          // Visible es texto normal: sin autocorrección (Safari en iOS la cambiaría
+                          // al teclear) ni revisión ortográfica, que
                           // puede mandar lo escrito a un tercero.
                           spellCheck={false}
                           autoCapitalize="none"
+                          autoCorrect="off"
                           // Edge pinta su propio ojo en los campos de contraseña.
                           className="[&::-ms-reveal]:hidden"
                           trailing={
