@@ -13,12 +13,14 @@ interface FormInputProps extends React.InputHTMLAttributes<HTMLInputElement> {
    */
   transformValue?: (value: string) => string;
   leading?: React.ReactNode;
+  /** `id` del texto de error, para citarlo en `aria-describedby`. */
+  errorId?: string;
 }
 
 const toUpperCase = (value: string) => value.toUpperCase();
 
 export const FormInput = forwardRef<HTMLInputElement, FormInputProps>(
-  ({ label, error, className = "", variant = "default", forceUppercase = false, transformValue, leading, onChange, ...props }, ref) => {
+  ({ label, error, className = "", variant = "default", forceUppercase = false, transformValue, leading, errorId, onChange, autoComplete = "off", ...props }, ref) => {
     // Sin `id` ni `name`, uno generado: sin él la etiqueta no nombra al campo.
     const fallbackId = useId();
     const inputId =
@@ -135,7 +137,7 @@ export const FormInput = forwardRef<HTMLInputElement, FormInputProps>(
               }
               onChange?.(event);
             }}
-            autoComplete="off"
+            autoComplete={autoComplete}
           />
           {variant === "ghostSearch" && (
             <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center">
@@ -144,7 +146,7 @@ export const FormInput = forwardRef<HTMLInputElement, FormInputProps>(
           )}
         </div>
         {error && (
-          <p className={variant === "compact" ? "text-[10px] text-rose-600 dark:text-rose-400 mt-0.5" : "text-xs text-red-600 mt-1 font-medium animate-in slide-in-from-top-1 fade-in duration-200"}>
+          <p id={errorId} className={variant === "compact" ? "text-[10px] text-rose-600 dark:text-rose-400 mt-0.5" : "text-xs text-red-600 mt-1 font-medium animate-in slide-in-from-top-1 fade-in duration-200"}>
             {error.message}
           </p>
         )}
