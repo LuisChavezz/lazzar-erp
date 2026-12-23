@@ -9,6 +9,7 @@ import { useLateFieldDefault } from "@/src/hooks/useLateFieldDefault";
 import { useSessionCompany } from "@/src/features/workspace/hooks/useSessionCompany";
 import { useValidWorkspaceBranchId } from "@/src/features/workspace/hooks/useValidWorkspaceBranchId";
 import { useCompanyBranches } from "../../branches/hooks/useCompanyBranches";
+import { NO_BRANCH } from "../../branches/utils/branchSelectOptions";
 import { useCreateWarehouse } from "./useCreateWarehouse";
 import { useUpdateWarehouse } from "./useUpdateWarehouse";
 import { Warehouse } from "../interfaces/warehouse.interface";
@@ -17,7 +18,7 @@ import {
   type WarehouseFormField,
   type WarehouseFormValues,
 } from "../schemas/warehouse.schema";
-import { diffWarehouseValues, NO_BRANCH, warehouseEditValues } from "../utils/warehouseFormValues";
+import { diffWarehouseValues, warehouseEditValues } from "../utils/warehouseFormValues";
 
 interface UseWarehouseFormParams {
   onSuccess: () => void;
