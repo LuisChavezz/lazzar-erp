@@ -7,11 +7,18 @@ interface FormInputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   error?: FormFieldError;
   variant?: "default" | "ghost" | "ghostSearch" | "compact";
   forceUppercase?: boolean;
+  /**
+   * Reescribe lo tecleado antes de `onChange`, conservando el cursor. Para reglas
+   * que `forceUppercase` no cubre; a diferencia de este, no cambia cómo se ve.
+   */
+  transformValue?: (value: string) => string;
   leading?: React.ReactNode;
 }
 
+const toUpperCase = (value: string) => value.toUpperCase();
+
 export const FormInput = forwardRef<HTMLInputElement, FormInputProps>(
-  ({ label, error, className = "", variant = "default", forceUppercase = false, leading, onChange, ...props }, ref) => {
+  ({ label, error, className = "", variant = "default", forceUppercase = false, transformValue, leading, onChange, ...props }, ref) => {
     // Sin `id` ni `name`, uno generado: sin él la etiqueta no nombra al campo.
     const fallbackId = useId();
     const inputId =
@@ -100,10 +107,11 @@ export const FormInput = forwardRef<HTMLInputElement, FormInputProps>(
             // Después de `props`: un `id={undefined}` explícito lo borraría.
             id={inputId}
             onChange={(event) => {
-              if (forceUppercase) {
+              const transform = transformValue ?? (forceUppercase ? toUpperCase : undefined);
+              if (transform) {
                 const input = event.currentTarget;
                 const value = input.value;
-                const nextValue = value.toUpperCase();
+                const nextValue = transform(value);
                 if (value !== nextValue) {
                   const delta = nextValue.length - value.length;
                   const selectionStart = input.selectionStart;

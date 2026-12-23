@@ -7,6 +7,7 @@ import { InfoIcon, SettingsIcon } from "../../../components/Icons";
 import { SerieFolio } from "../interfaces/serie-folio.interface";
 import { useSerieFolioForm } from "../hooks/useSerieFolioForm";
 import { NO_FOLIO_LIMIT_LABEL, parseFolioInput } from "../utils/folioRange";
+import { upperCaseKeepingAnio } from "../utils/upperCaseKeepingAnio";
 
 interface SerieFolioFormProps {
   onSuccess: () => void;
@@ -128,7 +129,7 @@ export default function SerieFolioForm({ onSuccess, serieFolioToEdit }: SerieFol
                     <FormInput
                       label="Prefijo"
                       placeholder="Ej. FAC (opcional)"
-                      forceUppercase
+                      transformValue={upperCaseKeepingAnio}
                       name={field.name}
                       value={field.state.value}
                       onChange={(event) => {
@@ -151,7 +152,7 @@ export default function SerieFolioForm({ onSuccess, serieFolioToEdit }: SerieFol
                     <FormInput
                       label="Sufijo"
                       placeholder="Ej. 2025 (opcional)"
-                      forceUppercase
+                      transformValue={upperCaseKeepingAnio}
                       name={field.name}
                       value={field.state.value}
                       onChange={(event) => {
