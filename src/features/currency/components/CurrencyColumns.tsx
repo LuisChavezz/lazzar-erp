@@ -2,24 +2,23 @@
 
 import { ColumnDef } from "@tanstack/react-table";
 import { Currency } from "../interfaces/currency.interface";
-import { MainDialog } from "../../../components/MainDialog";
 import { EditIcon, DeleteIcon } from "../../../components/Icons";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
 import { useDeleteCurrency } from "../hooks/useDeleteCurrency";
-import CurrencyForm from "./CurrencyForm";
 import { useState } from "react";
 import { ActionMenu, ActionMenuItem } from "@/src/components/ActionMenu";
 
 const ActionsCell = ({
   currency,
+  onEdit,
   canEdit,
   canDelete,
 }: {
   currency: Currency;
+  onEdit: (currency: Currency) => void;
   canEdit: boolean;
   canDelete: boolean;
 }) => {
-  const [open, setOpen] = useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const { mutate: deleteCurrency, isPending: isDeleting } = useDeleteCurrency();
 
@@ -28,7 +27,7 @@ const ActionsCell = ({
     menuItems.push({
       label: "Editar",
       icon: EditIcon,
-      onSelect: () => setOpen(true),
+      onSelect: () => onEdit(currency),
     });
   }
   if (canDelete) {
@@ -43,37 +42,6 @@ const ActionsCell = ({
   return (
     <div className="flex justify-center">
       <ActionMenu items={menuItems} />
-      {canEdit && (
-        <MainDialog
-          open={open}
-          onOpenChange={setOpen}
-          maxWidth="1000px"
-          title={
-            <div className="flex items-center gap-4 pb-4 border-b border-slate-200 dark:border-white/10 mb-4">
-              <div>
-                <h1 className="text-xl font-bold text-slate-900 dark:text-white font-display tracking-tight">
-                  Editar Moneda
-                </h1>
-                <div className="flex items-center gap-2">
-                  <span className="relative flex h-2 w-2">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-sky-400 opacity-75"></span>
-                    <span className="relative inline-flex rounded-full h-2 w-2 bg-sky-500"></span>
-                  </span>
-                  <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                    Información General
-                  </p>
-                </div>
-              </div>
-            </div>
-          }
-        >
-          <CurrencyForm
-            currencyToEdit={currency}
-            onSuccess={() => setOpen(false)}
-          />
-        </MainDialog>
-      )}
-
       {canDelete && (
         <ConfirmDialog
           open={isDeleteOpen}
@@ -93,9 +61,11 @@ const ActionsCell = ({
 };
 
 export const getCurrencyColumns = ({
+  onEdit,
   canEdit,
   canDelete,
 }: {
+  onEdit: (currency: Currency) => void;
   canEdit: boolean;
   canDelete: boolean;
 }): ColumnDef<Currency>[] => {
@@ -152,7 +122,12 @@ export const getCurrencyColumns = ({
       header: "Acciones",
       meta: { align: "center" },
       cell: ({ row }) => (
-        <ActionsCell currency={row.original} canEdit={canEdit} canDelete={canDelete} />
+        <ActionsCell
+          currency={row.original}
+          onEdit={onEdit}
+          canEdit={canEdit}
+          canDelete={canDelete}
+        />
       ),
     });
   }

@@ -8,13 +8,12 @@ import { useCurrencyForm } from "../hooks/useCurrencyForm";
 
 interface CurrencyFormProps {
   onSuccess: () => void;
-  currencyToEdit?: Currency;
+  currencyToEdit?: Currency | null;
 }
 
 export default function CurrencyForm({ onSuccess, currencyToEdit }: CurrencyFormProps) {
   const {
     form,
-    formKey,
     isEditing,
     isPending,
     getError,
@@ -28,7 +27,7 @@ export default function CurrencyForm({ onSuccess, currencyToEdit }: CurrencyForm
   });
 
   return (
-    <form key={formKey} onSubmit={handleFormSubmit}>
+    <form onSubmit={handleFormSubmit}>
       <fieldset disabled={isPending} className={`space-y-8 transition-opacity duration-200 ${isPending ? "opacity-60" : ""}`}>
         <section className="bg-white dark:bg-zinc-900 rounded-3xl border border-slate-200 dark:border-white/5 shadow-sm dark:shadow-none overflow-hidden hover:shadow-lg transition-shadow duration-300">
           <div className="px-8 py-5 border-b border-slate-100 dark:border-white/5 flex items-center gap-3 bg-slate-50/50 dark:bg-white/2">
@@ -81,6 +80,10 @@ export default function CurrencyForm({ onSuccess, currencyToEdit }: CurrencyForm
                       maxLength={3}
                       name={field.name}
                       value={field.state.value}
+                      // Los documentos se ligan a la moneda por id: cambiar su código
+                      // les cambiaría la moneda, también en el CFDI (EC-1174).
+                      readOnly={isEditing}
+                      disabled={isEditing}
                       onChange={(event) => {
                         field.handleChange(event.target.value);
                         clearFieldErrors("codigo_iso");
@@ -93,6 +96,11 @@ export default function CurrencyForm({ onSuccess, currencyToEdit }: CurrencyForm
                     />
                   )}
                 </form.Field>
+                {isEditing && (
+                  <p className="mt-1 ml-1 text-xs text-slate-500">
+                    El código identifica la moneda en los documentos existentes y no se puede cambiar.
+                  </p>
+                )}
               </div>
             </div>
           </div>

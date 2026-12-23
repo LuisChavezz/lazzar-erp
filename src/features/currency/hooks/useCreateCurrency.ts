@@ -1,17 +1,15 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { createCurrency } from "../services/actions";
-import { CreateCurrencyResponseError } from "../interfaces/currency.interface";
-import { CurrencyFormValues } from "../schemas/currency.schema";
-import toast from "react-hot-toast";
 import { AxiosError } from "axios";
-import { firstNestedFieldMessage } from "@/src/utils/firstDrfMessage";
+import toast from "react-hot-toast";
+import { drfActionErrorMessage, handleDrfWriteError } from "@/src/utils/drfWriteErrors";
+import { createCurrency } from "../services/actions";
+import { CURRENCY_FORM_FIELDS, type CurrencyFormField } from "../schemas/currency.schema";
 
-type SetCurrencyError = (
-  field: keyof CurrencyFormValues,
-  error: { type?: string; message?: string }
-) => void;
+const ERROR_MESSAGE = "Error al crear la moneda";
 
-export const useCreateCurrency = (setError?: SetCurrencyError) => {
+export const useCreateCurrency = (
+  setFieldError?: (field: CurrencyFormField, message: string) => void
+) => {
   const queryClient = useQueryClient();
 
   return useMutation({
@@ -21,26 +19,13 @@ export const useCreateCurrency = (setError?: SetCurrencyError) => {
       toast.success("Moneda creada correctamente");
     },
     onError: (error) => {
-      if (error instanceof AxiosError && setError) {
-        const statusCode = error.response?.status;
-        const data = error.response?.data;
-
-        if (statusCode === 400 && data) {
-          const validationErrors = data as CreateCurrencyResponseError;
-
-          Object.keys(validationErrors).forEach((key) => {
-            const fieldKey = key as keyof CurrencyFormValues;
-            const errorMessage = firstNestedFieldMessage((validationErrors as Record<string, string[]>)[key]);
-
-            if (errorMessage) {
-              setError(fieldKey, {
-                type: "server",
-                message: errorMessage,
-              });
-            }
-          });
-        }
-      }
+      // Un 400 solo de campos visibles avisa con el texto general: el motivo va bajo el
+      // campo. Lo que no es un 400 conserva el suyo (p. ej. un 409).
+      const fallback =
+        error instanceof AxiosError && error.response?.status === 400
+          ? ERROR_MESSAGE
+          : drfActionErrorMessage(error, ERROR_MESSAGE, ERROR_MESSAGE);
+      toast.error(handleDrfWriteError(error, fallback, CURRENCY_FORM_FIELDS, setFieldError));
     },
   });
 };

@@ -10,9 +10,12 @@ export interface Currency {
   updated_at: string;
 }
 
-export interface CreateCurrencyResponseError {
-  codigo_iso?: string[];
-  nombre?: string[];
-  simbolo?: string[];
-  decimales?: string[];
+export interface CurrencyCreate {
+  codigo_iso: string;
+  nombre: string;
+  simbolo: string;
+  decimales: number;
 }
+
+/** Edición (PATCH): solo los campos que cambiaron. El código se define en el alta. */
+export type CurrencyPatch = Partial<Omit<CurrencyCreate, "codigo_iso">>;
