@@ -68,16 +68,23 @@ export interface SupplierSetup {
   rfcValid?: boolean;
   /** Monedas del catálogo (por defecto, la del proveedor). */
   currencies?: number[];
+  /** Lo que ya está en la caché al montar: `[llave, datos]`. */
+  cache?: [QueryKey, unknown][];
+  /** Deja en espera el GET del detalle hasta `settleDetail`. */
+  holdDetail?: boolean;
 }
+
+type QueryKey = (string | number | Record<string, unknown>)[];
 
 interface HarnessWindow {
   __writes: { method: string; url: string; body: Record<string, unknown> }[];
   __gets: { url: string; params: Record<string, unknown> }[];
   __files: string[];
   __client: {
-    setQueryData: (key: string[], data: unknown) => void;
-    getQueryState: (key: string[]) => { isInvalidated: boolean } | undefined;
+    setQueryData: (key: QueryKey, data: unknown) => void;
+    getQueryState: (key: QueryKey) => { data: unknown; isInvalidated: boolean } | undefined;
   };
+  __settleDetail: (ok: boolean) => void;
 }
 
 export const writes = (page: Page) => page.evaluate(() => (window as unknown as HarnessWindow).__writes);
@@ -112,6 +119,22 @@ export const maquilaListsInvalidated = (page: Page) =>
     (keys) => keys.map((key) => (window as unknown as HarnessWindow).__client.getQueryState(key)?.isInvalidated),
     MAQUILA_KEYS,
   );
+
+/** Contenido de una entrada de la caché y si quedó marcada para volver a pedirse. */
+export const cached = (page: Page, key: QueryKey) =>
+  page.evaluate((queryKey) => {
+    const state = (window as unknown as HarnessWindow).__client.getQueryState(queryKey);
+    return { data: state?.data, isInvalidated: state?.isInvalidated };
+  }, key);
+
+export const seedCache = (page: Page, key: QueryKey, data: unknown) =>
+  page.evaluate(([queryKey, value]) => {
+    (window as unknown as HarnessWindow).__client.setQueryData(queryKey, value);
+  }, [key, data] as [QueryKey, unknown]);
+
+/** Responde el GET del detalle en espera (`holdDetail`): con el proveedor o con un fallo. */
+export const settleDetail = (page: Page, ok: boolean) =>
+  page.evaluate((success) => (window as unknown as HarnessWindow).__settleDetail(success), ok);
 
 const STUBS = {
   "next/link": `exports.__esModule = true; exports.default = "a";`,
@@ -195,6 +218,15 @@ const HARNESS = `
     }
     var one = /^\\/terceros\\/proveedores\\/(\\d+)\\/$/.exec(url);
     var row = one && rows.find(function (item) { return item.id === Number(one[1]); });
+    if (row && setup.holdDetail) {
+      // Una sola respuesta para todos los intentos: el hook reintenta un fallo.
+      var settled = window.__settled = window.__settled || new Promise(function (resolve) {
+        window.__settleDetail = resolve;
+      });
+      return settled.then(function (success) {
+        return success ? ok(row) : Promise.reject(new Error("Falla el detalle"));
+      });
+    }
     return row ? ok(row) : Promise.reject(new Error("Sin respuesta para " + url));
   };
   window.__write = function (method, url, body) {
@@ -217,6 +249,7 @@ const HARNESS = `
   var client = window.__client = new Query.QueryClient({
     defaultOptions: { queries: { staleTime: 900000, retry: false, refetchOnWindowFocus: false } }
   });
+  (setup.cache || []).forEach(function (entry) { client.setQueryData(entry[0], entry[1]); });
   var session = { expires: "2099-01-01T00:00:00.000Z", user: { id: "1", empresa: 1, role: "user", permissions: [
     "R-COMPRAS-PROV", "C-COMPRAS-PROV", "E-COMPRAS-PROV", "D-COMPRAS-PROV"
   ], is_admin_empresa: false, is_superuser: false } };

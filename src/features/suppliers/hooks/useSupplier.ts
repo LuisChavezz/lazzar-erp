@@ -19,10 +19,10 @@ import { parseSupplierId } from "../utils/supplierPurchaseOrderHistoryFilters";
  * La fila del listado se usa como `placeholderData` (no `initialData`): la
  * cabecera se pinta al instante y el GET corre SIEMPRE, que es lo que detecta
  * un proveedor desactivado (404) aunque siga en un listado viejo de la caché.
- * La fila se busca en el catálogo completo (`["suppliers"]`) y, si no está, en
- * las páginas cacheadas de la tabla de proveedores (`["suppliers", "list",
- * …]`, ver `useSuppliersTable`), que es lo único cargado al llegar desde ella.
- * Solo se LEEN.
+ * La fila se busca primero en las páginas cacheadas de la tabla de proveedores
+ * (`["suppliers", "list", …]`, ver `useSuppliersTable`), donde la edición
+ * escribe lo guardado, y si no está, en el catálogo completo (`["suppliers"]`),
+ * que solo se invalida y puede seguir viejo. Solo se LEEN.
  *
  * **Un 404 o un 403 es un error DEFINITIVO** (`isDefinitiveError` de
  * `useGuardedQuery`) aunque haya datos en caché (proveedor desactivado o de
@@ -65,9 +65,10 @@ export const useSupplier = (supplierId: string) => {
         enabled: isValidId,
         retry: retryUnlessClientError,
         placeholderData: () =>
+          findInListPages(numericId) ??
           queryClient
             .getQueryData<Supplier[]>(["suppliers"])
-            ?.find((item) => item.id === numericId) ?? findInListPages(numericId),
+            ?.find((item) => item.id === numericId),
       },
       {
         toastId: "supplier-detail-refetch-error",

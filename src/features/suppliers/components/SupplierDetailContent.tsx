@@ -81,7 +81,7 @@ interface SupplierDetailContentProps {
  */
 export const SupplierDetailContent = ({ supplierId }: SupplierDetailContentProps) => {
   const { data: session } = useSession();
-  const { data, numericId, isNotFound, isInitialError, isValidId } =
+  const { data, numericId, isPlaceholderData, isNotFound, isInitialError, isValidId } =
     useSupplier(supplierId);
   const { data: satInfo, isLoading: isSatLoading } = useSatInfo();
   const { data: currencies, isLoading: isCurrenciesLoading } = useCurrencies();
@@ -91,6 +91,11 @@ export const SupplierDetailContent = ({ supplierId }: SupplierDetailContentProps
   const canEdit = hasPermission("E-COMPRAS-PROV", session?.user);
   const canSeeHistory = hasPermission("R-COMPRAS-OC", session?.user);
   const [isEditOpen, setIsEditOpen] = useState(false);
+  // El formulario envía solo lo que cambia respecto a como se abrió: abrirlo
+  // sobre la fila provisional, que puede ser vieja, perdería un cambio válido.
+  // Si el GET falla no se queda bloqueado: ya no hay fila provisional y la
+  // página pasa a su `ErrorState`.
+  const editBlocked = isPlaceholderData ? "Cargando los datos actuales del proveedor..." : undefined;
 
   // Si el proveedor deja de estar disponible con "Editar" abierto, la vista
   // cambia a "no disponible" y el diálogo se desmonta: se cierra (durante el
@@ -223,7 +228,13 @@ export const SupplierDetailContent = ({ supplierId }: SupplierDetailContentProps
             <Button
               variant="primary"
               leftIcon={<EditIcon className="w-4 h-4" />}
-              onClick={() => setIsEditOpen(true)}
+              // `aria-disabled` y no `disabled`: sigue enfocable y dice por qué.
+              aria-disabled={editBlocked !== undefined || undefined}
+              title={editBlocked}
+              className="aria-disabled:opacity-60 aria-disabled:cursor-not-allowed!"
+              onClick={() => {
+                if (editBlocked === undefined) setIsEditOpen(true);
+              }}
             >
               Editar
             </Button>

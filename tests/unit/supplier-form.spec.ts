@@ -1,10 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
+  cached,
   files,
   internationalSupplier,
   maquilaListsInvalidated,
   openSuppliers,
+  seedCache,
   seedMaquilaLists,
+  settleDetail,
   supplier,
   supplierReads,
   verifiedRfcs,
@@ -247,6 +250,64 @@ test.describe("detalle", () => {
   });
 });
 
+test.describe("detalle mientras llega la respuesta", () => {
+  const OLD = supplier({ telefono: "1111" });
+  const SAVED = supplier({ telefono: "2222" });
+  const LIST_PAGE: [(string | number)[], unknown] = [
+    ["suppliers", "list", "otra-pagina"],
+    { count: 1, next: null, previous: null, results: [SAVED] },
+  ];
+  const edit = (page: Page) => page.getByRole("button", { name: "Editar", exact: true });
+  const openHeld = (page: Page, cache: SupplierSetup["cache"]) =>
+    openSuppliers(page, {
+      screen: { name: "detail", id: 7 },
+      suppliers: [supplier({ telefono: "3333" })],
+      holdDetail: true,
+      cache,
+    });
+
+  test("con el catálogo viejo, muestra la fila de la tabla", async ({ page }) => {
+    await openHeld(page, [[["suppliers"], [OLD]], LIST_PAGE]);
+    await expect(page.getByText("2222")).toBeVisible();
+    await expect(page.getByText("1111")).toHaveCount(0);
+  });
+
+  test("sin fila en la tabla, usa el catálogo", async ({ page }) => {
+    await openHeld(page, [[["suppliers"], [OLD]]]);
+    await expect(page.getByText("1111")).toBeVisible();
+  });
+
+  test("«Editar» espera a la respuesta, dice por qué y abre con los datos del servidor", async ({ page }) => {
+    await openHeld(page, [LIST_PAGE]);
+    await expect(edit(page)).toHaveAttribute("aria-disabled", "true");
+    await expect(edit(page)).toHaveAttribute("title", "Cargando los datos actuales del proveedor...");
+    await edit(page).click({ force: true });
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    await settleDetail(page, true);
+    await expect(edit(page)).not.toHaveAttribute("aria-disabled");
+    await expect(edit(page)).not.toHaveAttribute("title");
+    await edit(page).click();
+    await expect(input(page, "telefono")).toHaveValue("3333");
+  });
+
+  test("si la carga falla, no queda «Editar» bloqueado: se muestra el error", async ({ page }) => {
+    await openHeld(page, [LIST_PAGE]);
+    await expect(edit(page)).toBeVisible();
+    await settleDetail(page, false);
+    await expect(page.getByText("No se pudo cargar el proveedor")).toBeVisible();
+    await expect(edit(page)).toHaveCount(0);
+  });
+
+  test("una relectura con el formulario abierto no lo cierra ni pierde lo escrito", async ({ page }) => {
+    await openEdit(page, { suppliers: [supplier()] });
+    await input(page, "telefono").fill("4444");
+    await seedCache(page, ["suppliers", 7], supplier({ nombre: "OTRO NOMBRE" }));
+    await expect(page.getByRole("heading", { name: "OTRO NOMBRE", includeHidden: true })).toHaveCount(1);
+    await expect(input(page, "telefono")).toHaveValue("4444");
+  });
+});
+
 test.describe("lista", () => {
   const SUPPLIERS = [
     supplier({ es_bordador: true, es_maquilero: true }),
@@ -323,6 +384,27 @@ test.describe("alta, edición y baja refrescan los selectores de maquila", () =>
     await expect(page.locator("tbody").getByText("Bordador", { exact: true })).toBeVisible();
     await rowMenu(page, "Editar");
     await expect(toggle(page, "Bordador")).toBeChecked();
+  });
+
+  test("edición: escribe la tabla y el detalle; el catálogo solo se invalida", async ({ page }) => {
+    const other = supplier({ id: 8, nombre: "OTRO" });
+    await openSuppliers(page, { screen: { name: "list" }, suppliers: [supplier()] });
+    await rowMenu(page, "Editar");
+    // Sin nadie observándolas, no se vuelven a pedir: queda a la vista lo escrito.
+    const listKey = ["suppliers", "list", "otra-pagina"];
+    const listPage = (row: unknown) => ({ count: 2, next: null, previous: null, results: [row, other] });
+    await seedCache(page, listKey, listPage(supplier()));
+    await seedCache(page, ["suppliers", 7], supplier());
+    await seedCache(page, ["suppliers", 8], other);
+    await seedCache(page, ["suppliers"], [supplier(), other]);
+    await input(page, "telefono").fill("5555");
+    await save(page);
+
+    const saved = supplier({ telefono: "5555" });
+    await expect.poll(() => cached(page, ["suppliers"])).toEqual({ data: [supplier(), other], isInvalidated: true });
+    expect(await cached(page, listKey)).toEqual({ data: listPage(saved), isInvalidated: true });
+    expect(await cached(page, ["suppliers", 7])).toEqual({ data: saved, isInvalidated: true });
+    expect((await cached(page, ["suppliers", 8])).data).toEqual(other);
   });
 
   test("baja", async ({ page }) => {
