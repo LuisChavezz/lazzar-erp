@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import type { FormFieldError } from "../../../utils/getFieldError";
 import { useCompanyBranches } from "../../branches/hooks/useCompanyBranches";
+import { NO_BRANCH } from "../../branches/utils/branchSelectOptions";
 import { useCreateSerieFolio } from "./useCreateSerieFolio";
 import { useUpdateSerieFolio } from "./useUpdateSerieFolio";
 import { SerieFolio } from "../interfaces/serie-folio.interface";
@@ -24,12 +25,6 @@ interface UseSerieFolioFormParams {
 
 type SerieFolioFormField = keyof SerieFolioFormValues;
 
-/**
- * Valor de la opción deshabilitada "Seleccionar..." del select de sucursal. No
- * es un respaldo: el schema (`min(1)`) lo rechaza y obliga a elegir una.
- */
-const SUCURSAL_SIN_ELEGIR = 0;
-
 export function useSerieFolioForm({ onSuccess, serieFolioToEdit }: UseSerieFolioFormParams) {
   // Empresa de la sesión para el catálogo de sucursales, y sucursal del
   // workspace VALIDADA contra ese catálogo para el valor inicial: la persistida
@@ -38,6 +33,7 @@ export function useSerieFolioForm({ onSuccess, serieFolioToEdit }: UseSerieFolio
   const { branchId: workspaceBranchId } = useValidWorkspaceBranchId();
   const {
     branches,
+    hasLoaded: hasLoadedBranches,
     isLoading: isLoadingBranches,
     isInitialError: isErrorBranches,
   } = useCompanyBranches(companyId);
@@ -69,7 +65,7 @@ export function useSerieFolioForm({ onSuccess, serieFolioToEdit }: UseSerieFolio
       separador: "-",
       incluir_anio: false,
       reiniciar_anual: false,
-      sucursal: workspaceBranchId ?? SUCURSAL_SIN_ELEGIR,
+      sucursal: workspaceBranchId ?? NO_BRANCH,
     }),
     [workspaceBranchId]
   );
@@ -198,7 +194,7 @@ export function useSerieFolioForm({ onSuccess, serieFolioToEdit }: UseSerieFolio
   // a ella a mano.
   useEffect(() => {
     if (isEditing || workspaceBranchId === null) return;
-    if (form.getFieldValue("sucursal") !== SUCURSAL_SIN_ELEGIR) return;
+    if (form.getFieldValue("sucursal") !== NO_BRANCH) return;
     form.setFieldValue("sucursal", workspaceBranchId, { dontUpdateMeta: true });
   }, [isEditing, workspaceBranchId, form]);
 
@@ -316,6 +312,9 @@ export function useSerieFolioForm({ onSuccess, serieFolioToEdit }: UseSerieFolio
     isEditing,
     isPending,
     branches,
+    hasLoadedBranches,
+    /** Sucursal guardada de la serie que se edita; `NO_BRANCH` en el alta. */
+    originalBranchId: serieFolioToEdit?.sucursal ?? NO_BRANCH,
     isLoadingBranches,
     isErrorBranches,
     getError,

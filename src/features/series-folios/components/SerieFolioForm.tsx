@@ -6,6 +6,7 @@ import { FormCancelButton, FormSubmitButton } from "../../../components/FormButt
 import { InfoIcon, SettingsIcon } from "../../../components/Icons";
 import { SerieFolio } from "../interfaces/serie-folio.interface";
 import { useSerieFolioForm } from "../hooks/useSerieFolioForm";
+import { branchSelectOptions, NO_BRANCH } from "../../branches/utils/branchSelectOptions";
 import { NO_FOLIO_LIMIT_LABEL, parseFolioInput } from "../utils/folioRange";
 import { upperCaseKeepingAnio } from "../utils/upperCaseKeepingAnio";
 
@@ -22,6 +23,8 @@ export default function SerieFolioForm({ onSuccess, serieFolioToEdit }: SerieFol
     isEditing,
     isPending,
     branches,
+    hasLoadedBranches,
+    originalBranchId,
     isLoadingBranches,
     isErrorBranches,
     getError,
@@ -290,20 +293,23 @@ export default function SerieFolioForm({ onSuccess, serieFolioToEdit }: SerieFol
                       }}
                       error={getError("sucursal")}
                     >
-                      <option value="0" disabled>
+                      <option value={NO_BRANCH} disabled>
                         {isLoadingBranches
                           ? "Cargando sucursales..."
                           : isErrorBranches
                             ? "No se pudo cargar el catálogo de sucursales"
                             : "Seleccionar..."}
                       </option>
-                      {branches.map((branch) => (
+                      {branchSelectOptions(branches, hasLoadedBranches, [
+                        originalBranchId,
+                        field.state.value,
+                      ]).map((option) => (
                         <option
-                          key={branch.id}
-                          value={branch.id}
+                          key={option.value}
+                          value={option.value}
                           className="bg-white dark:bg-zinc-900 text-slate-900 dark:text-white"
                         >
-                          {branch.codigo} - {branch.nombre}
+                          {option.label}
                         </option>
                       ))}
                     </FormSelect>
