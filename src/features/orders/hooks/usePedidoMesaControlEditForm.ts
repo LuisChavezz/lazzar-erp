@@ -1712,8 +1712,8 @@ export function usePedidoMesaControlEditForm(pedidoId: number) {
   ]);
 
   /* El recorte del descuento arrastrado (`computeCarriedDiscountSubtotals`) se
-   * guarda sin preguntar: el servidor lo acepta y sube el `gran_total`. La
-   * pantalla lo avisa con el antes y el después (EC-1135). */
+   * guarda sin preguntar: el servidor lo acepta y el descuento original se
+   * pierde. La pantalla lo avisa con el antes y el después (EC-1135). */
   const descuentoAjuste = getCarriedDiscountAdjustment(payloadPricedItems, storedDescuentoGlobal);
 
   useRevalidateAnticipoOnTotalChange(crossRules, granTotal);
