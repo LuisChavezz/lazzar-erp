@@ -34,6 +34,8 @@ export const FormInput = forwardRef<HTMLInputElement, FormInputProps>(
 
     const baseInputStyles = "w-full outline-none transition-all placeholder-slate-400 disabled:opacity-50 disabled:cursor-not-allowed";
     
+    // El rojo del error lleva `!`: entre dos clases de borde gana la que el CSS
+    // compilado pone después, no la última de `className`, y ganaba la gris (EC-1171).
     const variants = {
       default: `
         bg-slate-50 dark:bg-black/20
@@ -45,7 +47,7 @@ export const FormInput = forwardRef<HTMLInputElement, FormInputProps>(
         focus:bg-white dark:focus:bg-black/40
         [--input-current-color:var(--color-slate-900)] 
         dark:[--input-current-color:white]
-        ${error ? "border-red-500 focus:border-red-500 focus:ring-red-500/20" : ""}
+        ${error ? "border-red-500! focus:ring-red-500/20!" : ""}
       `,
       ghost: `
         bg-transparent border-b-2 border-slate-300 dark:border-slate-800
@@ -55,7 +57,7 @@ export const FormInput = forwardRef<HTMLInputElement, FormInputProps>(
         placeholder-slate-300 dark:placeholder-slate-700
         [--input-current-color:var(--color-slate-900)] 
         dark:[--input-current-color:white]
-        ${error ? "border-red-500 focus:border-red-500" : ""}
+        ${error ? "border-red-500!" : ""}
       `,
       ghostSearch: `
         bg-transparent border-b-2 border-slate-300 dark:border-slate-800
@@ -65,7 +67,7 @@ export const FormInput = forwardRef<HTMLInputElement, FormInputProps>(
         placeholder-slate-300 dark:placeholder-slate-700
         [--input-current-color:var(--color-slate-900)] 
         dark:[--input-current-color:white]
-        ${error ? "border-red-500 focus:border-red-500" : ""}
+        ${error ? "border-red-500!" : ""}
       `,
       compact: `
         bg-transparent
@@ -76,7 +78,7 @@ export const FormInput = forwardRef<HTMLInputElement, FormInputProps>(
         focus:border-sky-500
         [--input-current-color:var(--color-slate-700)]
         dark:[--input-current-color:var(--color-slate-200)]
-        ${error ? "border-rose-400 dark:border-rose-500" : ""}
+        ${error ? "border-rose-400! dark:border-rose-500! focus:ring-rose-500!" : ""}
       `
     };
 
