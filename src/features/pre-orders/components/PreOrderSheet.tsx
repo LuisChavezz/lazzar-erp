@@ -389,7 +389,7 @@ function PreOrderSheetContent({ data }: { data: PreOrderDetail }) {
                     {oc.estatus != null && (
                       <StatusBadge
                         status={String(oc.estatus)}
-                        config={{ [String(oc.estatus)]: purchaseOrderStatusEntry(Number(oc.estatus), oc.estatus_display || oc.estatus_label) }}
+                        config={{ [String(oc.estatus)]: purchaseOrderStatusEntry(Number(oc.estatus), oc.estatus_label, oc.saldo_cerrado) }}
                       />
                     )}
                   </li>
