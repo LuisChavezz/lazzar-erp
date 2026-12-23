@@ -130,31 +130,41 @@ function DraftLoader({ cobroId, onDone, submitLockRef }: DraftLoaderProps) {
     ...cxcQuery,
     data: cxcQuery.hasLoaded ? cxcQuery.cuentas : undefined,
   });
-  const { data, dataUpdatedAt, errorUpdatedAt, isFetchedAfterMount } = useGuardedQuery(
+  const { data, dataUpdatedAt, errorUpdatedAt, isFetching, isFetchedAfterMount } = useGuardedQuery(
     cobroDetailOptions(cobroId),
     { toastId: COBRO_DIALOG_TOAST_ID, isDefinitiveError: isNotFoundError },
   );
   // La lectura de ESTA apertura terminó mal. En caché puede quedar una anterior,
   // que no sirve para editar.
   const readFailed = isFetchedAfterMount && errorUpdatedAt > dataUpdatedAt;
-  // Se queda con la primera: si una relectura falla después, el formulario sigue.
-  const [draft, setDraft] = useState<CobroRow | null>(null);
-  if (draft === null && data && isFetchedAfterMount && !readFailed) setDraft(toCobroRow(data));
-
-  if (draft === null && readFailed) {
-    return (
-      <LoadError
-        title="No se pudo cargar el borrador"
-        message="Para editarlo hacen falta sus datos actuales. Intenta abrirlo de nuevo."
-      />
-    );
+  // Se fija al montar el formulario, con la lectura MÁS RECIENTE: mientras llegan
+  // las CxC el cobro se puede releer, y si se está releyendo también se espera.
+  // Desde ahí nada lo cambia ni lo quita: ni otra lectura, ni un fallo, ni su
+  // propio guardado.
+  const [seed, setSeed] = useState<{ cobro: CobroRow; cuentas: CuentaPorCobrar[] } | null>(null);
+  const isDraft = data?.estatus === "Borrador";
+  if (seed === null && data && isDraft && isFetchedAfterMount && !readFailed && !isFetching && cuentas) {
+    setSeed({ cobro: toCobroRow(data), cuentas });
   }
-  // Otra sesión lo aplicó o lo canceló: guardar respondería `400`.
-  if (draft !== null && draft.estatus !== "Borrador") {
+  if (seed !== null) {
+    return <DraftForm cobro={seed.cobro} cuentas={seed.cuentas} onDone={onDone} submitLockRef={submitLockRef} />;
+  }
+
+  // Otra sesión lo aplicó o lo canceló: guardar respondería `400`. No espera a las
+  // CxC ni a otra lectura: un cobro no regresa a Borrador.
+  if (data && !isDraft) {
     return (
       <LoadError
         title={COBRO_DRAFT_NOT_DRAFT_MESSAGE}
         message="Cierra esta ventana para ver sus datos actuales."
+      />
+    );
+  }
+  if (readFailed) {
+    return (
+      <LoadError
+        title="No se pudo cargar el borrador"
+        message="Para editarlo hacen falta sus datos actuales. Intenta abrirlo de nuevo."
       />
     );
   }
@@ -166,17 +176,13 @@ function DraftLoader({ cobroId, onDone, submitLockRef }: DraftLoaderProps) {
       />
     );
   }
-  if (draft === null || !cuentas) {
-    return (
-      <Loader
-        className="py-12"
-        title="Cargando borrador"
-        message="Cargando sus datos y las cuentas por cobrar..."
-      />
-    );
-  }
-
-  return <DraftForm cobro={draft} cuentas={cuentas} onDone={onDone} submitLockRef={submitLockRef} />;
+  return (
+    <Loader
+      className="py-12"
+      title="Cargando borrador"
+      message="Cargando sus datos y las cuentas por cobrar..."
+    />
+  );
 }
 
 function LoadError({ title, message }: { title: string; message: string }) {

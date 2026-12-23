@@ -1971,6 +1971,109 @@ test.describe("un cambio anterior del mismo cobro sigue en curso", () => {
     await expect(dialogs(page)).toHaveCount(0);
   });
 
+  test.describe("el cobro cambia mientras cargan las CxC", () => {
+    const setKeyMode = (page: Page, key: string, mode: Mode[string]) =>
+      page.evaluate(
+        ([k, m]) => {
+          (window as unknown as HarnessWindow).__mode[k] = m as Mode[string];
+        },
+        [key, mode] as const,
+      );
+    const detailReads = async (page: Page) => (await state(page)).details.length;
+    /** Repite la lectura del detalle, como la revisión del formulario anterior, y espera a que salga. */
+    const reread = async (page: Page) => {
+      const before = await detailReads(page);
+      await page.evaluate(() => {
+        void (window as unknown as HarnessWindow).__client.invalidateQueries({ queryKey: ["cobro-detail"] });
+      });
+      expect(await detailReads(page)).toBeGreaterThan(before);
+    };
+    /** El `PATCH` con 42 se corta, la apertura lee 100 con las CxC retenidas y el backend confirma después. */
+    const confirmLate = async (page: Page) => {
+      await leaveWhileSaving(page);
+      await openAction(page, 3, "Editar");
+      await expect(top(page)).toContainText(WAITING);
+      await setMode(page, { save: "hold", cxc: "hold" });
+      const before = await detailReads(page);
+      await release(page, "save", 504);
+      await expect.poll(() => detailReads(page)).toBeGreaterThan(before);
+      await settle(page);
+      await expect(top(page)).toContainText("Cargando borrador");
+      await setValues(page, 3, {
+        total_cobrado: "42.00",
+        cobro_detalles: [
+          {
+            id: 39, cobro: 3, cxc: 300, importe_aplicado: "42.00", observaciones: null,
+            created_at: "", factura_id: 5300, factura_folio: "F-3",
+          },
+        ],
+      });
+    };
+
+    test("abre con la última lectura, y guardar la conserva", async ({ page }) => {
+      await confirmLate(page);
+      await reread(page);
+      await settle(page);
+      await release(page, "cxc");
+      await expect(amount(page)).toHaveValue("42.00");
+      await saveDraft(page).click();
+      await expect(dialogs(page)).toHaveCount(1);
+      expect((await amountsOf(page)).at(-1)).toEqual(["Borrador", "42.00"]);
+    });
+
+    test("si las CxC llegan durante otra lectura del cobro, también la espera", async ({ page }) => {
+      await confirmLate(page);
+      await setKeyMode(page, "detail", "hold");
+      await reread(page);
+      await release(page, "cxc");
+      await settle(page);
+      await expect(amount(page)).toHaveCount(0);
+      await expect(top(page)).toContainText("Cargando borrador");
+      await release(page, "detail");
+      await expect(amount(page)).toHaveValue("42.00");
+      await saveDraft(page).click();
+      await expect(dialogs(page)).toHaveCount(1);
+      expect((await amountsOf(page)).at(-1)).toEqual(["Borrador", "42.00"]);
+    });
+
+    test("si la última lectura falla, muestra el error y no la anterior", async ({ page }) => {
+      await confirmLate(page);
+      await setKeyMode(page, "detail", "fail");
+      await reread(page);
+      await expect(top(page)).toContainText("No se pudo cargar el borrador");
+      await release(page, "cxc");
+      await settle(page);
+      await expect(amount(page)).toHaveCount(0);
+      await expect(top(page)).toContainText("No se pudo cargar el borrador");
+    });
+
+    test("si ya no es borrador, lo dice sin esperar las CxC", async ({ page }) => {
+      await open(page, { mode: { cxc: "hold" } });
+      await openDetail(page, 3);
+      await setValues(page, 3, { estatus: "Aplicado", folio: "COB-3" });
+      await detail(page).getByRole("button", { name: "Editar", exact: true }).click();
+      await expect(top(page)).toContainText("El cobro ya no está en borrador.");
+    });
+
+    test("ya abierto, ni otra lectura ni un cambio de estatus reinician o quitan el formulario", async ({ page }) => {
+      await open(page);
+      await openAction(page, 3, "Editar");
+      await amount(page).fill("42");
+      await setKeyMode(page, "detail", "hold");
+      await reread(page);
+      await settle(page);
+      await expect(amount(page)).toHaveValue("42");
+      await setValues(page, 3, { estatus: "Aplicado", folio: "COB-3" });
+      await release(page, "detail");
+      await settle(page);
+      await expect(amount(page)).toHaveValue("42");
+      await setKeyMode(page, "detail", "fail");
+      await reread(page);
+      await settle(page);
+      await expect(amount(page)).toHaveValue("42");
+    });
+  });
+
   const closings: [string, string, (page: Page) => Promise<void>][] = [
     ["Editar", "la X", (page) => top(page).getByRole("button", { name: "Cerrar diálogo" }).click()],
     ["Editar", "Escape", (page) => page.keyboard.press("Escape")],
