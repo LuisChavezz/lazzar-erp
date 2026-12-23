@@ -2074,6 +2074,42 @@ test.describe("un cambio anterior del mismo cobro sigue en curso", () => {
     });
   });
 
+  // `useCobroAction` distingue la acción propia de la de otra visita solo para
+  // «Aplicar»: el candado del REP sigue contando las dos.
+  for (const [key, id, action, busy] of [
+    ["stamp", 1, "Timbrar REP", "Timbrando…"],
+    ["cancel-rep", 2, "Cancelar REP", "Cancelando…"],
+  ] as const) {
+    test(`«${action}» en curso: al volver no se puede enviar otra vez`, async ({ page }) => {
+      await open(page, { mode: { [key]: "hold" } });
+      const confirm = async () => {
+        if (key === "cancel-rep") {
+          await top(page).locator("select").selectOption("02");
+          await top(page).getByRole("textbox").fill("Se timbró de más");
+        }
+        await top(page).getByRole("button", { name: action }).click();
+      };
+      await openAction(page, id, action);
+      await confirm();
+      await expect.poll(async () => (await writesOf(page, key)).length).toBe(1);
+      await leaveAndReturn(page);
+
+      await openAction(page, id, action);
+      const button = top(page).getByRole("button", { name: busy });
+      await expect(button).toBeDisabled();
+      await button.click({ force: true });
+      await settle(page);
+      expect(await writesOf(page, key)).toHaveLength(1);
+
+      // Al terminar, la lectura previa encuentra el cambio: tampoco se repite.
+      await release(page, key);
+      await expect(top(page).getByRole("button", { name: action })).toBeVisible();
+      await confirm();
+      await expect(dialogs(page)).toHaveCount(1);
+      expect(await writesOf(page, key)).toHaveLength(1);
+    });
+  }
+
   const closings: [string, string, (page: Page) => Promise<void>][] = [
     ["Editar", "la X", (page) => top(page).getByRole("button", { name: "Cerrar diálogo" }).click()],
     ["Editar", "Escape", (page) => page.keyboard.press("Escape")],
