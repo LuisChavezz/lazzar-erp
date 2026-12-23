@@ -2,6 +2,7 @@
 
 import { useMemo, useRef } from "react";
 import { useForm } from "@tanstack/react-form";
+import toast from "react-hot-toast";
 import { useFormSubmitLock } from "@/src/hooks/useFormSubmitLock";
 import { useFormFieldErrors } from "@/src/hooks/useFormFieldErrors";
 import { getCodigoPostalError } from "@/src/utils/codigoPostal";
@@ -13,6 +14,7 @@ import {
 import { useCreateCustomerAddress } from "./useCreateCustomerAddress";
 import { useUpdateCustomerAddress } from "./useUpdateCustomerAddress";
 import { CustomerAddress } from "../interfaces/customer-address.interface";
+import { buildCustomerAddressUpdatePayload } from "../utils/customerAddressWritePayload";
 
 type AddressFormField = keyof CustomerAddressFormValues;
 
@@ -115,17 +117,19 @@ export function useCustomerAddressForm({
         return;
       }
 
-      // Sin `empresa`: es de solo lectura y el backend la toma del cliente.
-      const payload = {
-        ...parsed.data,
-        cliente: customerId,
-      };
-
       try {
         if (addressToEdit?.id) {
-          await updateAddress({ id: addressToEdit.id, data: payload });
+          // Solo lo que cambió respecto a como se abrió: lo que otra persona
+          // guardó mientras tanto en los demás campos se conserva (EC-1168).
+          const changes = buildCustomerAddressUpdatePayload(initialValues, parsed.data);
+          if (Object.keys(changes).length === 0) {
+            toast("No hay cambios que guardar.");
+          } else {
+            await updateAddress({ id: addressToEdit.id, changes });
+          }
         } else {
-          await createAddress(payload);
+          // Sin `empresa`: es de solo lectura y el backend la toma del cliente.
+          await createAddress({ ...parsed.data, cliente: customerId });
         }
       } catch {
         // El hook de la mutación ya avisó (toast + errores por campo).

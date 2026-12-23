@@ -6,6 +6,13 @@ import { CustomerAddress } from "../interfaces/customer-address.interface";
 interface UseCustomerAddressesOptions {
   customerId: number;
   enabled?: boolean;
+  /**
+   * Relee al montar aunque la caché siga vigente, sin toast si falla: el diálogo
+   * de direcciones pinta su propio aviso (EC-1168). La lectura se cancela al
+   * desmontar; si no, una apertura posterior se uniría a la petición vieja en
+   * vez de lanzar la suya. Sin la opción, el hook se comporta como siempre.
+   */
+  rereadOnMount?: boolean;
 }
 
 interface UseCustomerAddressesResult {
@@ -13,6 +20,12 @@ interface UseCustomerAddressesResult {
   isLoading: boolean;
   /** Solo si NUNCA cargó: un refetch fallido conserva las direcciones y avisa por toast. */
   isInitialError: boolean;
+  /** Lo que `useOpeningRead` necesita para saber si ya se leyó en esta apertura. */
+  data: CustomerAddress[] | undefined;
+  dataUpdatedAt: number;
+  isFetching: boolean;
+  isFetchedAfterMount: boolean;
+  refetch: () => Promise<unknown>;
 }
 
 /**
@@ -26,20 +39,41 @@ interface UseCustomerAddressesResult {
 export const useCustomerAddresses = ({
   customerId,
   enabled = true,
+  rereadOnMount = false,
 }: UseCustomerAddressesOptions): UseCustomerAddressesResult => {
   const hasValidCustomerId = Number.isInteger(customerId) && customerId > 0;
-  const { data, isLoading, isInitialError } = useGuardedQuery(
+  const {
+    data,
+    dataUpdatedAt,
+    isLoading,
+    isFetching,
+    isFetchedAfterMount,
+    isInitialError,
+    refetch,
+  } = useGuardedQuery(
     {
       queryKey: ["customer-addresses", customerId],
       // Arrow a propósito: con la función pelada React Query le inyectaría su
       // `QueryFunctionContext` como `clienteId`.
-      queryFn: () => getCustomerAddresses(customerId),
+      queryFn: (context) =>
+        // Leer `signal` es lo que hace que TanStack cancele al desmontar.
+        getCustomerAddresses(customerId, rereadOnMount ? context.signal : undefined),
       enabled: enabled && hasValidCustomerId,
+      ...(rereadOnMount ? { refetchOnMount: "always" as const } : {}),
     },
-    { toastId: "customer-addresses-refetch-error" },
+    { toastId: "customer-addresses-refetch-error", silent: rereadOnMount },
   );
 
   const addresses = useMemo(() => data ?? [], [data]);
 
-  return { addresses, isLoading, isInitialError };
+  return {
+    addresses,
+    data,
+    dataUpdatedAt,
+    isLoading,
+    isFetching,
+    isFetchedAfterMount,
+    isInitialError,
+    refetch,
+  };
 };

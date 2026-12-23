@@ -13,9 +13,14 @@ import {
 interface CustomerAddressItemProps {
   address: CustomerAddress;
   onEdit?: (address: CustomerAddress) => void;
+  /**
+   * Por qué no se puede editar ahora, o `null`. El botón usa `aria-disabled` y
+   * no `disabled`: sigue enfocable para que se lea el motivo.
+   */
+  editDisabledReason?: string | null;
 }
 
-export function CustomerAddressItem({ address, onEdit }: CustomerAddressItemProps) {
+export function CustomerAddressItem({ address, onEdit, editDisabledReason = null }: CustomerAddressItemProps) {
   const [isExpanded, setIsExpanded] = useState(false);
 
   return (
@@ -72,9 +77,17 @@ export function CustomerAddressItem({ address, onEdit }: CustomerAddressItemProp
           {onEdit && (
             <button
               type="button"
-              onClick={() => onEdit(address)}
-              aria-label="Editar direccion"
-              className="w-8 h-8 rounded-xl flex items-center justify-center text-slate-400 hover:text-sky-600 hover:bg-sky-50 dark:hover:text-sky-400 dark:hover:bg-sky-500/10 transition-colors duration-200 cursor-pointer"
+              onClick={() => {
+                if (editDisabledReason === null) onEdit(address);
+              }}
+              aria-disabled={editDisabledReason !== null ? true : undefined}
+              aria-label={editDisabledReason === null ? "Editar direccion" : `Editar direccion: ${editDisabledReason}`}
+              title={editDisabledReason ?? undefined}
+              className={`w-8 h-8 rounded-xl flex items-center justify-center transition-colors duration-200 ${
+                editDisabledReason === null
+                  ? "text-slate-400 hover:text-sky-600 hover:bg-sky-50 dark:hover:text-sky-400 dark:hover:bg-sky-500/10 cursor-pointer"
+                  : "text-slate-300 dark:text-slate-600 cursor-not-allowed"
+              }`}
             >
               <EditIcon className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
