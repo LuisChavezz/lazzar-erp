@@ -1,16 +1,15 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { createSerieFolio } from "../services/actions";
-import { SerieFolioFormValues } from "../schemas/serie-folio.schema";
-import toast from "react-hot-toast";
 import { AxiosError } from "axios";
-import { firstNestedFieldMessage } from "@/src/utils/firstDrfMessage";
+import toast from "react-hot-toast";
+import { drfActionErrorMessage, handleDrfWriteError } from "@/src/utils/drfWriteErrors";
+import { createSerieFolio } from "../services/actions";
+import { SERIE_FOLIO_FORM_FIELDS, type SerieFolioFormField } from "../schemas/serie-folio.schema";
 
-type SetSerieFolioError = (
-  field: keyof SerieFolioFormValues,
-  error: { type?: string; message?: string }
-) => void;
+const ERROR_MESSAGE = "Error al registrar la serie y folio";
 
-export const useCreateSerieFolio = (setError?: SetSerieFolioError) => {
+export const useCreateSerieFolio = (
+  setFieldError?: (field: SerieFolioFormField, message: string) => void
+) => {
   const queryClient = useQueryClient();
 
   return useMutation({
@@ -20,27 +19,13 @@ export const useCreateSerieFolio = (setError?: SetSerieFolioError) => {
       toast.success("Serie y folio registrados correctamente");
     },
     onError: (error) => {
-      if (error instanceof AxiosError && setError) {
-        const statusCode = error.response?.status;
-        const data = error.response?.data;
-
-        if (statusCode === 400 && data) {
-          const validationErrors = data as Record<string, string[]>;
-
-          Object.keys(validationErrors).forEach((key) => {
-            const fieldKey = key as keyof SerieFolioFormValues;
-            const errorMessage = firstNestedFieldMessage(validationErrors[key]);
-
-            if (errorMessage) {
-              setError(fieldKey, {
-                type: "server",
-                message: errorMessage,
-              });
-            }
-          });
-        }
-      }
-      toast.error("Error al registrar la serie y folio");
+      // Un 400 solo de campos visibles avisa con el texto general: el motivo va bajo el
+      // campo. Lo que no es un 400 conserva el suyo (p. ej. un 409).
+      const fallback =
+        error instanceof AxiosError && error.response?.status === 400
+          ? ERROR_MESSAGE
+          : drfActionErrorMessage(error, ERROR_MESSAGE, ERROR_MESSAGE);
+      toast.error(handleDrfWriteError(error, fallback, SERIE_FOLIO_FORM_FIELDS, setFieldError));
     },
   });
 };

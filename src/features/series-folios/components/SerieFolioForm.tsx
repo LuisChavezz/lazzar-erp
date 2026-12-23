@@ -19,7 +19,6 @@ export default function SerieFolioForm({ onSuccess, serieFolioToEdit }: SerieFol
   const {
     form,
     formRef,
-    formKey,
     isEditing,
     isPending,
     branches,
@@ -39,7 +38,7 @@ export default function SerieFolioForm({ onSuccess, serieFolioToEdit }: SerieFol
   });
 
   return (
-    <form ref={formRef} key={formKey} onSubmit={handleFormSubmit} className="w-full">
+    <form ref={formRef} onSubmit={handleFormSubmit} className="w-full">
       <fieldset disabled={isPending} className="group-disabled:opacity-50">
         <section className="bg-white dark:bg-zinc-900 rounded-3xl border border-slate-200 dark:border-white/5 shadow-sm dark:shadow-none overflow-hidden hover:shadow-lg transition-shadow duration-300 mb-8">
           <div className="px-8 py-5 border-b border-slate-100 dark:border-white/5 flex items-center gap-3 bg-slate-50/50 dark:bg-white/2">

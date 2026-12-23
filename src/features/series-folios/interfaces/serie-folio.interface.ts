@@ -40,3 +40,6 @@ export interface SerieFolioCreate {
   reiniciar_anual: boolean;
   sucursal: Branch["id"];
 }
+
+/** Edición (PATCH): solo los campos que cambiaron. */
+export type SerieFolioPatch = Partial<SerieFolioCreate>;
