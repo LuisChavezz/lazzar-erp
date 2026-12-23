@@ -40,9 +40,11 @@ import type { PreOrderDetail } from "../interfaces/pre-order.interface";
 import { PreOrderCreateOpDialog } from "./PreOrderCreateOpDialog";
 import { isResurtido, preOrderReference } from "../utils/preOrderOrigin";
 import { draftOcQtyOf } from "../utils/draftOcQty";
+import { isLineWithoutAssignedMaterial, isNeedWithoutAssignedMaterial } from "../utils/closedBalance";
 import { pedidoOmisionLabel } from "../utils/pedidosOmitidos";
 import { PreOrderRejectDialog } from "./PreOrderRejectDialog";
 import { PedidoVinculadoFolio } from "@/src/features/orders/components/PedidoVinculadoFolio";
+import { NoAssignedMaterialBadge } from "./NoAssignedMaterialBadge";
 import { PreOrderTracker } from "./PreOrderTracker";
 import { NEED_STATUS_CFG, PreOrderHistory, RegresoAlert, SemaforoBadge } from "./PreOrderTracking";
 
@@ -349,19 +351,30 @@ function PreOrderSheetContent({ data }: { data: PreOrderDetail }) {
           {necesidades.length > 0 && (
             <SheetPanel title={`Necesidades de compra (${necesidades.length})`} className="p-5!">
               <ul className="space-y-2">
-                {necesidades.map((n) => (
-                  <li key={n.id} className="flex items-center justify-between gap-2 text-sm">
-                    <span className="min-w-0">
-                      <span className="block truncate font-medium text-slate-800 dark:text-white">
-                        {n.material_nombre || n.material_codigo || `Material #${n.material ?? n.id}`}
+                {necesidades.map((n) => {
+                  const sinMaterial = isNeedWithoutAssignedMaterial(n, data.ordenes_compra);
+                  return (
+                    <li
+                      key={n.id}
+                      // El rótulo largo va debajo del material, para no quitarle ancho al nombre.
+                      className={`flex text-sm ${sinMaterial ? "flex-col items-start gap-1" : "items-center justify-between gap-2"}`}
+                    >
+                      <span className="min-w-0 max-w-full">
+                        <span className="block truncate font-medium text-slate-800 dark:text-white">
+                          {n.material_nombre || n.material_codigo || `Material #${n.material ?? n.id}`}
+                        </span>
+                        <span className="text-xs tabular-nums text-slate-500 dark:text-slate-400">
+                          {formatQuantityValue(n.cantidad)} {n.unidad ?? ""}
+                        </span>
                       </span>
-                      <span className="text-xs tabular-nums text-slate-500 dark:text-slate-400">
-                        {formatQuantityValue(n.cantidad)} {n.unidad ?? ""}
-                      </span>
-                    </span>
-                    <StatusBadge status={n.estatus ?? "pendiente"} config={NEED_STATUS_CFG} />
-                  </li>
-                ))}
+                      {sinMaterial ? (
+                        <NoAssignedMaterialBadge />
+                      ) : (
+                        <StatusBadge status={n.estatus ?? "pendiente"} config={NEED_STATUS_CFG} />
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             </SheetPanel>
           )}
@@ -389,7 +402,7 @@ function PreOrderSheetContent({ data }: { data: PreOrderDetail }) {
                     {oc.estatus != null && (
                       <StatusBadge
                         status={String(oc.estatus)}
-                        config={{ [String(oc.estatus)]: purchaseOrderStatusEntry(Number(oc.estatus), oc.estatus_display || oc.estatus_label) }}
+                        config={{ [String(oc.estatus)]: purchaseOrderStatusEntry(Number(oc.estatus), oc.estatus_label, oc.saldo_cerrado) }}
                       />
                     )}
                   </li>
@@ -444,7 +457,13 @@ function PreOrderSheetContent({ data }: { data: PreOrderDetail }) {
                   {hasAvance && (
                     <td className="px-3 py-2">
                       <div className="flex flex-wrap items-center gap-2">
-                        {d.avance?.estado ? <StatusBadge status={d.avance.estado} config={LINE_AVANCE_CFG} /> : <span className="text-xs text-slate-400">—</span>}
+                        {isLineWithoutAssignedMaterial(d.avance, data.ordenes_compra) ? (
+                          <NoAssignedMaterialBadge />
+                        ) : d.avance?.estado ? (
+                          <StatusBadge status={d.avance.estado} config={LINE_AVANCE_CFG} />
+                        ) : (
+                          <span className="text-xs text-slate-400">—</span>
+                        )}
                         {d.avance?.op ? (
                           <FolioLink
                             href={productionOrderDetailPath(d.avance.op)}

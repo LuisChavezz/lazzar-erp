@@ -169,16 +169,14 @@ export interface PreOrderMaterial {
   faltante_real?: number;
 }
 
-/**
- * OC ligada (creada por `confirmar-existencias`). Su forma exacta aún no se ha
- * visto en una respuesta real: todo lo que no es `id` es opcional.
- */
+/** OC donde están las necesidades de la pre-orden (`get_ordenes_compra` del backend). */
 export interface PreOrderPurchaseOrderRef {
   id: number;
   folio?: string | null;
   estatus?: number | string | null;
-  estatus_display?: string | null;
   estatus_label?: string | null;
+  /** Recibida (5) que se dio por terminada sin recibir todo (nucleo-erp#1376). */
+  saldo_cerrado?: boolean;
   proveedor?: number | null;
   fecha_entrega_estimada?: string | null;
 }
