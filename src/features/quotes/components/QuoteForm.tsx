@@ -2397,9 +2397,9 @@ export function QuoteFormContent({
                 </span>
               </div>
               <div className="flex justify-between items-center text-sm">
-                <div className="flex items-center gap-2">
+                <div className="flex min-w-0 items-center gap-2">
                   <span className="text-slate-500">Moneda</span>
-                  <div className="w-52">
+                  <div className="w-52 min-w-0">
                     <form.Field name="moneda">
                       {(field) => (
                         <FormSelect
