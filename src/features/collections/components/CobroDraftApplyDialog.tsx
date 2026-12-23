@@ -1,10 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useDialogSession } from "@/src/hooks/useDialogSession";
 import { plural } from "@/src/utils/plural";
 import { useApplyCobroDraft } from "../hooks/useApplyCobroDraft";
-import { COBRO_APPLY_CHANGED_MESSAGE } from "../utils/cobroDraft";
+import { isCobroWritePending, useCobroWritePending } from "../hooks/useCobroWritePending";
+import { COBRO_APPLY_CHANGED_MESSAGE, COBRO_WRITE_PENDING_MESSAGE } from "../utils/cobroDraft";
 import { getLineaFacturaLabel, sortCobroLineas } from "../utils/cobroLabels";
 import {
   cobroLabel,
@@ -32,6 +34,12 @@ interface CobroDraftApplyDialogProps {
  * confirmación se compara con lo que muestra ahora. El cobro fresco es estado de
  * ESTA apertura (lleva el `session.id`), como en `CobroRepCancelDialog`.
  *
+ * Con OTRA escritura del cobro en curso (un guardado de antes de salir de la
+ * ruta) no se puede confirmar: la lectura previa traería las líneas de antes y
+ * el PATCH las aplicaría encima de las nuevas (EC-1167). Al terminar no se
+ * confirma solo: el usuario confirma y la comparación de arriba detecta el
+ * cambio. Mientras solo espera, se puede cerrar.
+ *
  * El ciclo de cierre es el de `CobroActionConfirmDialog`.
  */
 export function CobroDraftApplyDialog({ cobro, open, onOpenChange }: CobroDraftApplyDialogProps) {
@@ -40,7 +48,12 @@ export function CobroDraftApplyDialog({ cobro, open, onOpenChange }: CobroDraftA
   const [fresh, setFresh] = useState<{ sessionId: number; cobro: CobroRow } | null>(null);
   const changed = fresh !== null && fresh.sessionId === session.id ? fresh.cobro : null;
   const target = changed ?? session.snapshot;
-  const { apply, isApplying, isIdle } = useApplyCobroDraft(target?.id ?? 0);
+  const { apply, isApplying } = useApplyCobroDraft(target?.id ?? 0);
+  const queryClient = useQueryClient();
+  // La propia cuenta como escritura en curso, pero no se bloquea a sí misma.
+  const isWaiting = useCobroWritePending(target?.id ?? null) && !isApplying;
+  // Candado del cierre, síncrono: solo lo toma la aplicación de este diálogo.
+  const applyLockRef = useRef(false);
 
   const lineCount = target?.cobro_detalles.length ?? 0;
   // El código explícito: "$" solo no distingue MXN de USD.
@@ -63,22 +76,35 @@ export function CobroDraftApplyDialog({ cobro, open, onOpenChange }: CobroDraftA
       run={
         target
           ? (options) => {
+              // `isWaiting` llega un render tarde: se revisa también aquí.
+              if (isCobroWritePending(queryClient, target.id)) return;
+              applyLockRef.current = true;
               const sessionId = session.id;
               apply({
                 variables: { confirmed: target },
                 // Sin PATCH el diálogo sigue abierto con los datos actuales; con
                 // cualquier otro resultado se cierra como siempre.
-                onSettled: (result) =>
-                  result?.outcome === "needs-confirmation"
-                    ? setFresh({ sessionId, cobro: toCobroRow(result.cobro) })
-                    : options.onSettled?.(),
+                onSettled: (result) => {
+                  applyLockRef.current = false;
+                  if (result?.outcome === "needs-confirmation") {
+                    setFresh({ sessionId, cobro: toCobroRow(result.cobro) });
+                  } else {
+                    options.onSettled?.();
+                  }
+                },
               });
             }
           : null
       }
       isRunning={isApplying}
-      isIdle={isIdle}
+      isIdle={() => !applyLockRef.current}
+      confirmDisabled={isWaiting}
     >
+      {isWaiting && (
+        <p role="status" className="text-xs font-medium text-amber-700 dark:text-amber-400">
+          {COBRO_WRITE_PENDING_MESSAGE} Podrás aplicarlo cuando termine.
+        </p>
+      )}
       {changed && (
         <div
           role="status"

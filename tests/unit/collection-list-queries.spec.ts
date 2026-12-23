@@ -1785,14 +1785,15 @@ test.describe("otra acción sobre el MISMO registro", () => {
 });
 
 /**
- * EC-1167: guardar un borrador reemplaza TODAS sus líneas, así que «Editar» no
- * puede partir de lo leído antes de que termine otra escritura del
+ * EC-1167: guardar un borrador reemplaza TODAS sus líneas, así que ni «Editar» ni
+ * «Aplicar» pueden partir de lo leído antes de que termine otra escritura del
  * mismo cobro. El borrador 3 tiene 100 y una visita anterior guarda 42.
  */
 test.describe("un cambio anterior del mismo cobro sigue en curso", () => {
   const WAITING = "Todavía se está procesando un cambio anterior de este cobro";
   const amount = (page: Page) => top(page).getByLabel("Importe a aplicar");
   const saveDraft = (page: Page) => top(page).getByRole("button", { name: "Guardar borrador" });
+  const confirmApply = (page: Page) => top(page).getByRole("button", { name: "Aplicar cobro" });
   const amountsOf = async (page: Page) =>
     (await writesOf(page, "save")).map(([, , payload]) => [
       payload?.estatus,
@@ -1844,6 +1845,53 @@ test.describe("un cambio anterior del mismo cobro sigue en curso", () => {
     await saveDraft(page).click();
     await expect(dialogs(page)).toHaveCount(1);
     expect(await amountsOf(page)).toEqual([["Borrador", "42.00"], ["Borrador", "42.00"]]);
+  });
+
+  test("aplicar no envía nada mientras tanto y después pide confirmar con las líneas nuevas", async ({ page }) => {
+    await leaveWhileSaving(page);
+    await openAction(page, 3, "Aplicar");
+    await settle(page);
+    await expect(confirmApply(page)).toBeDisabled();
+    await expect(top(page)).toContainText(WAITING);
+
+    await release(page, "save");
+    await expect(confirmApply(page)).toBeEnabled();
+    await expect(top(page)).not.toContainText(WAITING);
+    // Terminar la espera no confirma por el usuario.
+    await settle(page);
+    expect(await amountsOf(page)).toEqual([["Borrador", "42.00"]]);
+
+    await confirmApply(page).click();
+    await expect(top(page)).toContainText("El borrador cambió desde que abriste esta confirmación");
+    await expect(top(page).locator("li")).toHaveText([/^F-3.*42\.00/]);
+    expect(await amountsOf(page)).toEqual([["Borrador", "42.00"]]);
+    await confirmApply(page).click();
+    await expect(page.getByText("Cobro COB-3 aplicado")).toBeVisible();
+    expect(await amountsOf(page)).toEqual([["Borrador", "42.00"], ["Aplicado", "42.00"]]);
+  });
+
+  test("aplicar revisa el candado en el clic, antes de que el botón se pinte deshabilitado", async ({ page }) => {
+    await open(page, { mode: { save: "hold" } });
+    await openAction(page, 3, "Aplicar");
+    // En el mismo tick: empieza otra escritura del cobro y se confirma.
+    await page.evaluate(() => {
+      const { __client } = window as unknown as {
+        __client: { getMutationCache: () => { build: (...args: unknown[]) => { execute: (v: unknown) => unknown } } };
+      };
+      void __client
+        .getMutationCache()
+        .build(__client, { mutationKey: ["save-cobro", 3], mutationFn: () => new Promise(() => {}) })
+        .execute(undefined);
+      const buttons = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')];
+      const confirm = buttons.find((button) => button.textContent === "Aplicar cobro")!;
+      if (confirm.disabled) throw new Error("El botón ya estaba deshabilitado");
+      confirm.click();
+    });
+    await expect(top(page)).toContainText(WAITING);
+    await settle(page);
+    expect(await writesOf(page, "save")).toEqual([]);
+    // Solo la lectura de la apertura: tampoco empezó la lectura previa.
+    expect((await state(page)).details).toEqual([3]);
   });
 
   test("si el guardado anterior falla, editar abre con lo que sigue guardado", async ({ page }) => {
@@ -1905,6 +1953,8 @@ test.describe("un cambio anterior del mismo cobro sigue en curso", () => {
     ["Editar", "la X", (page) => top(page).getByRole("button", { name: "Cerrar diálogo" }).click()],
     ["Editar", "Escape", (page) => page.keyboard.press("Escape")],
     ["Editar", "«Cerrar»", (page) => top(page).getByRole("button", { name: "Cerrar", exact: true }).click()],
+    ["Aplicar", "Escape", (page) => page.keyboard.press("Escape")],
+    ["Aplicar", "«Volver»", (page) => top(page).getByRole("button", { name: "Volver" }).click()],
   ];
   for (const [action, how, close] of closings) {
     test(`«${action}» se puede cerrar con ${how} mientras espera, y al reabrir vuelve a esperar`, async ({ page }) => {
@@ -1917,6 +1967,15 @@ test.describe("un cambio anterior del mismo cobro sigue en curso", () => {
       await expect(top(page)).toContainText(WAITING);
     });
   }
+
+  test("aplicar con la aplicación anterior en curso también espera y se puede cerrar", async ({ page }) => {
+    await leaveDuring(page, "save", "Aplicar", "Aplicar cobro");
+    await openAction(page, 3, "Aplicar");
+    await expect(top(page)).toContainText(WAITING);
+    await expect(confirmApply(page)).toBeDisabled();
+    await page.keyboard.press("Escape");
+    await expect(dialogs(page)).toHaveCount(1);
+  });
 
   test("el guardado de esta apertura no desmonta el formulario", async ({ page }) => {
     await open(page, { mode: { save: "hold" } });
@@ -1932,6 +1991,23 @@ test.describe("un cambio anterior del mismo cobro sigue en curso", () => {
     await expect(amount(page)).toHaveValue("42");
   });
 
+  test("la aplicación de esta apertura no se bloquea a sí misma ni se puede cerrar", async ({ page }) => {
+    await open(page, { mode: { save: "hold" } });
+    await openAction(page, 3, "Aplicar");
+    // Escape en el mismo tick del clic: `busy` aún no se pinta.
+    await confirmApply(page).evaluate((button: HTMLButtonElement) => {
+      button.click();
+      button.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    });
+    await expect.poll(async () => (await writesOf(page, "save")).length).toBe(1);
+    await expect(top(page)).toContainText("Aplicando…");
+    await expect(top(page)).not.toContainText(WAITING);
+    await page.keyboard.press("Escape");
+    await expect(dialogs(page)).toHaveCount(2);
+    await release(page, "save");
+    await expect(page.getByText("Cobro COB-3 aplicado")).toBeVisible();
+    await expect(dialogs(page)).toHaveCount(1);
+  });
 });
 
 /** EC-1167: la moneda y el saldo de las líneas salen del listado de CxC de ESTA apertura. */
