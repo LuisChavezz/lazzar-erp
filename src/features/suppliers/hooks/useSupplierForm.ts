@@ -30,12 +30,20 @@
 import { useForm } from "@tanstack/react-form";
 import { useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
+import toast from "react-hot-toast";
 import type { FormFieldError } from "../../../utils/getFieldError";
 import { SupplierFormSchema, SupplierFormValues } from "../schemas/supplier.schema";
 import { Supplier } from "../interfaces/supplier.interface";
+import {
+  buildSupplierUpdatePayload,
+  emptySupplierValues,
+  supplierEditValues,
+  toSupplierWriteFields,
+} from "../utils/supplierFormValues";
 import { useSatInfo } from "../../sat/hooks/useSatInfo";
 import { useCurrencies } from "../../currency/hooks/useCurrencies";
 import { findLocalCurrencyId } from "@/src/features/currency/utils/currencyLookup";
+import { useCatalogFieldValue } from "@/src/hooks/useCatalogFieldValue";
 import { useLateFieldDefault } from "@/src/hooks/useLateFieldDefault";
 import { useSessionCompanyId } from "@/src/features/workspace/hooks/useSessionCompany";
 import { useCreateSupplier } from "./useCreateSupplier";
@@ -55,26 +63,16 @@ const scrollToFirstValidationError = (formElement: HTMLFormElement, issuePaths: 
     return;
   }
 
-  const normalizedIssuePaths = issuePaths.filter(Boolean);
-  const controls = Array.from(
-    formElement.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(
-      "input, select, textarea"
+  // Un selector que abre un diálogo es un botón sin `name`: su contenedor lleva
+  // el campo en `data-field`.
+  const firstInvalidControl = Array.from(
+    formElement.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLButtonElement>(
+      "input[name], select[name], [data-field] button"
     )
-  ).filter(
-    (element) =>
-      Boolean(element.name) &&
-      !element.disabled &&
-      !(element instanceof HTMLInputElement && element.type === "hidden")
-  );
-
-  const firstInvalidControl = controls.find((control) =>
-    normalizedIssuePaths.some(
-      (path) =>
-        path === control.name ||
-        path.startsWith(`${control.name}.`) ||
-        control.name.startsWith(`${path}.`)
-    )
-  );
+  ).find((control) => {
+    const field = control.name || control.closest<HTMLElement>("[data-field]")?.dataset.field;
+    return !control.disabled && field !== undefined && issuePaths.includes(field);
+  });
 
   if (!firstInvalidControl) {
     return;
@@ -110,8 +108,12 @@ export function useSupplierForm({ onSuccess, supplierToEdit, isRfcVerified = fal
   // ── Catálogos externos ──────────────────────────────────────────────────
   //   useSatInfo → regimenes fiscales, formas de pago, métodos de pago
   //   useCurrencies → monedas disponibles
-  const { data: satInfo, isLoading: isSatInfoLoading } = useSatInfo();
-  const { data: currencies, isLoading: isCurrenciesLoading } = useCurrencies();
+  const { data: satInfo, isLoading: isSatInfoLoading, hasLoaded: hasLoadedSatInfo } = useSatInfo();
+  const {
+    data: currencies,
+    isLoading: isCurrenciesLoading,
+    hasLoaded: hasLoadedCurrencies,
+  } = useCurrencies();
 
   // Memoriza cada catálogo para evitar re-renders innecesarios.
   // Los selectores del formulario consumen estos arreglos.
@@ -138,63 +140,17 @@ export function useSupplierForm({ onSuccess, supplierToEdit, isRfcVerified = fal
 
   // ── Valores por defecto (modo creación) ─────────────────────────────────
   const emptyValues = useMemo<SupplierFormValues>(
-    () => ({
-      nombre: "",
-      razon_social: "",
-      rfc: "",
-      email: "",
-      telefono: "",
-      contacto_principal: "",
-      dias_credito: 0,
-      limite_credito: "0.00",
-      // `0` = "Seleccionar...": el alta obliga a elegir los catálogos, igual
-      // que la edición cuando falta uno (ver el esquema).
-      sat_regimen_fiscal: 0,
-      sat_forma_pago: 0,
-      sat_metodo_pago: 0,
-      moneda: localCurrencyId ?? 0,
-    }),
+    () => emptySupplierValues(localCurrencyId ?? 0),
     [localCurrencyId]
   );
 
   // ── Valores de edición (modo edición) ───────────────────────────────────
-  // Se derivan del proveedor recibido por props. Un catálogo (SAT o moneda)
-  // ausente o que no existe en su lista queda en `0` —el "Seleccionar..." del
-  // select— y el esquema lo exige antes de enviar. Antes caía al id `1`, que
-  // guardaba en silencio un régimen/forma/método/moneda que nadie eligió.
-  const editValues = useMemo<SupplierFormValues>(() => {
-    if (!supplierToEdit) {
-      return emptyValues;
-    }
-
-    const hasRegimen = regimenesFiscales.some(
-      (item) => item.id_sat_regimen_fiscal === supplierToEdit.sat_regimen_fiscal
-    );
-    const hasFormaPago = formasPago.some(
-      (item) => item.id_sat_forma_pago === supplierToEdit.sat_forma_pago
-    );
-    const hasMetodoPago = metodosPago.some(
-      (item) => item.id_sat_metodo_pago === supplierToEdit.sat_metodo_pago
-    );
-    const hasCurrency = availableCurrencies.some(
-      (item) => item.id === supplierToEdit.moneda
-    );
-
-    return {
-      nombre: supplierToEdit.nombre,
-      razon_social: supplierToEdit.razon_social,
-      rfc: supplierToEdit.rfc,
-      email: supplierToEdit.email,
-      telefono: supplierToEdit.telefono,
-      contacto_principal: supplierToEdit.contacto_principal,
-      dias_credito: supplierToEdit.dias_credito,
-      limite_credito: supplierToEdit.limite_credito,
-      sat_regimen_fiscal: hasRegimen ? supplierToEdit.sat_regimen_fiscal : 0,
-      sat_forma_pago: hasFormaPago ? supplierToEdit.sat_forma_pago : 0,
-      sat_metodo_pago: hasMetodoPago ? supplierToEdit.sat_metodo_pago : 0,
-      moneda: hasCurrency ? supplierToEdit.moneda : 0,
-    };
-  }, [supplierToEdit, regimenesFiscales, formasPago, metodosPago, availableCurrencies, emptyValues]);
+  // Los guardados, fijos desde que se abrió: nada que cargue después los cambia,
+  // así que nada reinicia lo que el usuario ya escribió (EC-1165), y contra
+  // ellos se decide qué viaja en el PATCH.
+  const [editValues] = useState<SupplierFormValues>(() =>
+    supplierToEdit ? supplierEditValues(supplierToEdit) : emptySupplierValues()
+  );
 
   // ── Limpieza de errores por campo ───────────────────────────────────────
   // Se invoca en onChange del input para borrar el error tan pronto como
@@ -261,7 +217,8 @@ export function useSupplierForm({ onSuccess, supplierToEdit, isRfcVerified = fal
     }
 
     if (!isRfcVerified) {
-      nextErrors.rfc = "Debes verificar el RFC antes de continuar";
+      // Vacío, basta con pedirlo: no hay nada que verificar.
+      nextErrors.rfc ??= "Debes verificar el RFC antes de continuar";
       issuePaths.push("rfc");
     }
 
@@ -318,61 +275,62 @@ export function useSupplierForm({ onSuccess, supplierToEdit, isRfcVerified = fal
         return;
       }
 
-      // 3. Construye el payload base con tipado explícito. Sin "empresa": la
-      //    edición la omite (el backend conserva la guardada) y solo el alta
-      //    la añade, desde el workspace activo y no desde el formulario. Sin
-      //    "codigo": lo genera el backend y no se puede editar.
-      const payload = {
-        nombre: value.nombre,
-        razon_social: value.razon_social,
-        rfc: value.rfc,
-        email: value.email,
-        telefono: value.telefono,
-        contacto_principal: value.contacto_principal,
-        dias_credito: value.dias_credito,
-        limite_credito: value.limite_credito,
-        sat_regimen_fiscal: value.sat_regimen_fiscal,
-        sat_forma_pago: value.sat_forma_pago,
-        sat_metodo_pago: value.sat_metodo_pago,
-        moneda: value.moneda,
-      };
-
-      // 4. Decide entre actualización o creación según el modo.
-      if (isEditing && supplierToEdit) {
-        const updatedSupplier = await updateSupplier({
-          id: Number(supplierToEdit.id),
-          ...payload,
-        });
-
-        // 5. Si la mutación falló, se detiene aquí.
-        if (!updatedSupplier) {
+      // 3. Arma el cuerpo. Sin "empresa": la edición la omite (el backend
+      //    conserva la guardada) y solo el alta la añade, desde la sesión y no
+      //    desde el formulario. Sin "codigo": lo genera el backend.
+      try {
+        // 4. Edición: PATCH solo con lo que cambió desde que se abrió. NO se
+        //    resetea el formulario; se notifica al padre.
+        if (isEditing && supplierToEdit) {
+          const changes = buildSupplierUpdatePayload(editValues, value);
+          if (Object.keys(changes).length === 0) {
+            toast("No hay cambios que guardar.");
+          } else {
+            await updateSupplier({ id: supplierToEdit.id, changes });
+          }
+          onSuccess();
           return;
         }
 
-        // 6. En edición NO se resetea el formulario; se notifica al padre.
-        onSuccess();
+        // 5. Alta.
+        await createSupplier({ ...toSupplierWriteFields(value), empresa: companyId! });
+      } catch {
+        // El `onError` de la mutación ya avisó y pintó los errores por campo.
         return;
       }
 
-      // 7. Ejecuta la mutación de creación.
-      const createdSupplier = await createSupplier({
-        ...payload,
-        empresa: companyId!,
-      });
-
-      // 8. Si la mutación falló, se detiene aquí.
-      if (!createdSupplier) {
-        return;
-      }
-
-      // 9. Resetea el formulario a valores iniciales (solo en creación).
+      // 6. Resetea el formulario a valores iniciales (solo en creación).
       form.reset(emptyValues);
       setClientErrors({});
       setServerErrors({});
 
-      // 10. Notifica al componente padre (cierra el modal).
+      // 7. Notifica al componente padre (cierra el modal).
       onSuccess();
     },
+  });
+
+  // Al editar, un valor que su catálogo ya no trae se vacía, solo en ese campo,
+  // y el esquema pide elegir otro.
+  const regimenValue = useCatalogFieldValue({
+    availableIds:
+      isEditing && hasLoadedSatInfo ? regimenesFiscales.map((item) => item.id_sat_regimen_fiscal) : null,
+    read: () => form.getFieldValue("sat_regimen_fiscal"),
+    write: (id) => form.setFieldValue("sat_regimen_fiscal", id, { dontUpdateMeta: true }),
+  });
+  const formaPagoValue = useCatalogFieldValue({
+    availableIds: isEditing && hasLoadedSatInfo ? formasPago.map((item) => item.id_sat_forma_pago) : null,
+    read: () => form.getFieldValue("sat_forma_pago"),
+    write: (id) => form.setFieldValue("sat_forma_pago", id, { dontUpdateMeta: true }),
+  });
+  const metodoPagoValue = useCatalogFieldValue({
+    availableIds: isEditing && hasLoadedSatInfo ? metodosPago.map((item) => item.id_sat_metodo_pago) : null,
+    read: () => form.getFieldValue("sat_metodo_pago"),
+    write: (id) => form.setFieldValue("sat_metodo_pago", id, { dontUpdateMeta: true }),
+  });
+  const currencyValue = useCatalogFieldValue({
+    availableIds: isEditing && hasLoadedCurrencies ? availableCurrencies.map((item) => item.id) : null,
+    read: () => form.getFieldValue("moneda"),
+    write: (id) => form.setFieldValue("moneda", id, { dontUpdateMeta: true }),
   });
 
   // El catálogo de monedas puede llegar después de montar: en el alta, la
@@ -393,6 +351,10 @@ export function useSupplierForm({ onSuccess, supplierToEdit, isRfcVerified = fal
   // - edición: vuelve a los valores cargados del proveedor (editValues)
   const handleReset = () => {
     form.reset(isEditing ? editValues : emptyValues);
+    regimenValue.reapply();
+    formaPagoValue.reapply();
+    metodoPagoValue.reapply();
+    currencyValue.reapply();
     setClientErrors({});
     setServerErrors({});
     setTimeout(() => {
