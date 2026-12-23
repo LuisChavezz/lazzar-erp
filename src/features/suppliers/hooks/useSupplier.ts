@@ -8,6 +8,9 @@ import { SUPPLIERS_TABLE_KEY } from "./useSuppliersTable";
 import { getSupplier } from "../services/actions";
 import { parseSupplierId } from "../utils/supplierPurchaseOrderHistoryFilters";
 
+/** `toastId` del aviso de relectura fallida del detalle. */
+export const SUPPLIER_DETAIL_TOAST_ID = "supplier-detail-refetch-error";
+
 /**
  * Detalle de un proveedor (`GET /terceros/proveedores/{id}/`). Mismo patrón
  * que `useCustomer`.
@@ -36,8 +39,16 @@ import { parseSupplierId } from "../utils/supplierPurchaseOrderHistoryFilters";
  * `isValidId` es la ÚNICA validación del id: con uno inválido la query queda
  * deshabilitada (y `pending` para siempre), así que la vista lo resuelve antes
  * de mirar la carga.
+ *
+ * Opciones, como en `useCustomer`: `refetchOnMount: "always"` relee al montar
+ * aunque el detalle esté en caché y vigente (la edición, `SupplierEditForm`);
+ * `silent` quita el toast de relectura fallida, porque la edición pinta su
+ * propio error.
  */
-export const useSupplier = (supplierId: string) => {
+export const useSupplier = (
+  supplierId: string,
+  { refetchOnMount, silent }: { refetchOnMount?: "always"; silent?: boolean } = {},
+) => {
   const queryClient = useQueryClient();
   const numericId = parseSupplierId(supplierId);
   const isValidId = numericId !== null;
@@ -57,12 +68,24 @@ export const useSupplier = (supplierId: string) => {
     return undefined;
   };
 
-  const { data, isPlaceholderData, isInitialError, isDefinitiveError, error } =
+  const {
+    data,
+    dataUpdatedAt,
+    errorUpdatedAt,
+    isFetching,
+    isFetchedAfterMount,
+    isPlaceholderData,
+    isInitialError,
+    isDefinitiveError,
+    error,
+    refetch,
+  } =
     useGuardedQuery<Supplier>(
       {
         queryKey: ["suppliers", numericId],
         queryFn: () => getSupplier(numericId as number),
         enabled: isValidId,
+        ...(refetchOnMount ? { refetchOnMount } : {}),
         retry: retryUnlessClientError,
         placeholderData: () =>
           findInListPages(numericId) ??
@@ -71,19 +94,25 @@ export const useSupplier = (supplierId: string) => {
             ?.find((item) => item.id === numericId),
       },
       {
-        toastId: "supplier-detail-refetch-error",
+        toastId: SUPPLIER_DETAIL_TOAST_ID,
         errorMessage: "No se pudo actualizar el proveedor. Mostrando datos anteriores.",
         isDefinitiveError: isNotFoundOrForbiddenError,
+        silent,
       },
     );
 
   return {
     data,
+    dataUpdatedAt,
+    errorUpdatedAt,
+    isFetching,
+    isFetchedAfterMount,
     numericId,
     isPlaceholderData,
     isNotFound: isDefinitiveError,
     isInitialError,
     error,
     isValidId,
+    refetch,
   };
 };

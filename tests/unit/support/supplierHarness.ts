@@ -72,10 +72,13 @@ export interface SupplierSetup {
   cache?: [QueryKey, unknown][];
   /** Permisos de la sesión (por defecto, todos los de proveedores de Compras). */
   permissions?: string[];
+  /** Lo que responde el GET del detalle si difiere de `suppliers`: otros datos o un código de error. */
+  detail?: DetailResponse;
   /** Deja en espera el GET del detalle hasta `settleDetail`. */
   holdDetail?: boolean;
 }
 
+type DetailResponse = Supplier | 404 | 500;
 type QueryKey = (string | number | Record<string, unknown>)[];
 
 interface HarnessWindow {
@@ -84,9 +87,11 @@ interface HarnessWindow {
   __files: string[];
   __client: {
     setQueryData: (key: QueryKey, data: unknown) => void;
+    invalidateQueries: (filters: { queryKey: QueryKey }) => Promise<void>;
     getQueryState: (key: QueryKey) => { data: unknown; isInvalidated: boolean } | undefined;
   };
   __settleDetail: (ok: boolean) => void;
+  __setup: SupplierSetup;
 }
 
 export const writes = (page: Page) => page.evaluate(() => (window as unknown as HarnessWindow).__writes);
@@ -137,6 +142,27 @@ export const seedCache = (page: Page, key: QueryKey, data: unknown) =>
 /** Responde el GET del detalle en espera (`holdDetail`): con el proveedor o con un fallo. */
 export const settleDetail = (page: Page, ok: boolean) =>
   page.evaluate((success) => (window as unknown as HarnessWindow).__settleDetail(success), ok);
+
+/** Cambia lo que responde el GET del detalle de aquí en adelante. */
+export const setDetail = (page: Page, detail: DetailResponse) =>
+  page.evaluate((value) => {
+    (window as unknown as HarnessWindow).__setup.detail = value;
+  }, detail);
+
+/** Vuelve a pedir el detalle, como una invalidación de otra pantalla. */
+export const refetchDetail = (page: Page, id = 7) =>
+  page.evaluate(
+    (supplierId) =>
+      (window as unknown as HarnessWindow).__client.invalidateQueries({ queryKey: ["suppliers", supplierId] }),
+    id,
+  );
+
+/** Cuántas veces se pidió el detalle. */
+export const detailReads = (page: Page) =>
+  page.evaluate(
+    () =>
+      (window as unknown as HarnessWindow).__gets.filter((get) => /^\/terceros\/proveedores\/\d+\/$/.test(get.url)).length,
+  );
 
 const STUBS = {
   "next/link": `exports.__esModule = true; exports.default = "a";`,
@@ -220,6 +246,11 @@ const HARNESS = `
     }
     var one = /^\\/terceros\\/proveedores\\/(\\d+)\\/$/.exec(url);
     var row = one && rows.find(function (item) { return item.id === Number(one[1]); });
+    if (row && typeof setup.detail === "number") {
+      return Promise.reject(new AxiosError("Falla", "ERR", undefined, undefined,
+        { status: setup.detail, data: { detail: "x" }, statusText: "", headers: {}, config: {} }));
+    }
+    if (row && setup.detail) row = setup.detail;
     if (row && setup.holdDetail) {
       // Una sola respuesta para todos los intentos: el hook reintenta un fallo.
       var settled = window.__settled = window.__settled || new Promise(function (resolve) {
@@ -244,6 +275,11 @@ const HARNESS = `
       var created = Object.assign({ id: 900, codigo: "PROV00900" }, body);
       rows = rows.concat(created);
       return ok(created);
+    }
+    if (typeof setup.detail === "object") {
+      var current = setup.detail;
+      rows = rows.map(function (row) { return row.id === id ? current : row; });
+      setup.detail = undefined;
     }
     rows = rows.map(function (row) { return row.id === id ? Object.assign({}, row, body) : row; });
     return ok(rows.find(function (row) { return row.id === id; }));

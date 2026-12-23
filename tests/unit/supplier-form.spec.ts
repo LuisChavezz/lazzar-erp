@@ -1,12 +1,15 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
   cached,
+  detailReads,
   files,
   internationalSupplier,
   maquilaListsInvalidated,
   openSuppliers,
+  refetchDetail,
   seedCache,
   seedMaquilaLists,
+  setDetail,
   settleDetail,
   supplier,
   supplierReads,
@@ -29,6 +32,21 @@ const openEdit = async (page: Page, setup: Omit<SupplierSetup, "screen">) => {
   await openSuppliers(page, { ...setup, screen: { name: "detail", id: 7 } });
   await page.getByRole("button", { name: "Editar", exact: true }).click();
   await expect(input(page, "nombre")).toBeVisible();
+};
+
+/** Una opción del menú de la primera fila de la lista. */
+const rowMenu = async (page: Page, item: string) => {
+  await page.locator("tbody tr").first().getByRole("button").last().click();
+  await page.getByRole("menuitem", { name: item, exact: true }).click();
+};
+
+/** Avisos en pantalla. `includeHidden`: con un diálogo abierto, lo demás queda oculto para los roles. */
+const toasts = (page: Page) => page.getByRole("status", { includeHidden: true });
+
+/** Sin avisos AHORA: un `toHaveCount(0)` esperaría a que el aviso caducara. */
+const expectNoToast = async (page: Page) => {
+  await page.waitForTimeout(300);
+  expect(await toasts(page).allTextContents()).toEqual([]);
 };
 
 const openCreate = async (page: Page, setup: Omit<SupplierSetup, "screen"> = {}) => {
@@ -277,34 +295,122 @@ test.describe("detalle mientras llega la respuesta", () => {
     await expect(page.getByText("1111")).toBeVisible();
   });
 
-  test("«Editar» espera a la respuesta, dice por qué y abre con los datos del servidor", async ({ page }) => {
+  test("abrir «Editar» antes de la respuesta la espera y abre con los datos del servidor", async ({ page }) => {
     await openHeld(page, [LIST_PAGE]);
-    await expect(edit(page)).toHaveAttribute("aria-disabled", "true");
-    await expect(edit(page)).toHaveAttribute("title", "Cargando los datos actuales del proveedor...");
-    await edit(page).click({ force: true });
-    await expect(page.getByRole("dialog")).toHaveCount(0);
-
-    await settleDetail(page, true);
-    await expect(edit(page)).not.toHaveAttribute("aria-disabled");
-    await expect(edit(page)).not.toHaveAttribute("title");
     await edit(page).click();
+    await expect(page.getByText("Cargando proveedor")).toBeVisible();
+    await expect(input(page, "telefono")).toHaveCount(0);
+    await settleDetail(page, true);
     await expect(input(page, "telefono")).toHaveValue("3333");
   });
 
-  test("si la carga falla, no queda «Editar» bloqueado: se muestra el error", async ({ page }) => {
+  test("si la carga inicial falla con «Editar» abierto, solo queda el error de la página", async ({ page }) => {
     await openHeld(page, [LIST_PAGE]);
-    await expect(edit(page)).toBeVisible();
+    await edit(page).click();
     await settleDetail(page, false);
-    await expect(page.getByText("No se pudo cargar el proveedor")).toBeVisible();
-    await expect(edit(page)).toHaveCount(0);
+    await expect(page.getByText("No se pudo cargar el proveedor")).toHaveCount(1);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expectNoToast(page);
+  });
+});
+
+test.describe("la edición parte de lo que hay ahora en el servidor", () => {
+  const A = supplier({ telefono: "1111" });
+  const B = supplier({ telefono: "2222" });
+
+  /** Abre "Editar" con la copia vieja (A) a la vista: el detalle en caché o la fila de la tabla. */
+  const openStale = async (page: Page, from: "detail" | "list", detail: SupplierSetup["detail"]) => {
+    if (from === "detail") {
+      await openSuppliers(page, {
+        screen: { name: "detail", id: 7 },
+        suppliers: [A],
+        cache: [[["suppliers", 7], A]],
+        detail,
+      });
+    } else {
+      await openSuppliers(page, { screen: { name: "list" }, suppliers: [A], detail });
+    }
+    await expect(page.getByText("1111")).toBeVisible();
+    expect(await detailReads(page)).toBe(0);
+    if (from === "detail") await page.getByRole("button", { name: "Editar", exact: true }).click();
+    else await rowMenu(page, "Editar");
+  };
+
+  for (const from of ["detail", "list"] as const) {
+    const origin = from === "detail" ? "desde el detalle" : "desde la lista";
+
+    test(`${origin}: muestra lo del servidor y corregirlo sí se envía`, async ({ page }) => {
+      await openStale(page, from, B);
+      await expect(input(page, "telefono")).toHaveValue("2222");
+      await input(page, "telefono").fill("1111");
+      await save(page);
+      await expect.poll(() => bodies(page)).toEqual([{ method: "patch", body: { telefono: "1111" } }]);
+    });
+
+    test(`${origin}: una lectura fallida ofrece reintentar, nunca los datos viejos`, async ({ page }) => {
+      await openStale(page, from, 500);
+      const dialog = page.getByRole("dialog");
+      await expect(dialog.getByText("No se pudo cargar el proveedor", { exact: true })).toBeVisible();
+      await expect(input(page, "telefono")).toHaveCount(0);
+      await expectNoToast(page);
+      await setDetail(page, B);
+      await dialog.getByRole("button", { name: "Reintentar" }).click();
+      await expect(input(page, "telefono")).toHaveValue("2222");
+    });
+
+    test(`${origin}: un proveedor que ya no está se dice una sola vez`, async ({ page }) => {
+      await openStale(page, from, 404);
+      await expect(page.getByText("Proveedor no disponible")).toHaveCount(1);
+      await expect(input(page, "telefono")).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Reintentar" })).toHaveCount(0);
+      await expectNoToast(page);
+    });
+  }
+
+  test("cerrar tras una lectura fallida no repite el error en un toast", async ({ page }) => {
+    await openStale(page, "detail", 500);
+    await expect(page.getByRole("dialog").getByRole("button", { name: "Reintentar" })).toBeVisible();
+    await page.getByRole("button", { name: "Cerrar diálogo" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByText("1111")).toBeVisible();
+    await expectNoToast(page);
   });
 
-  test("una relectura con el formulario abierto no lo cierra ni pierde lo escrito", async ({ page }) => {
-    await openEdit(page, { suppliers: [supplier()] });
-    await input(page, "telefono").fill("4444");
-    await seedCache(page, ["suppliers", 7], supplier({ nombre: "OTRO NOMBRE" }));
+  test("una relectura con el formulario abierto conserva lo escrito y la base", async ({ page }) => {
+    await openEdit(page, { suppliers: [A] });
+    await input(page, "contacto_principal").fill("LUIS");
+    await setDetail(page, supplier({ telefono: "2222", nombre: "OTRO NOMBRE" }));
+    await refetchDetail(page);
     await expect(page.getByRole("heading", { name: "OTRO NOMBRE", includeHidden: true })).toHaveCount(1);
-    await expect(input(page, "telefono")).toHaveValue("4444");
+    await expect(input(page, "contacto_principal")).toHaveValue("LUIS");
+    await expect(input(page, "telefono")).toHaveValue("1111");
+    await save(page);
+    await expect.poll(() => bodies(page)).toEqual([{ method: "patch", body: { contacto_principal: "LUIS" } }]);
+  });
+
+  test("si desaparece con el formulario abierto, avisa que lo capturado no se guardó", async ({ page }) => {
+    await openEdit(page, { suppliers: [A] });
+    await input(page, "telefono").fill("3333");
+    await setDetail(page, 404);
+    await refetchDetail(page);
+    await expect(page.getByText("Proveedor no disponible")).toBeVisible();
+    await expect(toasts(page)).toHaveText("El proveedor ya no está disponible; los cambios no se guardaron.");
+  });
+
+  test("reabrir tras guardar vuelve a leer y muestra lo guardado", async ({ page }) => {
+    await openStale(page, "list", B);
+    await input(page, "telefono").fill("3333");
+    await save(page);
+    await expect(input(page, "telefono")).toHaveCount(0);
+    const reads = await detailReads(page);
+    await rowMenu(page, "Editar");
+    await expect(input(page, "telefono")).toHaveValue("3333");
+    expect(await detailReads(page)).toBe(reads + 1);
+  });
+
+  test("el alta no lee ningún proveedor", async ({ page }) => {
+    await openCreate(page, { suppliers: [A] });
+    expect(await detailReads(page)).toBe(0);
   });
 });
 
@@ -372,11 +478,6 @@ test.describe("lista", () => {
 });
 
 test.describe("alta, edición y baja refrescan los selectores de maquila", () => {
-  const rowMenu = async (page: Page, item: string) => {
-    await page.locator("tbody tr").first().getByRole("button").last().click();
-    await page.getByRole("menuitem", { name: item, exact: true }).click();
-  };
-
   test("alta", async ({ page }) => {
     await openCreate(page);
     await seedMaquilaLists(page);
@@ -405,7 +506,10 @@ test.describe("alta, edición y baja refrescan los selectores de maquila", () =>
     const other = supplier({ id: 8, nombre: "OTRO" });
     await openSuppliers(page, { screen: { name: "list" }, suppliers: [supplier()] });
     await rowMenu(page, "Editar");
+    await expect(input(page, "telefono")).toBeVisible();
     // Sin nadie observándolas, no se vuelven a pedir: queda a la vista lo escrito.
+    // El detalle sí lo observa el diálogo: su relectura falla, para lo mismo.
+    await setDetail(page, 500);
     const listKey = ["suppliers", "list", "otra-pagina"];
     const listPage = (row: unknown) => ({ count: 2, next: null, previous: null, results: [row, other] });
     await seedCache(page, listKey, listPage(supplier()));
@@ -418,7 +522,7 @@ test.describe("alta, edición y baja refrescan los selectores de maquila", () =>
     const saved = supplier({ telefono: "5555" });
     await expect.poll(() => cached(page, ["suppliers"])).toEqual({ data: [supplier(), other], isInvalidated: true });
     expect(await cached(page, listKey)).toEqual({ data: listPage(saved), isInvalidated: true });
-    expect(await cached(page, ["suppliers", 7])).toEqual({ data: saved, isInvalidated: true });
+    expect((await cached(page, ["suppliers", 7])).data).toEqual(saved);
     expect((await cached(page, ["suppliers", 8])).data).toEqual(other);
   });
 

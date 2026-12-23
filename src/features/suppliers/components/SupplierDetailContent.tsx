@@ -81,7 +81,7 @@ interface SupplierDetailContentProps {
  */
 export const SupplierDetailContent = ({ supplierId }: SupplierDetailContentProps) => {
   const { data: session } = useSession();
-  const { data, numericId, isPlaceholderData, isNotFound, isInitialError, isValidId } =
+  const { data, numericId, isNotFound, isInitialError, isValidId } =
     useSupplier(supplierId);
   const { data: satInfo, isLoading: isSatLoading } = useSatInfo();
   const { data: currencies, isLoading: isCurrenciesLoading } = useCurrencies();
@@ -91,20 +91,17 @@ export const SupplierDetailContent = ({ supplierId }: SupplierDetailContentProps
   const canEdit = hasPermission("E-COMPRAS-PROV", session?.user);
   const canSeeHistory = hasPermission("R-COMPRAS-OC", session?.user);
   const [isEditOpen, setIsEditOpen] = useState(false);
-  // El formulario envía solo lo que cambia respecto a como se abrió: abrirlo
-  // sobre la fila provisional, que puede ser vieja, perdería un cambio válido.
-  // Si el GET falla no se queda bloqueado: ya no hay fila provisional y la
-  // página pasa a su `ErrorState`.
-  const editBlocked = isPlaceholderData ? "Cargando los datos actuales del proveedor..." : undefined;
 
-  // Si el proveedor deja de estar disponible con "Editar" abierto, la vista
-  // cambia a "no disponible" y el diálogo se desmonta: se cierra (durante el
-  // render, para que no reaparezca si el registro vuelve) y se avisa UNA vez
-  // que lo capturado no se guardó.
+  // Si el proveedor deja de estar disponible (o su carga inicial falla) con
+  // "Editar" abierto, la vista cambia a su error y el diálogo se desmonta: se
+  // cierra durante el render, para que no reaparezca si el registro vuelve. Se
+  // avisa UNA vez que lo capturado no se guardó, y solo si el formulario llegó a
+  // cargarse: antes no hay nada que perder y el error de la vista basta.
+  const [isEditFormReady, setIsEditFormReady] = useState(false);
   const [lostEditCount, setLostEditCount] = useState(0);
-  if (isNotFound && isEditOpen) {
+  if ((isNotFound || isInitialError) && isEditOpen) {
     setIsEditOpen(false);
-    setLostEditCount((count) => count + 1);
+    if (isEditFormReady) setLostEditCount((count) => count + 1);
   }
   useEffect(() => {
     if (lostEditCount === 0) return;
@@ -228,12 +225,9 @@ export const SupplierDetailContent = ({ supplierId }: SupplierDetailContentProps
             <Button
               variant="primary"
               leftIcon={<EditIcon className="w-4 h-4" />}
-              // `aria-disabled` y no `disabled`: sigue enfocable y dice por qué.
-              aria-disabled={editBlocked !== undefined || undefined}
-              title={editBlocked}
-              className="aria-disabled:opacity-60 aria-disabled:cursor-not-allowed!"
               onClick={() => {
-                if (editBlocked === undefined) setIsEditOpen(true);
+                setIsEditFormReady(false);
+                setIsEditOpen(true);
               }}
             >
               Editar
@@ -318,6 +312,7 @@ export const SupplierDetailContent = ({ supplierId }: SupplierDetailContentProps
           onOpenChange={setIsEditOpen}
           supplierToEdit={data}
           onSuccess={() => setIsEditOpen(false)}
+          onEditReady={() => setIsEditFormReady(true)}
         />
       )}
     </div>
