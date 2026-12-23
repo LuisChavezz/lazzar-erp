@@ -1,5 +1,6 @@
 import { limitOffsetAdapter } from "@/src/utils/serverListAdapters";
-import { defineServerTable, serverTableDefaultQuery } from "@/src/utils/serverTableParams";
+import { defineServerTable, enumParam, serverTableDefaultQuery } from "@/src/utils/serverTableParams";
+import { SUPPLIER_TYPES } from "../constants/supplierTypes";
 import type { Supplier } from "../interfaces/supplier.interface";
 import { getSuppliersPage } from "../services/actions";
 
@@ -13,18 +14,18 @@ import { getSuppliersPage } from "../services/actions";
 export const SUPPLIERS_TABLE_KEY = ["suppliers"] as const;
 
 /**
- * Contrato del listado con `GET /terceros/proveedores/` (nucleo-erp #863).
+ * Contrato del listado con `GET /terceros/proveedores/` (nucleo-erp #863 y #1962).
  *
- * - Solo búsqueda (`search`: código, nombre, razón social y RFC) y orden. El
- *   endpoint no acepta filtros por proveedor, razón social, tipo de persona ni
- *   contacto, así que la tabla no los ofrece.
+ * - Búsqueda (`search`: código, nombre, razón social y RFC), orden y un filtro
+ *   por tipo (`clasificacion`). El endpoint acepta varios tipos unidos con OR;
+ *   la tabla ofrece uno a la vez, el del encabezado (EC-1173).
  * - `activo` no se envía: el default del backend lista solo activos, como
  *   antes (la baja de un proveedor lo saca del listado).
  * - `ordering`: los campos de las columnas, todos en la lista blanca del
  *   backend; el default reproduce el suyo (`-fecha_alta, -id`).
  */
 export const suppliersTable = defineServerTable({
-  filters: {},
+  filters: { clasificacion: enumParam(SUPPLIER_TYPES) },
   search: { param: "search" },
   ordering: {
     fields: ["nombre", "razon_social", "rfc", "email"],

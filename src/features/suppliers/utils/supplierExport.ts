@@ -1,4 +1,5 @@
 import type { DataTableVisibleColumn } from "@/src/components/DataTable";
+import { supplierTypesText } from "../constants/supplierTypes";
 import type { Supplier } from "../interfaces/supplier.interface";
 
 /**
@@ -16,6 +17,8 @@ export const getSupplierColumnText = (
   switch (column.id) {
     case "proveedor":
       return [supplier.codigo, supplier.nombre].filter(Boolean).join(" — ");
+    case "tipo":
+      return supplierTypesText(supplier);
     case "contacto":
       return [supplier.email, supplier.telefono].filter(Boolean).join(" / ");
     default:

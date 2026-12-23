@@ -13,6 +13,7 @@ const getColumnWeight = (column: DataTableVisibleColumn<Supplier>): number => {
   if (column.id === "proveedor") return 1.6;
   if (column.id === "razon_social") return 1.8;
   if (column.id === "contacto") return 1.6;
+  if (column.id === "tipo") return 1.2;
   return 1;
 };
 

@@ -58,7 +58,7 @@ interface SupplierListProps {
 }
 
 /**
- * Listado de proveedores en MODO SERVIDOR: búsqueda, orden y paginación los
+ * Listado de proveedores en MODO SERVIDOR: búsqueda, tipo, orden y paginación los
  * resuelve el backend y su estado vive en la URL (`useSuppliersTable`), así
  * que quien lo monte debe envolverlo en `<Suspense>` (la página de Compras y
  * `ConfigDetailView`). El catálogo completo de los formularios y selectores
@@ -126,7 +126,7 @@ export default function SupplierList({
   );
 
   // ── Exportar (Excel/PDF) ──────────────────────────────────────────────────
-  // Exportan TODO lo que cumple la búsqueda vigente (con su orden), no solo la
+  // Exportan TODO lo que cumple la búsqueda y el tipo vigentes (con su orden), no solo la
   // página visible: las filas se piden al backend al hacer clic
   // (`fetchAllRows`). Las columnas son las visibles, por
   // `onVisibleColumnsChange`. Mismo patrón que `PurchaseOrderView`.

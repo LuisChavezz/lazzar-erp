@@ -7,8 +7,21 @@ import { ActionMenu, ActionMenuItem } from "@/src/components/ActionMenu";
 import { supplierDetailHref } from "../utils/supplierPurchaseOrderHistoryFilters";
 import { DELETE_SUPPLIER_MUTATION_KEY } from "../hooks/useDeleteSupplier";
 import { ACTIONABLE_TEXT_CLASS } from "@/src/components/folioStyles";
+import { FilterHeader, type ColumnFilterOption } from "@/src/components/ColumnHeaderFilter";
+import { ALL_FILTER_OPTION } from "@/src/utils/columnFilterOptions";
+import { SUPPLIER_TYPE_CONFIG, SUPPLIER_TYPES, supplierTypesText } from "../constants/supplierTypes";
+import { SupplierTypeTags } from "./SupplierTypeTags";
 
 const columnHelper = createColumnHelper<Supplier>();
+
+const TYPE_FILTER_OPTIONS: ColumnFilterOption[] = [
+  ALL_FILTER_OPTION,
+  ...SUPPLIER_TYPES.map((type) => ({
+    value: type,
+    label: SUPPLIER_TYPE_CONFIG[type].label,
+    dotClassName: SUPPLIER_TYPE_CONFIG[type].dot,
+  })),
+];
 
 /**
  * Qué puede hacer el usuario en ESTE punto de montaje. Lo decide `SupplierList`
@@ -86,8 +99,8 @@ const ActionsCell = ({
 //
 // Tabla en MODO SERVIDOR (`useSuppliersTable`): el backend busca, ordena y
 // pagina. `meta.serverSort` es el campo de `ordering` de cada columna (lista
-// blanca en `suppliersTable`). No hay filtros de encabezado: el endpoint no
-// acepta filtros por proveedor, razón social, tipo de persona ni contacto.
+// blanca en `suppliersTable`). "Tipo" es la única con filtro de encabezado
+// (`meta.serverFilter`) y no ordena: el endpoint no tiene ese campo de orden.
 
 export const getSupplierColumns = (
   onEdit: (supplier: Supplier) => void,
@@ -141,6 +154,18 @@ export const getSupplierColumns = (
       <span className="font-mono text-sm text-slate-600 dark:text-slate-400">
         {info.getValue() as string}
       </span>
+    ),
+  }),
+  columnHelper.accessor((row) => supplierTypesText(row), {
+    id: "tipo",
+    header: ({ column }) => (
+      <FilterHeader title="Tipo" column={column} options={TYPE_FILTER_OPTIONS} label="tipo" />
+    ),
+    meta: { label: "Tipo", serverFilter: "clasificacion" },
+    cell: ({ row }) => (
+      <div className="flex flex-wrap gap-1">
+        {supplierTypesText(row.original) ? <SupplierTypeTags supplier={row.original} /> : "—"}
+      </div>
     ),
   }),
   columnHelper.accessor((row) => `${row.email} ${row.telefono}`.trim(), {
