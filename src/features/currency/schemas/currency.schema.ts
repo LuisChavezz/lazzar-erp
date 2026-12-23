@@ -14,3 +14,16 @@ export const CurrencyFormSchema = z.object({
 });
 
 export type CurrencyFormValues = z.infer<typeof CurrencyFormSchema>;
+
+export type CurrencyFormField = keyof CurrencyFormValues;
+
+/** En la edición el código no se captura: es de solo lectura (EC-1174). */
+export const CurrencyEditSchema = CurrencyFormSchema.omit({ codigo_iso: true });
+
+/** Campos con su propio lugar para un error del backend; el resto va al toast. */
+export const CURRENCY_FORM_FIELDS: readonly CurrencyFormField[] = [
+  "codigo_iso",
+  "nombre",
+  "simbolo",
+  "decimales",
+];

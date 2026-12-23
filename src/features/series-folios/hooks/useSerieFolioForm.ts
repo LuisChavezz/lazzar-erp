@@ -3,7 +3,10 @@
 import { useForm } from "@tanstack/react-form";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import type { FormFieldError } from "../../../utils/getFieldError";
+import toast from "react-hot-toast";
+import { useFormFieldErrors } from "@/src/hooks/useFormFieldErrors";
+import { changedValues } from "@/src/utils/changedValues";
+import { trimTextValues } from "@/src/utils/trimTextValues";
 import { useCompanyBranches } from "../../branches/hooks/useCompanyBranches";
 import { NO_BRANCH } from "../../branches/utils/branchSelectOptions";
 import { useCreateSerieFolio } from "./useCreateSerieFolio";
@@ -12,7 +15,8 @@ import { SerieFolio } from "../interfaces/serie-folio.interface";
 import {
   FOLIO_RANGE_MESSAGE,
   SerieFolioFormSchema,
-  SerieFolioFormValues,
+  type SerieFolioFormField,
+  type SerieFolioFormValues,
 } from "../schemas/serie-folio.schema";
 import { isFolioRangeValid } from "../utils/folioRange";
 import { useSessionCompanyId } from "@/src/features/workspace/hooks/useSessionCompany";
@@ -23,8 +27,29 @@ interface UseSerieFolioFormParams {
   serieFolioToEdit?: SerieFolio | null;
 }
 
-type SerieFolioFormField = keyof SerieFolioFormValues;
+/**
+ * Valores con que arranca la EDICIÓN. `prefijo` y `sufijo` guardados en `null`
+ * abren como `""`; por eso los cambios se calculan contra estos valores y no contra
+ * la fila: si no se tocan, el `null` se conserva (EC-1174).
+ */
+const serieFolioEditValues = (serieFolio: SerieFolio): SerieFolioFormValues => ({
+  tipo_documento: serieFolio.tipo_documento,
+  serie: serieFolio.serie,
+  folio_inicial: serieFolio.folio_inicial,
+  folio_final: serieFolio.folio_final,
+  prefijo: serieFolio.prefijo ?? "",
+  sufijo: serieFolio.sufijo ?? "",
+  relleno_ceros: serieFolio.relleno_ceros,
+  separador: serieFolio.separador ?? "",
+  incluir_anio: serieFolio.incluir_anio,
+  reiniciar_anual: serieFolio.reiniciar_anual,
+  sucursal: serieFolio.sucursal,
+});
 
+/**
+ * Alta y edición de una serie. El registro se toma al MONTAR: cada apertura del
+ * diálogo monta un formulario nuevo (`useDialogSession` en `SerieFolioList`).
+ */
 export function useSerieFolioForm({ onSuccess, serieFolioToEdit }: UseSerieFolioFormParams) {
   // Empresa de la sesión para el catálogo de sucursales, y sucursal del
   // workspace VALIDADA contra ese catálogo para el valor inicial: la persistida
@@ -38,13 +63,25 @@ export function useSerieFolioForm({ onSuccess, serieFolioToEdit }: UseSerieFolio
     isInitialError: isErrorBranches,
   } = useCompanyBranches(companyId);
 
-  // Determina si se está editando una serie existente.
-  const isEditing = Boolean(serieFolioToEdit?.id_serie_folio);
+  // Copia de cómo se ABRIÓ la edición (`null` en el alta): contra ella se calcula
+  // qué cambió, aunque la lista se relea a media captura.
+  const [original] = useState(() =>
+    serieFolioToEdit
+      ? { id: serieFolioToEdit.id_serie_folio, values: serieFolioEditValues(serieFolioToEdit) }
+      : null
+  );
+  const isEditing = original !== null;
 
-  // Mantiene separados errores de validación local y de backend.
-  const [clientErrors, setClientErrors] = useState<Partial<Record<SerieFolioFormField, string>>>({});
-  const [serverErrors, setServerErrors] = useState<Partial<Record<SerieFolioFormField, string>>>({});
-  const [isLoading, setIsLoading] = useState(false);
+  const {
+    getError,
+    setServerFieldError,
+    setClientFieldError,
+    clearClientFieldError,
+    clearFieldErrors,
+    replaceClientErrors,
+    clearServerErrors,
+    clearAllErrors,
+  } = useFormFieldErrors<SerieFolioFormField>();
   const formRef = useRef<HTMLFormElement>(null);
 
   // ¿La regla cruzada de folios ya se disparó al menos una vez (por blur de
@@ -70,64 +107,17 @@ export function useSerieFolioForm({ onSuccess, serieFolioToEdit }: UseSerieFolio
     [workspaceBranchId]
   );
 
-  // Deriva valores para edición a partir de la entidad seleccionada.
-  const editValues = useMemo<SerieFolioFormValues>(() => {
-    if (!serieFolioToEdit) {
-      return emptyValues;
-    }
+  const initialValues = original?.values ?? emptyValues;
 
-    return {
-      tipo_documento: serieFolioToEdit.tipo_documento,
-      serie: serieFolioToEdit.serie,
-      folio_inicial: serieFolioToEdit.folio_inicial,
-      folio_final: serieFolioToEdit.folio_final,
-      prefijo: serieFolioToEdit.prefijo ?? "",
-      sufijo: serieFolioToEdit.sufijo ?? "",
-      relleno_ceros: serieFolioToEdit.relleno_ceros,
-      separador: serieFolioToEdit.separador ?? "",
-      incluir_anio: serieFolioToEdit.incluir_anio,
-      reiniciar_anual: serieFolioToEdit.reiniciar_anual,
-      sucursal: serieFolioToEdit.sucursal,
-    };
-  }, [emptyValues, serieFolioToEdit]);
-
-  // Traduce errores de mutaciones al estado de errores del formulario.
-  const setHookError = (field: SerieFolioFormField, error: { message?: string }) => {
-    if (!error?.message) {
-      return;
-    }
-    setServerErrors((prev) => ({ ...prev, [field]: error.message as string }));
-  };
-
-  const { mutateAsync: createSerieFolio, isPending: isCreating } = useCreateSerieFolio(setHookError);
-  const { mutateAsync: updateSerieFolio, isPending: isUpdating } = useUpdateSerieFolio(setHookError);
-
-  // Limpia los errores de un campo al actualizar su valor.
-  const clearFieldErrors = (field: SerieFolioFormField) => {
-    setClientErrors((prev) => {
-      if (!(field in prev)) {
-        return prev;
-      }
-      const next = { ...prev };
-      delete next[field];
-      return next;
-    });
-    setServerErrors((prev) => {
-      if (!(field in prev)) {
-        return prev;
-      }
-      const next = { ...prev };
-      delete next[field];
-      return next;
-    });
-  };
+  const { mutateAsync: createSerieFolio, isPending: isCreating } = useCreateSerieFolio(setServerFieldError);
+  const { mutateAsync: updateSerieFolio, isPending: isUpdating } = useUpdateSerieFolio(setServerFieldError);
 
   // Valida todo el formulario antes de enviar y genera mapa de errores por campo.
   // Devuelve los valores ya recortados, que son los que se envían, o `null`.
   const validateForm = (values: SerieFolioFormValues): SerieFolioFormValues | null => {
     const parsed = SerieFolioFormSchema.safeParse(values);
     if (parsed.success) {
-      setClientErrors({});
+      replaceClientErrors({});
       return parsed.data;
     }
 
@@ -142,46 +132,44 @@ export function useSerieFolioForm({ onSuccess, serieFolioToEdit }: UseSerieFolio
       }
       nextErrors[field] = issue.message;
     });
-    setClientErrors(nextErrors);
+    replaceClientErrors(nextErrors);
     return null;
-  };
-
-  // Expone un error unificado por campo priorizando backend sobre cliente.
-  const getError = (field: SerieFolioFormField) => {
-    const message = serverErrors[field] ?? clientErrors[field];
-    return message ? ({ message } as FormFieldError) : undefined;
   };
 
   // Centraliza submit de creación/edición, limpieza y callbacks.
   const form = useForm({
-    defaultValues: isEditing ? editValues : emptyValues,
+    defaultValues: initialValues,
     onSubmit: async ({ value }) => {
-      setServerErrors({});
+      clearServerErrors();
 
       const values = validateForm(value);
       if (!values) {
         return;
       }
 
-      setIsLoading(true);
       try {
-        if (isEditing && serieFolioToEdit) {
-          await updateSerieFolio({
-            ...serieFolioToEdit,
-            ...values,
-          });
-          form.reset(editValues);
+        if (original) {
+          const changes = changedValues(trimTextValues(original.values), values);
+          // Los extremos del rango viajan juntos aunque cambie uno: el backend no lo
+          // valida, y uno solo podría quedar invertido contra el que otra persona guardó
+          // entretanto, con lo que la serie ya no genera folios. Se acepta que esto pise
+          // ese otro extremo (EC-1174).
+          if ("folio_inicial" in changes || "folio_final" in changes) {
+            changes.folio_inicial = values.folio_inicial;
+            changes.folio_final = values.folio_final;
+          }
+          if (Object.keys(changes).length === 0) {
+            toast("No hay cambios que guardar.");
+          } else {
+            await updateSerieFolio({ id_serie_folio: original.id, changes });
+          }
         } else {
           await createSerieFolio(values);
           form.reset(emptyValues);
         }
-
-        folioRangeFiredRef.current = false;
-        setClientErrors({});
-        setServerErrors({});
         onSuccess();
-      } finally {
-        setIsLoading(false);
+      } catch {
+        // El `onError` de la mutación ya avisó y pintó los errores por campo.
       }
     },
   });
@@ -213,24 +201,16 @@ export function useSerieFolioForm({ onSuccess, serieFolioToEdit }: UseSerieFolio
       !isFolioRangeValid(form.getFieldValue("folio_inicial"), value as number | null)
     ) {
       folioRangeFiredRef.current = true;
-      setClientErrors((prev) => ({ ...prev, folio_final: FOLIO_RANGE_MESSAGE }));
+      setClientFieldError("folio_final", FOLIO_RANGE_MESSAGE);
       return false;
     }
 
     if (parsed.success) {
-      setClientErrors((prev) => {
-        if (!(field in prev)) {
-          return prev;
-        }
-        const next = { ...prev };
-        delete next[field];
-        return next;
-      });
+      clearClientFieldError(field);
       return true;
     }
 
-    const message = parsed.error.issues[0]?.message ?? "Valor inválido";
-    setClientErrors((prev) => ({ ...prev, [field]: message }));
+    setClientFieldError(field, parsed.error.issues[0]?.message ?? "Valor inválido");
     return false;
   };
 
@@ -273,23 +253,18 @@ export function useSerieFolioForm({ onSuccess, serieFolioToEdit }: UseSerieFolio
     if (isFolioRangeValid(folioInicial, folioFinal)) {
       clearFieldErrors("folio_final");
     } else {
-      setClientErrors((prev) =>
-        prev.folio_final === FOLIO_RANGE_MESSAGE
-          ? prev
-          : { ...prev, folio_final: FOLIO_RANGE_MESSAGE }
-      );
+      setClientFieldError("folio_final", FOLIO_RANGE_MESSAGE);
     }
   };
 
   // Unifica estado de bloqueo por mutaciones y envío actual.
-  const isPending = isCreating || isUpdating || isLoading;
+  const isPending = isCreating || isUpdating;
 
   // Restablece valores por modo y limpia errores acumulados.
   const handleReset = () => {
-    form.reset(isEditing ? editValues : emptyValues);
+    form.reset(initialValues);
     folioRangeFiredRef.current = false;
-    setClientErrors({});
-    setServerErrors({});
+    clearAllErrors();
     setTimeout(() => {
       formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     }, 0);
@@ -302,19 +277,15 @@ export function useSerieFolioForm({ onSuccess, serieFolioToEdit }: UseSerieFolio
     void form.handleSubmit();
   };
 
-  // Genera key estable para controlar remount entre crear y editar.
-  const formKey = isEditing ? `serie-folio-edit-${serieFolioToEdit?.id_serie_folio ?? "ready"}` : "serie-folio-new";
-
   return {
     form,
     formRef,
-    formKey,
     isEditing,
     isPending,
     branches,
     hasLoadedBranches,
     /** Sucursal guardada de la serie que se edita; `NO_BRANCH` en el alta. */
-    originalBranchId: serieFolioToEdit?.sucursal ?? NO_BRANCH,
+    originalBranchId: original?.values.sucursal ?? NO_BRANCH,
     isLoadingBranches,
     isErrorBranches,
     getError,

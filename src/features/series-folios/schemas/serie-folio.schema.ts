@@ -29,3 +29,20 @@ export const SerieFolioFormSchema = z
   });
 
 export type SerieFolioFormValues = z.infer<typeof SerieFolioFormSchema>;
+
+export type SerieFolioFormField = keyof SerieFolioFormValues;
+
+/** Campos con su propio lugar para un error del backend; el resto va al toast. */
+export const SERIE_FOLIO_FORM_FIELDS: readonly SerieFolioFormField[] = [
+  "tipo_documento",
+  "serie",
+  "folio_inicial",
+  "folio_final",
+  "prefijo",
+  "sufijo",
+  "relleno_ceros",
+  "separador",
+  "incluir_anio",
+  "reiniciar_anual",
+  "sucursal",
+];

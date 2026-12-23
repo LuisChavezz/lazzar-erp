@@ -1,12 +1,13 @@
 "use client";
 
-import { useMemo, useState, useCallback } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DataTable } from "../../../components/DataTable";
 import { extractErrorMessage } from "@/src/utils/extractErrorMessage";
 import { Button } from "../../../components/Button";
 import { MainDialog } from "../../../components/MainDialog";
 import { DialogHeader } from "@/src/components/DialogHeader";
 import { useSession } from "next-auth/react";
+import { useDialogSession } from "@/src/hooks/useDialogSession";
 import { hasPermission } from "@/src/utils/permissions";
 import { useSessionCompanyId } from "@/src/features/workspace/hooks/useSessionCompany";
 import { useCompanyBranches } from "../../branches/hooks/useCompanyBranches";
@@ -18,6 +19,18 @@ import { SerieFolio } from "../interfaces/serie-folio.interface";
 export default function SerieFolioList() {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [selectedSerieFolio, setSelectedSerieFolio] = useState<SerieFolio | null>(null);
+  // Cada apertura monta un formulario nuevo con la serie como estaba al abrir.
+  const formSession = useDialogSession(isDialogOpen, selectedSerieFolio);
+  // Un guardado lento puede terminar con SU diálogo ya cerrado y otro registro abierto:
+  // solo cierra la apertura que guardó. Se compara contra la vigente (ref), porque el
+  // formulario desmontado conserva el callback de su último render (EC-1174).
+  const currentSessionRef = useRef(formSession.id);
+  useEffect(() => {
+    currentSessionRef.current = formSession.id;
+  }, [formSession.id]);
+  const closeAfterSave = (sessionId: number) => {
+    if (currentSessionRef.current === sessionId) setIsDialogOpen(false);
+  };
   const { data: seriesFolios, isLoading, isInitialError, error } = useSerieFolios();
   const { data: session } = useSession();
   const companyId = useSessionCompanyId();
@@ -84,8 +97,8 @@ export default function SerieFolioList() {
           <MainDialog
             title={
               <DialogHeader
-                title={selectedSerieFolio ? "Editar Serie y Folio" : "Alta de Serie y Folio"}
-                subtitle={selectedSerieFolio ? "Edición de registro" : "Registro Nuevo"}
+                title={formSession.snapshot ? "Editar Serie y Folio" : "Alta de Serie y Folio"}
+                subtitle={formSession.snapshot ? "Edición de registro" : "Registro Nuevo"}
                 statusColor="emerald"
               />
             }
@@ -106,8 +119,9 @@ export default function SerieFolioList() {
             }
           >
             <SerieFolioForm
-              onSuccess={() => setIsDialogOpen(false)}
-              serieFolioToEdit={selectedSerieFolio}
+              key={formSession.id}
+              onSuccess={() => closeAfterSave(formSession.id)}
+              serieFolioToEdit={formSession.snapshot}
             />
           </MainDialog>
         ) : null
