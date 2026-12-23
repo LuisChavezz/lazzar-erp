@@ -89,7 +89,7 @@ export interface ServiceOrderRef {
   fecha_compromiso: string | null;
   /** Operador asignado. */
   asignado: string | null;
-  /** Maquilero; solo bordado. */
+  /** Maquilero o bordador; solo bordado. */
   proveedor?: string | null;
   /** Estatus en que estaba al detenerse; `null` si no está detenida o se detuvo antes de guardarse. */
   estatus_previo?: number | null;

@@ -6,14 +6,21 @@ import { ItemPickerButton } from "@/src/components/ItemPickerButton";
 import { MainDialog } from "@/src/components/MainDialog";
 import { SingleSelectPickerDialogContent } from "@/src/components/SingleSelectPickerDialogContent";
 import { useProductionOrderCatalog } from "@/src/features/production-orders/hooks/useProductionOrderCatalog";
-import { useMaquileros } from "@/src/features/suppliers/hooks/useMaquileros";
+import { useMaquilaSuppliers } from "@/src/features/suppliers/hooks/useMaquileros";
 import type {
   SalidasMaquilaFilterKey,
   SalidasMaquilaFilterValues,
 } from "../constants/salidasMaquilaTable";
 import { useOpParaSalidaMaquila } from "../hooks/useOpParaSalidaMaquila";
-import { SALIDA_MAQUILA_ORIGEN_VALUES, SALIDA_MAQUILA_ORIGENES } from "../constants/salidaMaquilaOrigen";
+import {
+  SALIDA_MAQUILA_ORIGEN_VALUES,
+  SALIDA_MAQUILA_ORIGENES,
+  salidaMaquilaSupplierLabel,
+} from "../constants/salidaMaquilaOrigen";
 import type { SalidaMaquilaOrigen } from "../interfaces/salida-maquila.interface";
+
+/** El listado mezcla SM de OP, OB y OR: a una OB la puede recibir un bordador. */
+const SUPPLIER_LABEL = salidaMaquilaSupplierLabel(null);
 
 const OPTION_CLS = "text-slate-900 dark:text-white bg-white dark:bg-zinc-900";
 
@@ -29,9 +36,9 @@ interface SalidasMaquilaFiltersProps {
 }
 
 /**
- * Filtros del listado de SM por OP y por maquilero. Son del SERVIDOR (`op`,
+ * Filtros del listado de SM por OP y por maquilero o bordador. Son del SERVIDOR (`op`,
  * `centro_confeccion`): cada cambio reescribe la URL y la lista se vuelve a
- * pedir. Las opciones salen de los catálogos (OP y maquileros), nunca de las
+ * pedir. Las opciones salen de los catálogos (OP y proveedores), nunca de las
  * SM cargadas, y un id de la URL que el catálogo no trae se sigue mostrando
  * por su id en vez de aparentar "Todas".
  *
@@ -53,7 +60,7 @@ export function SalidasMaquilaFilters({
   rowsLoaded,
 }: SalidasMaquilaFiltersProps) {
   const [isOpPickerOpen, setIsOpPickerOpen] = useState(false);
-  const { maquileros, isLoading: isMaquilerosLoading } = useMaquileros();
+  const { suppliers, isLoading: isSuppliersLoading } = useMaquilaSuppliers({ includeBordadores: true });
   const opCatalog = useProductionOrderCatalog({ enabled: isOpPickerOpen });
   const ops = opCatalog.productionOrders;
   const catalogFolio =
@@ -121,28 +128,28 @@ export function SalidasMaquilaFilters({
       </div>
 
       <FormSelect
-        label="Maquilero"
+        label={SUPPLIER_LABEL}
         value={filters.centro_confeccion !== undefined ? String(filters.centro_confeccion) : ""}
-        disabled={isMaquilerosLoading}
+        disabled={isSuppliersLoading}
         onChange={(event) => {
           const id = Number(event.target.value);
           setFilter("centro_confeccion", Number.isInteger(id) && id > 0 ? id : undefined);
         }}
       >
         <option value="" className={OPTION_CLS}>
-          Todos los maquileros
+          Todos los maquileros y bordadores
         </option>
-        {/* Un maquilero de la URL que el catálogo no trae (ya no es maquilero)
+        {/* Un proveedor de la URL que el catálogo no trae (ya no tiene el tipo)
             se conserva como opción para que el select no aparente "Todos". */}
         {filters.centro_confeccion !== undefined &&
-          !maquileros.some((m) => m.id === filters.centro_confeccion) && (
+          !suppliers.some((s) => s.id === filters.centro_confeccion) && (
             <option value={String(filters.centro_confeccion)} className={OPTION_CLS}>
-              Maquilero #{filters.centro_confeccion}
+              {SUPPLIER_LABEL} #{filters.centro_confeccion}
             </option>
           )}
-        {maquileros.map((m) => (
-          <option key={m.id} value={String(m.id)} className={OPTION_CLS}>
-            {m.nombre}
+        {suppliers.map((s) => (
+          <option key={s.id} value={String(s.id)} className={OPTION_CLS}>
+            {s.nombre}
           </option>
         ))}
       </FormSelect>

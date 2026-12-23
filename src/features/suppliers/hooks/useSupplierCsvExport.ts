@@ -28,7 +28,7 @@ const buildCsv = (suppliers: Supplier[], columns: DataTableVisibleColumn<Supplie
  * disparo por `CustomEvent` (`suppliers:exportCSV`).
  *
  * `getRows` trae, AL EXPORTAR, TODAS las filas de los criterios vigentes de
- * la tabla (búsqueda y orden), página por página desde el backend
+ * la tabla (búsqueda, tipo y orden), página por página desde el backend
  * (`fetchAllRows` de `useServerTable`): la tabla en modo servidor solo tiene
  * la página visible.
  */

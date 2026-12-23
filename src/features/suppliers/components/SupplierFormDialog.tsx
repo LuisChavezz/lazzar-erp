@@ -2,15 +2,18 @@
 
 import { MainDialog } from "@/src/components/MainDialog";
 import { useDialogSession } from "@/src/hooks/useDialogSession";
+import { SupplierEditForm } from "./SupplierEditForm";
 import SupplierForm from "./SupplierForm";
 import { Supplier } from "../interfaces/supplier.interface";
 
 interface SupplierFormDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** `null` = alta; un proveedor = edición. */
+  /** `null` = alta; un proveedor = edición. Solo dice CUÁL se edita: sus datos se leen al abrir. */
   supplierToEdit: Supplier | null;
   onSuccess: () => void;
+  /** Edición: el formulario ya se cargó (ver `SupplierEditForm`). */
+  onEditReady?: () => void;
 }
 
 /**
@@ -22,16 +25,18 @@ interface SupplierFormDialogProps {
  * Trabaja con la copia tomada al ABRIR (`useDialogSession`): el listado pone su
  * proveedor en `null` al cerrar, y sin la copia el diálogo pasaría a "Nuevo
  * Proveedor" durante la animación de salida. Cada apertura monta un formulario
- * nuevo (`key`).
+ * nuevo (`key`), y la edición vuelve a leer al proveedor (`SupplierEditForm`).
  */
 export default function SupplierFormDialog({
   open,
   onOpenChange,
   supplierToEdit,
   onSuccess,
+  onEditReady,
 }: SupplierFormDialogProps) {
   const session = useDialogSession(open, supplierToEdit);
-  const isEditing = Boolean(session.snapshot?.id);
+  const editId = session.snapshot?.id;
+  const isEditing = Boolean(editId);
 
   return (
     <MainDialog
@@ -57,7 +62,11 @@ export default function SupplierFormDialog({
         </div>
       }
     >
-      <SupplierForm key={session.id} onSuccess={onSuccess} supplierToEdit={session.snapshot} />
+      {editId ? (
+        <SupplierEditForm key={session.id} supplierId={editId} onSuccess={onSuccess} onReady={onEditReady} />
+      ) : (
+        <SupplierForm key={session.id} onSuccess={onSuccess} />
+      )}
     </MainDialog>
   );
 }

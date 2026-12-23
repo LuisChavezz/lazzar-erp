@@ -9,7 +9,7 @@ import { formatAmountNoCurrency, formatQuantityValue } from "@/src/utils/formatC
 import { formatShortCalendarDate } from "@/src/utils/formatDate";
 import { SALIDA_MAQUILA_STATUS_CONFIG } from "../constants/salidaMaquilaStatus";
 import type { SalidaMaquilaListItem } from "../interfaces/salida-maquila.interface";
-import { salidaMaquilaFolio, salidaMaquilaOrigenRef } from "../constants/salidaMaquilaOrigen";
+import { salidaMaquilaFolio, salidaMaquilaOrigenRef, salidaMaquilaSupplierLabel } from "../constants/salidaMaquilaOrigen";
 import { SalidaMaquilaOrigenLink } from "./SalidaMaquilaOrigenLink";
 
 const columnHelper = createColumnHelper<SalidaMaquilaListItem>();
@@ -51,7 +51,7 @@ const baseColumns = (onView: (id: number) => void) =>
       cell: ({ row }) => <SalidaMaquilaOrigenLink salida={row.original} />,
     }),
     columnHelper.accessor("centro_confeccion_nombre", {
-      header: "Maquilero",
+      header: salidaMaquilaSupplierLabel(null),
       size: 220,
       meta: { serverSort: "centro_confeccion_nombre" },
       cell: (info) => (

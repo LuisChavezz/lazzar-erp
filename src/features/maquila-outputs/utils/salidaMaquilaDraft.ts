@@ -76,7 +76,7 @@ export const opSeed = (op: OpParaSalidaMaquila): SalidaMaquilaOrdenSeed => ({
 /**
  * Una OB u OR (los `detalles` que la página ya cargó) como semilla del alta.
  * Sin precio sugerido: esas órdenes no tienen costo de maquila. La OB propone
- * su proveedor como maquilero; la OR no tiene.
+ * su proveedor (maquilero o bordador); la OR no tiene.
  */
 export const servicioSeed = (
   origen: Exclude<SalidaMaquilaOrigen, "OP">,

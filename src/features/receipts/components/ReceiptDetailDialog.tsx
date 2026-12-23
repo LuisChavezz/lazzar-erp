@@ -2,6 +2,7 @@
 
 import { PackageCheckIcon } from "@/src/components/Icons";
 import { MainDialog } from "@/src/components/MainDialog";
+import { salidaMaquilaSupplierLabel } from "@/src/features/maquila-outputs/constants/salidaMaquilaOrigen";
 import { Loader } from "@/src/components/Loader";
 import { ErrorState } from "@/src/components/ErrorState";
 import { Button } from "@/src/components/Button";
@@ -52,11 +53,14 @@ export function ReceiptDetailDialog({
         { label: "Fecha de recepción", value: formatLocalDate(receipt.fecha_recepcion) },
         { label: "Sucursal", value: receipt.sucursal_nombre },
         // El proveedor solo es significativo en recepciones de origen OC, y en
-        // las de SM, donde es el maquilero (EC-912).
+        // las de SM, donde es quien la recibió (EC-912).
         ...(receipt.tipo_origen === "OC" || receipt.tipo_origen === "SM"
           ? [
               {
-                label: receipt.tipo_origen === "SM" ? "Maquilero" : "Proveedor",
+                label:
+                  receipt.tipo_origen === "SM"
+                    ? salidaMaquilaSupplierLabel(receipt.salida_maquila_origen ?? null)
+                    : "Proveedor",
                 value: receipt.proveedor_nombre ?? "—",
               },
             ]

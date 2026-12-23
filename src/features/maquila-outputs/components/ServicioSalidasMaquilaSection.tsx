@@ -7,8 +7,8 @@ import { SalidasMaquilaSection } from "./SalidasMaquilaSection";
 /**
  * Salidas a maquila de una orden de bordado o de reflejante (EC-911), en su
  * detalle. El alta usa los `detalles` que la página ya cargó: sin consulta
- * propia. La OB propone su proveedor como maquilero (solo si es maquilero); la
- * OR no tiene.
+ * propia. La OB propone su proveedor (solo si es maquilero o bordador); la OR no
+ * tiene.
  */
 export function ServicioSalidasMaquilaSection({
   origen,

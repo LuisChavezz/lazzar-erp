@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { supplierKpisQueryKey } from "./useSupplierKpis";
 import { deleteSupplier } from "../services/actions";
+import { MAQUILEROS_KEY } from "./useMaquileros";
 import toast from "react-hot-toast";
 import { Supplier } from "../interfaces/supplier.interface";
 
@@ -38,6 +39,7 @@ export const useDeleteSupplier = () => {
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["suppliers"] });
+      queryClient.invalidateQueries({ queryKey: MAQUILEROS_KEY });
     },
     onSuccess: (_data, id) => {
       // Sin esto, volver al detalle mostraría la ficha cacheada del proveedor

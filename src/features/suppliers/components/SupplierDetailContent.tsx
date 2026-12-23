@@ -10,14 +10,15 @@ import { ProcurementRouteSkeleton } from "@/src/components/ProcurementRouteSkele
 import { ErrorState } from "@/src/components/ErrorState";
 import { Button } from "@/src/components/Button";
 import type { ReactNode } from "react";
-import { Building2, CreditCard, Factory, Mail, Phone, Receipt } from "lucide-react";
+import { Building2, CreditCard, Globe, Mail, Phone, Receipt } from "lucide-react";
 import { textOrDash } from "@/src/components/DetailDialogPrimitives";
 import { formatMoneyValueOrDash, formatQuantityValue } from "@/src/utils/formatCurrency";
 import { hasPermission } from "@/src/utils/permissions";
 import { useSatInfo } from "@/src/features/sat/hooks/useSatInfo";
 import { useCurrencies } from "@/src/features/currency/hooks/useCurrencies";
 import { useSupplier } from "../hooks/useSupplier";
-import { SupplierMaquileroToggle } from "./SupplierMaquileroToggle";
+import { internationalGoodsText } from "../constants/supplierTypes";
+import { SupplierTypeTags } from "./SupplierTypeTags";
 import SupplierFormDialog from "./SupplierFormDialog";
 import SupplierPurchaseOrderHistory from "./SupplierPurchaseOrderHistory";
 
@@ -67,8 +68,8 @@ interface SupplierDetailContentProps {
 }
 
 /**
- * Página de detalle de un proveedor: sus datos (los 15 campos de `Supplier`,
- * sin saldos ni campos de sistema) y, para quien tiene `R-COMPRAS-OC`, su
+ * Página de detalle de un proveedor: sus datos (los de `Supplier`, sin
+ * saldos ni campos de sistema) y, para quien tiene `R-COMPRAS-OC`, su
  * historial de órdenes de compra.
  *
  * Estados como el detalle de cliente: id inválido → error sin consultar; error
@@ -91,14 +92,16 @@ export const SupplierDetailContent = ({ supplierId }: SupplierDetailContentProps
   const canSeeHistory = hasPermission("R-COMPRAS-OC", session?.user);
   const [isEditOpen, setIsEditOpen] = useState(false);
 
-  // Si el proveedor deja de estar disponible con "Editar" abierto, la vista
-  // cambia a "no disponible" y el diálogo se desmonta: se cierra (durante el
-  // render, para que no reaparezca si el registro vuelve) y se avisa UNA vez
-  // que lo capturado no se guardó.
+  // Si el proveedor deja de estar disponible (o su carga inicial falla) con
+  // "Editar" abierto, la vista cambia a su error y el diálogo se desmonta: se
+  // cierra durante el render, para que no reaparezca si el registro vuelve. Se
+  // avisa UNA vez que lo capturado no se guardó, y solo si el formulario llegó a
+  // cargarse: antes no hay nada que perder y el error de la vista basta.
+  const [isEditFormReady, setIsEditFormReady] = useState(false);
   const [lostEditCount, setLostEditCount] = useState(0);
-  if (isNotFound && isEditOpen) {
+  if ((isNotFound || isInitialError) && isEditOpen) {
     setIsEditOpen(false);
-    setLostEditCount((count) => count + 1);
+    if (isEditFormReady) setLostEditCount((count) => count + 1);
   }
   useEffect(() => {
     if (lostEditCount === 0) return;
@@ -204,12 +207,7 @@ export const SupplierDetailContent = ({ supplierId }: SupplierDetailContentProps
                 >
                   {data.codigo}
                 </span>
-                {data.es_maquilero && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 dark:bg-violet-500/10 px-2.5 py-0.5 text-xs font-semibold text-violet-700 dark:text-violet-300">
-                    <Factory className="w-3.5 h-3.5" aria-hidden="true" />
-                    Maquilero
-                  </span>
-                )}
+                <SupplierTypeTags supplier={data} />
               </div>
               <dl className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
                 <div className="flex gap-1.5">
@@ -227,7 +225,10 @@ export const SupplierDetailContent = ({ supplierId }: SupplierDetailContentProps
             <Button
               variant="primary"
               leftIcon={<EditIcon className="w-4 h-4" />}
-              onClick={() => setIsEditOpen(true)}
+              onClick={() => {
+                setIsEditFormReady(false);
+                setIsEditOpen(true);
+              }}
             >
               Editar
             </Button>
@@ -235,7 +236,11 @@ export const SupplierDetailContent = ({ supplierId }: SupplierDetailContentProps
         </div>
 
         {/* Datos en paneles compactos, lado a lado */}
-        <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <div
+          className={`mt-6 grid grid-cols-1 sm:grid-cols-2 gap-4 ${
+            data.es_internacional ? "xl:grid-cols-4" : "xl:grid-cols-3"
+          }`}
+        >
           <SheetPanel icon={<Phone className="w-4 h-4" />} title="Contacto">
             <PanelField label="Contacto principal">{textOrDash(data.contacto_principal)}</PanelField>
             <PanelField label="Correo">
@@ -284,13 +289,13 @@ export const SupplierDetailContent = ({ supplierId }: SupplierDetailContentProps
             </PanelField>
           </SheetPanel>
 
-          <SheetPanel icon={<Factory className="w-4 h-4" />} title="Producción">
-            <SupplierMaquileroToggle
-              supplierId={data.id}
-              value={Boolean(data.es_maquilero)}
-              canEdit={canEdit}
-            />
-          </SheetPanel>
+          {data.es_internacional && (
+            <SheetPanel icon={<Globe className="w-4 h-4" />} title="Internacional">
+              <PanelField label="País">{textOrDash(data.pais)}</PanelField>
+              <PanelField label="Qué se le compra">{textOrDash(internationalGoodsText(data))}</PanelField>
+              <PanelField label="Tax ID">{textOrDash(data.tax_id)}</PanelField>
+            </SheetPanel>
+          )}
         </div>
       </section>
 
@@ -307,6 +312,7 @@ export const SupplierDetailContent = ({ supplierId }: SupplierDetailContentProps
           onOpenChange={setIsEditOpen}
           supplierToEdit={data}
           onSuccess={() => setIsEditOpen(false)}
+          onEditReady={() => setIsEditFormReady(true)}
         />
       )}
     </div>

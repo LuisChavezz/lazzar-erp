@@ -7,8 +7,21 @@ import { ActionMenu, ActionMenuItem } from "@/src/components/ActionMenu";
 import { supplierDetailHref } from "../utils/supplierPurchaseOrderHistoryFilters";
 import { DELETE_SUPPLIER_MUTATION_KEY } from "../hooks/useDeleteSupplier";
 import { ACTIONABLE_TEXT_CLASS } from "@/src/components/folioStyles";
+import { FilterHeader, type ColumnFilterOption } from "@/src/components/ColumnHeaderFilter";
+import { ALL_FILTER_OPTION } from "@/src/utils/columnFilterOptions";
+import { SUPPLIER_TYPE_CONFIG, SUPPLIER_TYPES, supplierTypesText } from "../constants/supplierTypes";
+import { SupplierTypeTags } from "./SupplierTypeTags";
 
 const columnHelper = createColumnHelper<Supplier>();
+
+const TYPE_FILTER_OPTIONS: ColumnFilterOption[] = [
+  ALL_FILTER_OPTION,
+  ...SUPPLIER_TYPES.map((type) => ({
+    value: type,
+    label: SUPPLIER_TYPE_CONFIG[type].label,
+    dotClassName: SUPPLIER_TYPE_CONFIG[type].dot,
+  })),
+];
 
 /**
  * Qué puede hacer el usuario en ESTE punto de montaje. Lo decide `SupplierList`
@@ -86,8 +99,12 @@ const ActionsCell = ({
 //
 // Tabla en MODO SERVIDOR (`useSuppliersTable`): el backend busca, ordena y
 // pagina. `meta.serverSort` es el campo de `ordering` de cada columna (lista
-// blanca en `suppliersTable`). No hay filtros de encabezado: el endpoint no
-// acepta filtros por proveedor, razón social, tipo de persona ni contacto.
+// blanca en `suppliersTable`). "Tipo" es la única con filtro de encabezado
+// (`meta.serverFilter`) y no ordena: el endpoint no tiene ese campo de orden.
+//
+// Los `size` suman 1050 px, lo que cabe sin scroll en una laptop de 1280 px; con
+// más espacio, la tabla los ensancha en proporción. El nombre se lleva casi un
+// tercio; el RFC (13 caracteres) y "Producto terminado" caben en una línea.
 
 export const getSupplierColumns = (
   onEdit: (supplier: Supplier) => void,
@@ -97,6 +114,7 @@ export const getSupplierColumns = (
   columnHelper.accessor((row) => `${row.codigo} ${row.nombre}`.trim(), {
     id: "proveedor",
     header: "Proveedor",
+    size: 315,
     // Ordena por el nombre, lo que se lee primero tras el código.
     meta: { label: "Proveedor", serverSort: "nombre" },
     cell: ({ row }) => (
@@ -110,7 +128,8 @@ export const getSupplierColumns = (
           <Link
             href={supplierDetailHref(row.original.id)}
             className={`font-medium truncate ${ACTIONABLE_TEXT_CLASS}`}
-            title="Ver detalle"
+            // El nombre se trunca: el tooltip lo trae completo.
+            title={`Ver detalle de ${row.original.nombre}`}
           >
             {row.original.nombre}
           </Link>
@@ -127,6 +146,7 @@ export const getSupplierColumns = (
   }),
   columnHelper.accessor("razon_social", {
     header: "Razón Social",
+    size: 185,
     meta: { label: "Razón Social", serverSort: "razon_social" },
     cell: (info) => (
       <span className="text-slate-600 dark:text-slate-300">
@@ -136,6 +156,7 @@ export const getSupplierColumns = (
   }),
   columnHelper.accessor("rfc", {
     header: "RFC",
+    size: 150,
     meta: { label: "RFC", serverSort: "rfc" },
     cell: (info) => (
       <span className="font-mono text-sm text-slate-600 dark:text-slate-400">
@@ -143,9 +164,23 @@ export const getSupplierColumns = (
       </span>
     ),
   }),
+  columnHelper.accessor((row) => supplierTypesText(row), {
+    id: "tipo",
+    size: 165,
+    header: ({ column }) => (
+      <FilterHeader title="Tipo" column={column} options={TYPE_FILTER_OPTIONS} label="tipo" />
+    ),
+    meta: { label: "Tipo", serverFilter: "clasificacion" },
+    cell: ({ row }) => (
+      <div className="flex flex-wrap gap-1">
+        {supplierTypesText(row.original) ? <SupplierTypeTags supplier={row.original} /> : "—"}
+      </div>
+    ),
+  }),
   columnHelper.accessor((row) => `${row.email} ${row.telefono}`.trim(), {
     id: "contacto",
     header: "Contacto",
+    size: 145,
     // Ordena por el correo, la primera línea de la celda.
     meta: { label: "Contacto", serverSort: "email" },
     cell: ({ row }) => (
@@ -165,6 +200,7 @@ export const getSupplierColumns = (
   columnHelper.display({
     id: "actions",
     header: "Acciones",
+    size: 90,
     meta: { align: "center" },
     cell: (info) => (
       <ActionsCell

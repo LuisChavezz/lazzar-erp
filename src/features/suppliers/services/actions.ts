@@ -80,21 +80,24 @@ export const createSupplier = async (supplierData: SupplierCreate): Promise<Supp
   return response.data;
 };
 
+/** Edición parcial (`PATCH`): solo los campos que cambiaron. */
 export const updateSupplier = async (id: number, supplierData: SupplierUpdate): Promise<Supplier> => {
-  const response = await v1_api.put<Supplier>(`/terceros/proveedores/${id}/`, supplierData);
+  const response = await v1_api.patch<Supplier>(`/terceros/proveedores/${id}/`, supplierData);
   return response.data;
 }
-
-/** Marca o desmarca al proveedor como maquilero (`PATCH`, solo ese campo). */
-export const setSupplierMaquilero = async (id: number, es_maquilero: boolean): Promise<Supplier> => {
-  const response = await v1_api.patch<Supplier>(`/terceros/proveedores/${id}/`, { es_maquilero });
-  return response.data;
-};
 
 /** Proveedores marcados como maquileros (centros de confección). */
 export const getMaquileros = async (): Promise<Supplier[]> => {
   const response = await v1_api.get<Supplier[]>("/terceros/proveedores/", {
     params: { es_maquilero: true },
+  });
+  return response.data;
+};
+
+/** Maquileros y bordadores: los que pueden recibir la SM de una OB. */
+export const getMaquilerosYBordadores = async (): Promise<Supplier[]> => {
+  const response = await v1_api.get<Supplier[]>("/terceros/proveedores/", {
+    params: { clasificacion: "es_maquilero,es_bordador" },
   });
   return response.data;
 };

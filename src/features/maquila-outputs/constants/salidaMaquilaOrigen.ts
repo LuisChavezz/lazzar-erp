@@ -55,6 +55,18 @@ export const SALIDA_MAQUILA_ORIGENES = {
 
 export const SALIDA_MAQUILA_ORIGEN_VALUES = ["OP", "OB", "OR"] as const satisfies readonly SalidaMaquilaOrigen[];
 
+/** ¿La SM de este origen también puede ir a un bordador? Solo la de una OB. */
+export const salidaMaquilaIncludesBordadores = (origen: SalidaMaquilaOrigen | null): boolean =>
+  origen !== "OP" && origen !== "OR";
+
+/**
+ * Cómo se llama a quien recibe la SM: "Maquilero" en OP y OR; en una OB puede
+ * ser también un bordador. `null` = varios orígenes mezclados (el listado) u
+ * origen aún desconocido.
+ */
+export const salidaMaquilaSupplierLabel = (origen: SalidaMaquilaOrigen | null): string =>
+  salidaMaquilaIncludesBordadores(origen) ? "Maquilero o bordador" : "Maquilero";
+
 /**
  * Origen de una SM: `origen` cuando viene; si no, el FK que esté puesto. Nunca
  * cae en OP por descarte: una SM de OR trae `op` y `ob` en `null`, y tomarla
