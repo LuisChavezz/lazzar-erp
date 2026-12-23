@@ -74,6 +74,8 @@ export const CustomerList = () => {
   // copia cambiaría a "Alta de Cliente" con el formulario vacío.
   const customerDialog = useDialogSession(isCustomerDialogOpen, customerToEdit);
   const dialogCustomer = customerDialog.snapshot;
+  // Solo por su `id`: cada apertura monta una lista nueva, que relee las direcciones.
+  const addressListDialog = useDialogSession(isAddressListDialogOpen, null);
   const isEditing = Boolean(dialogCustomer?.id);
 
   // La regla del CP de la dirección depende del RFC GUARDADO del cliente, y la
@@ -220,6 +222,7 @@ export const CustomerList = () => {
             a los mismos formularios que ya gatea el menú de fila. */}
         {selectedCustomerForList && (
           <CustomerAddressList
+            key={addressListDialog.id}
             customerId={Number(selectedCustomerForList.id)}
             customerName={selectedCustomerForList.razon_social}
             onAddAddress={canEdit ? handleAddAddressFromList : undefined}

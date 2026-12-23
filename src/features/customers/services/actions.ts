@@ -10,7 +10,11 @@ import {
   CustomerUpdate,
   VerifyCustomerRfcParams,
 } from "../interfaces/customer.interface";
-import { CustomerAddress, CustomerAddressCreate } from "../interfaces/customer-address.interface";
+import {
+  CustomerAddress,
+  CustomerAddressCreate,
+  CustomerAddressUpdate,
+} from "../interfaces/customer-address.interface";
 import type { CustomerKpis } from "../interfaces/customer-kpis.interface";
 import type { CustomerCsfImport } from "../interfaces/customer-csf.interface";
 import type {
@@ -135,9 +139,13 @@ export const verifyCustomerRfc = async ({
  * es entero responde 400: quien llama debe pasar un pk positivo (ver
  * `useCustomerAddresses`, que no habilita la consulta sin uno).
  */
-export const getCustomerAddresses = async (clienteId: number): Promise<CustomerAddress[]> => {
+export const getCustomerAddresses = async (
+  clienteId: number,
+  signal?: AbortSignal,
+): Promise<CustomerAddress[]> => {
   const response = await v1_api.get<CustomerAddress[]>(`/terceros/direcciones-clientes/`, {
     params: { cliente: clienteId },
+    signal,
   });
   return response.data;
 }
@@ -147,7 +155,7 @@ export const createCustomerAddress = async (address: CustomerAddressCreate): Pro
   return response.data;
 }
 
-export const updateCustomerAddress = async (id: number, address: CustomerAddressCreate): Promise<CustomerAddressCreate> => {
-  const response = await v1_api.patch<CustomerAddressCreate>(`/terceros/direcciones-clientes/${id}/`, address);
+export const updateCustomerAddress = async (id: number, changes: CustomerAddressUpdate): Promise<CustomerAddress> => {
+  const response = await v1_api.patch<CustomerAddress>(`/terceros/direcciones-clientes/${id}/`, changes);
   return response.data;
 }

@@ -10,7 +10,7 @@ export interface CustomerAddress {
   codigo_postal: string;
   ciudad_envio: string;
   estado_envio: string;
-  referencias: string;
+  referencias: string | null;
   is_default: boolean;
   activo: boolean; 
   cliente: number;
@@ -33,3 +33,9 @@ export interface CustomerAddressCreate {
   cliente: number;
   // Sin `empresa`: es de solo lectura y el backend la toma del cliente (EC-570).
 }
+
+/**
+ * Cuerpo del `PATCH` de la edición: solo lo que cambió (ver
+ * `buildCustomerAddressUpdatePayload`); lo omitido conserva lo guardado.
+ */
+export type CustomerAddressUpdate = Partial<Omit<CustomerAddressCreate, "cliente" | "activo">>;

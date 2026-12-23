@@ -260,24 +260,30 @@ test.describe("Cliente", () => {
 });
 
 test.describe("Dirección de envío", () => {
-  for (const form of ["direccion-alta", "direccion-edicion"] as const) {
-    test(`${form}: obligatorios con solo espacios no se envían; al corregirlos viajan recortados`, async ({ page }) => {
-      await openForm(page, form);
-      await fillAll(page, blank(ADDRESS_TEXT));
-      await expectBlocked(page, Object.keys(ADDRESS_TEXT));
+  test("direccion-alta: obligatorios con solo espacios no se envían; al corregirlos viajan recortados", async ({ page }) => {
+    await openForm(page, "direccion-alta");
+    await fillAll(page, blank(ADDRESS_TEXT));
+    await expectBlocked(page, Object.keys(ADDRESS_TEXT));
 
-      await fillAll(page, { ...ADDRESS_TEXT, colonia_envio: "  CENTRO ", telefono_envio: " 3312345678 " });
-      await submit(page);
-      await expect.poll(async () => (await writes(page)).length).toBe(1);
-      const [{ method, url, body }] = await writes(page);
-      expect([method, url]).toEqual(
-        form === "direccion-alta"
-          ? ["post", "/terceros/direcciones-clientes/"]
-          : ["patch", "/terceros/direcciones-clientes/9/"],
-      );
-      expect(body).toMatchObject({ ...ADDRESS_TEXT, cliente: 41 });
-    });
-  }
+    await fillAll(page, { ...ADDRESS_TEXT, colonia_envio: "  CENTRO ", telefono_envio: " 3312345678 " });
+    await submit(page);
+    await expect.poll(async () => (await writes(page)).length).toBe(1);
+    const [{ method, url, body }] = await writes(page);
+    expect([method, url]).toEqual(["post", "/terceros/direcciones-clientes/"]);
+    expect(body).toMatchObject({ ...ADDRESS_TEXT, cliente: 41 });
+  });
+
+  test("direccion-edicion: obligatorios con solo espacios no se envían; el PATCH lleva solo lo que cambió (EC-1168)", async ({ page }) => {
+    await openForm(page, "direccion-edicion");
+    await fillAll(page, blank(ADDRESS_TEXT));
+    await expectBlocked(page, Object.keys(ADDRESS_TEXT));
+
+    await fillAll(page, { ...ADDRESS_TEXT, colonia_envio: "  AMERICANA ", telefono_envio: " 3312345678 " });
+    await submit(page);
+    await expect.poll(() => writes(page)).toEqual([
+      { method: "patch", url: "/terceros/direcciones-clientes/9/", body: { colonia_envio: "AMERICANA" } },
+    ]);
+  });
 });
 
 /** El CP se valida fuera del esquema: debe usar el valor ya recortado. */

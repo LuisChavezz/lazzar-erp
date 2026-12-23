@@ -4,7 +4,7 @@ import toast from "react-hot-toast";
 
 import { handleDrfWriteError } from "@/src/utils/drfWriteErrors";
 import { updateCustomerAddress } from "../services/actions";
-import { CustomerAddressCreate } from "../interfaces/customer-address.interface";
+import { CustomerAddress, CustomerAddressUpdate } from "../interfaces/customer-address.interface";
 import {
   CUSTOMER_ADDRESS_FORM_FIELDS,
   CustomerAddressFormField,
@@ -12,7 +12,8 @@ import {
 
 interface UpdateAddressVariables {
   id: number;
-  data: CustomerAddressCreate;
+  /** Solo los campos que cambiaron (`buildCustomerAddressUpdatePayload`). */
+  changes: CustomerAddressUpdate;
 }
 
 export const useUpdateCustomerAddress = (
@@ -20,8 +21,8 @@ export const useUpdateCustomerAddress = (
 ) => {
   const queryClient = useQueryClient();
 
-  return useMutation<CustomerAddressCreate, unknown, UpdateAddressVariables>({
-    mutationFn: ({ id, data }) => updateCustomerAddress(id, data),
+  return useMutation<CustomerAddress, unknown, UpdateAddressVariables>({
+    mutationFn: ({ id, changes }) => updateCustomerAddress(id, changes),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["customer-addresses"] });
       toast.success("Dirección actualizada correctamente");
