@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { PrecheckError } from "@/src/hooks/useMutationLock";
@@ -37,9 +38,18 @@ const deleteCobroDraftErrorMessage = (error: unknown): string =>
  *   releer el detalle; solo cancela una lectura suya en vuelo, que salió antes y
  *   lo daría por existente en una apertura posterior (EC-1167). Un borrador no
  *   movió saldos, banco ni póliza: no hay nada más que refrescar.
+ * - Si se salió de la ruta a medio eliminar, `onDeleted` ya no cierra nada: un
+ *   detalle abierto es de otra visita y sí se relee, para que su `404` lo cierre.
  */
 export const useDeleteCobroDraft = (cobroId: number, onDeleted: (cobroId: number) => void) => {
   const queryClient = useQueryClient();
+  const isMountedRef = useRef(false);
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   const { trigger: remove, isRunning: isDeleting, isIdle } = useCobroAction({
     mutationKey: deleteCobroDraftMutationKey(cobroId),
@@ -57,7 +67,9 @@ export const useDeleteCobroDraft = (cobroId: number, onDeleted: (cobroId: number
     resultFields: [],
     onSuccess: async ({ cobro }) => {
       onDeleted(cobroId);
-      void queryClient.cancelQueries({ queryKey: cobroDetailKey(cobroId), exact: true });
+      const detail = { queryKey: cobroDetailKey(cobroId), exact: true };
+      await queryClient.cancelQueries(detail);
+      if (!isMountedRef.current) void queryClient.invalidateQueries(detail);
       await removeCobroFromLists(queryClient, cobroId);
       void refreshCobroLists(queryClient);
       toast.success(`Borrador ${cobroLabel(cobro)} eliminado`);

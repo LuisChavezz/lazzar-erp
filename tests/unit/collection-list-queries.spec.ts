@@ -1101,12 +1101,17 @@ test.describe("acciones", () => {
   });
 
   test("eliminar un borrador cierra sus diálogos, sin leer su detalle ni decir que «ya no existe»", async ({ page }) => {
-    await open(page, { search: "?cliente=8" });
+    await open(page, { search: "?cliente=8", mode: { delete: "hold" } });
     await openAction(page, 3, "Eliminar");
     await top(page).getByRole("button", { name: "Eliminar borrador" }).click();
+    await expect.poll(async () => (await writesOf(page, "delete")).length).toBe(1);
+    await release(page, "delete");
     await expect(page.getByText("Borrador #3 eliminado")).toBeVisible();
     await expect(dialogs(page)).toHaveCount(0);
     await expect(menu(page, 3)).toHaveCount(0);
+    // Tiempo para una lectura de más, que daría 404.
+    await page.waitForTimeout(200);
+    expect((await state(page)).details).toEqual([3, 3]);
     await page.getByRole("button", { name: "Limpiar filtros" }).click();
     await expect(menu(page, 1)).toBeVisible();
     await expect(menu(page, 3)).toHaveCount(0);
@@ -1946,6 +1951,23 @@ test.describe("un cambio anterior del mismo cobro sigue en curso", () => {
     await settle(page);
     await release(page, "detail");
     await expect(gone(page, 3)).toBeVisible();
+    await expect(dialogs(page)).toHaveCount(0);
+  });
+
+  test("el detalle abierto mientras se elimina se cierra porque ya no existe", async ({ page }) => {
+    await leaveDuring(page, "delete", "Eliminar", "Eliminar borrador");
+    await setMode(page, { delete: "hold", detail: "old" });
+    const before = (await state(page)).details.length;
+    await openDetail(page, 3);
+    await expect.poll(async () => (await state(page)).details.length).toBe(before + 1);
+    await setMode(page, {});
+    await release(page, "delete");
+    await expect(page.getByText("Borrador #3 eliminado")).toBeVisible();
+    await expect(gone(page, 3)).toBeVisible();
+    await expect(dialogs(page)).toHaveCount(0);
+    // La lectura vieja que llega al final no lo resucita.
+    await release(page, "detail");
+    await settle(page);
     await expect(dialogs(page)).toHaveCount(0);
   });
 
