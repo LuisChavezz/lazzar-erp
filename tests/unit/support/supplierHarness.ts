@@ -70,6 +70,8 @@ export interface SupplierSetup {
   currencies?: number[];
   /** Lo que ya está en la caché al montar: `[llave, datos]`. */
   cache?: [QueryKey, unknown][];
+  /** Permisos de la sesión (por defecto, todos los de proveedores de Compras). */
+  permissions?: string[];
   /** Deja en espera el GET del detalle hasta `settleDetail`. */
   holdDetail?: boolean;
 }
@@ -250,7 +252,7 @@ const HARNESS = `
     defaultOptions: { queries: { staleTime: 900000, retry: false, refetchOnWindowFocus: false } }
   });
   (setup.cache || []).forEach(function (entry) { client.setQueryData(entry[0], entry[1]); });
-  var session = { expires: "2099-01-01T00:00:00.000Z", user: { id: "1", empresa: 1, role: "user", permissions: [
+  var session = { expires: "2099-01-01T00:00:00.000Z", user: { id: "1", empresa: 1, role: "user", permissions: setup.permissions || [
     "R-COMPRAS-PROV", "C-COMPRAS-PROV", "E-COMPRAS-PROV", "D-COMPRAS-PROV"
   ], is_admin_empresa: false, is_superuser: false } };
   var screen = setup.screen, noop = function () {};

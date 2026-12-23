@@ -323,6 +323,21 @@ test.describe("lista", () => {
     await expect(typeCell).toHaveText("—");
   });
 
+  test("el nombre completo se lee en el tooltip, con y sin acceso al detalle", async ({ page }) => {
+    const nombre = "COMERCIALIZADORA DE TELAS Y AVÍOS DEL BAJÍO Y OCCIDENTE";
+    const setup = { screen: { name: "list" as const }, suppliers: [supplier({ nombre })] };
+    await openSuppliers(page, setup);
+    // El nombre accesible del enlace sigue siendo solo el del proveedor.
+    await expect(page.getByRole("link", { name: nombre, exact: true })).toHaveAttribute(
+      "title",
+      `Ver detalle de ${nombre}`,
+    );
+
+    await openSuppliers(page, { ...setup, permissions: ["E-COMPRAS-PROV"] });
+    await expect(page.locator("tbody").getByText(nombre, { exact: true })).toHaveAttribute("title", nombre);
+    await expect(page.locator("tbody").getByRole("link")).toHaveCount(0);
+  });
+
   test("el filtro vive en la URL y la exportación lo respeta", async ({ page }) => {
     await openSuppliers(page, { screen: { name: "list" }, suppliers: SUPPLIERS });
     await expect(page.getByText("SIN TIPO")).toBeVisible();
