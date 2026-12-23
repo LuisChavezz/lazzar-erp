@@ -44,6 +44,16 @@ const SAVED: Customer = {
 const CATALOGS = { regimenes: new Set([1, 7]), usosCfdi: new Set([3, 4]) };
 const initial = customerToFormValues(SAVED, CATALOGS);
 
+const REQUIRED_TEXT = [
+  "razon_social",
+  "nombre",
+  "direccion_fiscal",
+  "colonia",
+  "codigo_postal",
+  "ciudad",
+  "estado",
+] as const;
+
 test.describe("buildCustomerUpdatePayload", () => {
   test("sin cambios es un PATCH vacío", () => {
     expect(buildCustomerUpdatePayload(initial, initial, { includeCredit: true })).toEqual({});
@@ -68,6 +78,25 @@ test.describe("buildCustomerUpdatePayload", () => {
   test("espacios sobrantes en un extra fiscal no cuentan como cambio", () => {
     expect(buildCustomerUpdatePayload({ ...initial, delegacion: " GUADALAJARA " }, initial, { includeCredit: true })).toEqual({});
   });
+
+  // Todos los textos obligatorios que el usuario captura sin normalizar (EC-1166).
+  for (const field of REQUIRED_TEXT) {
+    test(`${field}: un valor guardado con espacios no viaja al editar otro campo`, () => {
+      const stored = { ...initial, [field]: ` ${initial[field]}  ` };
+      expect(buildCustomerUpdatePayload({ ...stored, telefono: "3398765432" }, stored, { includeCredit: true })).toEqual({
+        telefono: "3398765432",
+      });
+    });
+
+    test(`${field}: agregar solo espacios no manda nada y un cambio real va recortado`, () => {
+      expect(
+        buildCustomerUpdatePayload({ ...initial, [field]: ` ${initial[field]} ` }, initial, { includeCredit: true }),
+      ).toEqual({});
+      expect(buildCustomerUpdatePayload({ ...initial, [field]: "  OTRO " }, initial, { includeCredit: true })).toEqual({
+        [field]: "OTRO",
+      });
+    });
+  }
 
   test("con el RFC va también el código postal, aunque no cambie", () => {
     expect(buildCustomerUpdatePayload({ ...initial, rfc: "XAXX010101000" }, initial, { includeCredit: true })).toEqual({
@@ -163,6 +192,13 @@ test.describe("toCustomerWriteFields (alta)", () => {
     });
     expect(fields).toMatchObject({ telefono: "", correo: "", numero_exterior: null, dias_credito: 0, limite_credito: "0" });
     expect(fields).not.toHaveProperty("empresa");
+  });
+
+  test("los textos obligatorios viajan sin espacios sobrantes", () => {
+    const padded = { ...initial, rfc: ` ${initial.rfc} ` };
+    for (const field of REQUIRED_TEXT) padded[field] = `  ${initial[field]} `;
+    expect(toCustomerWriteFields(padded)).toEqual(toCustomerWriteFields(initial));
+    expect(toCustomerWriteFields(padded)).toMatchObject({ colonia: "CENTRO", rfc: "EKU9003173C9" });
   });
 });
 

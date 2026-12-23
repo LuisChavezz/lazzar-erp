@@ -349,7 +349,7 @@ export function useCustomerForm({
       return parsed.error.issues[0]?.message ?? "Valor inválido";
     }
     if (field === "codigo_postal") {
-      return getCustomerCodigoPostalError({ ...form.state.values, codigo_postal: String(value) });
+      return getCustomerCodigoPostalError({ ...form.state.values, codigo_postal: String(parsed.data) });
     }
     return null;
   };

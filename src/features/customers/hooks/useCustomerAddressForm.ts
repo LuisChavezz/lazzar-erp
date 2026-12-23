@@ -104,7 +104,7 @@ export function useCustomerAddressForm({
           }
         }
       }
-      const codigoPostalError = getCodigoPostalError(value.codigo_postal, customerRfc);
+      const codigoPostalError = getCodigoPostalError(value.codigo_postal.trim(), customerRfc);
       if (codigoPostalError && !nextErrors.codigo_postal) {
         nextErrors.codigo_postal = codigoPostalError;
       }
@@ -158,7 +158,7 @@ export function useCustomerAddressForm({
     if (!parsed.success) {
       message = parsed.error.issues[0]?.message ?? "Valor invalido";
     } else if (field === "codigo_postal") {
-      message = getCodigoPostalError(String(value), customerRfc);
+      message = getCodigoPostalError(String(parsed.data), customerRfc);
     }
     if (!message) {
       // Solo el error local: el del servidor se va cuando se edita el campo.
