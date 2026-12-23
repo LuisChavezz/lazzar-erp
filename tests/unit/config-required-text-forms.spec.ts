@@ -39,7 +39,7 @@ const CASES = [
     required: { nombre: "El nombre es requerido", simbolo: "El símbolo es requerido" },
     padded: { nombre: "  PESO DE PRUEBA ", simbolo: " P$ " },
     trimmed: { nombre: "PESO DE PRUEBA", simbolo: "P$" },
-    urls: { alta: ["POST", "/nucleo/monedas/"], edición: ["PUT", "/nucleo/monedas/XTS/"] },
+    urls: { alta: ["POST", "/nucleo/monedas/"], edición: ["PATCH", "/nucleo/monedas/XTS/"] },
   },
   {
     list: "series",
@@ -53,7 +53,7 @@ const CASES = [
     },
     padded: { tipo_documento: " PEDIDO ", serie: " P ", separador: " / ", prefijo: " AB ", sufijo: " CD " },
     trimmed: { tipo_documento: "PEDIDO", serie: "P", separador: "/", prefijo: "AB", sufijo: "CD" },
-    urls: { alta: ["POST", "/nucleo/series-folios/"], edición: ["PUT", "/nucleo/series-folios/9/"] },
+    urls: { alta: ["POST", "/nucleo/series-folios/"], edición: ["PATCH", "/nucleo/series-folios/9/"] },
   },
   {
     list: "users",
@@ -79,7 +79,8 @@ for (const { list, row, create, others, required, padded, trimmed, urls } of CAS
       if (list === "users" && mode === "edición") {
         await page.getByRole("button", { name: "Cambiar contraseña" }).click();
       }
-      await fillAll(page, others);
+      // El código ISO solo se captura en el alta (EC-1174).
+      if (list !== "currencies" || mode === "alta") await fillAll(page, others);
       if (list === "users" && mode === "alta") {
         await page.getByRole("checkbox", { name: "Ventas" }).check();
         await page.getByRole("checkbox", { name: "Sucursal 2" }).check();
@@ -111,5 +112,5 @@ test("moneda guardada sin símbolo: abre vacío y pide el símbolo en español",
   await expectBlocked(page, { simbolo: "El símbolo es requerido" });
   await field(page, "simbolo").fill("$");
   await submit(page);
-  expect(await onlyBody(page)).toMatchObject({ simbolo: "$", nombre: "PRUEBA" });
+  expect(await onlyBody(page)).toEqual({ simbolo: "$", codigo_iso: "XTS" });
 });

@@ -22,7 +22,7 @@ export interface ConfigListSetup {
 interface HarnessWindow {
   __writes: { method: string; url: string; body: Record<string, unknown> }[];
   __held: (() => void)[];
-  __net: { rows: Record<string, unknown>[]; reject: Record<string, unknown> | null; status: number; hold: boolean };
+  __net: { rows: Record<string, unknown>[]; reject: unknown; status: number; hold: boolean; holdList: boolean };
   __client: { invalidateQueries: () => Promise<void> };
 }
 
@@ -60,7 +60,15 @@ const STUBS = {
           if (net().reject) {
             return Promise.reject(new axios.AxiosError("error", "ERR_BAD_REQUEST", {}, {}, { status: net().status, data: net().reject }));
           }
-          return Promise.resolve({ data: body });
+          if (method !== "PATCH") return Promise.resolve({ data: body });
+          // Como el backend: aplica lo enviado a la fila de la URL y la devuelve entera.
+          var key = url.split("/").filter(Boolean).pop();
+          var saved = body;
+          net().rows = net().rows.map(function (row) {
+            if (String(row.codigo_iso || row.id_serie_folio || row.id) !== key) return row;
+            return (saved = Object.assign({}, row, body));
+          });
+          return Promise.resolve({ data: saved });
         };
         if (!net().hold) return answer();
         return new Promise(function (resolve) { window.__held.push(function () { resolve(answer()); }); });
@@ -68,6 +76,7 @@ const STUBS = {
     };
     exports.v1_api = {
       get: function (url) {
+        if (url === net().url && net().holdList) return new Promise(function () {});
         if (url === net().url) return Promise.resolve({ data: net().rows });
         if (url === "/seguridad/roles/") {
           return Promise.resolve({ data: [{ id: 5, nombre: "Ventas", estatus: "activo" }] });
@@ -89,7 +98,7 @@ const harness = ({ list, rows = [], branches = [1, 2], mode = "ok", workspace = 
   var Query = window.__modules[2];
   window.__writes = [];
   window.__held = [];
-  window.__net = ${JSON.stringify({ url: LISTS[list].url, rows, branches, mode, reject: null, status: 400, hold: false })};
+  window.__net = ${JSON.stringify({ url: LISTS[list].url, rows, branches, mode, reject: null, status: 400, hold: false, holdList: false })};
   var client = window.__client = new Query.QueryClient({
     defaultOptions: { queries: { staleTime: 900000, retry: false, refetchOnWindowFocus: false } }
   });
@@ -132,9 +141,9 @@ export const openConfigList = async (page: Page, setup: ConfigListSetup) => {
   await page.goto(`${ORIGIN}/config`);
 };
 
-/** Abre la edición de la única fila de la lista. */
-export const openEdit = async (page: Page) => {
-  await page.locator("tbody").getByRole("button").first().click();
+/** Abre la edición de una fila de la lista (la primera, por omisión). */
+export const openEdit = async (page: Page, row = 0) => {
+  await page.locator("tbody tr").nth(row).getByRole("button").last().click();
   await page.getByRole("menuitem", { name: "Editar" }).click();
   await expect(submitButton(page)).toBeVisible();
 };
@@ -174,7 +183,8 @@ export const expectBlocked = async (page: Page, errors: Record<string, string>) 
 /**
  * Cambia lo que responde la red: las filas del listado, el rechazo de las
  * escrituras (`reject` con `status`; `status: 0` es una falla de red) o si se
- * retienen hasta `releaseHeld` (`hold`).
+ * retienen hasta `releaseHeld` (`hold`). Con `holdList`, el listado deja de
+ * responder: lo que se vea después sale de la caché.
  */
 export const setNet = (page: Page, patch: Partial<HarnessWindow["__net"]>) =>
   page.evaluate((next) => {
@@ -188,3 +198,7 @@ export const refetchList = (page: Page) =>
 /** Responde las peticiones retenidas: sucursales (`mode: "hold"`) o escrituras (`hold`). */
 export const releaseHeld = (page: Page) =>
   page.evaluate(() => (window as unknown as HarnessWindow).__held.splice(0).forEach((go) => go()));
+
+/** Las filas que tiene guardadas el backend simulado. */
+export const storedRows = (page: Page) =>
+  page.evaluate(() => (window as unknown as HarnessWindow).__net.rows);

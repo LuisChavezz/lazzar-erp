@@ -9,6 +9,7 @@ import {
   openCreate,
   openEdit,
   releaseHeld,
+  storedRows,
   submit,
   type ConfigListSetup,
 } from "./support/configListHarness";
@@ -58,7 +59,9 @@ test.describe("campos opcionales y rango", () => {
       await edit(page, { folio_inicial, folio_final });
       await field(page, "serie").fill("G");
       await submit(page);
-      expect(await onlyBody(page)).toMatchObject({ serie: "G", folio_inicial, folio_final, prefijo: "", sufijo: "" });
+      // Lo que no se tocó no viaja y se queda como estaba, también los `null` (EC-1174).
+      expect(await onlyBody(page)).toEqual({ serie: "G" });
+      expect(await storedRows(page)).toMatchObject([{ folio_inicial, folio_final, prefijo: null, sufijo: null }]);
     });
   }
 
@@ -163,6 +166,13 @@ test.describe("sucursal: la que se ve es la que se envía", () => {
     await submit(page);
     expect(await onlyBody(page)).toMatchObject({ sucursal });
   };
+  /** En la edición la sucursal que no se cambió no viaja: se queda la guardada (EC-1174). */
+  const expectKept = async (page: Page, sucursal: number) => {
+    await field(page, "serie").fill("H");
+    await submit(page);
+    expect(await onlyBody(page)).toEqual({ serie: "H" });
+    expect(await storedRows(page)).toMatchObject([{ sucursal }]);
+  };
 
   for (const [label, setup, sucursal, shown] of [
     ["la lista la trae", {}, 1, "S1 - Sucursal 1"],
@@ -173,7 +183,7 @@ test.describe("sucursal: la que se ve es la que se envía", () => {
     test(`edición: ${label}`, async ({ page }) => {
       await edit(page, { sucursal }, setup);
       await expectShown(page, shown);
-      await expectSent(page, sucursal);
+      await expectKept(page, sucursal);
     });
   }
 
@@ -184,7 +194,7 @@ test.describe("sucursal: la que se ve es la que se envía", () => {
       await expectShown(page, `Sucursal #${sucursal}`);
       await releaseHeld(page);
       await expectShown(page, shown);
-      await expectSent(page, sucursal);
+      await expectKept(page, sucursal);
     });
   }
 
