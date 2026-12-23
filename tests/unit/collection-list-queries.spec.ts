@@ -1856,6 +1856,26 @@ test.describe("un cambio anterior del mismo cobro sigue en curso", () => {
     await expect(top(page).getByText("vigente")).toBeVisible();
   });
 
+  test("tras un PATCH sin respuesta, no se usa una lectura que salió antes", async ({ page }) => {
+    await open(page, { mode: { save: "hold" } });
+    await typeAndSave(page);
+    await setMode(page, { save: "hold", detail: "old" });
+    await leaveAndReturn(page);
+    await openAction(page, 3, "Editar");
+    await expect(top(page)).toContainText(WAITING);
+
+    // La revisión del formulario anterior tarda: no es ella quien cancela la lectura.
+    await setMode(page, { all: "hold" });
+    await release(page, "save", "cut");
+    await expect(top(page)).not.toContainText(WAITING);
+    await release(page, "detail");
+    await expect(amount(page)).toHaveValue("42.00");
+    // Al terminar esa revisión, el formulario abierto sigue igual.
+    await release(page, "all");
+    await settle(page);
+    await expect(amount(page)).toHaveValue("42.00");
+  });
+
   test("editar mientras se aplica: espera y dice que ya no está en borrador", async ({ page }) => {
     await leaveDuring(page, "save", "Aplicar", "Aplicar cobro");
     await openAction(page, 3, "Editar");

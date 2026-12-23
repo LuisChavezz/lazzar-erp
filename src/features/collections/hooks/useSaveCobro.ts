@@ -11,6 +11,7 @@ import { isActionOutcomeUnknown, isCreateOutcomeUnknown } from "@/src/utils/acti
 import { usePendingCreate, type CreateSubmission, type PendingCreate } from "@/src/hooks/usePendingCreate";
 import { pendingCreateCancelledMessage } from "@/src/utils/pendingCreateOutcome";
 import { COBRO_DRAFT_INACTIVE_ACCOUNT_MESSAGE, COBRO_DRAFT_INACTIVE_CLIENT_MESSAGE } from "../utils/cobroDraft";
+import { cobroDetailKey } from "./cobroDetailOptions";
 import {
   COBRO_APPLY_FIELDS,
   refreshCobro,
@@ -269,7 +270,9 @@ const reportCobroSaveError = (
  * Si la petición se corta sin respuesta, el cobro pudo guardarse: solo avisa. En
  * el alta el envío queda pendiente en `useCobroPendingCreate` hasta "Reintentar
  * envío"; en la edición, la relectura la espera el formulario
- * (`rereadCobroAfterLostResponse`, `useLostResponseCheck`).
+ * (`rereadCobroAfterLostResponse`, `useLostResponseCheck`). Aquí solo se cancela
+ * la lectura del detalle en vuelo: salió antes de que terminara el PATCH, y quien
+ * esperaba a que terminara para abrir el borrador se uniría a ella (EC-1167).
  */
 export const useSaveCobro = (
   cobroId: number | undefined,
@@ -309,6 +312,9 @@ export const useSaveCobro = (
       );
       onServerError?.(parsed);
       if (parsed.unconfirmed) {
+        if (cobroId !== undefined) {
+          void queryClient.cancelQueries({ queryKey: cobroDetailKey(cobroId), exact: true });
+        }
         toast.error(parsed.messages[0]);
         return;
       }
