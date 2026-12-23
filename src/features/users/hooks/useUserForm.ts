@@ -137,11 +137,12 @@ export function useUserForm({ onSuccess, userToEdit }: UseUserFormParams) {
   };
 
   // Valida payload completo en submit y normaliza errores por campo.
-  const validateForm = (values: UserFormValues) => {
+  // Devuelve los valores ya recortados, que son los que se envían, o `null`.
+  const validateForm = (values: UserFormValues): UserFormValues | null => {
     const parsed = UserFormSchema.safeParse(values);
     if (parsed.success) {
       setClientErrors({});
-      return true;
+      return parsed.data;
     }
 
     const nextErrors: Partial<Record<UserFormField, string>> = {};
@@ -153,7 +154,7 @@ export function useUserForm({ onSuccess, userToEdit }: UseUserFormParams) {
       nextErrors[field] = issue.message;
     });
     setClientErrors(nextErrors);
-    return false;
+    return null;
   };
 
   // Prioriza mensaje de servidor sobre cliente para cada control visual.
@@ -169,19 +170,20 @@ export function useUserForm({ onSuccess, userToEdit }: UseUserFormParams) {
     onSubmit: async ({ value }) => {
       setServerErrors({});
 
-      if (!validateForm(value)) {
+      const values = validateForm(value);
+      if (!values) {
         return;
       }
 
       try {
         if (isEditing && userToEdit) {
-          await updateUser({ id: userToEdit.id, values: value });
+          await updateUser({ id: userToEdit.id, values });
           form.reset(editValues);
           onSuccess();
           return;
         }
 
-        await registerUser(value);
+        await registerUser(values);
         form.reset(emptyValues);
         onSuccess();
       } catch {
