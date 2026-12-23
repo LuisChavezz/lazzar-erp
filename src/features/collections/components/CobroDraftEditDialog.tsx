@@ -46,6 +46,8 @@ interface CobroDraftEditDialogProps {
  *
  * Aunque el diálogo no se cierra mientras guarda, sí se puede salir de la ruta
  * (Atrás): al volver, `DraftGate` espera a que termine esa escritura (EC-1167).
+ * Un cambio posterior a esa lectura lo detecta el guardado, que no se envía
+ * (`requireUnchangedCobro`, EC-1177).
  *
  * Moneda y saldo de cada línea salen del listado completo de CxC (la misma
  * entrada de caché que el detalle), que se vuelve a pedir en cada apertura: el
@@ -211,6 +213,7 @@ function DraftForm({
 }) {
   const [seed] = useState(() => ({
     id: cobro.id,
+    updatedAt: cobro.updated_at,
     values: cobroToFormValues(cobro, buildCxcIndex(cuentas)),
     clienteNombre: cobro.cliente_nombre,
     cuentaBancariaLabel: cobroBankAccountLabel(cobro),

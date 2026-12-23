@@ -86,10 +86,11 @@ const STUBS = {
  * con error, `reject`, con un 400 por campo, `missing`, con un 404, `forbidden`,
  * con un 403 y `cut` aplica el cambio pero se corta sin respuesta. Una lista retenida responde con las
  * filas de cuando SALIÓ, como un servidor lento; con `old`, también cualquier otra
- * lectura. `afterWrite` es el modo que
+ * lectura. `cutOnce` es como `cut`, solo para la primera petición. `afterWrite` es el modo que
  * toman todas las lecturas de cobros en cuanto el servidor aplica una escritura.
  * `__hidden[clave]` son los ids que esa lista (o `"cxc"`) no trae. Las escrituras responden
- * sin la factura de cada línea ni `facturas_ppd`.
+ * sin la factura de cada línea ni `facturas_ppd`. Todo cambio de un cobro, también
+ * el de `__setValues` (otra sesión), mueve su `updated_at`.
  *
  * El alta es idempotente como la de nucleo-erp (EC-1031): guarda cada envío
  * (`__submissions`: la `Idempotency-Key` y el cuerpo TAL CUAL llegó) y, con una
@@ -127,7 +128,7 @@ const HARNESS = `
       rep_uuid: null, rep_facturama_id: null, rep_fecha_timbrado: null, rep_pendiente: false,
       rep_cancelacion_solicitada: false, rep_cancelacion_motivo: null,
       rep_cancelacion_en_curso_desde: null, rep_cancelado_uuid: null, rep_fecha_cancelacion: null,
-      facturas_ppd: true,
+      facturas_ppd: true, updated_at: "2026-11-10T10:00:00.000000-06:00",
       motivo_cancelacion: "", fecha_cancelacion: null, cancelado_por: null, cancelado_por_nombre: null,
       cobro_detalles: [linea(id * 10, id * 100, "F-" + id, "100.00")]
     }, values);
@@ -175,7 +176,8 @@ const HARNESS = `
     if (mode === "reject") return Promise.reject(httpError(400, rejection));
     if (mode === "forbidden") return Promise.reject(httpError(403, { detail: "Sin permiso." }));
     if (mode === "missing") return Promise.reject(httpError(404, { detail: "No encontrado." }));
-    if (mode === "cut") {
+    if (mode === "cut" || mode === "cutOnce") {
+      if (mode === "cutOnce") window.__mode[key] = "ok";
       answer();
       return Promise.reject(new AxiosError("Network Error", "ERR_NETWORK"));
     }
@@ -192,8 +194,10 @@ const HARNESS = `
     });
   };
   var find = function (id) { return rows.find(function (row) { return row.id === id; }); };
+  var versions = 0;
   window.__setValues = function (id, values) {
-    rows = rows.map(function (row) { return row.id === id ? Object.assign({}, row, values) : row; });
+    var version = { updated_at: "2026-12-23T13:27:17." + String(++versions).padStart(6, "0") + "-06:00" };
+    rows = rows.map(function (row) { return row.id === id ? Object.assign({}, row, version, values) : row; });
   };
   var listCobros = function (params) {
     var key = params.cliente
@@ -238,7 +242,10 @@ const HARNESS = `
     return Object.assign({}, data, {
       cobro_detalles: data.cobro_detalles.map(function (line) {
         var cxc = cxcs.find(function (item) { return item.id === line.cxc; });
-        return linea(nextLine++, line.cxc, cxc ? cxc.factura_folio : null, line.importe_aplicado);
+        return Object.assign(
+          linea(nextLine++, line.cxc, cxc ? cxc.factura_folio : null, line.importe_aplicado),
+          { observaciones: line.observaciones }
+        );
       })
     });
   };
@@ -343,9 +350,6 @@ const HARNESS = `
     window.__mode[key] = "ok";
     (window.__waiting[key] || []).splice(0).forEach(function (answer) { answer(status); });
   };
-  window.__client = new Query.QueryClient({
-    defaultOptions: { queries: { staleTime: 900000, retryDelay: 1, refetchOnWindowFocus: false } }
-  });
   var session = { expires: "2099-01-01T00:00:00.000Z", user: window.__user };
   // Cobros es una ruta: \`__showList(false)\` la desmonta, como Atrás, con la misma caché.
   var ListRoute = function () {
@@ -353,16 +357,29 @@ const HARNESS = `
     window.__showList = shown[1];
     return shown[0] ? h(List) : h("p", null, "Otra pantalla");
   };
-  ReactDOMClient.createRoot(document.getElementById("root")).render(
-    h(Theme, null,
-      h(SessionProvider, { session: session, refetchOnWindowFocus: false },
-        h(Query.QueryClientProvider, { client: window.__client },
-          h(ListRoute),
-          window.__cxcId ? h("section", { "data-testid": "cxc" }, h(CxcSection, { cuentaId: window.__cxcId })) : null,
-          h(Toaster)))));
+  var root;
+  var mount = function () {
+    window.__client = new Query.QueryClient({
+      defaultOptions: { queries: { staleTime: 900000, retryDelay: 1, refetchOnWindowFocus: false } }
+    });
+    root = ReactDOMClient.createRoot(document.getElementById("root"));
+    root.render(
+      h(Theme, null,
+        h(SessionProvider, { session: session, refetchOnWindowFocus: false },
+          h(Query.QueryClientProvider, { client: window.__client },
+            h(ListRoute),
+            window.__cxcId ? h("section", { "data-testid": "cxc" }, h(CxcSection, { cuentaId: window.__cxcId })) : null,
+            h(Toaster)))));
+  };
+  // Recargar la página: otro \`QueryClient\`, con el mismo servidor.
+  window.__reload = function () {
+    root.unmount();
+    mount();
+  };
+  mount();
 `;
 
-type Mode = Record<string, "ok" | "hold" | "old" | "fail" | "reject" | "missing" | "forbidden" | "cut">;
+type Mode = Record<string, "ok" | "hold" | "old" | "fail" | "reject" | "missing" | "forbidden" | "cut" | "cutOnce">;
 interface HarnessWindow {
   __mode: Mode;
   __hidden: Record<string, number[]>;
@@ -377,6 +394,7 @@ interface HarnessWindow {
   __setValues: (id: number, values: Record<string, unknown>) => void;
   __release: (key: string, status?: number | "cut") => void;
   __showList: (shown: boolean) => void;
+  __reload: () => void;
   __client: {
     invalidateQueries: (filters: { queryKey: string[] }) => Promise<void>;
     getQueriesData: (filters: { queryKey: string[] }) => [unknown[], { id: number }[] | undefined][];
@@ -1302,6 +1320,8 @@ test.describe("registrar un cobro", () => {
     await expect.poll(() => countRequests(page, C8)).toBe(2);
     await release(page, "8");
     await expect(row(page, 9)).toContainText("F-9");
+    // La lectura previa es solo de la edición (EC-1177).
+    expect((await state(page)).details).toEqual([]);
   });
 
   test("mientras se guarda, el diálogo no se cierra ni se envía otra vez", async ({ page }) => {
@@ -2234,6 +2254,307 @@ test.describe("las CxC al editar un borrador", () => {
       await page.waitForTimeout(200);
       await expect(amount(page)).toHaveValue("42");
       await expect(top(page)).not.toContainText(CXC_ERROR);
+    });
+  }
+});
+
+/**
+ * EC-1177: guardar reemplaza TODAS las líneas, así que un borrador que cambió
+ * después de abrirse no se guarda ni se aplica. El formulario queda abierto y
+ * bloqueado, con la nota junto a los botones.
+ */
+test.describe("el borrador cambió después de abrirlo", () => {
+  const CHANGED = "vuelve a abrir el borrador para partir de los datos actuales";
+  const NOT_DRAFT = "Cierra esta ventana para ver sus datos actuales";
+  const UNCONFIRMED = "los cambios del cobro pudieron haberse guardado";
+  const amount = (page: Page) => top(page).getByLabel("Importe a aplicar");
+  const saveDraft = (page: Page) => top(page).getByRole("button", { name: "Guardar borrador" });
+  const apply = (page: Page) => top(page).getByRole("button", { name: "Aplicar cobro" });
+  const note = (page: Page, text: string) => top(page).getByRole("alert").filter({ hasText: text });
+  const saves = async (page: Page) =>
+    (await writesOf(page, "save")).map(([, , payload]) => [
+      payload?.estatus,
+      ...(payload?.cobro_detalles as { importe_aplicado: string }[]).map((line) => line.importe_aplicado),
+    ]);
+  const detailReads = async (page: Page) => (await state(page)).details.length;
+  const settle = (page: Page) => page.waitForTimeout(200);
+  /** El borrador en el servidor, con otro importe: lo guardó alguien más. */
+  const storeAmount = (page: Page, importe: string, values: Record<string, unknown> = {}) =>
+    setValues(page, 3, {
+      total_cobrado: importe,
+      cobro_detalles: [
+        {
+          id: 39, cobro: 3, cxc: 300, importe_aplicado: importe, observaciones: null,
+          created_at: "", factura_id: 5300, factura_folio: "F-3",
+        },
+      ],
+      ...values,
+    });
+  const edit = async (page: Page, importe = "100.00") => {
+    await openAction(page, 3, "Editar");
+    await expect(amount(page)).toHaveValue(importe);
+  };
+  const reopen = async (page: Page) => {
+    await top(page).getByRole("button", { name: "Cancelar", exact: true }).click();
+    await expect(dialogs(page)).toHaveCount(1);
+    await detail(page).getByRole("button", { name: "Editar", exact: true }).click();
+  };
+  /** Bloqueado, sin otro envío y con lo capturado a la vista. */
+  const expectBlocked = async (page: Page, sent: string[][], text = CHANGED) => {
+    await expect(note(page, text)).toBeVisible();
+    await expect(saveDraft(page)).toBeDisabled();
+    await expect(apply(page)).toBeDisabled();
+    for (const button of [saveDraft(page), apply(page)]) {
+      await expect(button).toHaveAccessibleDescription(new RegExp(text));
+    }
+    expect(await saves(page)).toEqual(sent);
+  };
+
+  test("guardado sin respuesta que se confirma después de reabrir: no se envía otro", async ({ page }) => {
+    await open(page, { mode: { save: "hold" } });
+    await edit(page);
+    await amount(page).fill("42");
+    await saveDraft(page).click();
+    await expect.poll(async () => (await saves(page)).length).toBe(1);
+    await release(page, "save", 504);
+    await expect(top(page)).toContainText(UNCONFIRMED);
+    await expect(saveDraft(page)).toBeEnabled();
+    await reopen(page);
+    await expect(amount(page)).toHaveValue("100.00");
+    await storeAmount(page, "42.00");
+    await saveDraft(page).click();
+    await expectBlocked(page, [["Borrador", "42.00"]]);
+  });
+
+  test("recarga de la página durante el guardado: no se envía otro", async ({ page }) => {
+    await open(page, { mode: { save: "hold" } });
+    await edit(page);
+    await amount(page).fill("42");
+    await saveDraft(page).click();
+    await expect.poll(async () => (await saves(page)).length).toBe(1);
+    await page.evaluate(() => (window as unknown as HarnessWindow).__reload());
+    await edit(page);
+    await release(page, "save");
+    await settle(page);
+    await saveDraft(page).click();
+    await expectBlocked(page, [["Borrador", "42.00"]]);
+  });
+
+  for (const action of ["Guardar borrador", "Aplicar cobro"]) {
+    test(`otra sesión lo guardó: «${action}» no envía; al reabrir carga lo vigente y se guarda`, async ({ page }) => {
+      await open(page);
+      await edit(page);
+      await amount(page).fill("77");
+      await storeAmount(page, "42.00");
+      await top(page).getByRole("button", { name: action }).click();
+      await expectBlocked(page, []);
+      // La relectura llega al detalle de abajo, no al formulario.
+      await expect(detail(page)).toContainText("42.00");
+      await expect(amount(page)).toHaveValue("77");
+      // Descartar el banner o editar no lo desbloquea.
+      await expect(top(page).getByLabel("Descartar aviso")).toHaveCount(0);
+      await amount(page).fill("78");
+      await expectBlocked(page, []);
+
+      await reopen(page);
+      await expect(amount(page)).toHaveValue("42.00");
+      await expect(note(page, CHANGED)).toHaveCount(0);
+      await saveDraft(page).click();
+      await expect(page.getByText("Borrador #3 guardado")).toBeVisible();
+      expect(await saves(page)).toEqual([["Borrador", "42.00"]]);
+    });
+  }
+
+  test("bloqueado, Enter tampoco envía ni vuelve a leer", async ({ page }) => {
+    await open(page);
+    await edit(page);
+    await storeAmount(page, "42.00");
+    await amount(page).press("Enter");
+    await expectBlocked(page, []);
+    await settle(page);
+    const reads = await detailReads(page);
+    await amount(page).press("Enter");
+    // Sin pasar por el botón deshabilitado, que ya frena al navegador.
+    await top(page).locator("form").evaluate((form: HTMLFormElement) =>
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
+    );
+    await settle(page);
+    expect(await detailReads(page)).toBe(reads);
+    expect(await saves(page)).toEqual([]);
+  });
+
+  test("un guardado ajeno sin cambios también cuenta", async ({ page }) => {
+    await open(page);
+    await edit(page);
+    await setValues(page, 3, {});
+    await saveDraft(page).click();
+    await expectBlocked(page, []);
+  });
+
+  for (const edited of [false, true]) {
+    test(`reintento propio de un guardado que sí quedó${edited ? ", con algo editado después" : ""}: se envía`, async ({ page }) => {
+      await open(page, { mode: { save: "cutOnce" } });
+      await edit(page);
+      await amount(page).fill("42");
+      await saveDraft(page).click();
+      await expect(top(page)).toContainText(UNCONFIRMED);
+      await expect(saveDraft(page)).toBeEnabled();
+      if (edited) await amount(page).fill("43");
+      await saveDraft(page).click();
+      await expect(page.getByText("Borrador #3 guardado")).toBeVisible();
+      await expect(dialogs(page)).toHaveCount(1);
+      expect(await saves(page)).toEqual([["Borrador", "42.00"], ["Borrador", edited ? "43.00" : "42.00"]]);
+    });
+  }
+
+  test("reintento propio rechazado: el siguiente intento tampoco se toma por ajeno", async ({ page }) => {
+    await open(page, { mode: { save: "cut" } });
+    await edit(page);
+    await amount(page).fill("42");
+    await saveDraft(page).click();
+    await expect(top(page)).toContainText(UNCONFIRMED);
+    await setMode(page, { save: "reject" });
+    await saveDraft(page).click();
+    await expect(top(page)).toContainText("Las líneas solo se editan mientras el cobro es Borrador.");
+    await setMode(page, {});
+    await saveDraft(page).click();
+    await expect(page.getByText("Borrador #3 guardado")).toBeVisible();
+    expect(await saves(page)).toHaveLength(3);
+  });
+
+  // Sobre el guardado propio ya confirmado: otra línea, u otro dato de cabecera.
+  for (const [name, change] of [
+    ["el importe", (page: Page) => storeAmount(page, "55.00")],
+    ["la fecha", (page: Page) => setValues(page, 3, { fecha_cobro: "2026-11-09" })],
+  ] as const) {
+    test(`guardado sin respuesta y después otra sesión cambia ${name}: no se envía`, async ({ page }) => {
+      await open(page, { mode: { save: "cutOnce" } });
+      await edit(page);
+      await amount(page).fill("42");
+      await saveDraft(page).click();
+      await expect(top(page)).toContainText(UNCONFIRMED);
+      await expect(saveDraft(page)).toBeEnabled();
+      await change(page);
+      await saveDraft(page).click();
+      await expectBlocked(page, [["Borrador", "42.00"]]);
+    });
+  }
+
+  test("«Aplicar cobro» sin respuesta que sí se aplicó: lo dice sin esperar otro intento", async ({ page }) => {
+    await open(page, { mode: { save: "cut" } });
+    await edit(page);
+    await apply(page).click();
+    await expectBlocked(page, [["Aplicado", "100.00"]], NOT_DRAFT);
+    await expect(top(page)).toContainText(UNCONFIRMED);
+  });
+
+  test("«Aplicar cobro» sin respuesta que se aplica después: el reintento no se envía", async ({ page }) => {
+    await open(page, { mode: { save: "hold" } });
+    await edit(page);
+    await apply(page).click();
+    await expect.poll(async () => (await saves(page)).length).toBe(1);
+    await release(page, "save", 504);
+    await expect(apply(page)).toBeEnabled();
+    await setValues(page, 3, { estatus: "Aplicado", folio: "COB-3" });
+    const cxcReads = (await state(page)).cxcReads;
+    await apply(page).click();
+    await expectBlocked(page, [["Aplicado", "100.00"]], NOT_DRAFT);
+    // Aplicarlo movió los saldos: también se releen.
+    await expect.poll(async () => (await state(page)).cxcReads).toBeGreaterThan(cxcReads);
+  });
+
+  test("si la lectura previa falla no se envía, no se da por incierto y se puede reintentar", async ({ page }) => {
+    await open(page);
+    await edit(page);
+    await amount(page).fill("42");
+    await setMode(page, { detail: "cut" });
+    await saveDraft(page).click();
+    await expect(top(page)).toContainText("No se envió ningún cambio. No se pudo consultar el cobro.");
+    await expect(top(page)).not.toContainText(UNCONFIRMED);
+    expect(await saves(page)).toEqual([]);
+    await expect(amount(page)).toHaveValue("42");
+    await setMode(page, {});
+    await saveDraft(page).click();
+    await expect(page.getByText("Borrador #3 guardado")).toBeVisible();
+    expect(await saves(page)).toEqual([["Borrador", "42.00"]]);
+  });
+
+  test("si la lectura previa da 404 no se envía y se cierra con un solo aviso", async ({ page }) => {
+    await open(page);
+    await edit(page);
+    await setMode(page, { detail: "missing" });
+    await saveDraft(page).click();
+    await expect(dialogs(page)).toHaveCount(0);
+    await expect(gone(page, 3)).toHaveCount(1);
+    await expect(page.getByText(/No se pudo consultar|No encontrado|No se envió/)).toHaveCount(0);
+    expect(await saves(page)).toEqual([]);
+  });
+
+  test("si la lectura previa da 404 ya fuera de Cobros, también se avisa", async ({ page }) => {
+    await open(page);
+    await edit(page);
+    await setMode(page, { detail: "hold" });
+    await saveDraft(page).click();
+    await settle(page);
+    await page.evaluate(() => (window as unknown as HarnessWindow).__showList(false));
+    await expect(page.getByText("Otra pantalla")).toBeVisible();
+    await release(page, "detail", 404);
+    await expect(gone(page, 3)).toBeVisible();
+    // Nadie relee el cobro ahí: el aviso no se quita solo.
+    await settle(page);
+    await expect(gone(page, 3)).toHaveCount(1);
+    expect(await saves(page)).toEqual([]);
+  });
+
+  test("si tras el 404 la relectura sí lo encuentra, el formulario sigue y dice que no se envió", async ({ page }) => {
+    await open(page);
+    await edit(page);
+    await setMode(page, { detail: "hold" });
+    await saveDraft(page).click();
+    await settle(page);
+    await release(page, "detail", 404);
+    await expect(top(page)).toContainText("No se envió ningún cambio. No se pudo consultar el cobro.");
+    await expect(gone(page, 3)).toHaveCount(0);
+    await expect(saveDraft(page)).toBeEnabled();
+    expect(await saves(page)).toEqual([]);
+  });
+
+  test("durante la lectura previa el guardado cuenta como en curso: no se cierra, y al volver se espera", async ({ page }) => {
+    await open(page);
+    await edit(page);
+    await amount(page).fill("42");
+    await setMode(page, { detail: "hold" });
+    await saveDraft(page).click();
+    await settle(page);
+    await page.keyboard.press("Escape");
+    await expect(dialogs(page)).toHaveCount(2);
+    for (const shown of [false, true]) {
+      await page.evaluate((next) => (window as unknown as HarnessWindow).__showList(next), shown);
+      await settle(page);
+    }
+    await openAction(page, 3, "Editar");
+    await expect(top(page)).toContainText("Todavía se está procesando un cambio anterior");
+    await release(page, "detail");
+    await expect(amount(page)).toHaveValue("42.00");
+    expect(await saves(page)).toEqual([["Borrador", "42.00"]]);
+  });
+
+  for (const [button, estatus, done] of [
+    ["Guardar borrador", "Borrador", "Borrador #3 guardado"],
+    ["Aplicar cobro", "Aplicado", "Cobro COB-3 aplicado"],
+  ]) {
+    test(`sin cambios de por medio, «${button}» solo agrega una lectura`, async ({ page }) => {
+      await open(page);
+      await edit(page);
+      await settle(page);
+      const reads = await detailReads(page);
+      await top(page).getByRole("button", { name: button }).click();
+      await expect(page.getByText(done)).toBeVisible();
+      await expect(dialogs(page)).toHaveCount(1);
+      await settle(page);
+      // La previa y la relectura del detalle, que ya existía.
+      expect(await detailReads(page)).toBe(reads + 2);
+      expect(await saves(page)).toEqual([[estatus, "100.00"]]);
     });
   }
 });

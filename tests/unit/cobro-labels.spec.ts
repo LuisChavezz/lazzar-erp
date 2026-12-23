@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
-import type { Cobro } from "@/src/features/collections/interfaces/collection.interface";
+import type { Cobro, CreateCobroPayload } from "@/src/features/collections/interfaces/collection.interface";
 import { buildCobroPayloadFromCobro } from "@/src/features/collections/services/actions";
-import { cobroToFormValues, sameCobroApplyTerms } from "@/src/features/collections/utils/cobroDraft";
+import { cobroToFormValues, isSentCobro, sameCobroApplyTerms } from "@/src/features/collections/utils/cobroDraft";
 import {
   getClienteLabel,
   getCobroFacturas,
@@ -78,6 +78,56 @@ test("«Aplicar» vuelve a confirmar solo si cambió el total, la cuenta o las l
   ];
   for (const cambio of cambios) {
     expect(sameCobroApplyTerms(confirmed, { ...confirmed, ...cambio }), JSON.stringify(cambio)).toBe(false);
+  }
+});
+
+test("el cobro leído es el que se envió solo si coincide todo lo que lleva el cuerpo", () => {
+  const sent: CreateCobroPayload = {
+    cliente: 16, cuenta_bancaria: 3, fecha_cobro: "2026-12-23", metodo_pago: "Transferencia",
+    referencia: "SPEI", referencia_operacion: "ABC", total_cobrado: "30.50", tipo_cambio: "17.5",
+    estatus: "Borrador", observaciones: null,
+    cobro_detalles: [
+      { cxc: 2, importe_aplicado: "10.00", observaciones: null },
+      { cxc: 1, importe_aplicado: "20.50", observaciones: "abono" },
+    ],
+  };
+  // Como lo regresa el backend: otros ids de línea, sin orden fijo y el tipo de cambio con 6 decimales.
+  const saved = {
+    ...cobroRow({}), ...sent, tipo_cambio: "17.500000", sucursal: 9, folio: null,
+    cobro_detalles: [
+      linea({ id: 91, cxc: 1, importe_aplicado: "20.50", observaciones: "abono" }),
+      linea({ id: 90, cxc: 2, importe_aplicado: "10.00", observaciones: null }),
+    ],
+  } as Cobro;
+  expect(isSentCobro(sent, saved)).toBe(true);
+
+  // En MXN no viaja, y el backend lo fija en 1.
+  const mxn = { ...sent, tipo_cambio: undefined };
+  expect(isSentCobro(mxn, { ...saved, tipo_cambio: "1.000000" })).toBe(true);
+  expect(isSentCobro(mxn, saved)).toBe(false);
+  // Sin fecha en el envío no se sabe cuál quedó.
+  expect(isSentCobro({ ...sent, fecha_cobro: undefined }, saved)).toBe(false);
+
+  const [segunda, primera] = saved.cobro_detalles;
+  const cambios: Partial<Cobro>[] = [
+    { cliente: 17 },
+    { cuenta_bancaria: 4 },
+    { fecha_cobro: "2026-12-22" },
+    { metodo_pago: "Efectivo" },
+    { referencia: "Cheque" },
+    { referencia_operacion: null },
+    { total_cobrado: "30.51" },
+    { tipo_cambio: "17.500001" },
+    { estatus: "Aplicado" },
+    { observaciones: "otra" },
+    { cobro_detalles: [primera] },
+    { cobro_detalles: [primera, { ...segunda, cxc: 7 }] },
+    { cobro_detalles: [primera, { ...segunda, importe_aplicado: "20.49" }] },
+    { cobro_detalles: [primera, { ...segunda, observaciones: null }] },
+    { cobro_detalles: [{ ...primera, id: 99 }, segunda] },
+  ];
+  for (const cambio of cambios) {
+    expect(isSentCobro(sent, { ...saved, ...cambio }), JSON.stringify(cambio)).toBe(false);
   }
 });
 

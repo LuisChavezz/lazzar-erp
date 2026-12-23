@@ -111,17 +111,19 @@ export const refreshCobroLists = async (queryClient: QueryClient) => {
   await queryClient.invalidateQueries({ queryKey: ["cobros"] });
 };
 
+/** Relee el detalle de un cobro. Lo que estuviera en vuelo salió antes: se cancela. */
+export const refreshCobroDetail = async (queryClient: QueryClient, cobroId: number) => {
+  const queryKey = cobroDetailKey(cobroId);
+  await queryClient.cancelQueries({ queryKey });
+  await queryClient.invalidateQueries({ queryKey });
+};
+
 /**
  * Relee las listas y el detalle de un cobro. No se usa tras ELIMINARLO: su
  * detalle respondería `404`.
  */
 export const refreshCobro = async (queryClient: QueryClient, cobroId: number) => {
-  const queryKey = cobroDetailKey(cobroId);
-  const refreshDetail = async () => {
-    await queryClient.cancelQueries({ queryKey });
-    await queryClient.invalidateQueries({ queryKey });
-  };
-  await Promise.all([refreshCobroLists(queryClient), refreshDetail()]);
+  await Promise.all([refreshCobroLists(queryClient), refreshCobroDetail(queryClient, cobroId)]);
 };
 
 /**

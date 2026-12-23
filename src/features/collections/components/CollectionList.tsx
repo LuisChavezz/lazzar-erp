@@ -41,6 +41,7 @@ import { CobroDraftDeleteDialog } from "./CobroDraftDeleteDialog";
 import { canManageCobroDraft, isDeletableCobroDraft } from "../utils/cobroDraft";
 import { useCobros } from "../hooks/useCobros";
 import { COLLECTION_EXPORT_COLUMNS } from "../utils/cobroExport";
+import { toastCobroGone } from "../utils/cobroGoneToast";
 import { getClienteLabel } from "../utils/cobroLabels";
 import type { Cobro } from "../interfaces/collection.interface";
 import { cobroLabel, toCobroRow } from "../utils/collection.utils";
@@ -148,9 +149,7 @@ export function CollectionList() {
   // Se dice por qué se cerró, y la fila sale de las listas.
   useEffect(() => {
     if (!goneCobro) return;
-    toast.error(`El cobro ${goneCobro.label} ya no existe o no tienes acceso a él.`, {
-      id: "cobro-gone",
-    });
+    toastCobroGone(goneCobro.label);
     void refreshCobroLists(queryClient);
   }, [goneCobro, queryClient]);
 

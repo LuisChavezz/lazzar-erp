@@ -12,6 +12,7 @@ import {
 } from "@/src/constants/financePermissions";
 import { financeReadBlockReason, getFinanceReadState } from "@/src/utils/financeRead";
 import { useLineItemsFormErrors } from "@/src/hooks/useLineItemsFormErrors";
+import type { PrecheckError } from "@/src/hooks/useMutationLock";
 import { useLostResponseCheck } from "@/src/hooks/useLostResponseCheck";
 import { runWithSubmitLock } from "@/src/utils/actionLocks";
 import { isActionOutcomeUnknown, isCreateOutcomeUnknown } from "@/src/utils/actionOutcome";
@@ -27,12 +28,13 @@ import {
   type CobroFormValues,
   type CobroLineFormValues,
 } from "../schemas/createCobro.schema";
-import type { CobroEstatus } from "../interfaces/collection.interface";
+import type { Cobro, CobroEstatus } from "../interfaces/collection.interface";
 import { useCobrableCxcs } from "./useCobrableCxcs";
 import { getCxcApplyBlockReason, summarizeApplyBlockReasons } from "../utils/cxcCobroEligibility";
 import { cobroLinesSucursalLock } from "../utils/cobroWizard";
 import { buildCobroPayload } from "../services/actions";
 import { rereadCobroAfterLostResponse } from "./cobroQueryCache";
+import { CobroStaleError } from "./requireUnchangedCobro";
 import {
   parseCreateCobroError,
   useSaveCobro,
@@ -42,6 +44,7 @@ import {
 import {
   COBRO_DRAFT_INACTIVE_ACCOUNT_MESSAGE,
   COBRO_DRAFT_INACTIVE_CLIENT_MESSAGE,
+  COBRO_DRAFT_NOT_DRAFT_NOTE,
   getBlockedCatalogDraftLabels,
 } from "../utils/cobroDraft";
 import { pickSingleBankAccountId } from "@/src/features/bank-accounts/utils/singleBankAccount";
@@ -57,6 +60,8 @@ export const customerLabel = (customer: Pick<AccountingCustomer, "razon_social" 
  */
 export interface CobroDraftSeed {
   id: number;
+  /** `updated_at` de la MISMA lectura que llenó `values` (ver `requireUnchangedCobro`). */
+  updatedAt: string;
   values: CobroFormValues;
   /**
    * Nombre del cliente del borrador (`cliente_nombre`): el catálogo solo trae
@@ -362,10 +367,18 @@ export function useCreateCobroForm({
     if (parsed.unconfirmed) setServerBanner(isEdit ? (parsed.formError ?? null) : null);
     else applyServerError(parsed);
   };
-  const { mutateAsync: saveCobroMutation, isPending: isSaving } = useSaveCobro(
-    draft?.id,
-    handleServerError,
-  );
+  // El borrador ya no es el que llenó el formulario (EC-1177): no se vuelve a
+  // enviar hasta cerrarlo y reabrirlo. Lo capturado sigue a la vista.
+  const [staleNote, setStaleNote] = useState<string | null>(null);
+  const handleNotSent = (error: PrecheckError) => {
+    if (error instanceof CobroStaleError) setStaleNote(error.note);
+    // Sin "No se guardó": un envío anterior sin respuesta sí pudo guardarse.
+    else setServerBanner(`No se envió ningún cambio. ${error.message}`);
+  };
+  const { mutateAsync: saveCobroMutation, isPending: isSaving } = useSaveCobro(draft, {
+    onServerError: handleServerError,
+    onNotSent: handleNotSent,
+  });
 
   // Errores `cobro_detalles.<i>._form` que puso el bloqueo de aplicar (EC-928),
   // con su texto: se quitan solos cuando la línea vuelve a admitir el cobro (ver
@@ -452,13 +465,19 @@ export function useCreateCobroForm({
           else pendingCreate?.clear();
         } else if (isActionOutcomeUnknown(error)) {
           const account = bankAccounts.find((item) => item.id === parsed.data.cuenta_bancaria);
-          await lostResponse.check(() =>
-            rereadCobroAfterLostResponse(queryClient, {
+          await lostResponse.check(async () => {
+            await rereadCobroAfterLostResponse(queryClient, {
               cobroId: draft?.id,
               cliente: parsed.data.cliente,
               monedaId: account?.moneda,
-            }),
-          );
+            });
+            // El envío sí lo aplicó: se dice ya. Con sus saldos en 0, un reintento
+            // se quedaría en "el importe excede el saldo", sin llegar a la lectura previa.
+            const reread = queryClient
+              .getQueryData<Cobro[]>(["cobros", "list", {}])
+              ?.find((cobro) => cobro.id === draft?.id);
+            if (reread && reread.estatus !== "Borrador") setStaleNote(COBRO_DRAFT_NOT_DRAFT_NOTE);
+          });
         }
       } finally {
         setSubmittingEstatus(null);
@@ -634,7 +653,7 @@ export function useCreateCobroForm({
   // ── Submit / reset ────────────────────────────────────────────────────────
   const submitWith = (estatus: CobroSubmitMeta["estatus"]) => {
     // Los botones ya están deshabilitados; cubre un envío por otra vía.
-    if (isLostBlocked) return;
+    if (isLostBlocked || staleNote !== null) return;
     void runWithSubmitLock(submitLockRef, () => form.handleSubmit({ estatus, withFreshSaldos, lineApplyBlockReason }));
   };
 
@@ -679,6 +698,7 @@ export function useCreateCobroForm({
     lostResponse,
     pendingCreate,
     isLostBlocked,
+    staleNote,
     /**
      * "Reintentar envío" desde este paso: un error definitivo del reenvío (un
      * `400` de saldo) se reparte en los campos y las líneas, como en el alta.

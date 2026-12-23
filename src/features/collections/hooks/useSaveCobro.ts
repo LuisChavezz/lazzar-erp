@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { AxiosError } from "axios";
@@ -5,9 +6,11 @@ import { parseLineItemsDrfError, type ParsedLineItemsError } from "@/src/utils/p
 import { firstDocumentIdInMessage, rewriteParsedDocumentIds } from "@/src/utils/documentIdMessages";
 import { createCobro, updateCobro } from "../services/actions";
 import { cobroDuplicatesNotice } from "../utils/cobroDuplicates";
+import { dismissCobroGoneToast, toastCobroGone } from "../utils/cobroGoneToast";
 import { cobroLabel } from "../utils/collection.utils";
 import { toastWarning } from "@/src/utils/toastWarning";
 import { isActionOutcomeUnknown, isCreateOutcomeUnknown } from "@/src/utils/actionOutcome";
+import { PrecheckError } from "@/src/hooks/useMutationLock";
 import { usePendingCreate, type CreateSubmission, type PendingCreate } from "@/src/hooks/usePendingCreate";
 import { pendingCreateCancelledMessage } from "@/src/utils/pendingCreateOutcome";
 import { COBRO_DRAFT_INACTIVE_ACCOUNT_MESSAGE, COBRO_DRAFT_INACTIVE_CLIENT_MESSAGE } from "../utils/cobroDraft";
@@ -15,10 +18,12 @@ import { cobroDetailKey } from "./cobroDetailOptions";
 import {
   COBRO_APPLY_FIELDS,
   refreshCobro,
+  refreshCobroDetail,
   refreshCobroEffects,
   refreshCobroLists,
   writeCobroResult,
 } from "./cobroQueryCache";
+import { CobroStaleError, isCobroGoneError, requireUnchangedCobro } from "./requireUnchangedCobro";
 import type { CobroCreateResponse, CreateCobroPayload } from "../interfaces/collection.interface";
 
 /** Campos de cabecera que el backend puede señalar en un `400`. */
@@ -248,8 +253,16 @@ const reportCobroSaveError = (
 };
 
 /**
- * Mutación de alta de cobro (sin `cobroId`, `POST`) y de edición de un borrador
+ * Mutación de alta de cobro (sin `draft`, `POST`) y de edición de un borrador
  * (`PATCH`). `onServerError` recibe el error ya normalizado.
+ *
+ * La edición lee el cobro antes de cada `PATCH` (`requireUnchangedCobro`,
+ * EC-1177) y no lo manda si cambió desde `draft.updatedAt`, si ya no es borrador
+ * o si no se pudo leer: `onNotSent` recibe el motivo. Va DENTRO de la mutación:
+ * durante esa lectura el guardado ya cuenta como en curso (`useCobroWritePending`).
+ * Un `404` se avisa aquí mismo (se pudo salir de Cobros) y la relectura del detalle
+ * cierra los diálogos. Si no los cerró llega a `onNotSent`, y si encontró el cobro se
+ * quita el aviso.
  *
  * - Un `Borrador` (alta o edición) no mueve nada: solo cambian las listas de
  *   cobros (la sección "Cobros" del detalle de CxC lee una de ellas) y, al
@@ -275,15 +288,32 @@ const reportCobroSaveError = (
  * esperaba a que terminara para abrir el borrador se uniría a ella (EC-1167).
  */
 export const useSaveCobro = (
-  cobroId: number | undefined,
-  onServerError?: (parsed: ParsedCobroError) => void,
+  draft: { id: number; updatedAt: string } | undefined,
+  {
+    onServerError,
+    onNotSent,
+  }: {
+    onServerError?: (parsed: ParsedCobroError) => void;
+    onNotSent?: (error: PrecheckError) => void;
+  } = {},
 ) => {
   const queryClient = useQueryClient();
+  const cobroId = draft?.id;
+  // La versión del cobro de la que parte el formulario, y su último envío sin
+  // respuesta: si el backend lo guardó, ese cambio no es de otra sesión.
+  const baseUpdatedAtRef = useRef(draft?.updatedAt ?? "");
+  const unansweredRef = useRef<CreateCobroPayload | null>(null);
 
   return useMutation({
     mutationKey: saveCobroMutationKey(cobroId ?? null),
-    mutationFn: ({ payload, submission }: SaveCobroVariables) => {
-      if (cobroId !== undefined) return updateCobro(cobroId, payload);
+    mutationFn: async ({ payload, submission }: SaveCobroVariables) => {
+      if (cobroId !== undefined) {
+        baseUpdatedAtRef.current = await requireUnchangedCobro(queryClient, cobroId, {
+          baseUpdatedAt: baseUpdatedAtRef.current,
+          unanswered: unansweredRef.current,
+        });
+        return updateCobro(cobroId, payload);
+      }
       // Un alta siempre lleva su envío (`useCobroPendingCreate.begin`).
       if (!submission) throw new Error("El alta de un cobro necesita su envío (clave y cuerpo).");
       return createCobro(submission);
@@ -304,6 +334,29 @@ export const useSaveCobro = (
       }
     },
     onError: (error, { payload, lines }) => {
+      if (error instanceof PrecheckError && cobroId !== undefined) {
+        if (isCobroGoneError(error)) {
+          // Un borrador no tiene folio: su rótulo es el id.
+          toastCobroGone(cobroLabel({ id: cobroId, folio: null }));
+          const detailState = () => queryClient.getQueryState(cobroDetailKey(cobroId));
+          const readsBefore = detailState()?.dataUpdateCount;
+          void refreshCobroLists(queryClient);
+          void refreshCobroDetail(queryClient, cobroId).then(() => {
+            const detail = detailState();
+            const wasFound = detail?.status === "success" && detail.dataUpdateCount !== readsBefore;
+            if (wasFound) dismissCobroGoneToast();
+            onNotSent?.(error);
+          });
+          return;
+        }
+        if (error instanceof CobroStaleError) {
+          if (error.isNotDraft) void refreshCobroEffects(queryClient, cobroId);
+          else void refreshCobro(queryClient, cobroId);
+        }
+        onNotSent?.(error);
+        toast.error(error.message);
+        return;
+      }
       const isUpdate = cobroId !== undefined;
       const parsed = parseCobroError(
         error,
@@ -313,6 +366,7 @@ export const useSaveCobro = (
       onServerError?.(parsed);
       if (parsed.unconfirmed) {
         if (cobroId !== undefined) {
+          unansweredRef.current = payload;
           void queryClient.cancelQueries({ queryKey: cobroDetailKey(cobroId), exact: true });
         }
         toast.error(parsed.messages[0]);
