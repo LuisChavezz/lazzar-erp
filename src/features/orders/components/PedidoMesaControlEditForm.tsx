@@ -5,6 +5,7 @@ import {
   QUOTE_FORM_CAPABILITIES,
   QuoteFormContent,
 } from "@/src/features/quotes/components/QuoteForm";
+import { CarriedDiscountNotice } from "@/src/features/quotes/components/CarriedDiscountNotice";
 import { useCurrencies } from "@/src/features/currency/hooks/useCurrencies";
 import { findCurrency } from "@/src/features/currency/utils/currencyLookup";
 import { granTotalChangeCurrency } from "../utils/granTotalChangeCurrency";
@@ -295,8 +296,8 @@ export function PedidoMesaControlEditForm({ pedidoId }: PedidoMesaControlEditFor
 
   /* Cada gran total en SU moneda (EC-606): lo guardado en la del pedido
    * (`pedido.moneda`, resuelta con el catálogo, misma caché que el formulario)
-   * y lo que se guardará en la elegida en el formulario. Las reglas (códigos,
-   * símbolo o sin símbolo) viven en `granTotalChangeCurrency`. */
+   * y lo que se guardará en la elegida en el formulario. Las reglas (con
+   * código o sin símbolo) viven en `granTotalChangeCurrency`. */
   const granTotalCurrency = granTotalChangeCurrency(
     pedido ? (findCurrency(currencies, pedido.moneda)?.codigo_iso ?? null) : null,
     formProps.monedaCodigo,
@@ -383,31 +384,8 @@ export function PedidoMesaControlEditForm({ pedidoId }: PedidoMesaControlEditFor
         </div>
       )}
 
-      {formProps.showForm && descuentoAjuste && (
-        <div
-          role="status"
-          className="rounded-xl border border-amber-200 dark:border-amber-500/20 bg-amber-50/60 dark:bg-amber-500/5 p-4 space-y-1"
-        >
-          <p className="text-sm font-semibold text-amber-700 dark:text-amber-400">
-            El descuento global se ajustará al guardar.
-          </p>
-          <p className="text-xs text-slate-600 dark:text-slate-300">
-            De{" "}
-            <span className="font-mono font-semibold">
-              {formatCurrency(descuentoAjuste.from, formProps.monedaCodigo)}
-            </span>{" "}
-            a{" "}
-            <span className="font-mono font-semibold">
-              {formatCurrency(descuentoAjuste.to, formProps.monedaCodigo)}
-            </span>
-          </p>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400">
-            {descuentoAjuste.from < 0
-              ? "Un descuento no puede ser negativo."
-              : "El descuento no puede ser mayor que el subtotal de las partidas."}{" "}
-            El gran total se calcula con el descuento ajustado.
-          </p>
-        </div>
+      {formProps.showForm && (
+        <CarriedDiscountNotice adjustment={descuentoAjuste} monedaCodigo={formProps.monedaCodigo} />
       )}
 
       <QuoteFormContent

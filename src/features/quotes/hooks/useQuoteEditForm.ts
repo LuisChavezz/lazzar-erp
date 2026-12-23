@@ -71,7 +71,10 @@ import {
   quoteLoadErrorKind,
 } from "../utils/quoteEditLoadState";
 import { mapQuoteDetalleToItem } from "../utils/mapQuoteDetalleToItem";
-import { computeCarriedDiscountSubtotals } from "../utils/quoteFormSubtotals";
+import {
+  computeCarriedDiscountSubtotals,
+  getCarriedDiscountAdjustment,
+} from "../utils/quoteFormSubtotals";
 import {
   buildEditSizesPayload,
   keepLoadedSizePricesForSameLine,
@@ -899,6 +902,11 @@ export function useQuoteEditForm(quoteId: number) {
     iepsAmount,
   ]);
 
+  /* Un descuento guardado mayor que el bruto (o negativo) se guarda ajustado y el
+   * original se pierde: se avisa junto a los totales con el antes y el después
+   * (EC-1175). Mismas partidas que la vista previa. */
+  const descuentoAjuste = getCarriedDiscountAdjustment(watchedItems, storedDescuentoGlobal);
+
   useRevalidateAnticipoOnTotalChange(crossRules, granTotal);
 
   const fields = useMemo(
@@ -1263,6 +1271,8 @@ export function useQuoteEditForm(quoteId: number) {
      * al formulario ni al payload: la edición conserva `recompra` porque nunca
      * lo envía. */
     isRecompra: Boolean(quoteData?.recompra),
+    // Lo pinta el wrapper (QuoteEditForm) junto a los totales.
+    descuentoAjuste,
     form,
     formRef,
     formKey: `quote-edit-${quoteId}`,

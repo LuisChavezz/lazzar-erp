@@ -163,6 +163,11 @@ export type QuoteFormContentProps = QuoteFormHookResult & {
    */
   topNotice?: React.ReactNode;
   /**
+   * Aviso junto a los totales, bajo "Subtotal" y "Descuento global" (p. ej.
+   * `CarriedDiscountNotice` en la edición de cotización). Ausente ⇒ nada.
+   */
+  totalsNotice?: React.ReactNode;
+  /**
    * Empresa bajo la que se guarda la cotización. El alta de muestras ofrece
    * solo las categorías de producto de esa empresa. La pasan los wrappers que
    * permiten capturar muestras; ausente ⇒ sin filtro.
@@ -271,6 +276,7 @@ export function QuoteFormContent({
   removalBlockedExtraServicesCount = 0,
   headerBadge,
   topNotice,
+  totalsNotice,
   muestraCompanyId,
   successVariant = "create",
 }: QuoteFormContentProps) {
@@ -2383,6 +2389,7 @@ export function QuoteFormContent({
                 descuentoTotal={descuentoTotal}
                 monedaCodigo={monedaCodigo}
               />
+              {totalsNotice}
               <div className="flex justify-between items-center text-sm">
                 <span className="text-slate-500">IEPS</span>
                 <span className="font-medium font-mono text-slate-700 dark:text-slate-200">
@@ -2390,9 +2397,9 @@ export function QuoteFormContent({
                 </span>
               </div>
               <div className="flex justify-between items-center text-sm">
-                <div className="flex items-center gap-2">
+                <div className="flex min-w-0 items-center gap-2">
                   <span className="text-slate-500">Moneda</span>
-                  <div className="w-52">
+                  <div className="w-52 min-w-0">
                     <form.Field name="moneda">
                       {(field) => (
                         <FormSelect

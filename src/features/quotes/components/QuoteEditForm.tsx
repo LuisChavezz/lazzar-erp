@@ -3,6 +3,7 @@
 import { useQuoteEditForm } from "../hooks/useQuoteEditForm";
 import { WorkspaceBranchNotice } from "../../workspace/components/WorkspaceBranchNotice";
 import { QUOTE_SUCURSAL_DOCUMENT } from "../utils/quoteSucursal";
+import { CarriedDiscountNotice } from "./CarriedDiscountNotice";
 import { QUOTE_FORM_CAPABILITIES, QuoteFormContent } from "./QuoteForm";
 import { RecompraBadge } from "./RecompraBadge";
 
@@ -21,6 +22,7 @@ export function QuoteEditForm({ quoteId }: QuoteEditFormProps) {
     isRecompra,
     quoteCompanyId,
     isSucursalMissing,
+    descuentoAjuste,
     ...formProps
   } = useQuoteEditForm(quoteId);
 
@@ -77,6 +79,9 @@ export function QuoteEditForm({ quoteId }: QuoteEditFormProps) {
       // se guarda con la suya aunque el workspace tenga otra o ninguna.
       topNotice={
         <WorkspaceBranchNotice documento={QUOTE_SUCURSAL_DOCUMENT} visible={isSucursalMissing} />
+      }
+      totalsNotice={
+        <CarriedDiscountNotice adjustment={descuentoAjuste} monedaCodigo={formProps.monedaCodigo} />
       }
     />
   );
