@@ -1,17 +1,11 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { registerUser } from "../services/actions";
-import { UserFormValues } from "../schemas/user.schema";
+import type { UserFormField, UserFormValues } from "../schemas/user.schema";
 import toast from "react-hot-toast";
-import { AxiosError } from "axios";
 import { useSessionCompanyId } from "@/src/features/workspace/hooks/useSessionCompany";
-import { firstNestedFieldMessage } from "@/src/utils/firstDrfMessage";
+import { handleUserWriteError } from "../utils/userWriteError";
 
-type SetUserError = (
-  field: keyof UserFormValues,
-  error: { type?: string; message?: string }
-) => void;
-
-export const useRegisterUser = (setError?: SetUserError) => {
+export const useRegisterUser = (setFieldError: (field: UserFormField, message: string) => void) => {
   const queryClient = useQueryClient();
   const companyId = useSessionCompanyId();
 
@@ -29,30 +23,7 @@ export const useRegisterUser = (setError?: SetUserError) => {
     },
 
     onError: (error) => {
-      if (error instanceof AxiosError && setError) {
-        const statusCode = error.response?.status;
-        const data = error.response?.data;
-
-        if (statusCode === 400 && data) {
-          const validationErrors = data as Record<string, string[]>;
-
-          Object.keys(validationErrors).forEach((key) => {
-            const fieldKey = key as keyof UserFormValues;
-            const errorMessage = firstNestedFieldMessage(validationErrors[key]);
-
-            if (errorMessage) {
-              setError(fieldKey, {
-                type: "server",
-                message: errorMessage,
-              });
-            }
-          });
-        } else {
-          toast.error("Error al registrar el usuario");
-        }
-      } else {
-        toast.error("Ocurrió un error inesperado");
-      }
+      toast.error(handleUserWriteError(error, "Error al registrar el usuario", setFieldError));
     },
   });
 };

@@ -76,6 +76,9 @@ for (const { list, row, create, others, required, padded, trimmed, urls } of CAS
     test(`${list}, ${mode}: solo espacios no se envía; con sobrantes viaja recortado`, async ({ page }) => {
       await openConfigList(page, { list, rows: [row] });
       await (mode === "alta" ? openCreate(page, create) : openEdit(page));
+      if (list === "users" && mode === "edición") {
+        await page.getByRole("button", { name: "Cambiar contraseña" }).click();
+      }
       await fillAll(page, others);
       if (list === "users" && mode === "alta") {
         await page.getByRole("checkbox", { name: "Ventas" }).check();

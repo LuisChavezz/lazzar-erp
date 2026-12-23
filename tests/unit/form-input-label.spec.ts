@@ -40,3 +40,14 @@ test("sin `id` ni `name`, cada campo queda asociado a su propia etiqueta", async
   expect(ids.every(Boolean)).toBe(true);
   expect(new Set(ids).size).toBe(2);
 });
+
+test("`autocomplete` es `off` salvo que se pida otro", async ({ page }) => {
+  await mount(page, `
+    h(FormInput, { label: "Por defecto" }),
+    h(FormInput, { label: "Indefinido", autoComplete: undefined }),
+    h(FormInput, { label: "Otro", autoComplete: "new-password" })
+  `);
+  await expect(page.getByLabel("Por defecto")).toHaveAttribute("autocomplete", "off");
+  await expect(page.getByLabel("Indefinido")).toHaveAttribute("autocomplete", "off");
+  await expect(page.getByLabel("Otro")).toHaveAttribute("autocomplete", "new-password");
+});

@@ -1,11 +1,14 @@
 "use client";
 
+import { useId, useRef } from "react";
+import { flushSync } from "react-dom";
 import MissingPrerequisites from "../../products/components/MissingPrerequisites";
+import { Button } from "../../../components/Button";
 import { FormInput } from "../../../components/FormInput";
 import { FormSelect } from "../../../components/FormSelect";
 import { FormCancelButton, FormSubmitButton } from "../../../components/FormButtons";
 import { Loader } from "../../../components/Loader";
-import { UserIcon, MapPinIcon } from "../../../components/Icons";
+import { EyeIcon, EyeOffIcon, UserIcon, MapPinIcon } from "../../../components/Icons";
 import { User } from "../interfaces/user.interface";
 import { useUserForm } from "../hooks/useUserForm";
 
@@ -19,6 +22,11 @@ export default function UserForm({ onSuccess, defaultValues }: UserFormProps) {
     form,
     formKey,
     isEditing,
+    isPasswordRequested,
+    startPasswordChange,
+    cancelPasswordChange,
+    isPasswordVisible,
+    togglePasswordVisibility,
     isPending,
     isLoadingData,
     branches,
@@ -36,6 +44,27 @@ export default function UserForm({ onSuccess, defaultValues }: UserFormProps) {
     onSuccess,
     userToEdit: defaultValues,
   });
+
+  const passwordHelpId = useId();
+  const passwordErrorId = useId();
+  const passwordRef = useRef<HTMLInputElement>(null);
+  const changePasswordRef = useRef<HTMLButtonElement>(null);
+
+  // El botón vuelve a montarse al cancelar: `flushSync` para poder enfocarlo ya.
+  const handleCancelPasswordChange = () => {
+    flushSync(cancelPasswordChange);
+    changePasswordRef.current?.focus();
+  };
+
+  // Al cambiar el `type`, Chromium manda el cursor al inicio cuando termina el
+  // clic: se regresa a su lugar en el siguiente cuadro.
+  const handleTogglePassword = () => {
+    const input = passwordRef.current;
+    const start = input?.selectionStart ?? null;
+    const end = input?.selectionEnd ?? null;
+    togglePasswordVisibility();
+    requestAnimationFrame(() => input?.setSelectionRange(start, end));
+  };
 
   if (isLoadingData) {
     return (
@@ -152,24 +181,98 @@ export default function UserForm({ onSuccess, defaultValues }: UserFormProps) {
               </form.Field>
 
               <form.Field name="password">
-                {(field) => (
-                  <FormInput
-                    name={field.name}
-                    value={field.state.value}
-                    onChange={(event) => {
-                      field.handleChange(event.target.value);
-                      clearFieldErrors("password");
-                    }}
-                    onBlur={() => {
-                      field.handleBlur();
-                      validateField("password", field.state.value);
-                    }}
-                    label="Contraseña"
-                    type="password"
-                    placeholder="********"
-                    error={getError("password")}
-                  />
-                )}
+                {(field) =>
+                  isPasswordRequested ? (
+                    <div className="flex flex-col items-start gap-3 sm:flex-row">
+                      <div className="w-full min-w-0">
+                        <FormInput
+                          ref={passwordRef}
+                          name={field.name}
+                          value={field.state.value}
+                          onChange={(event) => {
+                            field.handleChange(event.target.value);
+                            clearFieldErrors("password");
+                          }}
+                          onBlur={() => {
+                            field.handleBlur();
+                            validateField("password", field.state.value);
+                          }}
+                          label={isEditing ? "Nueva contraseña" : "Contraseña"}
+                          type={isPasswordVisible ? "text" : "password"}
+                          // Visible es texto normal: sin autocorrección (Safari en iOS la cambiaría
+                          // al teclear) ni revisión ortográfica, que
+                          // puede mandar lo escrito a un tercero.
+                          spellCheck={false}
+                          autoCapitalize="none"
+                          autoCorrect="off"
+                          // Edge pinta su propio ojo en los campos de contraseña.
+                          className="[&::-ms-reveal]:hidden"
+                          trailing={
+                            <button
+                              type="button"
+                              aria-label={isPasswordVisible ? "Ocultar contraseña" : "Mostrar contraseña"}
+                              disabled={isPending}
+                              // El foco se queda en el campo: sin salir no aparece su error.
+                              onMouseDown={(event) => event.preventDefault()}
+                              onClick={handleTogglePassword}
+                              className="rounded-lg p-1.5 cursor-pointer text-slate-500 dark:text-slate-300 hover:text-slate-700 dark:hover:text-white transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                              {isPasswordVisible ? (
+                                <EyeOffIcon className="w-4 h-4" aria-hidden="true" />
+                              ) : (
+                                <EyeIcon className="w-4 h-4" aria-hidden="true" />
+                              )}
+                            </button>
+                          }
+                          // `off` se ignora en contraseñas: el navegador ponía la de
+                          // quien edita (EC-1171).
+                          autoComplete="new-password"
+                          // Al editar solo se monta al pulsar «Cambiar contraseña».
+                          autoFocus={isEditing}
+                          placeholder="********"
+                          error={getError("password")}
+                          errorId={passwordErrorId}
+                          aria-invalid={getError("password") ? true : undefined}
+                          aria-describedby={
+                            [isEditing && passwordHelpId, getError("password") && passwordErrorId]
+                              .filter(Boolean)
+                              .join(" ") || undefined
+                          }
+                        />
+                        {isEditing && (
+                          <p
+                            id={passwordHelpId}
+                            className="mt-1 ml-1 text-xs text-slate-500 dark:text-slate-400"
+                          >
+                            Reemplazará la contraseña actual del usuario.
+                          </p>
+                        )}
+                      </div>
+                      {isEditing && (
+                        <Button
+                          className="sm:mt-6"
+                          aria-label="Cancelar cambio de contraseña"
+                          disabled={isPending}
+                          // Sin sacar el foco del campo: su error, al aparecer,
+                          // movería el botón antes de completar el clic.
+                          onMouseDown={(event) => event.preventDefault()}
+                          onClick={handleCancelPasswordChange}
+                        >
+                          Cancelar
+                        </Button>
+                      )}
+                    </div>
+                  ) : (
+                    <div>
+                      <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider ml-1 mb-1 block">
+                        Contraseña
+                      </span>
+                      <Button ref={changePasswordRef} disabled={isPending} onClick={startPasswordChange}>
+                        Cambiar contraseña
+                      </Button>
+                    </div>
+                  )
+                }
               </form.Field>
             </div>
           </div>

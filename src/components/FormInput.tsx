@@ -13,12 +13,16 @@ interface FormInputProps extends React.InputHTMLAttributes<HTMLInputElement> {
    */
   transformValue?: (value: string) => string;
   leading?: React.ReactNode;
+  /** Control dentro del campo, a la derecha (p. ej. mostrar la contraseña). */
+  trailing?: React.ReactNode;
+  /** `id` del texto de error, para citarlo en `aria-describedby`. */
+  errorId?: string;
 }
 
 const toUpperCase = (value: string) => value.toUpperCase();
 
 export const FormInput = forwardRef<HTMLInputElement, FormInputProps>(
-  ({ label, error, className = "", variant = "default", forceUppercase = false, transformValue, leading, onChange, ...props }, ref) => {
+  ({ label, error, className = "", variant = "default", forceUppercase = false, transformValue, leading, trailing, errorId, onChange, autoComplete = "off", ...props }, ref) => {
     // Sin `id` ni `name`, uno generado: sin él la etiqueta no nombra al campo.
     const fallbackId = useId();
     const inputId =
@@ -32,6 +36,8 @@ export const FormInput = forwardRef<HTMLInputElement, FormInputProps>(
 
     const baseInputStyles = "w-full outline-none transition-all placeholder-slate-400 disabled:opacity-50 disabled:cursor-not-allowed";
     
+    // El rojo del error lleva `!`: entre dos clases de borde gana la que el CSS
+    // compilado pone después, no la última de `className`, y ganaba la gris (EC-1171).
     const variants = {
       default: `
         bg-slate-50 dark:bg-black/20
@@ -43,7 +49,7 @@ export const FormInput = forwardRef<HTMLInputElement, FormInputProps>(
         focus:bg-white dark:focus:bg-black/40
         [--input-current-color:var(--color-slate-900)] 
         dark:[--input-current-color:white]
-        ${error ? "border-red-500 focus:border-red-500 focus:ring-red-500/20" : ""}
+        ${error ? "border-red-500! focus:ring-red-500/20!" : ""}
       `,
       ghost: `
         bg-transparent border-b-2 border-slate-300 dark:border-slate-800
@@ -53,7 +59,7 @@ export const FormInput = forwardRef<HTMLInputElement, FormInputProps>(
         placeholder-slate-300 dark:placeholder-slate-700
         [--input-current-color:var(--color-slate-900)] 
         dark:[--input-current-color:white]
-        ${error ? "border-red-500 focus:border-red-500" : ""}
+        ${error ? "border-red-500!" : ""}
       `,
       ghostSearch: `
         bg-transparent border-b-2 border-slate-300 dark:border-slate-800
@@ -63,7 +69,7 @@ export const FormInput = forwardRef<HTMLInputElement, FormInputProps>(
         placeholder-slate-300 dark:placeholder-slate-700
         [--input-current-color:var(--color-slate-900)] 
         dark:[--input-current-color:white]
-        ${error ? "border-red-500 focus:border-red-500" : ""}
+        ${error ? "border-red-500!" : ""}
       `,
       compact: `
         bg-transparent
@@ -74,7 +80,7 @@ export const FormInput = forwardRef<HTMLInputElement, FormInputProps>(
         focus:border-sky-500
         [--input-current-color:var(--color-slate-700)]
         dark:[--input-current-color:var(--color-slate-200)]
-        ${error ? "border-rose-400 dark:border-rose-500" : ""}
+        ${error ? "border-rose-400! dark:border-rose-500! focus:ring-rose-500!" : ""}
       `
     };
 
@@ -88,7 +94,7 @@ export const FormInput = forwardRef<HTMLInputElement, FormInputProps>(
             {label}
           </label>
         )}
-        <div className={variant === "ghostSearch" || !!leading ? "relative" : ""}>
+        <div className={variant === "ghostSearch" || !!leading || !!trailing ? "relative" : ""}>
           {leading && (
             <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-2 text-xs text-slate-400">
               {leading}
@@ -101,6 +107,7 @@ export const FormInput = forwardRef<HTMLInputElement, FormInputProps>(
               ${variants[variant]}
               ${variant === "compact" ? (leading ? compactLeadingPadding : "px-2") : ""}
               ${forceUppercase ? "uppercase placeholder:normal-case" : ""}
+              ${trailing ? "pr-12" : ""}
               ${className}
             `}
             {...props}
@@ -135,8 +142,11 @@ export const FormInput = forwardRef<HTMLInputElement, FormInputProps>(
               }
               onChange?.(event);
             }}
-            autoComplete="off"
+            autoComplete={autoComplete}
           />
+          {trailing && (
+            <div className="absolute inset-y-0 right-0 flex items-center pr-3">{trailing}</div>
+          )}
           {variant === "ghostSearch" && (
             <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center">
               <SearchIcon className="w-4 h-4 text-slate-400" />
@@ -144,7 +154,7 @@ export const FormInput = forwardRef<HTMLInputElement, FormInputProps>(
           )}
         </div>
         {error && (
-          <p className={variant === "compact" ? "text-[10px] text-rose-600 dark:text-rose-400 mt-0.5" : "text-xs text-red-600 mt-1 font-medium animate-in slide-in-from-top-1 fade-in duration-200"}>
+          <p id={errorId} className={variant === "compact" ? "text-[10px] text-rose-600 dark:text-rose-400 mt-0.5" : "text-xs text-red-600 mt-1 font-medium animate-in slide-in-from-top-1 fade-in duration-200"}>
             {error.message}
           </p>
         )}

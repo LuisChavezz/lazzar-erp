@@ -22,6 +22,8 @@ export interface ConfigListSetup {
 interface HarnessWindow {
   __writes: { method: string; url: string; body: Record<string, unknown> }[];
   __held: (() => void)[];
+  __net: { rows: Record<string, unknown>[]; reject: Record<string, unknown> | null; status: number; hold: boolean };
+  __client: { invalidateQueries: () => Promise<void> };
 }
 
 const ORIGIN = "http://harness.test";
@@ -43,6 +45,7 @@ const STUBS = {
     exports.useSessionRecovery = function () { return { phase: "idle", retry: function () {} }; };
   `,
   "@/src/api/v1.api": `
+    var axios = require("axios");
     var net = function () { return window.__net; };
     var branchRows = function () {
       return { data: net().branches.map(function (id) {
@@ -52,7 +55,15 @@ const STUBS = {
     var write = function (method) {
       return function (url, body) {
         window.__writes.push({ method: method, url: url, body: body });
-        return Promise.resolve({ data: body });
+        var answer = function () {
+          if (net().status === 0) return Promise.reject(new axios.AxiosError("Network Error", "ERR_NETWORK", {}, {}));
+          if (net().reject) {
+            return Promise.reject(new axios.AxiosError("error", "ERR_BAD_REQUEST", {}, {}, { status: net().status, data: net().reject }));
+          }
+          return Promise.resolve({ data: body });
+        };
+        if (!net().hold) return answer();
+        return new Promise(function (resolve) { window.__held.push(function () { resolve(answer()); }); });
       };
     };
     exports.v1_api = {
@@ -78,8 +89,8 @@ const harness = ({ list, rows = [], branches = [1, 2], mode = "ok", workspace = 
   var Query = window.__modules[2];
   window.__writes = [];
   window.__held = [];
-  window.__net = ${JSON.stringify({ url: LISTS[list].url, rows, branches, mode })};
-  var client = new Query.QueryClient({
+  window.__net = ${JSON.stringify({ url: LISTS[list].url, rows, branches, mode, reject: null, status: 400, hold: false })};
+  var client = window.__client = new Query.QueryClient({
     defaultOptions: { queries: { staleTime: 900000, retry: false, refetchOnWindowFocus: false } }
   });
   window.__modules[7].useWorkspaceStore.setState({ selectedBranch: ${
@@ -160,6 +171,20 @@ export const expectBlocked = async (page: Page, errors: Record<string, string>) 
   expect(await writes(page)).toEqual([]);
 };
 
-/** Responde las peticiones de sucursales retenidas (`mode: "hold"`). */
-export const releaseBranches = (page: Page) =>
+/**
+ * Cambia lo que responde la red: las filas del listado, el rechazo de las
+ * escrituras (`reject` con `status`; `status: 0` es una falla de red) o si se
+ * retienen hasta `releaseHeld` (`hold`).
+ */
+export const setNet = (page: Page, patch: Partial<HarnessWindow["__net"]>) =>
+  page.evaluate((next) => {
+    Object.assign((window as unknown as HarnessWindow).__net, next);
+  }, patch);
+
+/** Vuelve a pedir el listado, como tras una reconexión o el guardado de otra vista. */
+export const refetchList = (page: Page) =>
+  page.evaluate(() => (window as unknown as HarnessWindow).__client.invalidateQueries());
+
+/** Responde las peticiones retenidas: sucursales (`mode: "hold"`) o escrituras (`hold`). */
+export const releaseHeld = (page: Page) =>
   page.evaluate(() => (window as unknown as HarnessWindow).__held.splice(0).forEach((go) => go()));

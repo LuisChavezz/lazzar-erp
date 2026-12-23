@@ -32,6 +32,9 @@ export default function UserList() {
     <DataTable
       columns={columns}
       data={users ?? []}
+      // El diálogo de edición vive en la celda: por índice, al reordenarse la lista
+      // pasaría a otro usuario (EC-1171).
+      getRowId={(user) => String(user.id)}
       searchPlaceholder="Buscar usuario..."
       isLoading={isLoading}
       isError={isInitialError}

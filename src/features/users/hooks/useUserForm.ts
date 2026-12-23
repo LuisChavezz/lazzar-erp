@@ -10,15 +10,19 @@ import { useRoles } from "../../roles/hooks/useRoles";
 import { User } from "../interfaces/user.interface";
 import { useRegisterUser } from "./useRegisterUser";
 import { useUpdateUser } from "./useUpdateUser";
-import { UserFormSchema, UserFormValues } from "../schemas/user.schema";
+import type { z } from "zod";
+import {
+  UserFormSchema,
+  UserFormSchemaWithoutPassword,
+  type UserFormField,
+  UserFormValues,
+} from "../schemas/user.schema";
 import { useSessionCompanyId } from "@/src/features/workspace/hooks/useSessionCompany";
 
 interface UseUserFormParams {
   onSuccess: () => void;
   userToEdit?: User;
 }
-
-type UserFormField = keyof UserFormValues;
 
 export function useUserForm({ onSuccess, userToEdit }: UseUserFormParams) {
   // Obtiene contexto de empresa/sucursal para cargar catálogos y prefijar valores.
@@ -27,6 +31,10 @@ export function useUserForm({ onSuccess, userToEdit }: UseUserFormParams) {
   const { branches, isLoading: isLoadingBranches } = useCompanyBranches(companyId);
   const { data: roles = [], isLoading: isLoadingRoles } = useRoles();
   const isEditing = Boolean(userToEdit?.id);
+  // Al editar, la contraseña solo se pide (y se envía) con «Cambiar contraseña» (EC-1171).
+  const [isChangingPassword, setIsChangingPassword] = useState(false);
+  const isPasswordRequested = !isEditing || isChangingPassword;
+  const [isPasswordVisible, setIsPasswordVisible] = useState(false);
 
   // Separamos errores de cliente y servidor para poder priorizarlos en pantalla.
   const [clientErrors, setClientErrors] = useState<Partial<Record<UserFormField, string>>>({});
@@ -48,7 +56,7 @@ export function useUserForm({ onSuccess, userToEdit }: UseUserFormParams) {
   );
 
   // Valores para modo edición.
-  // Mapea arrays a number y mantiene password vacío para no mostrar contraseña existente.
+  // Mapea arrays a number; password queda vacío hasta que se pida cambiarla.
   const editValues = useMemo<UserFormValues>(() => {
     if (!userToEdit) {
       return emptyValues;
@@ -85,15 +93,12 @@ export function useUserForm({ onSuccess, userToEdit }: UseUserFormParams) {
   );
 
   // Adaptador de errores backend emitidos por los hooks de mutación.
-  const setHookError = (field: UserFormField, error: { message?: string }) => {
-    if (!error?.message) {
-      return;
-    }
-    setServerErrors((prev) => ({ ...prev, [field]: error.message as string }));
+  const setServerFieldError = (field: UserFormField, message: string) => {
+    setServerErrors((prev) => ({ ...prev, [field]: message }));
   };
 
-  const { mutateAsync: registerUser, isPending: isRegisterPending } = useRegisterUser(setHookError);
-  const { mutateAsync: updateUser, isPending: isUpdatePending } = useUpdateUser(setHookError);
+  const { mutateAsync: registerUser, isPending: isRegisterPending } = useRegisterUser(setServerFieldError);
+  const { mutateAsync: updateUser, isPending: isUpdatePending } = useUpdateUser(setServerFieldError);
 
   // Elimina errores del campo cuando el usuario vuelve a interactuar con él.
   const clearFieldErrors = (field: UserFormField) => {
@@ -117,6 +122,9 @@ export function useUserForm({ onSuccess, userToEdit }: UseUserFormParams) {
 
   // Valida un campo específico (onBlur) usando el schema de Zod.
   const validateField = (field: UserFormField, value: UserFormValues[UserFormField]) => {
+    if (field === "password" && !isPasswordRequested) {
+      return true;
+    }
     const fieldSchema = UserFormSchema.shape[field];
     const parsed = fieldSchema.safeParse(value);
     if (parsed.success) {
@@ -138,8 +146,8 @@ export function useUserForm({ onSuccess, userToEdit }: UseUserFormParams) {
 
   // Valida payload completo en submit y normaliza errores por campo.
   // Devuelve los valores ya recortados, que son los que se envían, o `null`.
-  const validateForm = (values: UserFormValues): UserFormValues | null => {
-    const parsed = UserFormSchema.safeParse(values);
+  const validateForm = <S extends z.ZodType>(schema: S, values: UserFormValues): z.output<S> | null => {
+    const parsed = schema.safeParse(values);
     if (parsed.success) {
       setClientErrors({});
       return parsed.data;
@@ -163,6 +171,12 @@ export function useUserForm({ onSuccess, userToEdit }: UseUserFormParams) {
     return message ? ({ message } as FormFieldError) : undefined;
   };
 
+  // La contraseña descartada deja de pedirse (al editar) y vuelve a ocultarse.
+  const hidePassword = () => {
+    setIsChangingPassword(false);
+    setIsPasswordVisible(false);
+  };
+
   // Controla estado y submit del formulario con TanStack Form.
   // Mantiene flujo actual: edición resetea a editValues, creación a emptyValues.
   const form = useForm({
@@ -170,21 +184,29 @@ export function useUserForm({ onSuccess, userToEdit }: UseUserFormParams) {
     onSubmit: async ({ value }) => {
       setServerErrors({});
 
-      const values = validateForm(value);
-      if (!values) {
-        return;
-      }
-
       try {
         if (isEditing && userToEdit) {
-          await updateUser({ id: userToEdit.id, values });
+          const changes = validateForm(
+            isPasswordRequested ? UserFormSchema : UserFormSchemaWithoutPassword,
+            value
+          );
+          if (!changes) {
+            return;
+          }
+          await updateUser({ id: userToEdit.id, values: changes });
           form.reset(editValues);
+          hidePassword();
           onSuccess();
           return;
         }
 
+        const values = validateForm(UserFormSchema, value);
+        if (!values) {
+          return;
+        }
         await registerUser(values);
         form.reset(emptyValues);
+        hidePassword();
         onSuccess();
       } catch {
         return;
@@ -213,6 +235,16 @@ export function useUserForm({ onSuccess, userToEdit }: UseUserFormParams) {
     validateField("sucursales", nextBranches);
   };
 
+  const startPasswordChange = () => setIsChangingPassword(true);
+  const togglePasswordVisibility = () => setIsPasswordVisible((visible) => !visible);
+
+  // Descarta lo escrito y sus errores: lo que no se ve no se envía.
+  const cancelPasswordChange = () => {
+    form.resetField("password");
+    clearFieldErrors("password");
+    hidePassword();
+  };
+
   // Estado de carga agregado para deshabilitar el formulario completo.
   const isPending = isRegisterPending || isUpdatePending;
   const isLoadingData = isLoadingBranches || isLoadingRoles;
@@ -220,6 +252,7 @@ export function useUserForm({ onSuccess, userToEdit }: UseUserFormParams) {
   // Restablece estado en base al modo actual del formulario.
   const handleReset = () => {
     form.reset(isEditing ? editValues : emptyValues);
+    hidePassword();
     setClientErrors({});
     setServerErrors({});
   };
@@ -238,6 +271,11 @@ export function useUserForm({ onSuccess, userToEdit }: UseUserFormParams) {
     form,
     formKey,
     isEditing,
+    isPasswordRequested,
+    startPasswordChange,
+    cancelPasswordChange,
+    isPasswordVisible,
+    togglePasswordVisibility,
     isPending,
     isLoadingData,
     branches,
