@@ -12,8 +12,8 @@ import {
   FOLIO_RANGE_MESSAGE,
   SerieFolioFormSchema,
   SerieFolioFormValues,
-  isFolioRangeValid,
 } from "../schemas/serie-folio.schema";
+import { isFolioRangeValid } from "../utils/folioRange";
 import { useSessionCompanyId } from "@/src/features/workspace/hooks/useSessionCompany";
 import { useValidWorkspaceBranchId } from "@/src/features/workspace/hooks/useValidWorkspaceBranchId";
 
@@ -66,7 +66,7 @@ export function useSerieFolioForm({ onSuccess, serieFolioToEdit }: UseSerieFolio
       prefijo: "",
       sufijo: "",
       relleno_ceros: 4,
-      separador: "",
+      separador: "-",
       incluir_anio: false,
       reiniciar_anual: false,
       sucursal: workspaceBranchId ?? SUCURSAL_SIN_ELEGIR,
@@ -127,11 +127,12 @@ export function useSerieFolioForm({ onSuccess, serieFolioToEdit }: UseSerieFolio
   };
 
   // Valida todo el formulario antes de enviar y genera mapa de errores por campo.
-  const validateForm = (values: SerieFolioFormValues) => {
+  // Devuelve los valores ya recortados, que son los que se envían, o `null`.
+  const validateForm = (values: SerieFolioFormValues): SerieFolioFormValues | null => {
     const parsed = SerieFolioFormSchema.safeParse(values);
     if (parsed.success) {
       setClientErrors({});
-      return true;
+      return parsed.data;
     }
 
     const nextErrors: Partial<Record<SerieFolioFormField, string>> = {};
@@ -146,7 +147,7 @@ export function useSerieFolioForm({ onSuccess, serieFolioToEdit }: UseSerieFolio
       nextErrors[field] = issue.message;
     });
     setClientErrors(nextErrors);
-    return false;
+    return null;
   };
 
   // Expone un error unificado por campo priorizando backend sobre cliente.
@@ -161,7 +162,8 @@ export function useSerieFolioForm({ onSuccess, serieFolioToEdit }: UseSerieFolio
     onSubmit: async ({ value }) => {
       setServerErrors({});
 
-      if (!validateForm(value)) {
+      const values = validateForm(value);
+      if (!values) {
         return;
       }
 
@@ -170,13 +172,11 @@ export function useSerieFolioForm({ onSuccess, serieFolioToEdit }: UseSerieFolio
         if (isEditing && serieFolioToEdit) {
           await updateSerieFolio({
             ...serieFolioToEdit,
-            ...value,
+            ...values,
           });
           form.reset(editValues);
         } else {
-          await createSerieFolio({
-            ...value,
-          });
+          await createSerieFolio(values);
           form.reset(emptyValues);
         }
 
@@ -207,14 +207,14 @@ export function useSerieFolioForm({ onSuccess, serieFolioToEdit }: UseSerieFolio
     const fieldSchema = SerieFolioFormSchema.shape[field];
     const parsed = fieldSchema.safeParse(value);
 
-    // El schema de UN campo de `folio_final` solo exige `min(1)`, así que sin
+    // El schema de UN campo de `folio_final` no compara con el inicial, así que sin
     // esto su blur borraba el error de la regla cruzada aunque el rango
     // siguiera inválido. Por eso su blur evalúa también la regla, con el folio
     // inicial vigente. Mismo arreglo que el blur de `hora_salida` en turnos.
     if (
       field === "folio_final" &&
       parsed.success &&
-      !isFolioRangeValid(form.getFieldValue("folio_inicial"), value as number)
+      !isFolioRangeValid(form.getFieldValue("folio_inicial"), value as number | null)
     ) {
       folioRangeFiredRef.current = true;
       setClientErrors((prev) => ({ ...prev, folio_final: FOLIO_RANGE_MESSAGE }));
@@ -259,12 +259,18 @@ export function useSerieFolioForm({ onSuccess, serieFolioToEdit }: UseSerieFolio
    * reevaluar justo cuando llega el valor definitivo. Mismo arreglo que
    * `revalidateHoraRange` en turnos.
    *
-   * Un folio por debajo de 1 (el campo vacío llega como 0) es un intermedio
-   * del tecleo o un campo sin llenar: la regla no aplica y no se toca nada.
+   * Un campo vacío llega como `null` y sí se evalúa: sin folio inicial (o en 0)
+   * la serie empieza en 1, y sin folio final no hay límite. Un valor que ya es
+   * inválido por sí solo (inicial negativo, final menor a 1) tiene su propio
+   * error: la regla cruzada no aplica y no se toca nada.
    * Solo escribe estado de errores, nunca dispara validaciones: no hay ciclo.
    */
-  const revalidateFolioRange = (folioInicial: number, folioFinal: number) => {
-    if (!folioRangeFiredRef.current || folioInicial < 1 || folioFinal < 1) {
+  const revalidateFolioRange = (folioInicial: number | null, folioFinal: number | null) => {
+    if (
+      !folioRangeFiredRef.current ||
+      (folioInicial !== null && folioInicial < 0) ||
+      (folioFinal !== null && folioFinal < 1)
+    ) {
       return;
     }
 

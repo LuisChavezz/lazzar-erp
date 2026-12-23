@@ -6,6 +6,7 @@ import { FormCancelButton, FormSubmitButton } from "../../../components/FormButt
 import { InfoIcon, SettingsIcon } from "../../../components/Icons";
 import { SerieFolio } from "../interfaces/serie-folio.interface";
 import { useSerieFolioForm } from "../hooks/useSerieFolioForm";
+import { NO_FOLIO_LIMIT_LABEL, parseFolioInput } from "../utils/folioRange";
 
 interface SerieFolioFormProps {
   onSuccess: () => void;
@@ -104,7 +105,7 @@ export default function SerieFolioForm({ onSuccess, serieFolioToEdit }: SerieFol
                   {(field) => (
                     <FormInput
                       label="Separador"
-                      placeholder="-"
+                      placeholder="Ej. -"
                       name={field.name}
                       value={field.state.value}
                       onChange={(event) => {
@@ -126,7 +127,7 @@ export default function SerieFolioForm({ onSuccess, serieFolioToEdit }: SerieFol
                   {(field) => (
                     <FormInput
                       label="Prefijo"
-                      placeholder="Ej. FAC"
+                      placeholder="Ej. FAC (opcional)"
                       forceUppercase
                       name={field.name}
                       value={field.state.value}
@@ -149,7 +150,7 @@ export default function SerieFolioForm({ onSuccess, serieFolioToEdit }: SerieFol
                   {(field) => (
                     <FormInput
                       label="Sufijo"
-                      placeholder="Ej. 2025"
+                      placeholder="Ej. 2025 (opcional)"
                       forceUppercase
                       name={field.name}
                       value={field.state.value}
@@ -191,10 +192,9 @@ export default function SerieFolioForm({ onSuccess, serieFolioToEdit }: SerieFol
                     label="Folio Inicial"
                     type="number"
                     name={field.name}
-                    value={field.state.value}
+                    value={field.state.value ?? ""}
                     onChange={(event) => {
-                      const nextValue = Number(event.target.value);
-                      const folioInicial = Number.isNaN(nextValue) ? 0 : nextValue;
+                      const folioInicial = parseFolioInput(event.target.value);
                       field.handleChange(folioInicial);
                       clearFieldErrors("folio_inicial");
                       // El error de la regla cruzada vive bajo `folio_final`:
@@ -215,11 +215,11 @@ export default function SerieFolioForm({ onSuccess, serieFolioToEdit }: SerieFol
                   <FormInput
                     label="Folio Final"
                     type="number"
+                    placeholder={NO_FOLIO_LIMIT_LABEL}
                     name={field.name}
-                    value={field.state.value}
+                    value={field.state.value ?? ""}
                     onChange={(event) => {
-                      const nextValue = Number(event.target.value);
-                      field.handleChange(Number.isNaN(nextValue) ? 0 : nextValue);
+                      field.handleChange(parseFolioInput(event.target.value));
                       clearFieldErrors("folio_final");
                     }}
                     onBlur={() => {
