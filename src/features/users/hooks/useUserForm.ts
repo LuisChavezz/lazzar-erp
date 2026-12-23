@@ -14,6 +14,7 @@ import type { z } from "zod";
 import {
   UserFormSchema,
   UserFormSchemaWithoutPassword,
+  type UserFormField,
   UserFormValues,
 } from "../schemas/user.schema";
 import { useSessionCompanyId } from "@/src/features/workspace/hooks/useSessionCompany";
@@ -22,8 +23,6 @@ interface UseUserFormParams {
   onSuccess: () => void;
   userToEdit?: User;
 }
-
-type UserFormField = keyof UserFormValues;
 
 export function useUserForm({ onSuccess, userToEdit }: UseUserFormParams) {
   // Obtiene contexto de empresa/sucursal para cargar catálogos y prefijar valores.
@@ -93,15 +92,12 @@ export function useUserForm({ onSuccess, userToEdit }: UseUserFormParams) {
   );
 
   // Adaptador de errores backend emitidos por los hooks de mutación.
-  const setHookError = (field: UserFormField, error: { message?: string }) => {
-    if (!error?.message) {
-      return;
-    }
-    setServerErrors((prev) => ({ ...prev, [field]: error.message as string }));
+  const setServerFieldError = (field: UserFormField, message: string) => {
+    setServerErrors((prev) => ({ ...prev, [field]: message }));
   };
 
-  const { mutateAsync: registerUser, isPending: isRegisterPending } = useRegisterUser(setHookError);
-  const { mutateAsync: updateUser, isPending: isUpdatePending } = useUpdateUser(setHookError);
+  const { mutateAsync: registerUser, isPending: isRegisterPending } = useRegisterUser(setServerFieldError);
+  const { mutateAsync: updateUser, isPending: isUpdatePending } = useUpdateUser(setServerFieldError);
 
   // Elimina errores del campo cuando el usuario vuelve a interactuar con él.
   const clearFieldErrors = (field: UserFormField) => {

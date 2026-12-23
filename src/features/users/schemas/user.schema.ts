@@ -24,6 +24,11 @@ export const UserFormSchemaWithoutPassword = UserFormSchema.omit({ password: tru
 
 export type UserFormValues = z.infer<typeof UserFormSchema>;
 
+export type UserFormField = keyof UserFormValues;
+
+/** Campos con su propio lugar para un error del backend; el resto va al toast. */
+export const USER_FORM_FIELDS = Object.keys(UserFormSchema.shape) as UserFormField[];
+
 /** Lo que envía la edición: `password` solo si se pidió cambiarla. */
 export type UserUpdateValues = z.infer<typeof UserFormSchemaWithoutPassword> &
   Partial<Pick<UserFormValues, "password">>;
