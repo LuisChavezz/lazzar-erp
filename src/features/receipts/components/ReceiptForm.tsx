@@ -6,6 +6,7 @@ import {
   FormSubmitButton,
 } from "@/src/components/FormButtons";
 import { FormInput } from "@/src/components/FormInput";
+import { salidaMaquilaSupplierLabel } from "@/src/features/maquila-outputs/constants/salidaMaquilaOrigen";
 import { FormSelect } from "@/src/components/FormSelect";
 import { FormTextarea } from "@/src/components/FormTextarea";
 import { SegmentedControl } from "@/src/components/SegmentedControl";
@@ -553,7 +554,8 @@ export default function ReceiptForm({
                         {/* SM de OB/OR: cuenta lo que regresó, sin inventario (EC-912). */}
                         {candidate.type === "salida-maquila" && (
                           <p role="note" className="text-xs text-slate-500 dark:text-slate-400">
-                            Cuenta lo que regresó del maquilero. No entra al inventario.
+                            Cuenta lo que regresó del{" "}
+                            {salidaMaquilaSupplierLabel(candidate.salidaMaquila.origen).toLowerCase()}. No entra al inventario.
                           </p>
                         )}
                         {cantidadesErrorAlert}
@@ -596,7 +598,7 @@ export default function ReceiptForm({
                     )}
                     {/* Con "Cerrar la SM con faltante" el backend la deja Recibida (EC-919). */}
                     {desenlace === "recibida-con-faltante" && (
-                      <> Faltan <b className="tabular-nums text-amber-700 dark:text-amber-300">{formatExactQuantityValue(faltan)}</b>: la SM queda <b className="text-emerald-700 dark:text-emerald-300">Recibida</b> y esas piezas quedan como faltante del maquilero.</>
+                      <> Faltan <b className="tabular-nums text-amber-700 dark:text-amber-300">{formatExactQuantityValue(faltan)}</b>: la SM queda <b className="text-emerald-700 dark:text-emerald-300">Recibida</b> y esas piezas quedan como faltante del {salidaMaquilaSupplierLabel(salidaMaquila.origen).toLowerCase()}.</>
                     )}
                     {desenlace === "recibida" && (
                       <> Regresó todo: la SM queda <b className="text-emerald-700 dark:text-emerald-300">Recibida</b>.</>
@@ -615,7 +617,8 @@ export default function ReceiptForm({
                           <span>
                             <b>Cerrar la SM con faltante</b>
                             <span className="block text-xs text-slate-500 dark:text-slate-400">
-                              Las {formatExactQuantityValue(faltan)} piezas que no regresaron quedan como faltantes del maquilero y ya no se esperan.
+                              Las {formatExactQuantityValue(faltan)} piezas que no regresaron quedan como faltantes del{" "}
+                              {salidaMaquilaSupplierLabel(salidaMaquila.origen).toLowerCase()} y ya no se esperan.
                             </span>
                           </span>
                         </label>

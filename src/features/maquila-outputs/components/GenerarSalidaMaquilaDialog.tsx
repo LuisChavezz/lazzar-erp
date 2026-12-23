@@ -8,10 +8,15 @@ import { FormInput } from "@/src/components/FormInput";
 import { MoneyInput } from "@/src/components/MoneyInput";
 import { FormSelect } from "@/src/components/FormSelect";
 import { FormCancelButton, FormSubmitButton } from "@/src/components/FormButtons";
-import { useMaquileros } from "@/src/features/suppliers/hooks/useMaquileros";
+import { SUPPLIER_TYPE_CONFIG } from "@/src/features/suppliers/constants/supplierTypes";
+import { useMaquilaSuppliers } from "@/src/features/suppliers/hooks/useMaquileros";
 import { formatAmountNoCurrency, formatQuantityValue } from "@/src/utils/formatCurrency";
 import { getMexicoTodayDate } from "@/src/utils/mexicoTime";
-import { SALIDA_MAQUILA_ORIGENES } from "../constants/salidaMaquilaOrigen";
+import {
+  SALIDA_MAQUILA_ORIGENES,
+  salidaMaquilaIncludesBordadores,
+  salidaMaquilaSupplierLabel,
+} from "../constants/salidaMaquilaOrigen";
 import { useCreateSalidaMaquila } from "../hooks/useSalidaMaquilaMutations";
 import type {
   SalidaMaquilaOrdenSeed,
@@ -47,7 +52,8 @@ const problemText = (problem: DraftProblem, origen: SalidaMaquilaOrigen): string
  * menos lo ya enviado.
  *
  * - OP: el maquilero y el precio parten de los de la OP.
- * - OB: el maquilero parte de su proveedor si es maquilero; el precio, en blanco.
+ * - OB: puede ir a un maquilero o a un bordador (EC-1173) y parte de su
+ *   proveedor si es uno de los dos; el precio, en blanco.
  * - OR: sin maquilero ni precio propuestos.
  *
  * Siempre viaja el maquilero elegido y los renglones explícitos: en OB y OR un
@@ -80,7 +86,7 @@ export function GenerarSalidaMaquilaDialog({
       open={open}
       onOpenChange={(next) => !next && onClose()}
       title="Generar salida a maquila"
-      description={`Registra las prendas de esta ${origen} que salen a confeccionarse con un maquilero.`}
+      description={`Registra las prendas de esta ${origen} que salen a confeccionarse con un ${salidaMaquilaSupplierLabel(origen).toLowerCase()}.`}
       maxWidth="900px"
       showCloseButton={false}
     >
@@ -109,16 +115,22 @@ function SalidaMaquilaForm({
   onClose: () => void;
 }) {
   const { origen } = seed;
-  const { maquileros, isLoading: loadingMaquileros } = useMaquileros();
+  const includeBordadores = salidaMaquilaIncludesBordadores(origen);
+  const supplierLabel = salidaMaquilaSupplierLabel(origen);
+  const {
+    suppliers,
+    isLoading: loadingSuppliers,
+    isInitialError: suppliersError,
+  } = useMaquilaSuppliers({ includeBordadores });
   const create = useCreateSalidaMaquila(origen, seed.ordenId);
   const today = getMexicoTodayDate();
 
   // `null` = el usuario aún no elige: se propone el maquilero de la orden solo
-  // si está en el catálogo de maquileros (el proveedor de una OB puede no
-  // serlo, y un valor fuera de las opciones se enviaría sin verse).
+  // si está entre las opciones (el proveedor de una OB puede no ser maquilero
+  // ni bordador, y un valor fuera de ellas se enviaría sin verse).
   const [maquileroElegido, setMaquileroElegido] = useState<string | null>(null);
   const propuesto =
-    seed.centroConfeccion !== null && maquileros.some((m) => m.id === seed.centroConfeccion)
+    seed.centroConfeccion !== null && suppliers.some((s) => s.id === seed.centroConfeccion)
       ? String(seed.centroConfeccion)
       : "";
   const maquilero = maquileroElegido ?? propuesto;
@@ -205,27 +217,27 @@ function SalidaMaquilaForm({
   }
 
   const visibleProblems = touched ? problems.map((p) => problemText(p, origen)) : [];
-  if (touched && sinMaquilero) visibleProblems.unshift("Elige el maquilero.");
+  if (touched && sinMaquilero) visibleProblems.unshift(`Elige el ${supplierLabel.toLowerCase()}.`);
   const fieldError = (message: string | undefined) => (message ? { message } : undefined);
 
   return (
     <form onSubmit={handleSubmit} className="space-y-5">
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
         <FormSelect
-          label="Maquilero"
+          label={supplierLabel}
           name="centro_confeccion"
           value={maquilero}
-          disabled={isPending || loadingMaquileros}
+          disabled={isPending || loadingSuppliers}
           error={fieldError(serverError?.fields.centro_confeccion)}
           onChange={(e) => {
             setServerError(null);
             setMaquileroElegido(e.target.value);
           }}
         >
-          <option value="">{loadingMaquileros ? "Cargando…" : "Selecciona un maquilero"}</option>
-          {maquileros.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.nombre}
+          <option value="">{loadingSuppliers ? "Cargando…" : `Selecciona un ${supplierLabel.toLowerCase()}`}</option>
+          {suppliers.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.nombre}
             </option>
           ))}
         </FormSelect>
@@ -254,10 +266,19 @@ function SalidaMaquilaForm({
           }}
         />
       </div>
-      {!loadingMaquileros && maquileros.length === 0 && (
-        <p className="text-xs text-amber-700 dark:text-amber-300">
-          Aún no hay maquileros. Márcalos en Compras → Proveedores → detalle → «Maquilero».
+      {suppliersError ? (
+        <p role="alert" className="text-xs text-rose-600 dark:text-rose-400">
+          No se pudo cargar la lista. Cierra e intenta de nuevo.
         </p>
+      ) : (
+        !loadingSuppliers &&
+        suppliers.length === 0 && (
+          <p className="text-xs text-amber-700 dark:text-amber-300">
+            {includeBordadores ? "Aún no hay maquileros ni bordadores." : "Aún no hay maquileros."} En Compras →
+            Proveedores, edita al proveedor y marca «{SUPPLIER_TYPE_CONFIG.es_maquilero.label}»
+            {includeBordadores && ` o «${SUPPLIER_TYPE_CONFIG.es_bordador.label}»`}.
+          </p>
+        )
       )}
 
       <div className="rounded-2xl border border-slate-200 dark:border-white/10 overflow-hidden">

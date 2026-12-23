@@ -20,7 +20,7 @@ import {
   salidaMaquilaResumenParams,
   type SalidaMaquilaTab,
 } from "../constants/salidasMaquilaTable";
-import { salidaMaquilaFolio, salidaMaquilaOrigenRef } from "../constants/salidaMaquilaOrigen";
+import { salidaMaquilaFolio, salidaMaquilaOrigenRef, salidaMaquilaSupplierLabel } from "../constants/salidaMaquilaOrigen";
 import { SALIDA_MAQUILA_STATUS_CONFIG } from "../constants/salidaMaquilaStatus";
 import type { SalidaMaquilaListItem } from "../interfaces/salida-maquila.interface";
 import { getSalidaMaquilaColumns } from "./SalidaMaquilaColumns";
@@ -41,7 +41,7 @@ const exportColumns = (canSeeAmounts: boolean) => [
     text: (s: SalidaMaquilaListItem) => SALIDA_MAQUILA_STATUS_CONFIG[s.estatus]?.label ?? s.estatus,
   },
   { header: "Origen", weight: 1, text: (s: SalidaMaquilaListItem) => salidaMaquilaOrigenRef(s)?.folio ?? "" },
-  { header: "Maquilero", weight: 1.4, text: (s: SalidaMaquilaListItem) => s.centro_confeccion_nombre ?? "" },
+  { header: salidaMaquilaSupplierLabel(null), weight: 1.4, text: (s: SalidaMaquilaListItem) => s.centro_confeccion_nombre ?? "" },
   { header: "Envío", weight: 0.8, text: (s: SalidaMaquilaListItem) => exportDate(s.fecha_envio) },
   { header: "Compromiso", weight: 0.8, text: (s: SalidaMaquilaListItem) => exportDate(s.fecha_compromiso) },
   { header: "Piezas", weight: 0.6, text: (s: SalidaMaquilaListItem) => String(exportNum(s.total_piezas)) },
@@ -52,7 +52,7 @@ const exportColumns = (canSeeAmounts: boolean) => [
 ];
 
 /**
- * Salidas a maquila (SM): lo que está con un maquilero, lo ya recibido y lo
+ * Salidas a maquila (SM): lo que está con un maquilero o bordador, lo ya recibido y lo
  * cancelado. Las SM se generan desde el detalle de la OP, la OB o la OR.
  *
  * MODO SERVIDOR (EC-1047): pestaña (`?tab=`, un `estatus`), filtros de la barra
@@ -154,7 +154,7 @@ function SalidasMaquilaTabTable({
         // Invalida el PREFIJO: las tres pestañas y los conteos (también las
         // secciones de SM de los detalles en caché).
         onRefetch={() => queryClient.invalidateQueries({ queryKey: SALIDAS_MAQUILA_KEY })}
-        searchPlaceholder="Buscar folio, OP/OB/OR, maquilero o recepción..."
+        searchPlaceholder="Buscar folio, OP/OB/OR, maquilero, bordador o recepción..."
         getRowId={(row) => String(row.id)}
         actionButton={
           <ListExportButtons

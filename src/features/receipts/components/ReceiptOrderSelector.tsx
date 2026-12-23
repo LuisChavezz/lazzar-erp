@@ -345,7 +345,7 @@ export function ReceiptOrderSelectorView({
             {...listProps}
             searchPlaceholder={
               includeSalidasMaquila
-                ? "Buscar OP por folio, pedido o SKU, o SM por folio o maquilero..."
+                ? "Buscar OP por folio, pedido o SKU, o SM por folio, maquilero o bordador..."
                 : "Buscar por folio, pedido o SKU..."
             }
             results={productionRows}

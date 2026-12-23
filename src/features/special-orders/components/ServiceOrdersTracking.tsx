@@ -1,6 +1,7 @@
 "use client";
 
 import { AccessibleLink } from "@/src/components/AccessibleLink";
+import { salidaMaquilaSupplierLabel } from "@/src/features/maquila-outputs/constants/salidaMaquilaOrigen";
 import { FolioLink } from "@/src/components/FolioLink";
 import { ScissorsIcon } from "@/src/components/Icons";
 import { StepTracker, StepTrackerMini } from "@/src/components/StepTracker";
@@ -9,7 +10,7 @@ import { formatShortCalendarDate } from "@/src/utils/formatDate";
 import { SERVICE_KEYS, SERVICE_STEPS, serviceProgress, type ServiceKey } from "../constants/serviceSteps";
 import type { ServiceOrderRef, SpecialOrderListItem } from "../interfaces/special-order.interface";
 
-/** "Con quién está": maquilero (bordado) u operador. */
+/** "Con quién está": maquilero o bordador (bordado) u operador. */
 const withWhom = (o: ServiceOrderRef) => o.proveedor || o.asignado || null;
 
 /** Texto corto del estado: "Ponchado · Jesús Ibarra". */
@@ -104,7 +105,8 @@ function ServiceOrderRow({ serviceKey, order }: { serviceKey: ServiceKey; order:
         </div>
         <div className="flex flex-wrap gap-x-4 text-xs text-slate-500 dark:text-slate-400">
           <span>
-            {order.proveedor ? "Maquilero" : "Asignado"}:{" "}
+            {/* Solo la OB trae proveedor. */}
+            {order.proveedor ? salidaMaquilaSupplierLabel("OB") : "Asignado"}:{" "}
             <span className="font-medium text-slate-700 dark:text-slate-200">{who ?? "Sin asignar"}</span>
           </span>
           {order.fecha_compromiso && (

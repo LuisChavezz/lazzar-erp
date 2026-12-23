@@ -665,7 +665,7 @@ const appRouteGroupDefinitions: AppRouteGroupDefinition[] = [
         label: "Salidas a Maquila",
         path: "/manufacturing/maquila-outputs",
         icon: EmbarquesIcon,
-        description: "Prendas que salen a confeccionarse con un maquilero (SM) y su recepción.",
+        description: "Prendas que salen a confeccionarse con un maquilero o bordador (SM) y su recepción.",
         // Mismo permiso que las OP: la SM se genera desde la OP.
         section: "operation",
       },

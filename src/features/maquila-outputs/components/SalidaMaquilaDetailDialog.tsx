@@ -18,7 +18,7 @@ import { useSalidaMaquila } from "../hooks/useSalidaMaquila";
 import { useSalidaMaquilaRegreso } from "../hooks/useSalidaMaquilaRegreso";
 import { SALIDA_MAQUILA_STATUS_CONFIG } from "../constants/salidaMaquilaStatus";
 import { puedeCancelarSalidaMaquila } from "../utils/salidaMaquilaDocumentos";
-import { salidaMaquilaFolio } from "../constants/salidaMaquilaOrigen";
+import { salidaMaquilaFolio, salidaMaquilaOrigen, salidaMaquilaSupplierLabel } from "../constants/salidaMaquilaOrigen";
 import { SalidaMaquilaActions } from "./SalidaMaquilaActions";
 import { SalidaMaquilaOrigenLink } from "./SalidaMaquilaOrigenLink";
 import { SalidaMaquilaDocumentos } from "./SalidaMaquilaDocumentos";
@@ -42,13 +42,14 @@ export function SalidaMaquilaDetailDialog({
   const { data, isLoading, isInitialError, isDefinitiveError } = useSalidaMaquila(id);
   // Qué regresó de cada renglón (de sus recepciones).
   const { porRenglon } = useSalidaMaquilaRegreso(data);
+  const supplierLabel = salidaMaquilaSupplierLabel(data ? salidaMaquilaOrigen(data) : null);
 
   return (
     <MainDialog
       open={id !== null}
       onOpenChange={(open) => !open && onClose()}
       title={data ? `Salida a maquila ${salidaMaquilaFolio(data)}` : "Salida a maquila"}
-      description="Prendas que salieron a confeccionarse con un maquilero."
+      description={`Prendas que salieron a confeccionarse con un ${supplierLabel.toLowerCase()}.`}
       maxWidth="820px"
     >
       {isLoading ? (
@@ -94,7 +95,7 @@ export function SalidaMaquilaDetailDialog({
             <InfoField label="Origen">
               <SalidaMaquilaOrigenLink salida={data} />
             </InfoField>
-            <InfoField label="Maquilero">{textOrDash(data.centro_confeccion_nombre)}</InfoField>
+            <InfoField label={supplierLabel}>{textOrDash(data.centro_confeccion_nombre)}</InfoField>
             <InfoField label="Envío">{formatShortCalendarDate(data.fecha_envio)}</InfoField>
             <InfoField label="Compromiso">{formatShortCalendarDate(data.fecha_compromiso)}</InfoField>
             <InfoField label="Recibida">

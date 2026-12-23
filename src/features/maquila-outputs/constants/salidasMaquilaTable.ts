@@ -12,8 +12,8 @@ import { SALIDA_MAQUILA_ORIGEN_VALUES } from "./salidaMaquilaOrigen";
  * nombres de parámetro del backend (`GET /produccion/salidas-maquila/`). Todo
  * PURO.
  *
- * - **Filtros**: `origen` (OP/OB/OR, EC-911), la OP concreta y el maquilero, en
- *   la barra de arriba. Sin `ob` ni `orden_r`: nada enlaza al listado con ellos
+ * - **Filtros**: `origen` (OP/OB/OR, EC-911), la OP concreta y el maquilero o
+ *   bordador, en la barra de arriba. Sin `ob` ni `orden_r`: nada enlaza al listado con ellos
  *   y sus catálogos piden `R-PRODUCCION-OB`/`-OR`, que quien ve SM puede no
  *   tener; las SM de una OB u OR se ven en su detalle.
  * - **Pestaña** (`?tab=`; "En maquila" sin parámetro): un solo `estatus`.

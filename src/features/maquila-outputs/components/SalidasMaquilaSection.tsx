@@ -10,7 +10,11 @@ import { OrderChip, SheetSection } from "@/src/features/orders/components/OrderS
 import { formatAmountNoCurrency, formatQuantityValue } from "@/src/utils/formatCurrency";
 import { formatShortCalendarDate } from "@/src/utils/formatDate";
 import { SALIDA_MAQUILA_STATUS_CONFIG } from "../constants/salidaMaquilaStatus";
-import { SALIDA_MAQUILA_ORIGENES, salidaMaquilaFolio } from "../constants/salidaMaquilaOrigen";
+import {
+  SALIDA_MAQUILA_ORIGENES,
+  salidaMaquilaFolio,
+  salidaMaquilaSupplierLabel,
+} from "../constants/salidaMaquilaOrigen";
 import { useSalidaMaquilaAccess } from "../hooks/useSalidaMaquilaAccess";
 import { useSalidasMaquila } from "../hooks/useSalidasMaquila";
 import type { SalidaMaquilaOrigen } from "../interfaces/salida-maquila.interface";
@@ -76,7 +80,7 @@ function SalidasMaquilaSectionContent({
     <SheetSection
       icon={<EmbarquesIcon className="w-5 h-5" />}
       title="Salidas a maquila"
-      subtitle={`Prendas de esta ${origen} que salieron a confeccionarse con un maquilero.`}
+      subtitle={`Prendas de esta ${origen} que salieron a confeccionarse con un ${salidaMaquilaSupplierLabel(origen).toLowerCase()}.`}
       badges={
         salidas.length > 0 ? (
           <>
