@@ -2,7 +2,8 @@ export interface Currency {
   id: number;
   codigo_iso: string;
   nombre: string;
-  simbolo: string;
+  /** `null` en monedas guardadas sin símbolo. */
+  simbolo: string | null;
   decimales: number;
   activo: boolean;
   created_at: string;

@@ -44,7 +44,7 @@ export function useCurrencyForm({ onSuccess, currencyToEdit }: UseCurrencyFormPa
     return {
       nombre: currencyToEdit.nombre,
       codigo_iso: currencyToEdit.codigo_iso,
-      simbolo: currencyToEdit.simbolo,
+      simbolo: currencyToEdit.simbolo ?? "",
       decimales: currencyToEdit.decimales,
     };
   }, [currencyToEdit, emptyValues]);
@@ -102,11 +102,12 @@ export function useCurrencyForm({ onSuccess, currencyToEdit }: UseCurrencyFormPa
   };
 
   // Valida todo el formulario en submit y crea un mapa de errores por campo.
-  const validateForm = (values: CurrencyFormValues) => {
+  // Devuelve los valores ya recortados, que son los que se envían, o `null`.
+  const validateForm = (values: CurrencyFormValues): CurrencyFormValues | null => {
     const parsed = CurrencyFormSchema.safeParse(values);
     if (parsed.success) {
       setClientErrors({});
-      return true;
+      return parsed.data;
     }
 
     const nextErrors: Partial<Record<CurrencyFormField, string>> = {};
@@ -118,7 +119,7 @@ export function useCurrencyForm({ onSuccess, currencyToEdit }: UseCurrencyFormPa
       nextErrors[field] = issue.message;
     });
     setClientErrors(nextErrors);
-    return false;
+    return null;
   };
 
   // Prioriza errores de backend sobre errores de cliente en la UI.
@@ -133,18 +134,19 @@ export function useCurrencyForm({ onSuccess, currencyToEdit }: UseCurrencyFormPa
     onSubmit: async ({ value }) => {
       setServerErrors({});
 
-      if (!validateForm(value)) {
+      const values = validateForm(value);
+      if (!values) {
         return;
       }
 
       try {
         if (isEditing && currencyToEdit) {
-          await updateCurrency({ ...currencyToEdit, ...value });
+          await updateCurrency({ ...currencyToEdit, ...values });
           onSuccess();
           return;
         }
 
-        await createCurrency(value);
+        await createCurrency(values);
         form.reset(emptyValues);
         setClientErrors({});
         setServerErrors({});
