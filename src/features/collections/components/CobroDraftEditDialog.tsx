@@ -13,9 +13,11 @@ import { useGuardedQuery } from "@/src/hooks/useGuardedQuery";
 import { isNotFoundError } from "@/src/utils/drfWriteErrors";
 import { useCuentasPorCobrar } from "@/src/features/accounts-receivable/hooks/useCuentasPorCobrar";
 import { COBRO_DIALOG_TOAST_ID, cobroDetailOptions } from "../hooks/cobroDetailOptions";
+import { useCobroWritePending } from "../hooks/useCobroWritePending";
 import { buildCxcIndex, cobroLabel, toCobroRow, type CobroRow } from "../utils/collection.utils";
 import {
   COBRO_DRAFT_NOT_DRAFT_MESSAGE,
+  COBRO_WRITE_PENDING_MESSAGE,
   cobroBankAccountLabel,
   cobroToFormValues,
 } from "../utils/cobroDraft";
@@ -40,6 +42,9 @@ interface CobroDraftEditDialogProps {
  * una fila vieja se perdería lo que se guardó en otra sesión. Una relectura
  * mientras se edita no pisa lo capturado, y cada apertura monta un formulario
  * nuevo (`key`).
+ *
+ * Aunque el diálogo no se cierra mientras guarda, sí se puede salir de la ruta
+ * (Atrás): al volver, `DraftGate` espera a que termine esa escritura (EC-1167).
  *
  * Moneda y saldo de cada línea salen del listado completo de CxC (la misma
  * entrada de caché que el detalle): el formulario espera a que cargue, porque
@@ -74,22 +79,48 @@ export function CobroDraftEditDialog({ cobro, open, onOpenChange }: CobroDraftEd
       maxWidth={DIALOG_WIDTH_SECTIONED_FORM}
     >
       {open && draft && (
-        <DraftLoader key={session.id} cobroId={draft.id} onDone={close} submitLockRef={submitLockRef} />
+        <DraftGate key={session.id} cobroId={draft.id} onDone={close} submitLockRef={submitLockRef} />
       )}
     </MainDialog>
   );
 }
 
-/** Espera el borrador fresco y el listado de CxC, y monta el formulario. */
-function DraftLoader({
-  cobroId,
-  onDone,
-  submitLockRef,
-}: {
+interface DraftLoaderProps {
   cobroId: number;
   onDone: () => void;
   submitLockRef: RefObject<boolean>;
-}) {
+}
+
+/**
+ * Si al abrir sigue en curso otra escritura de ese cobro (guardar, aplicar,
+ * eliminar o cancelar, de antes de salir de la ruta), espera a que termine, bien
+ * o mal, antes de leer: una lectura previa traería las líneas de antes, y guardar
+ * las reemplaza todas. Se decide al ABRIR: el guardado de esta apertura no
+ * desmonta el formulario. Mientras espera se puede cerrar, porque el candado del
+ * cierre es de esta apertura y no está tomado.
+ *
+ * Va aparte de `DraftLoader`, y no como `enabled: false` en su consulta: el
+ * detalle de abajo lee la misma llave, y esa lectura contaría como de esta apertura.
+ */
+function DraftGate(props: DraftLoaderProps) {
+  const isWriting = useCobroWritePending(props.cobroId);
+  const [isWaiting, setIsWaiting] = useState(isWriting);
+  if (isWaiting && !isWriting) setIsWaiting(false);
+
+  if (!isWaiting) return <DraftLoader {...props} />;
+  return (
+    <div role="status">
+      <Loader
+        className="py-12 text-center"
+        title={COBRO_WRITE_PENDING_MESSAGE}
+        message="El borrador se abrirá cuando termine. Puedes cerrar esta ventana mientras tanto."
+      />
+    </div>
+  );
+}
+
+/** Espera el borrador fresco y el listado de CxC, y monta el formulario. */
+function DraftLoader({ cobroId, onDone, submitLockRef }: DraftLoaderProps) {
   const { cuentas, hasLoaded, isInitialError: isErrorCxc } = useCuentasPorCobrar();
   const { data, dataUpdatedAt, errorUpdatedAt, isFetchedAfterMount } = useGuardedQuery(
     cobroDetailOptions(cobroId),

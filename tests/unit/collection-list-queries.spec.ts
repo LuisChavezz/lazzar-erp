@@ -85,9 +85,10 @@ const STUBS = {
  * `"cancel-rep"`): `hold` la retiene hasta `__release(clave)`, `fail` responde
  * con error, `reject`, con un 400 por campo, `missing`, con un 404, `forbidden`,
  * con un 403 y `cut` aplica el cambio pero se corta sin respuesta. Una lista retenida responde con las
- * filas de cuando SALIÓ, como un servidor lento. `afterWrite` es el modo que
+ * filas de cuando SALIÓ, como un servidor lento; con `old`, también cualquier otra
+ * lectura. `afterWrite` es el modo que
  * toman todas las lecturas de cobros en cuanto el servidor aplica una escritura.
- * `__hidden[clave]` son los ids que esa lista no trae. Las escrituras responden
+ * `__hidden[clave]` son los ids que esa lista (o `"cxc"`) no trae. Las escrituras responden
  * sin la factura de cada línea ni `facturas_ppd`.
  *
  * El alta es idempotente como la de nucleo-erp (EC-1031): guarda cada envío
@@ -178,10 +179,15 @@ const HARNESS = `
       answer();
       return Promise.reject(new AxiosError("Network Error", "ERR_NETWORK"));
     }
-    if (mode !== "hold") return Promise.resolve().then(ok);
+    if (mode !== "hold" && mode !== "old") return Promise.resolve().then(ok);
+    var old = mode === "old" ? ok() : null;
     return new Promise(function (resolve, reject) {
       (window.__waiting[key] = window.__waiting[key] || []).push(function (status) {
-        status ? reject(httpError(status, { detail: "No encontrado." })) : resolve(ok());
+        if (status === "cut") {
+          answer();
+          return reject(new AxiosError("Network Error", "ERR_NETWORK"));
+        }
+        status ? reject(httpError(status, { detail: "No encontrado." })) : resolve(old || ok());
       });
     });
   };
@@ -310,7 +316,10 @@ const HARNESS = `
       if (parts[1]) return Promise.resolve({ data: cxcs.find(function (cxc) { return cxc.id === id; }) });
       window.__cxcReads += 1;
       return respond("cxc", function () {
-        return cxcs.filter(function (cxc) { return !data.cliente || cxc.cliente === data.cliente; });
+        return cxcs.filter(function (cxc) {
+          return (!data.cliente || cxc.cliente === data.cliente)
+            && (window.__hidden.cxc || []).indexOf(cxc.id) === -1;
+        });
       });
     }
     if (parts[0] === "clientes-contabilidad") {
@@ -326,7 +335,10 @@ const HARNESS = `
     }
     return Promise.reject(new Error("sin simular: " + method + " " + url));
   };
-  /** Responde a las peticiones retenidas de esa clave; con status, con ese error. */
+  /**
+   * Responde a las peticiones retenidas de esa clave; con status, con ese error, y
+   * con "cut" aplica el cambio pero se corta sin respuesta.
+   */
   window.__release = function (key, status) {
     window.__mode[key] = "ok";
     (window.__waiting[key] || []).splice(0).forEach(function (answer) { answer(status); });
@@ -335,16 +347,22 @@ const HARNESS = `
     defaultOptions: { queries: { staleTime: 900000, retryDelay: 1, refetchOnWindowFocus: false } }
   });
   var session = { expires: "2099-01-01T00:00:00.000Z", user: window.__user };
+  // Cobros es una ruta: \`__showList(false)\` la desmonta, como Atrás, con la misma caché.
+  var ListRoute = function () {
+    var shown = React.useState(true);
+    window.__showList = shown[1];
+    return shown[0] ? h(List) : h("p", null, "Otra pantalla");
+  };
   ReactDOMClient.createRoot(document.getElementById("root")).render(
     h(Theme, null,
       h(SessionProvider, { session: session, refetchOnWindowFocus: false },
         h(Query.QueryClientProvider, { client: window.__client },
-          h(List),
+          h(ListRoute),
           window.__cxcId ? h("section", { "data-testid": "cxc" }, h(CxcSection, { cuentaId: window.__cxcId })) : null,
           h(Toaster)))));
 `;
 
-type Mode = Record<string, "ok" | "hold" | "fail" | "reject" | "missing" | "forbidden" | "cut">;
+type Mode = Record<string, "ok" | "hold" | "old" | "fail" | "reject" | "missing" | "forbidden" | "cut">;
 interface HarnessWindow {
   __mode: Mode;
   __hidden: Record<string, number[]>;
@@ -357,7 +375,8 @@ interface HarnessWindow {
   __exports: { name: string; text: string }[];
   __pdfs: { brand: string; title: string; rows: number }[];
   __setValues: (id: number, values: Record<string, unknown>) => void;
-  __release: (key: string, status?: number) => void;
+  __release: (key: string, status?: number | "cut") => void;
+  __showList: (shown: boolean) => void;
   __client: {
     invalidateQueries: (filters: { queryKey: string[] }) => Promise<void>;
     getQueriesData: (filters: { queryKey: string[] }) => [unknown[], { id: number }[] | undefined][];
@@ -453,9 +472,10 @@ const forgetRequests = (page: Page) =>
   page.evaluate(() => {
     (window as unknown as HarnessWindow).__requests = [];
   });
-const release = (page: Page, key: string, status?: number) =>
+const release = (page: Page, key: string, status?: number | "cut") =>
   page.evaluate(
-    ([k, s]) => (window as unknown as HarnessWindow).__release(k as string, s as number | undefined),
+    ([k, s]) =>
+      (window as unknown as HarnessWindow).__release(k as string, s as number | "cut" | undefined),
     [key, status] as const,
   );
 const invalidate = (page: Page, key: string) =>
@@ -1762,4 +1782,134 @@ test.describe("otra acción sobre el MISMO registro", () => {
     await expect(page.getByText("REP del cobro COB-77 timbrado")).toBeVisible();
     expect(await writesOf(page, "stamp")).toHaveLength(1);
   });
+});
+
+/**
+ * EC-1167: guardar un borrador reemplaza TODAS sus líneas, así que «Editar» no
+ * puede partir de lo leído antes de que termine otra escritura del
+ * mismo cobro. El borrador 3 tiene 100 y una visita anterior guarda 42.
+ */
+test.describe("un cambio anterior del mismo cobro sigue en curso", () => {
+  const WAITING = "Todavía se está procesando un cambio anterior de este cobro";
+  const amount = (page: Page) => top(page).getByLabel("Importe a aplicar");
+  const saveDraft = (page: Page) => top(page).getByRole("button", { name: "Guardar borrador" });
+  const amountsOf = async (page: Page) =>
+    (await writesOf(page, "save")).map(([, , payload]) => [
+      payload?.estatus,
+      ...(payload?.cobro_detalles as { importe_aplicado: string }[]).map((line) => line.importe_aplicado),
+    ]);
+  /** Lo que quedó pendiente en la página ya se aplicó. */
+  const settle = (page: Page) => page.waitForTimeout(200);
+  /** Sale de Cobros (Atrás) y vuelve, con la misma caché. */
+  const leaveAndReturn = async (page: Page) => {
+    const show = (shown: boolean) =>
+      page.evaluate((next) => (window as unknown as HarnessWindow).__showList(next), shown);
+    await show(false);
+    await expect(page.getByText("Otra pantalla")).toBeVisible();
+    await expect(dialogs(page)).toHaveCount(0);
+    await show(true);
+    await expect(menu(page, 3)).toBeVisible();
+  };
+  const typeAndSave = async (page: Page) => {
+    await openAction(page, 3, "Editar");
+    await expect(amount(page)).toHaveValue("100.00");
+    await amount(page).fill("42");
+    await saveDraft(page).click();
+    await expect.poll(async () => (await writesOf(page, "save")).length).toBe(1);
+  };
+  /** Guarda 42, sale con el `PATCH` retenido y vuelve. */
+  const leaveWhileSaving = async (page: Page) => {
+    await open(page, { mode: { save: "hold" } });
+    await typeAndSave(page);
+    await leaveAndReturn(page);
+  };
+  /** Dispara `action` (con su botón `confirm`), sale con ella retenida y vuelve. */
+  const leaveDuring = async (page: Page, key: string, action: string, confirm: string) => {
+    await open(page, { mode: { [key]: "hold" } });
+    await openAction(page, 3, action);
+    await top(page).getByRole("button", { name: confirm }).click();
+    await expect.poll(async () => (await writesOf(page, key)).length).toBe(1);
+    await leaveAndReturn(page);
+  };
+
+  test("editar espera al guardado, abre con sus líneas y guardar las conserva", async ({ page }) => {
+    await leaveWhileSaving(page);
+    await openAction(page, 3, "Editar");
+    await settle(page);
+    await expect(amount(page)).toHaveCount(0);
+    await expect(top(page)).toContainText(WAITING);
+
+    await release(page, "save");
+    await expect(amount(page)).toHaveValue("42.00");
+    await saveDraft(page).click();
+    await expect(dialogs(page)).toHaveCount(1);
+    expect(await amountsOf(page)).toEqual([["Borrador", "42.00"], ["Borrador", "42.00"]]);
+  });
+
+  test("si el guardado anterior falla, editar abre con lo que sigue guardado", async ({ page }) => {
+    await leaveWhileSaving(page);
+    await openAction(page, 3, "Editar");
+    await expect(top(page)).toContainText(WAITING);
+    await setValues(page, 3, { observaciones: "vigente" });
+    await release(page, "save", 500);
+    await expect(amount(page)).toHaveValue("100.00");
+    await expect(top(page).getByText("vigente")).toBeVisible();
+  });
+
+  test("editar mientras se aplica: espera y dice que ya no está en borrador", async ({ page }) => {
+    await leaveDuring(page, "save", "Aplicar", "Aplicar cobro");
+    await openAction(page, 3, "Editar");
+    await settle(page);
+    await expect(top(page)).toContainText(WAITING);
+    await release(page, "save");
+    await expect(top(page)).toContainText("El cobro ya no está en borrador.");
+    await expect(amount(page)).toHaveCount(0);
+  });
+
+  test("editar mientras se elimina: espera y se cierra porque ya no existe", async ({ page }) => {
+    await leaveDuring(page, "delete", "Eliminar", "Eliminar borrador");
+    // Una lectura que salió antes de eliminarse tampoco abre el formulario.
+    await setMode(page, { delete: "hold", detail: "old" });
+    await openAction(page, 3, "Editar");
+    await settle(page);
+    await expect(top(page)).toContainText(WAITING);
+    await setMode(page, {});
+    await release(page, "delete");
+    await settle(page);
+    await release(page, "detail");
+    await expect(gone(page, 3)).toBeVisible();
+    await expect(dialogs(page)).toHaveCount(0);
+  });
+
+  const closings: [string, string, (page: Page) => Promise<void>][] = [
+    ["Editar", "la X", (page) => top(page).getByRole("button", { name: "Cerrar diálogo" }).click()],
+    ["Editar", "Escape", (page) => page.keyboard.press("Escape")],
+    ["Editar", "«Cerrar»", (page) => top(page).getByRole("button", { name: "Cerrar", exact: true }).click()],
+  ];
+  for (const [action, how, close] of closings) {
+    test(`«${action}» se puede cerrar con ${how} mientras espera, y al reabrir vuelve a esperar`, async ({ page }) => {
+      await leaveWhileSaving(page);
+      await openAction(page, 3, action);
+      await expect(top(page)).toContainText(WAITING);
+      await close(page);
+      await expect(dialogs(page)).toHaveCount(1);
+      await detail(page).getByRole("button", { name: action, exact: true }).click();
+      await expect(top(page)).toContainText(WAITING);
+    });
+  }
+
+  test("el guardado de esta apertura no desmonta el formulario", async ({ page }) => {
+    await open(page, { mode: { save: "hold" } });
+    await typeAndSave(page);
+    await settle(page);
+    await expect(amount(page)).toHaveValue("42");
+    await expect(top(page)).not.toContainText(WAITING);
+    // Tampoco se cierra a medio guardar, y un rechazo conserva lo capturado.
+    await page.keyboard.press("Escape");
+    await expect(dialogs(page)).toHaveCount(2);
+    await release(page, "save", 400);
+    await expect(saveDraft(page)).toBeEnabled();
+    await expect(amount(page)).toHaveValue("42");
+  });
+
 });

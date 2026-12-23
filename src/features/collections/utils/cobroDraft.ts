@@ -62,6 +62,10 @@ export const COBRO_APPLY_CHANGED_MESSAGE =
 
 export const COBRO_DRAFT_NOT_DRAFT_MESSAGE = "El cobro ya no está en borrador.";
 
+/** Otra escritura del mismo cobro sigue en curso (`useCobroWritePending`, EC-1167). */
+export const COBRO_WRITE_PENDING_MESSAGE =
+  "Todavía se está procesando un cambio anterior de este cobro.";
+
 /**
  * Borrador cuya cuenta bancaria se desactivó: el backend solo acepta cuentas
  * activas en `cuenta_bancaria`, así que no se guarda ni se aplica hasta elegir
