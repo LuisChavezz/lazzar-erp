@@ -115,5 +115,7 @@ export const useCobroAction = <TResult extends { cobro?: Cobro }, TVariables = v
     });
   }) as CobroActionTrigger<TVariables, TResult>;
 
-  return { trigger, isRunning, isIdle };
+  // `isRunning` cuenta la acción de ESTE cobro la haya disparado quien sea, también
+  // una visita anterior a la ruta; `isOwnRunning`, solo la de esta instancia.
+  return { trigger, isRunning, isOwnRunning: mutation.isPending, isIdle };
 };

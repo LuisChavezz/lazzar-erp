@@ -57,11 +57,15 @@ export type ApplyCobroDraftResult =
  * - Al terminar bien escribe `estatus` y `folio` y relee todo lo que mueve un
  *   cobro aplicado. Ante un error se releen el cobro (listas y detalle) y las CxC
  *   (saldos que cambiaron por debajo); sin respuesta, todo el conjunto.
+ *
+ * No espera a otras escrituras del cobro: el diálogo no debe llamar a `apply`
+ * mientras haya una (`isCobroWritePending`, EC-1167). `isApplying` es solo la
+ * aplicación que disparó ESTA instancia.
  */
 export const useApplyCobroDraft = (cobroId: number) => {
   const queryClient = useQueryClient();
 
-  const { trigger: apply, isRunning: isApplying, isIdle } = useCobroAction<
+  const { trigger: apply, isOwnRunning: isApplying } = useCobroAction<
     ApplyCobroDraftResult,
     { confirmed: CobroApplyTerms }
   >({
@@ -99,5 +103,5 @@ export const useApplyCobroDraft = (cobroId: number) => {
     },
   });
 
-  return { apply, isApplying, isIdle };
+  return { apply, isApplying };
 };

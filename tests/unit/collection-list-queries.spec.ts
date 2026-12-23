@@ -85,9 +85,10 @@ const STUBS = {
  * `"cancel-rep"`): `hold` la retiene hasta `__release(clave)`, `fail` responde
  * con error, `reject`, con un 400 por campo, `missing`, con un 404, `forbidden`,
  * con un 403 y `cut` aplica el cambio pero se corta sin respuesta. Una lista retenida responde con las
- * filas de cuando SALIÓ, como un servidor lento. `afterWrite` es el modo que
+ * filas de cuando SALIÓ, como un servidor lento; con `old`, también cualquier otra
+ * lectura. `afterWrite` es el modo que
  * toman todas las lecturas de cobros en cuanto el servidor aplica una escritura.
- * `__hidden[clave]` son los ids que esa lista no trae. Las escrituras responden
+ * `__hidden[clave]` son los ids que esa lista (o `"cxc"`) no trae. Las escrituras responden
  * sin la factura de cada línea ni `facturas_ppd`.
  *
  * El alta es idempotente como la de nucleo-erp (EC-1031): guarda cada envío
@@ -178,10 +179,15 @@ const HARNESS = `
       answer();
       return Promise.reject(new AxiosError("Network Error", "ERR_NETWORK"));
     }
-    if (mode !== "hold") return Promise.resolve().then(ok);
+    if (mode !== "hold" && mode !== "old") return Promise.resolve().then(ok);
+    var old = mode === "old" ? ok() : null;
     return new Promise(function (resolve, reject) {
       (window.__waiting[key] = window.__waiting[key] || []).push(function (status) {
-        status ? reject(httpError(status, { detail: "No encontrado." })) : resolve(ok());
+        if (status === "cut") {
+          answer();
+          return reject(new AxiosError("Network Error", "ERR_NETWORK"));
+        }
+        status ? reject(httpError(status, { detail: "No encontrado." })) : resolve(old || ok());
       });
     });
   };
@@ -310,7 +316,10 @@ const HARNESS = `
       if (parts[1]) return Promise.resolve({ data: cxcs.find(function (cxc) { return cxc.id === id; }) });
       window.__cxcReads += 1;
       return respond("cxc", function () {
-        return cxcs.filter(function (cxc) { return !data.cliente || cxc.cliente === data.cliente; });
+        return cxcs.filter(function (cxc) {
+          return (!data.cliente || cxc.cliente === data.cliente)
+            && (window.__hidden.cxc || []).indexOf(cxc.id) === -1;
+        });
       });
     }
     if (parts[0] === "clientes-contabilidad") {
@@ -326,7 +335,10 @@ const HARNESS = `
     }
     return Promise.reject(new Error("sin simular: " + method + " " + url));
   };
-  /** Responde a las peticiones retenidas de esa clave; con status, con ese error. */
+  /**
+   * Responde a las peticiones retenidas de esa clave; con status, con ese error, y
+   * con "cut" aplica el cambio pero se corta sin respuesta.
+   */
   window.__release = function (key, status) {
     window.__mode[key] = "ok";
     (window.__waiting[key] || []).splice(0).forEach(function (answer) { answer(status); });
@@ -335,16 +347,22 @@ const HARNESS = `
     defaultOptions: { queries: { staleTime: 900000, retryDelay: 1, refetchOnWindowFocus: false } }
   });
   var session = { expires: "2099-01-01T00:00:00.000Z", user: window.__user };
+  // Cobros es una ruta: \`__showList(false)\` la desmonta, como Atrás, con la misma caché.
+  var ListRoute = function () {
+    var shown = React.useState(true);
+    window.__showList = shown[1];
+    return shown[0] ? h(List) : h("p", null, "Otra pantalla");
+  };
   ReactDOMClient.createRoot(document.getElementById("root")).render(
     h(Theme, null,
       h(SessionProvider, { session: session, refetchOnWindowFocus: false },
         h(Query.QueryClientProvider, { client: window.__client },
-          h(List),
+          h(ListRoute),
           window.__cxcId ? h("section", { "data-testid": "cxc" }, h(CxcSection, { cuentaId: window.__cxcId })) : null,
           h(Toaster)))));
 `;
 
-type Mode = Record<string, "ok" | "hold" | "fail" | "reject" | "missing" | "forbidden" | "cut">;
+type Mode = Record<string, "ok" | "hold" | "old" | "fail" | "reject" | "missing" | "forbidden" | "cut">;
 interface HarnessWindow {
   __mode: Mode;
   __hidden: Record<string, number[]>;
@@ -357,7 +375,8 @@ interface HarnessWindow {
   __exports: { name: string; text: string }[];
   __pdfs: { brand: string; title: string; rows: number }[];
   __setValues: (id: number, values: Record<string, unknown>) => void;
-  __release: (key: string, status?: number) => void;
+  __release: (key: string, status?: number | "cut") => void;
+  __showList: (shown: boolean) => void;
   __client: {
     invalidateQueries: (filters: { queryKey: string[] }) => Promise<void>;
     getQueriesData: (filters: { queryKey: string[] }) => [unknown[], { id: number }[] | undefined][];
@@ -453,9 +472,10 @@ const forgetRequests = (page: Page) =>
   page.evaluate(() => {
     (window as unknown as HarnessWindow).__requests = [];
   });
-const release = (page: Page, key: string, status?: number) =>
+const release = (page: Page, key: string, status?: number | "cut") =>
   page.evaluate(
-    ([k, s]) => (window as unknown as HarnessWindow).__release(k as string, s as number | undefined),
+    ([k, s]) =>
+      (window as unknown as HarnessWindow).__release(k as string, s as number | "cut" | undefined),
     [key, status] as const,
   );
 const invalidate = (page: Page, key: string) =>
@@ -1081,12 +1101,17 @@ test.describe("acciones", () => {
   });
 
   test("eliminar un borrador cierra sus diálogos, sin leer su detalle ni decir que «ya no existe»", async ({ page }) => {
-    await open(page, { search: "?cliente=8" });
+    await open(page, { search: "?cliente=8", mode: { delete: "hold" } });
     await openAction(page, 3, "Eliminar");
     await top(page).getByRole("button", { name: "Eliminar borrador" }).click();
+    await expect.poll(async () => (await writesOf(page, "delete")).length).toBe(1);
+    await release(page, "delete");
     await expect(page.getByText("Borrador #3 eliminado")).toBeVisible();
     await expect(dialogs(page)).toHaveCount(0);
     await expect(menu(page, 3)).toHaveCount(0);
+    // Tiempo para una lectura de más, que daría 404.
+    await page.waitForTimeout(200);
+    expect((await state(page)).details).toEqual([3, 3]);
     await page.getByRole("button", { name: "Limpiar filtros" }).click();
     await expect(menu(page, 1)).toBeVisible();
     await expect(menu(page, 3)).toHaveCount(0);
@@ -1762,4 +1787,453 @@ test.describe("otra acción sobre el MISMO registro", () => {
     await expect(page.getByText("REP del cobro COB-77 timbrado")).toBeVisible();
     expect(await writesOf(page, "stamp")).toHaveLength(1);
   });
+});
+
+/**
+ * EC-1167: guardar un borrador reemplaza TODAS sus líneas, así que ni «Editar» ni
+ * «Aplicar» pueden partir de lo leído antes de que termine otra escritura del
+ * mismo cobro. El borrador 3 tiene 100 y una visita anterior guarda 42.
+ */
+test.describe("un cambio anterior del mismo cobro sigue en curso", () => {
+  const WAITING = "Todavía se está procesando un cambio anterior de este cobro";
+  const amount = (page: Page) => top(page).getByLabel("Importe a aplicar");
+  const saveDraft = (page: Page) => top(page).getByRole("button", { name: "Guardar borrador" });
+  const confirmApply = (page: Page) => top(page).getByRole("button", { name: "Aplicar cobro" });
+  const amountsOf = async (page: Page) =>
+    (await writesOf(page, "save")).map(([, , payload]) => [
+      payload?.estatus,
+      ...(payload?.cobro_detalles as { importe_aplicado: string }[]).map((line) => line.importe_aplicado),
+    ]);
+  /** Lo que quedó pendiente en la página ya se aplicó. */
+  const settle = (page: Page) => page.waitForTimeout(200);
+  /** Sale de Cobros (Atrás) y vuelve, con la misma caché. */
+  const leaveAndReturn = async (page: Page) => {
+    const show = (shown: boolean) =>
+      page.evaluate((next) => (window as unknown as HarnessWindow).__showList(next), shown);
+    await show(false);
+    await expect(page.getByText("Otra pantalla")).toBeVisible();
+    await expect(dialogs(page)).toHaveCount(0);
+    await show(true);
+    await expect(menu(page, 3)).toBeVisible();
+  };
+  const typeAndSave = async (page: Page) => {
+    await openAction(page, 3, "Editar");
+    await expect(amount(page)).toHaveValue("100.00");
+    await amount(page).fill("42");
+    await saveDraft(page).click();
+    await expect.poll(async () => (await writesOf(page, "save")).length).toBe(1);
+  };
+  /** Guarda 42, sale con el `PATCH` retenido y vuelve. */
+  const leaveWhileSaving = async (page: Page) => {
+    await open(page, { mode: { save: "hold" } });
+    await typeAndSave(page);
+    await leaveAndReturn(page);
+  };
+  /** Dispara `action` (con su botón `confirm`), sale con ella retenida y vuelve. */
+  const leaveDuring = async (page: Page, key: string, action: string, confirm: string) => {
+    await open(page, { mode: { [key]: "hold" } });
+    await openAction(page, 3, action);
+    await top(page).getByRole("button", { name: confirm }).click();
+    await expect.poll(async () => (await writesOf(page, key)).length).toBe(1);
+    await leaveAndReturn(page);
+  };
+
+  test("editar espera al guardado, abre con sus líneas y guardar las conserva", async ({ page }) => {
+    await leaveWhileSaving(page);
+    await openAction(page, 3, "Editar");
+    await settle(page);
+    await expect(amount(page)).toHaveCount(0);
+    await expect(top(page)).toContainText(WAITING);
+
+    await release(page, "save");
+    await expect(amount(page)).toHaveValue("42.00");
+    await saveDraft(page).click();
+    await expect(dialogs(page)).toHaveCount(1);
+    expect(await amountsOf(page)).toEqual([["Borrador", "42.00"], ["Borrador", "42.00"]]);
+  });
+
+  test("aplicar no envía nada mientras tanto y después pide confirmar con las líneas nuevas", async ({ page }) => {
+    await leaveWhileSaving(page);
+    await openAction(page, 3, "Aplicar");
+    await settle(page);
+    await expect(confirmApply(page)).toBeDisabled();
+    await expect(top(page)).toContainText(WAITING);
+
+    await release(page, "save");
+    await expect(confirmApply(page)).toBeEnabled();
+    await expect(top(page)).not.toContainText(WAITING);
+    // Terminar la espera no confirma por el usuario.
+    await settle(page);
+    expect(await amountsOf(page)).toEqual([["Borrador", "42.00"]]);
+
+    await confirmApply(page).click();
+    await expect(top(page)).toContainText("El borrador cambió desde que abriste esta confirmación");
+    await expect(top(page).locator("li")).toHaveText([/^F-3.*42\.00/]);
+    expect(await amountsOf(page)).toEqual([["Borrador", "42.00"]]);
+    await confirmApply(page).click();
+    await expect(page.getByText("Cobro COB-3 aplicado")).toBeVisible();
+    expect(await amountsOf(page)).toEqual([["Borrador", "42.00"], ["Aplicado", "42.00"]]);
+  });
+
+  test("aplicar revisa el candado en el clic, antes de que el botón se pinte deshabilitado", async ({ page }) => {
+    await open(page, { mode: { save: "hold" } });
+    await openAction(page, 3, "Aplicar");
+    // En el mismo tick: empieza otra escritura del cobro y se confirma.
+    await page.evaluate(() => {
+      const { __client } = window as unknown as {
+        __client: { getMutationCache: () => { build: (...args: unknown[]) => { execute: (v: unknown) => unknown } } };
+      };
+      void __client
+        .getMutationCache()
+        .build(__client, { mutationKey: ["save-cobro", 3], mutationFn: () => new Promise(() => {}) })
+        .execute(undefined);
+      const buttons = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')];
+      const confirm = buttons.find((button) => button.textContent === "Aplicar cobro")!;
+      if (confirm.disabled) throw new Error("El botón ya estaba deshabilitado");
+      confirm.click();
+    });
+    await expect(top(page)).toContainText(WAITING);
+    await settle(page);
+    expect(await writesOf(page, "save")).toEqual([]);
+    // Solo la lectura de la apertura: tampoco empezó la lectura previa.
+    expect((await state(page)).details).toEqual([3]);
+  });
+
+  test("si el guardado anterior falla, editar abre con lo que sigue guardado", async ({ page }) => {
+    await leaveWhileSaving(page);
+    await openAction(page, 3, "Editar");
+    await expect(top(page)).toContainText(WAITING);
+    await setValues(page, 3, { observaciones: "vigente" });
+    await release(page, "save", 500);
+    await expect(amount(page)).toHaveValue("100.00");
+    await expect(top(page).getByText("vigente")).toBeVisible();
+  });
+
+  test("tras un PATCH sin respuesta, no se usa una lectura que salió antes", async ({ page }) => {
+    await open(page, { mode: { save: "hold" } });
+    await typeAndSave(page);
+    await setMode(page, { save: "hold", detail: "old" });
+    await leaveAndReturn(page);
+    await openAction(page, 3, "Editar");
+    await expect(top(page)).toContainText(WAITING);
+
+    // La revisión del formulario anterior tarda: no es ella quien cancela la lectura.
+    await setMode(page, { all: "hold" });
+    await release(page, "save", "cut");
+    await expect(top(page)).not.toContainText(WAITING);
+    await release(page, "detail");
+    await expect(amount(page)).toHaveValue("42.00");
+    // Al terminar esa revisión, el formulario abierto sigue igual.
+    await release(page, "all");
+    await settle(page);
+    await expect(amount(page)).toHaveValue("42.00");
+  });
+
+  test("editar mientras se aplica: espera y dice que ya no está en borrador", async ({ page }) => {
+    await leaveDuring(page, "save", "Aplicar", "Aplicar cobro");
+    await openAction(page, 3, "Editar");
+    await settle(page);
+    await expect(top(page)).toContainText(WAITING);
+    await release(page, "save");
+    await expect(top(page)).toContainText("El cobro ya no está en borrador.");
+    await expect(amount(page)).toHaveCount(0);
+  });
+
+  test("editar mientras se elimina: espera y se cierra porque ya no existe", async ({ page }) => {
+    await leaveDuring(page, "delete", "Eliminar", "Eliminar borrador");
+    // Una lectura que salió antes de eliminarse tampoco abre el formulario.
+    await setMode(page, { delete: "hold", detail: "old" });
+    await openAction(page, 3, "Editar");
+    await settle(page);
+    await expect(top(page)).toContainText(WAITING);
+    await setMode(page, {});
+    await release(page, "delete");
+    await settle(page);
+    await release(page, "detail");
+    await expect(gone(page, 3)).toBeVisible();
+    await expect(dialogs(page)).toHaveCount(0);
+  });
+
+  test("el detalle abierto mientras se elimina se cierra porque ya no existe", async ({ page }) => {
+    await leaveDuring(page, "delete", "Eliminar", "Eliminar borrador");
+    await setMode(page, { delete: "hold", detail: "old" });
+    const before = (await state(page)).details.length;
+    await openDetail(page, 3);
+    await expect.poll(async () => (await state(page)).details.length).toBe(before + 1);
+    await setMode(page, {});
+    await release(page, "delete");
+    await expect(page.getByText("Borrador #3 eliminado")).toBeVisible();
+    await expect(gone(page, 3)).toBeVisible();
+    await expect(dialogs(page)).toHaveCount(0);
+    // La lectura vieja que llega al final no lo resucita.
+    await release(page, "detail");
+    await settle(page);
+    await expect(dialogs(page)).toHaveCount(0);
+  });
+
+  test.describe("el cobro cambia mientras cargan las CxC", () => {
+    const setKeyMode = (page: Page, key: string, mode: Mode[string]) =>
+      page.evaluate(
+        ([k, m]) => {
+          (window as unknown as HarnessWindow).__mode[k] = m as Mode[string];
+        },
+        [key, mode] as const,
+      );
+    const detailReads = async (page: Page) => (await state(page)).details.length;
+    /** Repite la lectura del detalle, como la revisión del formulario anterior, y espera a que salga. */
+    const reread = async (page: Page) => {
+      const before = await detailReads(page);
+      await page.evaluate(() => {
+        void (window as unknown as HarnessWindow).__client.invalidateQueries({ queryKey: ["cobro-detail"] });
+      });
+      expect(await detailReads(page)).toBeGreaterThan(before);
+    };
+    /** El `PATCH` con 42 se corta, la apertura lee 100 con las CxC retenidas y el backend confirma después. */
+    const confirmLate = async (page: Page) => {
+      await leaveWhileSaving(page);
+      await openAction(page, 3, "Editar");
+      await expect(top(page)).toContainText(WAITING);
+      await setMode(page, { save: "hold", cxc: "hold" });
+      const before = await detailReads(page);
+      await release(page, "save", 504);
+      await expect.poll(() => detailReads(page)).toBeGreaterThan(before);
+      await settle(page);
+      await expect(top(page)).toContainText("Cargando borrador");
+      await setValues(page, 3, {
+        total_cobrado: "42.00",
+        cobro_detalles: [
+          {
+            id: 39, cobro: 3, cxc: 300, importe_aplicado: "42.00", observaciones: null,
+            created_at: "", factura_id: 5300, factura_folio: "F-3",
+          },
+        ],
+      });
+    };
+
+    test("abre con la última lectura, y guardar la conserva", async ({ page }) => {
+      await confirmLate(page);
+      await reread(page);
+      await settle(page);
+      await release(page, "cxc");
+      await expect(amount(page)).toHaveValue("42.00");
+      await saveDraft(page).click();
+      await expect(dialogs(page)).toHaveCount(1);
+      expect((await amountsOf(page)).at(-1)).toEqual(["Borrador", "42.00"]);
+    });
+
+    test("si las CxC llegan durante otra lectura del cobro, también la espera", async ({ page }) => {
+      await confirmLate(page);
+      await setKeyMode(page, "detail", "hold");
+      await reread(page);
+      await release(page, "cxc");
+      await settle(page);
+      await expect(amount(page)).toHaveCount(0);
+      await expect(top(page)).toContainText("Cargando borrador");
+      await release(page, "detail");
+      await expect(amount(page)).toHaveValue("42.00");
+      await saveDraft(page).click();
+      await expect(dialogs(page)).toHaveCount(1);
+      expect((await amountsOf(page)).at(-1)).toEqual(["Borrador", "42.00"]);
+    });
+
+    test("si la última lectura falla, muestra el error y no la anterior", async ({ page }) => {
+      await confirmLate(page);
+      await setKeyMode(page, "detail", "fail");
+      await reread(page);
+      await expect(top(page)).toContainText("No se pudo cargar el borrador");
+      await release(page, "cxc");
+      await settle(page);
+      await expect(amount(page)).toHaveCount(0);
+      await expect(top(page)).toContainText("No se pudo cargar el borrador");
+    });
+
+    test("si ya no es borrador, lo dice sin esperar las CxC", async ({ page }) => {
+      await open(page, { mode: { cxc: "hold" } });
+      await openDetail(page, 3);
+      await setValues(page, 3, { estatus: "Aplicado", folio: "COB-3" });
+      await detail(page).getByRole("button", { name: "Editar", exact: true }).click();
+      await expect(top(page)).toContainText("El cobro ya no está en borrador.");
+    });
+
+    test("ya abierto, ni otra lectura ni un cambio de estatus reinician o quitan el formulario", async ({ page }) => {
+      await open(page);
+      await openAction(page, 3, "Editar");
+      await amount(page).fill("42");
+      await setKeyMode(page, "detail", "hold");
+      await reread(page);
+      await settle(page);
+      await expect(amount(page)).toHaveValue("42");
+      await setValues(page, 3, { estatus: "Aplicado", folio: "COB-3" });
+      await release(page, "detail");
+      await settle(page);
+      await expect(amount(page)).toHaveValue("42");
+      await setKeyMode(page, "detail", "fail");
+      await reread(page);
+      await settle(page);
+      await expect(amount(page)).toHaveValue("42");
+    });
+  });
+
+  // `useCobroAction` distingue la acción propia de la de otra visita solo para
+  // «Aplicar»: el candado del REP sigue contando las dos.
+  for (const [key, id, action, busy] of [
+    ["stamp", 1, "Timbrar REP", "Timbrando…"],
+    ["cancel-rep", 2, "Cancelar REP", "Cancelando…"],
+  ] as const) {
+    test(`«${action}» en curso: al volver no se puede enviar otra vez`, async ({ page }) => {
+      await open(page, { mode: { [key]: "hold" } });
+      const confirm = async () => {
+        if (key === "cancel-rep") {
+          await top(page).locator("select").selectOption("02");
+          await top(page).getByRole("textbox").fill("Se timbró de más");
+        }
+        await top(page).getByRole("button", { name: action }).click();
+      };
+      await openAction(page, id, action);
+      await confirm();
+      await expect.poll(async () => (await writesOf(page, key)).length).toBe(1);
+      await leaveAndReturn(page);
+
+      await openAction(page, id, action);
+      const button = top(page).getByRole("button", { name: busy });
+      await expect(button).toBeDisabled();
+      await button.click({ force: true });
+      await settle(page);
+      expect(await writesOf(page, key)).toHaveLength(1);
+
+      // Al terminar, la lectura previa encuentra el cambio: tampoco se repite.
+      await release(page, key);
+      await expect(top(page).getByRole("button", { name: action })).toBeVisible();
+      await confirm();
+      await expect(dialogs(page)).toHaveCount(1);
+      expect(await writesOf(page, key)).toHaveLength(1);
+    });
+  }
+
+  const closings: [string, string, (page: Page) => Promise<void>][] = [
+    ["Editar", "la X", (page) => top(page).getByRole("button", { name: "Cerrar diálogo" }).click()],
+    ["Editar", "Escape", (page) => page.keyboard.press("Escape")],
+    ["Editar", "«Cerrar»", (page) => top(page).getByRole("button", { name: "Cerrar", exact: true }).click()],
+    ["Aplicar", "Escape", (page) => page.keyboard.press("Escape")],
+    ["Aplicar", "«Volver»", (page) => top(page).getByRole("button", { name: "Volver" }).click()],
+  ];
+  for (const [action, how, close] of closings) {
+    test(`«${action}» se puede cerrar con ${how} mientras espera, y al reabrir vuelve a esperar`, async ({ page }) => {
+      await leaveWhileSaving(page);
+      await openAction(page, 3, action);
+      await expect(top(page)).toContainText(WAITING);
+      await close(page);
+      await expect(dialogs(page)).toHaveCount(1);
+      await detail(page).getByRole("button", { name: action, exact: true }).click();
+      await expect(top(page)).toContainText(WAITING);
+    });
+  }
+
+  test("aplicar con la aplicación anterior en curso también espera y se puede cerrar", async ({ page }) => {
+    await leaveDuring(page, "save", "Aplicar", "Aplicar cobro");
+    await openAction(page, 3, "Aplicar");
+    await expect(top(page)).toContainText(WAITING);
+    await expect(confirmApply(page)).toBeDisabled();
+    await page.keyboard.press("Escape");
+    await expect(dialogs(page)).toHaveCount(1);
+  });
+
+  test("el guardado de esta apertura no desmonta el formulario", async ({ page }) => {
+    await open(page, { mode: { save: "hold" } });
+    await typeAndSave(page);
+    await settle(page);
+    await expect(amount(page)).toHaveValue("42");
+    await expect(top(page)).not.toContainText(WAITING);
+    // Tampoco se cierra a medio guardar, y un rechazo conserva lo capturado.
+    await page.keyboard.press("Escape");
+    await expect(dialogs(page)).toHaveCount(2);
+    await release(page, "save", 400);
+    await expect(saveDraft(page)).toBeEnabled();
+    await expect(amount(page)).toHaveValue("42");
+  });
+
+  test("la aplicación de esta apertura no se bloquea a sí misma ni se puede cerrar", async ({ page }) => {
+    await open(page, { mode: { save: "hold" } });
+    await openAction(page, 3, "Aplicar");
+    // Escape en el mismo tick del clic: `busy` aún no se pinta.
+    await confirmApply(page).evaluate((button: HTMLButtonElement) => {
+      button.click();
+      button.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    });
+    await expect.poll(async () => (await writesOf(page, "save")).length).toBe(1);
+    await expect(top(page)).toContainText("Aplicando…");
+    await expect(top(page)).not.toContainText(WAITING);
+    await page.keyboard.press("Escape");
+    await expect(dialogs(page)).toHaveCount(2);
+    await release(page, "save");
+    await expect(page.getByText("Cobro COB-3 aplicado")).toBeVisible();
+    await expect(dialogs(page)).toHaveCount(1);
+  });
+});
+
+/** EC-1167: la moneda y el saldo de las líneas salen del listado de CxC de ESTA apertura. */
+test.describe("las CxC al editar un borrador", () => {
+  const amount = (page: Page) => top(page).getByLabel("Importe a aplicar");
+  const CXC_ERROR = "No se pudieron cargar las cuentas por cobrar";
+  const clickEdit = (page: Page) =>
+    detail(page).getByRole("button", { name: "Editar", exact: true }).click();
+  /** Abre el detalle, que deja en caché el listado de CxC. */
+  const openWithCachedCxcs = async (page: Page) => {
+    await openDetail(page, 3);
+    await expect.poll(async () => (await state(page)).cxcReads).toBe(1);
+    await expect(detail(page).getByText("Consultando las cuentas por cobrar")).toHaveCount(0);
+  };
+
+  test("una CxC que faltaba en la copia en caché aparece, y el cobro se puede aplicar", async ({ page }) => {
+    await open(page);
+    await hide(page, { cxc: [300] });
+    await openWithCachedCxcs(page);
+    await hide(page, {});
+    await setMode(page, { cxc: "hold" });
+    await clickEdit(page);
+    // No se siembra con la copia mientras llega la lectura.
+    await page.waitForTimeout(200);
+    await expect(top(page)).toContainText("Cargando borrador");
+    await expect(amount(page)).toHaveCount(0);
+
+    await release(page, "cxc");
+    await expect(amount(page)).toHaveValue("100.00");
+    await top(page).getByRole("button", { name: "Aplicar cobro" }).click();
+    await expect(page.getByText("Cobro COB-3 aplicado")).toBeVisible();
+  });
+
+  test("si esa lectura falla, muestra el error y no la copia; al reabrir se recupera", async ({ page }) => {
+    await open(page);
+    await openWithCachedCxcs(page);
+    await setMode(page, { cxc: "fail" });
+    await clickEdit(page);
+    await expect(top(page)).toContainText(CXC_ERROR);
+    await expect(amount(page)).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(dialogs(page)).toHaveCount(1);
+    await setMode(page, {});
+    await clickEdit(page);
+    await expect(amount(page)).toHaveValue("100.00");
+  });
+
+  for (const outcome of ["ok", "fail"] as const) {
+    test(`una relectura posterior (${outcome}) no reinicia ni quita el formulario`, async ({ page }) => {
+      await open(page);
+      await openWithCachedCxcs(page);
+      await clickEdit(page);
+      await amount(page).fill("42");
+      await setMode(page, { cxc: "hold" });
+      const before = (await state(page)).cxcReads;
+      await page.evaluate(() => {
+        void (window as unknown as HarnessWindow).__client.invalidateQueries({ queryKey: ["accounts-receivable"] });
+      });
+      await expect.poll(async () => (await state(page)).cxcReads).toBeGreaterThan(before);
+      await expect(amount(page)).toHaveValue("42");
+      if (outcome === "ok") await release(page, "cxc");
+      else await release(page, "cxc", 400);
+      await page.waitForTimeout(200);
+      await expect(amount(page)).toHaveValue("42");
+      await expect(top(page)).not.toContainText(CXC_ERROR);
+    });
+  }
 });
