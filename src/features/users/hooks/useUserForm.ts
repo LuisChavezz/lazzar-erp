@@ -34,6 +34,7 @@ export function useUserForm({ onSuccess, userToEdit }: UseUserFormParams) {
   // Al editar, la contraseña solo se pide (y se envía) con «Cambiar contraseña» (EC-1171).
   const [isChangingPassword, setIsChangingPassword] = useState(false);
   const isPasswordRequested = !isEditing || isChangingPassword;
+  const [isPasswordVisible, setIsPasswordVisible] = useState(false);
 
   // Separamos errores de cliente y servidor para poder priorizarlos en pantalla.
   const [clientErrors, setClientErrors] = useState<Partial<Record<UserFormField, string>>>({});
@@ -170,6 +171,12 @@ export function useUserForm({ onSuccess, userToEdit }: UseUserFormParams) {
     return message ? ({ message } as FormFieldError) : undefined;
   };
 
+  // La contraseña descartada deja de pedirse (al editar) y vuelve a ocultarse.
+  const hidePassword = () => {
+    setIsChangingPassword(false);
+    setIsPasswordVisible(false);
+  };
+
   // Controla estado y submit del formulario con TanStack Form.
   // Mantiene flujo actual: edición resetea a editValues, creación a emptyValues.
   const form = useForm({
@@ -188,7 +195,7 @@ export function useUserForm({ onSuccess, userToEdit }: UseUserFormParams) {
           }
           await updateUser({ id: userToEdit.id, values: changes });
           form.reset(editValues);
-          setIsChangingPassword(false);
+          hidePassword();
           onSuccess();
           return;
         }
@@ -199,6 +206,7 @@ export function useUserForm({ onSuccess, userToEdit }: UseUserFormParams) {
         }
         await registerUser(values);
         form.reset(emptyValues);
+        hidePassword();
         onSuccess();
       } catch {
         return;
@@ -228,12 +236,13 @@ export function useUserForm({ onSuccess, userToEdit }: UseUserFormParams) {
   };
 
   const startPasswordChange = () => setIsChangingPassword(true);
+  const togglePasswordVisibility = () => setIsPasswordVisible((visible) => !visible);
 
   // Descarta lo escrito y sus errores: lo que no se ve no se envía.
   const cancelPasswordChange = () => {
     form.resetField("password");
     clearFieldErrors("password");
-    setIsChangingPassword(false);
+    hidePassword();
   };
 
   // Estado de carga agregado para deshabilitar el formulario completo.
@@ -243,7 +252,7 @@ export function useUserForm({ onSuccess, userToEdit }: UseUserFormParams) {
   // Restablece estado en base al modo actual del formulario.
   const handleReset = () => {
     form.reset(isEditing ? editValues : emptyValues);
-    setIsChangingPassword(false);
+    hidePassword();
     setClientErrors({});
     setServerErrors({});
   };
@@ -265,6 +274,8 @@ export function useUserForm({ onSuccess, userToEdit }: UseUserFormParams) {
     isPasswordRequested,
     startPasswordChange,
     cancelPasswordChange,
+    isPasswordVisible,
+    togglePasswordVisibility,
     isPending,
     isLoadingData,
     branches,

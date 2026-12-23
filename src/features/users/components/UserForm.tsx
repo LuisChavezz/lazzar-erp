@@ -8,7 +8,7 @@ import { FormInput } from "../../../components/FormInput";
 import { FormSelect } from "../../../components/FormSelect";
 import { FormCancelButton, FormSubmitButton } from "../../../components/FormButtons";
 import { Loader } from "../../../components/Loader";
-import { UserIcon, MapPinIcon } from "../../../components/Icons";
+import { EyeIcon, EyeOffIcon, UserIcon, MapPinIcon } from "../../../components/Icons";
 import { User } from "../interfaces/user.interface";
 import { useUserForm } from "../hooks/useUserForm";
 
@@ -25,6 +25,8 @@ export default function UserForm({ onSuccess, defaultValues }: UserFormProps) {
     isPasswordRequested,
     startPasswordChange,
     cancelPasswordChange,
+    isPasswordVisible,
+    togglePasswordVisibility,
     isPending,
     isLoadingData,
     branches,
@@ -45,12 +47,23 @@ export default function UserForm({ onSuccess, defaultValues }: UserFormProps) {
 
   const passwordHelpId = useId();
   const passwordErrorId = useId();
+  const passwordRef = useRef<HTMLInputElement>(null);
   const changePasswordRef = useRef<HTMLButtonElement>(null);
 
   // El botón vuelve a montarse al cancelar: `flushSync` para poder enfocarlo ya.
   const handleCancelPasswordChange = () => {
     flushSync(cancelPasswordChange);
     changePasswordRef.current?.focus();
+  };
+
+  // Al cambiar el `type`, Chromium manda el cursor al inicio cuando termina el
+  // clic: se regresa a su lugar en el siguiente cuadro.
+  const handleTogglePassword = () => {
+    const input = passwordRef.current;
+    const start = input?.selectionStart ?? null;
+    const end = input?.selectionEnd ?? null;
+    togglePasswordVisibility();
+    requestAnimationFrame(() => input?.setSelectionRange(start, end));
   };
 
   if (isLoadingData) {
@@ -173,6 +186,7 @@ export default function UserForm({ onSuccess, defaultValues }: UserFormProps) {
                     <div className="flex flex-col items-start gap-3 sm:flex-row">
                       <div className="w-full min-w-0">
                         <FormInput
+                          ref={passwordRef}
                           name={field.name}
                           value={field.state.value}
                           onChange={(event) => {
@@ -184,7 +198,30 @@ export default function UserForm({ onSuccess, defaultValues }: UserFormProps) {
                             validateField("password", field.state.value);
                           }}
                           label={isEditing ? "Nueva contraseña" : "Contraseña"}
-                          type="password"
+                          type={isPasswordVisible ? "text" : "password"}
+                          // Visible es texto normal: sin revisión ortográfica, que
+                          // puede mandar lo escrito a un tercero.
+                          spellCheck={false}
+                          autoCapitalize="none"
+                          // Edge pinta su propio ojo en los campos de contraseña.
+                          className="[&::-ms-reveal]:hidden"
+                          trailing={
+                            <button
+                              type="button"
+                              aria-label={isPasswordVisible ? "Ocultar contraseña" : "Mostrar contraseña"}
+                              disabled={isPending}
+                              // El foco se queda en el campo: sin salir no aparece su error.
+                              onMouseDown={(event) => event.preventDefault()}
+                              onClick={handleTogglePassword}
+                              className="rounded-lg p-1.5 cursor-pointer text-slate-500 dark:text-slate-300 hover:text-slate-700 dark:hover:text-white transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                              {isPasswordVisible ? (
+                                <EyeOffIcon className="w-4 h-4" aria-hidden="true" />
+                              ) : (
+                                <EyeIcon className="w-4 h-4" aria-hidden="true" />
+                              )}
+                            </button>
+                          }
                           // `off` se ignora en contraseñas: el navegador ponía la de
                           // quien edita (EC-1171).
                           autoComplete="new-password"

@@ -13,6 +13,8 @@ interface FormInputProps extends React.InputHTMLAttributes<HTMLInputElement> {
    */
   transformValue?: (value: string) => string;
   leading?: React.ReactNode;
+  /** Control dentro del campo, a la derecha (p. ej. mostrar la contraseña). */
+  trailing?: React.ReactNode;
   /** `id` del texto de error, para citarlo en `aria-describedby`. */
   errorId?: string;
 }
@@ -20,7 +22,7 @@ interface FormInputProps extends React.InputHTMLAttributes<HTMLInputElement> {
 const toUpperCase = (value: string) => value.toUpperCase();
 
 export const FormInput = forwardRef<HTMLInputElement, FormInputProps>(
-  ({ label, error, className = "", variant = "default", forceUppercase = false, transformValue, leading, errorId, onChange, autoComplete = "off", ...props }, ref) => {
+  ({ label, error, className = "", variant = "default", forceUppercase = false, transformValue, leading, trailing, errorId, onChange, autoComplete = "off", ...props }, ref) => {
     // Sin `id` ni `name`, uno generado: sin él la etiqueta no nombra al campo.
     const fallbackId = useId();
     const inputId =
@@ -92,7 +94,7 @@ export const FormInput = forwardRef<HTMLInputElement, FormInputProps>(
             {label}
           </label>
         )}
-        <div className={variant === "ghostSearch" || !!leading ? "relative" : ""}>
+        <div className={variant === "ghostSearch" || !!leading || !!trailing ? "relative" : ""}>
           {leading && (
             <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-2 text-xs text-slate-400">
               {leading}
@@ -105,6 +107,7 @@ export const FormInput = forwardRef<HTMLInputElement, FormInputProps>(
               ${variants[variant]}
               ${variant === "compact" ? (leading ? compactLeadingPadding : "px-2") : ""}
               ${forceUppercase ? "uppercase placeholder:normal-case" : ""}
+              ${trailing ? "pr-12" : ""}
               ${className}
             `}
             {...props}
@@ -141,6 +144,9 @@ export const FormInput = forwardRef<HTMLInputElement, FormInputProps>(
             }}
             autoComplete={autoComplete}
           />
+          {trailing && (
+            <div className="absolute inset-y-0 right-0 flex items-center pr-3">{trailing}</div>
+          )}
           {variant === "ghostSearch" && (
             <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center">
               <SearchIcon className="w-4 h-4 text-slate-400" />
