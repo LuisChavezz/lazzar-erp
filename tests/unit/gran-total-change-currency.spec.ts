@@ -27,9 +27,9 @@ test.describe("moneda del aviso de gran total de Mesa de Control", () => {
     expect(aviso("MXN", "USD")).toBe("MXN 116.00 → USD 232.00");
   });
 
-  test("misma moneda: con su símbolo, como siempre", () => {
-    expect(granTotalChangeCurrency("MXN", "MXN").overrides).toBeUndefined();
-    expect(aviso("MXN", "MXN")).toBe("$116.00 → $232.00");
+  test("misma moneda: también con su código (EC-1175)", () => {
+    expect(aviso("MXN", "MXN")).toBe("MXN 116.00 → MXN 232.00");
+    expect(aviso("USD", "USD")).toBe("USD 116.00 → USD 232.00");
   });
 
   test("moneda guardada sin resolver: ninguno lleva código ni símbolo", () => {

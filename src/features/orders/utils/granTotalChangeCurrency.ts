@@ -5,10 +5,9 @@ import type { MoneyFormatOverrides } from "@/src/utils/formatCurrency";
  * Control (EC-606, decisión 5): el gran total guardado va en la moneda del
  * pedido y el nuevo en la elegida en el formulario.
  *
- * - Las dos conocidas y DISTINTAS: cada una con su código ("MXN 116.00 →
- *   USD 232.00"); "$" solo no distingue MXN de USD.
- * - Las dos conocidas e iguales: con su símbolo, como siempre ("$116.00 →
- *   $232.00").
+ * - Las dos conocidas, iguales o distintas: cada una con su código ("MXN 116.00
+ *   → USD 232.00"); "$" solo no distingue MXN de USD, y el aviso del descuento
+ *   que se pinta al lado también lleva el código (EC-1175).
  * - Alguna sin resolver (catálogo cargando o con error, PK que no trae): las
  *   DOS sin símbolo. Mezclar un número suelto con un importe con código haría
  *   parecer que la moneda cambió.
@@ -32,6 +31,6 @@ export const granTotalChangeCurrency = (
   return {
     savedCodigo,
     nextCodigo,
-    overrides: savedCodigo === nextCodigo ? undefined : { currencyDisplay: "code" },
+    overrides: { currencyDisplay: "code" },
   };
 };

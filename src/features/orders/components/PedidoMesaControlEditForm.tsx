@@ -296,8 +296,8 @@ export function PedidoMesaControlEditForm({ pedidoId }: PedidoMesaControlEditFor
 
   /* Cada gran total en SU moneda (EC-606): lo guardado en la del pedido
    * (`pedido.moneda`, resuelta con el catálogo, misma caché que el formulario)
-   * y lo que se guardará en la elegida en el formulario. Las reglas (códigos,
-   * símbolo o sin símbolo) viven en `granTotalChangeCurrency`. */
+   * y lo que se guardará en la elegida en el formulario. Las reglas (con
+   * código o sin símbolo) viven en `granTotalChangeCurrency`. */
   const granTotalCurrency = granTotalChangeCurrency(
     pedido ? (findCurrency(currencies, pedido.moneda)?.codigo_iso ?? null) : null,
     formProps.monedaCodigo,

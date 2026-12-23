@@ -137,10 +137,16 @@ test.describe("Edición de cotización", () => {
 test("Mesa de Control: conserva su aviso arriba del formulario, con el código de moneda", async ({
   page,
 }) => {
-  await open(page, "mesa", "500.00", [line(1, 3, "100.00")]);
+  await openForm(page, "mesa", {
+    document: { descuento_global: "500.00", detalles: [line(1, 3, "100.00")], flete: "50.00" },
+  });
   await expect(notice(page)).toHaveCount(1);
   await expect(notice(page)).toContainText("De MXN 500.00 a MXN 300.00");
   await expect(page.locator("form").getByText("se ajustará al guardar")).toHaveCount(0);
+  // El aviso vecino del gran total usa el mismo formato.
+  await expect(page.getByText("Guardado hoy:")).toHaveText(
+    "Guardado hoy: MXN 0.00 → se guardará: MXN 58.00",
+  );
   expect(await saveAndReadDiscount(page)).toBe("300.00");
 });
 
